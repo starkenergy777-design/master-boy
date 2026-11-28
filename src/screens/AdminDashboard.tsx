@@ -322,6 +322,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const renderCraftsmanActions = (craftsmanId: string, phone: string | undefined, isBlocked: boolean) => (
+    <div className="flex items-center gap-1.5 shrink-0">
+      {phone && (
+        <a
+          href={`tel:${phone}`}
+          title="Call Craftsman"
+          className="p-1.5 rounded-lg bg-emerald-950/80 border border-emerald-800 text-emerald-400 hover:bg-emerald-900 transition-colors"
+        >
+          <PhoneCall className="w-3.5 h-3.5" />
+        </a>
+      )}
+      <button
+        onClick={() => handleBlockUser(craftsmanId, isBlocked)}
+        title={isBlocked ? 'Unblock' : 'Block'}
+        aria-label={isBlocked ? 'Unblock craftsman' : 'Block craftsman'}
+        disabled={craftsmanActionsInProgress.has(craftsmanId)}
+        className={`p-1.5 rounded-lg border text-xs ${
+          isBlocked
+            ? 'bg-emerald-950 border-emerald-800 text-emerald-400'
+            : 'bg-rose-950 border-rose-800 text-rose-400'
+        }`}
+      >
+        <Ban className="w-3.5 h-3.5" />
+      </button>
+      <button
+        onClick={() => setDeleteConfirmCraftsmanId(craftsmanId)}
+        title="Delete"
+        aria-label="Delete craftsman"
+        disabled={deletingCraftsman || craftsmanActionsInProgress.has(craftsmanId)}
+        className="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-400 disabled:opacity-50 disabled:cursor-wait"
+      >
+        <Trash2 className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+
   const submitUpdatePrice = async () => {
     if (!editingPrice || !newPriceInput || isNaN(parseFloat(newPriceInput))) return;
     const amountMinor = Math.round(parseFloat(newPriceInput) * 100);
@@ -644,7 +680,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ) : (
               <div className="space-y-2">
                 {top15Members.map((member) => (
-                  <article key={member.id} className="admin-console-panel rounded-xl p-4">
+                  <article key={member.id} className={`admin-console-panel rounded-xl p-4${isSuperAdmin ? ' flex items-center justify-between' : ''}`}>
+                    <div className={isSuperAdmin ? 'min-w-0 flex-1 pr-2' : undefined}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <h4 className="font-bold text-white">{member.craftsmanName}</h4>
                       <span className="rounded-full border border-emerald-300/20 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
@@ -658,6 +695,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <p className="mt-2 text-xs text-slate-400">
                       {lang === 'ka' ? 'იწურება:' : lang === 'ru' ? 'Истекает:' : 'Expires:'} {formatLocalizedDateTime(lang, member.expiresAt)}
                     </p>
+                    </div>
+                    {isSuperAdmin && renderCraftsmanActions(member.craftsmanId, member.phone, false)}
                   </article>
                 ))}
               </div>
@@ -786,39 +825,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <SuperAdminCraftsmanContact lang={lang} isSuperAdmin={isSuperAdmin} phone={c.phone} bankAccount={c.bankAccount} />
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {c.phone && (
-                        <a
-                          href={`tel:${c.phone}`}
-                          title="Call Craftsman"
-                          className="p-1.5 rounded-lg bg-emerald-950/80 border border-emerald-800 text-emerald-400 hover:bg-emerald-900 transition-colors"
-                        >
-                          <PhoneCall className="w-3.5 h-3.5" />
-                        </a>
-                      )}
-                      <button
-                        onClick={() => handleBlockUser(c.id, isBlocked)}
-                        title={isBlocked ? 'Unblock' : 'Block'}
-                        aria-label={isBlocked ? 'Unblock craftsman' : 'Block craftsman'}
-                        disabled={craftsmanActionsInProgress.has(c.id)}
-                        className={`p-1.5 rounded-lg border text-xs ${
-                          isBlocked
-                            ? 'bg-emerald-950 border-emerald-800 text-emerald-400'
-                            : 'bg-rose-950 border-rose-800 text-rose-400'
-                        }`}
-                      >
-                        <Ban className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => setDeleteConfirmCraftsmanId(c.id)}
-                        title="Delete"
-                        aria-label="Delete craftsman"
-                        disabled={deletingCraftsman || craftsmanActionsInProgress.has(c.id)}
-                        className="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-400 disabled:opacity-50 disabled:cursor-wait"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    {renderCraftsmanActions(c.id, c.phone, isBlocked)}
                   </div>
                 );
               })}
