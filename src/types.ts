@@ -124,6 +124,8 @@ export interface AdminTop15Member {
   id: string;
   craftsmanId: string;
   craftsmanName: string;
+  phone?: string;
+  bankAccount?: string;
   cityName: { ka: string; ru: string; en: string };
   professionName: { ka: string; ru: string; en: string };
   startsAt: string;

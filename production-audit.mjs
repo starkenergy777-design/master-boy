@@ -58,9 +58,10 @@ check('ad credentials are not returned by safe advertisement serializer', () => 
 check('production durable storage remains mandatory', () => assert.match(db, /REQUIRE_DURABLE_STORAGE/));
 check('source archive endpoint is absent', () => assert.doesNotMatch(routes, /zip|source archive/i));
 check('admin user list never returns password hashes', () => assert.match(routes, /list\.slice\(offset, offset \+ size\)\.map\(safeUser\)/));
-check('admin craftsman output omits bank account details', () => {
+check('ordinary admin craftsman output omits bank details; only superadmin can receive them', () => {
   assert.match(routes, /function safeAdminCraftsman/);
-  assert.match(routes, /safeAdminCraftsman\(craftsman\)/);
+  assert.match(routes, /safeAdminCraftsman\(craftsman, req\.user\)/);
+  assert.match(routes, /viewer\?\.roles\.includes\('SUPER_ADMIN'\)/);
 });
 check('admin cannot block or delete itself or privileged accounts', () => {
   assert.match(routes, /function canManageAccount/);

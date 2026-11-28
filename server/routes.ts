@@ -108,9 +108,10 @@ function safeUser(user: User) {
   };
 }
 
-function safeAdminCraftsman(craftsman: Craftsman | undefined) {
+function safeAdminCraftsman(craftsman: Craftsman | undefined, viewer?: User) {
   if (!craftsman) return null;
   const { bankAccount: _bankAccount, ...safeCraftsman } = craftsman;
+  if (viewer?.roles.includes('SUPER_ADMIN')) return { ...safeCraftsman, bankAccount: _bankAccount || '' };
   return safeCraftsman;
 }
 
@@ -2743,7 +2744,7 @@ apiRouter.post(['/support/messages', '/support/chat'], requireCraftsman, async (
 // ==========================================
 
 // GET /admin/craftsmen?query=&status=&page= (§6.5)
-apiRouter.get('/admin/craftsmen', requireAdmin, (req, res) => {
+apiRouter.get('/admin/craftsmen', requireAdmin, (req: AuthRequest, res) => {
   db.runListingWorkers();
   const query = (req.query.query as string)?.toLowerCase() || '';
   const status = req.query.status as string;
@@ -2772,7 +2773,8 @@ apiRouter.get('/admin/craftsmen', requireAdmin, (req, res) => {
   }
 
   const offset = (page - 1) * size;
-  const paginatedCraftsmen = list.slice(offset, offset + size).map(craftsman => safeAdminCraftsman(craftsman));
+  if (req.user!.roles.includes('SUPER_ADMIN')) res.set('Cache-Control', 'no-store');
+  const paginatedCraftsmen = list.slice(offset, offset + size).map(craftsman => safeAdminCraftsman(craftsman, req.user));
   res.json({
     content: paginatedCraftsmen,
     data: paginatedCraftsmen,
@@ -2908,7 +2910,7 @@ apiRouter.put(['/admin/users/:id/block', '/admin/craftsmen/:id/block'], requireA
     ? Array.from(db.craftsmen.values()).filter(c => c.userId === user!.id)
     : craftsman ? [craftsman] : [];
   if ((!user || user.status === 'BLOCKED') && relatedCraftsmen.every(c => c.status === 'BLOCKED')) {
-    return res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman) });
+    return res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman, req.user) });
   }
 
   const previousUserStatus = user?.status;
@@ -2934,7 +2936,7 @@ apiRouter.put(['/admin/users/:id/block', '/admin/craftsmen/:id/block'], requireA
     if (auditIndex >= 0) db.auditLog.splice(auditIndex, 1);
   })) return;
 
-  res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman) });
+  res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman, req.user) });
 });
 
 // PUT /admin/users/:id/unblock & /admin/craftsmen/:id/unblock
@@ -2958,7 +2960,7 @@ apiRouter.put(['/admin/users/:id/unblock', '/admin/craftsmen/:id/unblock'], requ
     : craftsman ? [craftsman] : [];
   const hasBlockedState = user?.status === 'BLOCKED' || relatedCraftsmen.some(c => c.status === 'BLOCKED');
   if (!hasBlockedState) {
-    return res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman) });
+    return res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman, req.user) });
   }
 
   const previousUserStatus = user?.status;
@@ -2983,7 +2985,7 @@ apiRouter.put(['/admin/users/:id/unblock', '/admin/craftsmen/:id/unblock'], requ
     if (auditIndex >= 0) db.auditLog.splice(auditIndex, 1);
   })) return;
 
-  res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman) });
+  res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman, req.user) });
 });
 
 // DELETE /admin/craftsmen/:id & /admin/users/:id
@@ -3095,7 +3097,9 @@ apiRouter.get(['/admin/top15/prices', '/admin/prices'], requireAdmin, (req, res)
   res.json(list);
 });
 
-apiRouter.get('/admin/top15/members', requireAdmin, (_req, res) => {
+apiRouter.get('/admin/top15/members', requireAdmin, (req: AuthRequest, res) => {
+  const isSuperAdmin = req.user!.roles.includes('SUPER_ADMIN');
+  if (isSuperAdmin) res.set('Cache-Control', 'no-store');
   const members = db.getActiveTop15Memberships()
     .flatMap(membership => {
       const craftsman = db.craftsmen.get(membership.craftsmanId);
@@ -3106,6 +3110,7 @@ apiRouter.get('/admin/top15/members', requireAdmin, (_req, res) => {
         id: membership.id,
         craftsmanId: craftsman.id,
         craftsmanName: craftsman.name,
+        ...(isSuperAdmin ? { phone: craftsman.phone, bankAccount: craftsman.bankAccount || '' } : {}),
         cityName: {
           ka: city ? db.getLocalizedName(city, 'ka') : membership.cityName,
           ru: city ? db.getLocalizedName(city, 'ru') : membership.cityName,

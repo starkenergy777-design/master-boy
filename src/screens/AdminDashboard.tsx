@@ -1,6 +1,7 @@
 import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
 import { FinancialCasesAdmin } from './FinancialCasesAdmin.js';
+import { SuperAdminCraftsmanContact } from '../components/SuperAdminCraftsmanContact.js';
 import { Shield, Users, DollarSign, BarChart3, FileText, AlertOctagon, Lock, Unlock, Trash2, Ban, CheckCircle, RefreshCw, X, PhoneCall, Search } from 'lucide-react';
 import { translations } from '../i18n.js';
 import { Language, User, Analytics, AiReport, AdminTop15Member } from '../types.js';
@@ -653,6 +654,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <p className="mt-1.5 text-sm text-slate-300">
                       {member.cityName[lang]} · {member.professionName[lang]}
                     </p>
+                    <SuperAdminCraftsmanContact lang={lang} isSuperAdmin={isSuperAdmin} phone={member.phone} bankAccount={member.bankAccount} />
                     <p className="mt-2 text-xs text-slate-400">
                       {lang === 'ka' ? 'იწურება:' : lang === 'ru' ? 'Истекает:' : 'Expires:'} {formatLocalizedDateTime(lang, member.expiresAt)}
                     </p>
@@ -779,8 +781,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-400 font-mono mt-0.5">
-                        {c.phone} • {c.cityId?.replace('city-', '').toUpperCase()}
+                        {!isSuperAdmin && <>{c.phone} • </>}{c.cityId?.replace('city-', '').toUpperCase()}
                       </p>
+                      <SuperAdminCraftsmanContact lang={lang} isSuperAdmin={isSuperAdmin} phone={c.phone} bankAccount={c.bankAccount} />
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
