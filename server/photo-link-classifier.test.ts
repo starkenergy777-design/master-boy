@@ -2,6 +2,27 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { classifyPhotoLink, isPublicDriveImage, photoDisplayUrl } from './photo-link-classifier.js';
 
+test('one expired validation budget stops redirects without accepting a photo', async () => {
+  const originalFetch=globalThis.fetch, originalTimeout=AbortSignal.timeout;
+  const controllers: AbortController[]=[];
+  let calls=0;
+  try {
+    AbortSignal.timeout=(milliseconds: number)=>{
+      assert.equal(milliseconds,8000);
+      const controller=new AbortController();controllers.push(controller);return controller.signal;
+    };
+    globalThis.fetch=async (_input,init)=>{
+      calls++;
+      init?.signal?.throwIfAborted();
+      if(calls===1){controllers[0].abort();return new Response(null,{status:302,headers:{location:'https://lh3.googleusercontent.com/d/test=w1000'}});}
+      return new Response(null,{status:200,headers:{'content-type':'image/jpeg'}});
+    };
+    assert.equal(await isPublicDriveImage('1h9_zgEqrDMpTiULQwh117oh0vFlYUJYU'),false);
+    assert.equal(controllers.length,1,'redirects must not reset the validation deadline');
+    assert.equal(calls,2);
+  } finally { globalThis.fetch=originalFetch;AbortSignal.timeout=originalTimeout; }
+});
+
 test('recognizes public Google Drive file link shapes without downloading', () => {
   const fileId = '1AbCdEfGhIjKlMnOpQrStUv';
   assert.deepEqual(classifyPhotoLink(`https://drive.google.com/file/d/${fileId}/view?usp=sharing`), {
