@@ -82,6 +82,9 @@ export function photoDisplayUrl(link: PhotoLink): string | null {
 // follow an arbitrary user-supplied URL or an unverified redirect.
 export async function isPublicDriveImage(fileId: string): Promise<boolean> {
   let url = photoDisplayUrl({ kind: 'google_drive', fileId })!;
+  // One budget for the complete redirect/HEAD/GET validation, rather than a
+  // fresh eight-second timeout at every hop. Validation still fails closed.
+  const signal = AbortSignal.timeout(8000);
   try {
     // Some Google Drive edges answer HEAD with application/binary (or reject
     // HEAD altogether) even though the image is public. Try HEAD first, then
@@ -93,7 +96,7 @@ export async function isPublicDriveImage(fileId: string): Promise<boolean> {
           method,
           ...(method === 'GET' ? { headers: { Range: 'bytes=0-0' } } : {}),
           redirect: 'manual',
-          signal: AbortSignal.timeout(8000),
+          signal,
         });
         if (response.status >= 300 && response.status < 400) {
           const location = response.headers.get('location');

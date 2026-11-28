@@ -870,8 +870,14 @@ export class StorageService {
 
   private async persist(s:RuntimeState):Promise<void> {
     const client=await this.db().connect();
-    const up=async(sql:string,args:any[])=>client.query(sql,args);
-    const sync=async(table:string,key:string,ids:string[])=>client.query('DELETE FROM public.'+table+' WHERE NOT ('+key+'=ANY($1::text[]))',[ids]);
+    const pending = new Map<string, any[][]>();
+    const up=async(sql:string,args:any[])=>{ const rows=pending.get(sql)||[]; rows.push(args); pending.set(sql,rows); };
+    const flush=async()=>{ for(const [sql,rows] of pending) await this.batchUpsert(client,sql,rows); pending.clear(); };
+    const sync=async(table:string,key:string,ids:string[])=>{
+      // Keep the original table/foreign-key order and transaction boundary.
+      await flush();
+      return client.query('DELETE FROM public.'+table+' WHERE NOT ('+key+'=ANY($1::text[]))',[ids]);
+    };
     try {
       await client.query('BEGIN');
       for(const x of s.users.values()) {
@@ -908,8 +914,40 @@ export class StorageService {
     finally { client.release(); }
   }
 
+  // Parameterized multi-row INSERTs replace one network round trip per record.
+  // No cache: every snapshot still reconciles against the authoritative database.
+  private async batchUpsert(client: PoolClient, sql: string, rows: any[][]): Promise<void> {
+    if (!rows.length) return;
+    const match = sql.match(/^(INSERT INTO public\.([a-z_][a-z0-9_]*)\([^)]*\) VALUES)\(([\s\S]*?)\)( ON CONFLICT[\s\S]+)$/);
+    if (!match) throw new Error('Unsupported runtime persistence statement.');
+    const [, prefix, table, tuple, conflict] = match;
+    const width = rows[0].length;
+    const maxRows = Math.min(200, Math.floor(60000 / width));
+    if (!width || !maxRows) throw new Error('Invalid runtime persistence row.');
+    // Avoid rewriting unchanged rows/WAL. Preserve the original conflict-update
+    // column list; NOW() bookkeeping changes only when business fields change.
+    const updates = [...conflict.matchAll(/\b([a-z_]+)=EXCLUDED\.([a-z_]+)/g)];
+    const unchanged = updates.length ? ` WHERE (${updates.map(([, column])=>`${table}.${column}`).join(',')}) IS DISTINCT FROM (${updates.map(([, , column])=>`EXCLUDED.${column}`).join(',')})` : '';
+    let batch: any[][] = [];
+    let ids = new Set<unknown>();
+    const execute = async () => {
+      if (!batch.length) return;
+      const tuples = batch.map((_, index) => '(' + tuple.replace(/\$(\d+)/g, (_all, parameter) => '$' + (Number(parameter) + index * width)) + ')');
+      await client.query(prefix + tuples.join(',') + conflict + unchanged, batch.flat());
+      batch = []; ids = new Set();
+    };
+    for (const row of rows) {
+      if (row.length !== width) throw new Error('Inconsistent runtime persistence row.');
+      // Duplicate IDs must retain the original sequential upsert semantics,
+      // including the first inserted created_at and subsequent limited updates.
+      if (batch.length === maxRows || ids.has(row[0])) await execute();
+      batch.push(row); ids.add(row[0]);
+    }
+    await execute();
+  }
+
   private async saveRows<T extends {id:string}>(client:PoolClient,table:string,rows:T[],values:(x:T)=>any[],sql:string):Promise<void> {
-    for(const row of rows) await client.query(sql,values(row));
+    await this.batchUpsert(client,sql,rows.map(values));
     // Offer audit entries are written transactionally alongside their durable
     // campaign ledger, independently of the older in-memory audit collection.
     await client.query('DELETE FROM public.'+table+' WHERE NOT (id=ANY($1::text[]))'+(table==='audit_logs'?" AND target_type IS DISTINCT FROM 'TOP15_OFFER'":''),[rows.map((x)=>x.id)]);

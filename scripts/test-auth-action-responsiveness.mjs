@@ -14,6 +14,7 @@ const baseline = process.argv.includes('--baseline');
 let queries = 0;
 let snapshots = 0;
 let failSql = false;
+let failUserInsert = false;
 let heldCommit;
 let reachedCommit;
 let retired = false;
@@ -21,6 +22,7 @@ const query = async sql => {
   queries++;
   await new Promise(resolve => setTimeout(resolve, 1));
   if (failSql && sql.startsWith('DELETE FROM public.craftsmen')) throw new Error('isolated delete failure');
+  if (failUserInsert && sql.startsWith('INSERT INTO public.users')) throw new Error('isolated create failure');
   if (sql === 'COMMIT' && heldCommit) { reachedCommit(); await heldCommit; }
   return { rows: [], rowCount: 1 };
 };
@@ -103,7 +105,29 @@ try {
     assert.ok(deletedStaff.queries < 20, 'administrator deletion SQL must be bounded');
     const recreated = await request('/admin/admins', { token: adminToken, body: { phone: staff.phone, password, adminSharePercent: 2 } });
     assert.equal(recreated.status, 201, 'the deleted phone must be reusable through the real create-admin route');
+    assert.equal(recreated.snapshots,1,'create administrator must persist exactly once');
+    assert.ok(recreated.queries<50,'administrator creation must not make one SQL round trip per unrelated price');
+    measurements.push({action:'administrator creation',queries:recreated.queries,snapshots:recreated.snapshots,ms:recreated.ms});
     const replacement = db.users.get(recreated.body.id);
+    for(const action of ['block','unblock']){
+      const changed=await request(`/admin/users/${replacement.id}/${action}`,{method:'PUT',token:adminToken,body:{}});
+      assert.equal(changed.status,200);assert.equal(changed.snapshots,1);assert.ok(changed.queries<50);
+      measurements.push({action:`administrator ${action}`,queries:changed.queries,snapshots:changed.snapshots,ms:changed.ms});
+    }
+    failUserInsert=true;
+    const rejectedCreation=await request('/admin/admins',{token:adminToken,body:{phone:'+995555987654',password,adminSharePercent:2}});
+    failUserInsert=false;
+    assert.equal(rejectedCreation.status,503);
+    assert.equal([...db.users.values()].some(user=>user.phone==='+995555987654'),false);
+    for(const [path,method,body] of [
+      ['/admin/agent/settings','PUT',{enabled:true,rules:'Isolated fixture'}],
+      ['/admin/agent/chat','DELETE',undefined],
+      ['/auth/otp/request','POST',{phone:'invalid'}],
+      ['/auth/otp/verify','POST',{challengeId:'missing',code:'123456'}],
+    ]){
+      const direct=await request(path,{method,token:adminToken,body});
+      assert.equal(direct.snapshots,0,`${path} must not duplicate a durable/transient-only operation with a runtime snapshot`);
+    }
     db.sessions.set('replacement-session', { userId: replacement.id, createdAt: Date.now() });
     failSql = true;
     const failure = await request(`/admin/admins/${replacement.id}`, { method: 'DELETE', token: adminToken });

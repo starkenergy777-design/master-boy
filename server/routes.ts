@@ -758,6 +758,7 @@ function canManageAccount(req: AuthRequest, res: Response, target: User, action:
 async function persistAdminMutation(res: Response, rollback: () => void): Promise<boolean> {
   try {
     await db.persistRuntimeState();
+    res.locals.runtimeSnapshotHandled = true;
     return true;
   } catch {
     rollback();
@@ -979,6 +980,7 @@ apiRouter.get('/config/backend', (req, res) => {
 
 // POST /auth/otp/request
 apiRouter.post('/auth/otp/request', (req, res) => {
+  res.locals.runtimeSnapshotHandled = true;
   const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
   if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
     return res.status(400).json({ code: 'INVALID_PHONE', message: 'E.164 phone number required' });
@@ -998,6 +1000,8 @@ apiRouter.post('/auth/otp/request', (req, res) => {
 
 // POST /auth/otp/verify
 apiRouter.post('/auth/otp/verify', (req, res) => {
+  // OTP challenges and sessions are transient; this route never creates users.
+  res.locals.runtimeSnapshotHandled = true;
   const { challengeId, code } = req.body;
   if (!challengeId || !code) {
     return res.status(400).json({ code: 'MISSING_FIELDS', message: 'challengeId and code are required' });
@@ -2594,6 +2598,7 @@ apiRouter.get('/admin/financial/cases', requireAdmin, async (_req, res) => {
 });
 
 apiRouter.patch('/admin/financial/cases/:id', requireAdmin, async (req: AuthRequest, res) => {
+  res.locals.runtimeSnapshotHandled = true;
   const { status, decisionReason, approvedRefundMinor, providerRefundReference } = req.body || {};
   if (!['REVIEWING', 'AWAITING_PROVIDER', 'APPROVED', 'DECLINED', 'CLOSED'].includes(status) ||
       typeof decisionReason !== 'string' || decisionReason.trim().length < 10 || decisionReason.trim().length > 2000 ||
@@ -2842,6 +2847,7 @@ apiRouter.post('/admin/reports/generate', requireAdmin, async (req: AuthRequest,
     db.auditLog.unshift(auditEntry);
 
     await db.persistRuntimeState();
+    res.locals.runtimeSnapshotHandled = true;
     return res.json(newReport);
   } catch {
     if (newReport) {
@@ -3195,6 +3201,7 @@ apiRouter.get('/admin/agent', requireSuperAdmin, async (_req, res) => {
 });
 
 apiRouter.put('/admin/agent/settings', requireSuperAdmin, async (req, res) => {
+  res.locals.runtimeSnapshotHandled = true;
   const body = req.body || {};
   if (body.enabled !== undefined && typeof body.enabled !== 'boolean') {
     return res.status(400).json({ code: 'INVALID_AGENT_SETTING', message: 'enabled must be a boolean.' });
@@ -3219,6 +3226,7 @@ apiRouter.put('/admin/agent/settings', requireSuperAdmin, async (req, res) => {
 });
 
 apiRouter.delete('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, res) => {
+  res.locals.runtimeSnapshotHandled = true;
   const userId = req.user?.id || '';
   if (agentChatsInProgress.has(userId)) {
     return res.status(409).json({ code: 'AGENT_REQUEST_IN_PROGRESS', message: 'Wait for the current agent response to finish before clearing chat history.' });
@@ -3233,6 +3241,7 @@ apiRouter.delete('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest
 });
 
 apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, res) => {
+  res.locals.runtimeSnapshotHandled = true;
   const userId = req.user?.id || '';
   if (!rateLimit(`superadmin-agent:${userId}`, 20, 10 * 60 * 1000)) {
     return res.status(429).json({ code: 'AGENT_RATE_LIMITED', message: 'Too many agent requests. Try again later.' });
@@ -4051,6 +4060,7 @@ apiRouter.post('/admin/bootstrap/migrate', requireSuperAdmin, async (req: AuthRe
 
   await db.persistSuperAdminConfig();
   await db.persistRuntimeState();
+  res.locals.runtimeSnapshotHandled = true;
 
   res.json({
     success: true,
