@@ -87,6 +87,7 @@ function StaffChatRoom({ lang }: { lang: Language }) {
       } catch (err: any) {
         if (stopped) return;
         setLoading(false); setError(true);
+        setAdministrators(previous => previous?.map(administrator => ({ ...administrator, online: false })) || null);
         if (err.status === 401 || err.status === 403) { setDenied(true); setMessages([]); setSelfName(''); setAdministrators(null); return; }
         timer = setTimeout(refresh, 15000);
       }
