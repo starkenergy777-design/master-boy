@@ -4,7 +4,8 @@ export class StaffChatAccessError extends Error {}
 export class StaffChatConflictError extends Error {}
 export interface StaffChatMessage { id: string; senderName: string; body: string; createdAt: string }
 export interface StaffChatWindow { cycle: string; resetAt: string; serverNow: string }
-export interface StaffChatPage extends StaffChatWindow { selfName: string; messages: StaffChatMessage[]; hasMore: boolean }
+export interface StaffChatAdministrator { code: string; phone: string; online: boolean }
+export interface StaffChatPage extends StaffChatWindow { selfName: string; messages: StaffChatMessage[]; hasMore: boolean; administrators?: StaffChatAdministrator[] }
 const iso = (value: any) => value instanceof Date ? value.toISOString() : String(value);
 
 async function rotateStaffChat(client: PoolClient): Promise<StaffChatWindow> {
@@ -53,7 +54,7 @@ const message = (row: any): StaffChatMessage => ({
   createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
 });
 
-export async function readStaffChat(database: Pool, userId: string, after?: string, before?: string): Promise<StaffChatPage> {
+export async function readStaffChat(database: Pool, userId: string, after?: string, before?: string, onlineUsers: ReadonlySet<string> = new Set()): Promise<StaffChatPage> {
   const client = await database.connect();
   try {
     await client.query('BEGIN');
@@ -65,8 +66,16 @@ export async function readStaffChat(database: Pool, userId: string, after?: stri
          ${after ? 'WHERE id > $1' : before ? 'WHERE id < $1' : ''}
          ORDER BY id ${forward ? 'ASC' : 'DESC'} LIMIT 51`, after || before ? [after || before] : []);
     const rows = result.rows.slice(0, 50);
+    // The persisted identity determines access, never a client role flag/header.
+    // Deleted accounts lose their alias link and cannot expose an old phone.
+    const administrators = selfName === 'Master boy' ? (await client.query(
+      `SELECT a.code,u.id,u.phone,u.status FROM masterboy_staff.aliases a
+         JOIN public.users u ON u.id=a.user_id
+         WHERE 'ADMIN'=ANY(u.roles) AND NOT ('SUPER_ADMIN'=ANY(u.roles)) AND u.status<>'DELETED'
+         ORDER BY a.code`)).rows.map(row => ({ code: row.code, phone: row.phone, online: row.status === 'ACTIVE' && onlineUsers.has(row.id) })) : undefined;
     await client.query('COMMIT');
-    return { ...window, selfName, messages: (forward ? rows : rows.reverse()).map(message), hasMore: result.rows.length > 50 };
+    return { ...window, selfName, messages: (forward ? rows : rows.reverse()).map(message), hasMore: result.rows.length > 50,
+      ...(administrators ? { administrators } : {}) };
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }

@@ -3,9 +3,16 @@ import { ChevronDown, MessageCircle, Send } from 'lucide-react';
 import { api } from '../api.js';
 import { Language } from '../types.js';
 import { acceptStaffChatWindow, StaffChatDeadline, StaffChatWindow } from '../staffChatRetention.js';
+import { useStaffCabinetPresence } from '../staffCabinetPresence.js';
+import { StaffChatAdministrator, StaffChatAdministratorContact, StaffChatAdministrators } from './StaffChatAdministrators.js';
 
 interface Message { id: string; senderName: string; body: string; createdAt: string }
-interface Page extends StaffChatWindow { selfName: string; messages: Message[]; hasMore: boolean }
+interface Page extends StaffChatWindow { selfName: string; messages: Message[]; hasMore: boolean; administrators?: StaffChatAdministrator[] }
+const superAdminPrivacy = {
+  ka: 'ნომრები და კაბინეტში აქტიურობა მხოლოდ სუპერ ადმინისტრატორს უჩანს.',
+  ru: 'Номера и активность в кабинете видны только суперадминистратору.',
+  en: 'Phone numbers and cabinet activity are visible only to the superadministrator.',
+} as const;
 const copy = {
   ka: { title: 'ადმინისტრატორების საერთო ჩატი', identity: 'ჩატში შენი სახელი:', privacy: 'ადმინისტრატორები ჩანან მხოლოდ ციფრული კოდებით. პირადი მონაცემები მიმოწერაში არ გააზიაროთ.', empty: 'შეტყობინებები ჯერ არ არის.', placeholder: 'დაწერე შეტყობინება', send: 'გაგზავნა', older: 'წინა შეტყობინებები', error: 'ჩატი ვერ განახლდა. სცადე ხელახლა.', sendError: 'გაგზავნა ვერ დადასტურდა. სცადე ხელახლა.', retry: 'ხელახლა ცდა', loading: 'იტვირთება…', denied: 'ჩატზე წვდომა აღარ არის ხელმისაწვდომი.' },
   ru: { title: 'Общий чат администраторов', identity: 'Ваше имя в чате:', privacy: 'Администраторы видны только по цифровым кодам. Не публикуйте личные данные в переписке.', empty: 'Сообщений пока нет.', placeholder: 'Напишите сообщение', send: 'Отправить', older: 'Предыдущие сообщения', error: 'Не удалось обновить чат. Повторите попытку.', sendError: 'Отправка не подтверждена. Повторите попытку.', retry: 'Повторить', loading: 'Загрузка…', denied: 'Доступ к чату больше недоступен.' },
@@ -21,6 +28,7 @@ function StaffChatRoom({ lang }: { lang: Language }) {
   const t = copy[lang];
   const [messages, setMessages] = useState<Message[]>([]);
   const [selfName, setSelfName] = useState('');
+  const [administrators, setAdministrators] = useState<StaffChatAdministrator[] | null>(null);
   const [body, setBody] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -68,6 +76,7 @@ function StaffChatRoom({ lang }: { lang: Language }) {
         if (stopped) return;
         if (!applyWindow(page)) { timer = setTimeout(refresh, 1000); return; }
         setSelfName(page.selfName);
+        setAdministrators(page.administrators || null);
         if (!after) setHasOlder(page.hasMore);
         if (page.messages.length) {
           cursor.current = page.messages[page.messages.length - 1].id;
@@ -78,7 +87,7 @@ function StaffChatRoom({ lang }: { lang: Language }) {
       } catch (err: any) {
         if (stopped) return;
         setLoading(false); setError(true);
-        if (err.status === 401 || err.status === 403) { setDenied(true); setMessages([]); setSelfName(''); return; }
+        if (err.status === 401 || err.status === 403) { setDenied(true); setMessages([]); setSelfName(''); setAdministrators(null); return; }
         timer = setTimeout(refresh, 15000);
       }
     };
@@ -106,7 +115,7 @@ function StaffChatRoom({ lang }: { lang: Language }) {
       requestAnimationFrame(() => { if (alive.current && viewport) viewport.scrollTop += viewport.scrollHeight - oldHeight; });
     } catch (err: any) {
       if (alive.current) {
-        if (err.status === 401 || err.status === 403) { setDenied(true); setMessages([]); setSelfName(''); }
+        if (err.status === 401 || err.status === 403) { setDenied(true); setMessages([]); setSelfName(''); setAdministrators(null); }
         else setError(true);
       }
     } finally { if (alive.current) setOlderLoading(false); }
@@ -128,13 +137,14 @@ function StaffChatRoom({ lang }: { lang: Language }) {
       setBody(''); pending.current = null;
     } catch (err: any) {
       if (alive.current) {
-        if (err.status === 401 || err.status === 403) { setDenied(true); setMessages([]); setSelfName(''); }
+        if (err.status === 401 || err.status === 403) { setDenied(true); setMessages([]); setSelfName(''); setAdministrators(null); }
         else setSendError(true);
       }
     } finally { sendingRef.current = false; if (alive.current) setSending(false); }
   };
+  const administratorsByCode = new Map((administrators || []).map(administrator => [administrator.code, administrator] as const));
   return <div className="min-w-0 space-y-3 border-t border-slate-700 p-4">
-    <p className="text-xs text-slate-300">{t.privacy}</p>
+    <p className="text-xs text-slate-300">{administrators ? superAdminPrivacy[lang] : t.privacy}</p>
     {selfName && <p className="text-sm text-emerald-200">{t.identity} <strong>{selfName}</strong></p>}
     {denied ? <p role="alert" className="text-sm text-rose-200">{t.denied}</p> : <>
       {error && <p role="alert" className="text-sm text-rose-200">{t.error} <button type="button" onClick={() => setReload(value => value + 1)} className="underline">{t.retry}</button></p>}
@@ -142,13 +152,17 @@ function StaffChatRoom({ lang }: { lang: Language }) {
         className="h-72 min-w-0 space-y-3 overflow-y-auto rounded-xl bg-slate-950 p-3" aria-label={t.title}>
         {hasOlder && <button type="button" disabled={olderLoading} onClick={loadOlder} className="min-h-10 w-full rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">{olderLoading ? t.loading : t.older}</button>}
         {loading ? <p role="status" className="text-sm text-slate-400">{t.loading}</p> : messages.length === 0 && <p className="text-sm text-slate-400">{t.empty}</p>}
-        {messages.map(item => <article key={item.id} className={`min-w-0 rounded-xl border p-3 ${item.senderName === 'Master boy' ? 'border-amber-400/40 bg-amber-400/10' : 'border-slate-700 bg-slate-900'}`}>
+        {messages.map(item => {
+          const administrator = administratorsByCode.get(item.senderName);
+          return <article key={item.id} className={`min-w-0 rounded-xl border p-3 ${item.senderName === 'Master boy' ? 'border-amber-400/40 bg-amber-400/10' : 'border-slate-700 bg-slate-900'}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <strong className={item.senderName === 'Master boy' ? 'text-amber-200' : 'text-emerald-200'}>{item.senderName}</strong>
             <time dateTime={item.createdAt} className="text-slate-400">{new Date(item.createdAt).toLocaleString(lang === 'ka' ? 'ka-GE' : lang === 'ru' ? 'ru-RU' : 'en-GB')}</time>
           </div>
+          {administrator && <StaffChatAdministratorContact administrator={administrator} lang={lang} />}
           <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-100 [overflow-wrap:anywhere]">{item.body}</p>
-        </article>)}
+        </article>;
+        })}
       </div>
       <form onSubmit={send} className="space-y-2">
         <textarea aria-label={t.placeholder} placeholder={t.placeholder} value={body} onChange={event => setBody(event.target.value)} maxLength={2000} rows={3} disabled={sending || !selfName}
@@ -158,11 +172,13 @@ function StaffChatRoom({ lang }: { lang: Language }) {
         </div>
         {sendError && <p role="alert" className="text-sm text-rose-200">{t.sendError}</p>}
       </form>
+      {administrators && <StaffChatAdministrators administrators={administrators} lang={lang} />}
     </>}
   </div>;
 }
 
 export function StaffGroupChat({ lang }: { lang: Language }) {
+  useStaffCabinetPresence();
   const [open, setOpen] = useState(false);
   return <section className="min-w-0 rounded-2xl border border-emerald-400/30 bg-slate-900 text-slate-100">
     <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="staff-group-chat-panel" data-cabinet-tab="true" aria-pressed={open}
