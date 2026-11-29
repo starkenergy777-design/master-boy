@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, MessageCircle, Send } from 'lucide-react';
 import { api } from '../api.js';
 import { Language } from '../types.js';
+import { acceptStaffChatWindow, StaffChatDeadline, StaffChatWindow } from '../staffChatRetention.js';
 
 interface Message { id: string; senderName: string; body: string; createdAt: string }
-interface Page { selfName: string; messages: Message[]; hasMore: boolean }
+interface Page extends StaffChatWindow { selfName: string; messages: Message[]; hasMore: boolean }
 const copy = {
   ka: { title: 'ადმინისტრატორების საერთო ჩატი', identity: 'ჩატში შენი სახელი:', privacy: 'ადმინისტრატორები ჩანან მხოლოდ ციფრული კოდებით. პირადი მონაცემები მიმოწერაში არ გააზიაროთ.', empty: 'შეტყობინებები ჯერ არ არის.', placeholder: 'დაწერე შეტყობინება', send: 'გაგზავნა', older: 'წინა შეტყობინებები', error: 'ჩატი ვერ განახლდა. სცადე ხელახლა.', sendError: 'გაგზავნა ვერ დადასტურდა. სცადე ხელახლა.', retry: 'ხელახლა ცდა', loading: 'იტვირთება…', denied: 'ჩატზე წვდომა აღარ არის ხელმისაწვდომი.' },
   ru: { title: 'Общий чат администраторов', identity: 'Ваше имя в чате:', privacy: 'Администраторы видны только по цифровым кодам. Не публикуйте личные данные в переписке.', empty: 'Сообщений пока нет.', placeholder: 'Напишите сообщение', send: 'Отправить', older: 'Предыдущие сообщения', error: 'Не удалось обновить чат. Повторите попытку.', sendError: 'Отправка не подтверждена. Повторите попытку.', retry: 'Повторить', loading: 'Загрузка…', denied: 'Доступ к чату больше недоступен.' },
@@ -35,7 +36,25 @@ function StaffChatRoom({ lang }: { lang: Language }) {
   const scroll = useRef<HTMLDivElement>(null);
   const pending = useRef<{ body: string; requestId: string } | null>(null);
   const stickToBottom = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const chatWindow = useRef<StaffChatDeadline | null>(null);
+  const expiryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const applyWindow = (incoming: StaffChatWindow) => {
+    const next = acceptStaffChatWindow(chatWindow.current, incoming, performance.now());
+    if (!next) return false;
+    if (chatWindow.current?.cycle !== next.cycle) {
+      setMessages([]); setHasOlder(false); cursor.current = '';
+    }
+    chatWindow.current = next;
+    clearTimeout(expiryTimer.current);
+    expiryTimer.current = setTimeout(() => {
+      if (!alive.current) return;
+      setMessages([]); setHasOlder(false); setBody(''); setSendError(false);
+      cursor.current = ''; pending.current = null;
+      setReload(value => value + 1);
+    }, Math.max(0, next.deadline - performance.now()));
+    return true;
+  };
+  useEffect(() => { alive.current = true; return () => { alive.current = false; clearTimeout(expiryTimer.current); }; }, []);
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
@@ -47,6 +66,7 @@ function StaffChatRoom({ lang }: { lang: Language }) {
         const after = cursor.current;
         const page = await api.request<Page>('/admin/staff-chat' + (after ? `?after=${after}` : ''), { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
         if (stopped) return;
+        if (!applyWindow(page)) { timer = setTimeout(refresh, 1000); return; }
         setSelfName(page.selfName);
         if (!after) setHasOlder(page.hasMore);
         if (page.messages.length) {
@@ -77,6 +97,9 @@ function StaffChatRoom({ lang }: { lang: Language }) {
     try {
       const page = await api.request<Page>(`/admin/staff-chat?before=${messages[0].id}`, { signal: AbortSignal.timeout(15000) });
       if (!alive.current) return;
+      const changedCycle = chatWindow.current?.cycle !== page.cycle;
+      if (!applyWindow(page)) return;
+      if (changedCycle) { setReload(value => value + 1); return; }
       stickToBottom.current = false;
       setMessages(previous => mergeMessages(previous, page.messages));
       setHasOlder(page.hasMore); setError(false);
@@ -96,8 +119,9 @@ function StaffChatRoom({ lang }: { lang: Language }) {
     // A retry after a lost response reuses its key instead of posting twice.
     if (pending.current?.body !== text) pending.current = { body: text, requestId: crypto.randomUUID() };
     try {
-      const saved = await api.request<Message>('/admin/staff-chat', { method: 'POST', body: JSON.stringify(pending.current), signal: AbortSignal.timeout(15000) });
+      const saved = await api.request<Message & StaffChatWindow>('/admin/staff-chat', { method: 'POST', body: JSON.stringify(pending.current), signal: AbortSignal.timeout(15000) });
       if (!alive.current) return;
+      if (!applyWindow(saved)) return;
       stickToBottom.current = true;
       setMessages(previous => mergeMessages(previous, [saved]));
       // Only GET advances the polling cursor, so concurrent messages cannot be skipped.
