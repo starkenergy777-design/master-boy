@@ -456,8 +456,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-left transition-colors hover:border-amber-400/50 hover:bg-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
             >
               <span>
-                <span className="block text-xs font-bold text-slate-100">{securityText.phoneButton}</span>
-                <span className="mt-1 block text-[11px] text-slate-400">{securityText.currentPhone}: {currentUser.phone}</span>
+                <span className="block text-sm font-bold text-black">{securityText.phoneButton}</span>
+                <span className="mt-1 block text-xs text-black">{securityText.currentPhone}: {currentUser.phone}</span>
               </span>
               <PhoneCall className="h-4 w-4 shrink-0 text-amber-300" />
             </button>
@@ -467,7 +467,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               aria-expanded={credentialAction === 'password'}
               className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-left transition-colors hover:border-amber-400/50 hover:bg-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
             >
-              <span className="block text-xs font-bold text-slate-100">{securityText.passwordButton}</span>
+              <span className="block text-sm font-bold text-black">{securityText.passwordButton}</span>
               <Lock className="h-4 w-4 shrink-0 text-amber-300" />
             </button>
           </div>
