@@ -2,6 +2,7 @@ import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i
 import React, { useState, useEffect } from 'react';
 import { FinancialCasesAdmin } from './FinancialCasesAdmin.js';
 import { SuperAdminCraftsmanContact } from '../components/SuperAdminCraftsmanContact.js';
+import { StaffGroupChat } from '../components/StaffGroupChat.js';
 import { Shield, Users, DollarSign, BarChart3, FileText, AlertOctagon, Lock, Unlock, Trash2, Ban, CheckCircle, RefreshCw, X, PhoneCall, Search } from 'lucide-react';
 import { translations } from '../i18n.js';
 import { Language, User, Analytics, AiReport, AdminTop15Member } from '../types.js';
@@ -437,6 +438,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       </header>
 
+      <StaffGroupChat lang={lang} />
       <FinancialCasesAdmin lang={lang} />
 
       {isStaffAdmin && (

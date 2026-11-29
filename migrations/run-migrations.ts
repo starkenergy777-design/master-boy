@@ -80,6 +80,7 @@ async function runMigrations() {
     '018_payment_credentials_secret_name.sql',
     '019_deployment_writer_fence.sql',
     '020_top15_special_offers.sql',
+    '20261129092233_staff_group_chat.sql',
   ];
 
   // Verify all files exist
