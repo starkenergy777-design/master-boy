@@ -10,11 +10,12 @@ const [{ default: express }, { apiRouter }, { db }, { storage }, { durableApiRes
   import('../.audit-build/storage.js'), import('../.audit-build/deployment-lifecycle.js'),
 ]);
 const pg = await PGlite.create();
-let tail = Promise.resolve(), failInsert = false, snapshots = 0;
+let tail = Promise.resolve(), failInsert = false, failRetentionUpdate = false, snapshots = 0;
 async function connect() {
   const previous = tail; let release; tail = new Promise(resolve => { release = resolve; }); await previous;
   return { query: async (sql, args) => {
     if (failInsert && sql.includes('INSERT INTO masterboy_staff.messages')) throw Error('isolated failed write');
+    if (failRetentionUpdate && sql.includes('UPDATE masterboy_staff.retention SET')) throw Error('isolated cleanup failure');
     const result = await pg.query(sql, args);
     return { ...result, rowCount: result.affectedRows ?? result.rows.length };
   }, release };
@@ -52,6 +53,7 @@ try {
   }
   const originalUsers = JSON.stringify((await pg.query('SELECT * FROM public.users ORDER BY id')).rows);
   await pg.exec(await readFile(new URL('../migrations/20261129092233_staff_group_chat.sql', import.meta.url), 'utf8'));
+  await pg.exec(await readFile(new URL('../migrations/20261129094725_staff_chat_three_day_cleanup.sql', import.meta.url), 'utf8'));
   assert.equal(JSON.stringify((await pg.query('SELECT * FROM public.users ORDER BY id')).rows), originalUsers);
   const codes = (await pg.query('SELECT * FROM masterboy_staff.aliases')).rows;
   assert.equal(codes.length, 2); codes.forEach(row => assert.match(row.code, /^\d{6}$/));
@@ -73,7 +75,7 @@ try {
   const firstKey = randomUUID();
   const first = await post(people[1].id, '<script>untrusted text</script>', firstKey, { senderName: 'Master boy', userId: people[0].id, roles: ['SUPER_ADMIN'] });
   assert.equal(first.status, 201); assert.equal(first.data.senderName, adminCode);
-  assert.deepEqual(Object.keys(first.data).sort(), ['body', 'createdAt', 'id', 'senderName']);
+  assert.deepEqual(Object.keys(first.data).sort(), ['body', 'createdAt', 'cycle', 'id', 'resetAt', 'senderName', 'serverNow']);
   assert.equal((await post(people[1].id, '<script>untrusted text</script>', firstKey)).data.id, first.data.id);
   assert.equal((await post(people[1].id, 'changed body', firstKey)).status, 409);
   const master = await post(people[0].id, 'Welcome'); assert.equal(master.data.senderName, 'Master boy');
@@ -122,7 +124,7 @@ try {
   }
   await pg.exec('SET ROLE masterboy_app');
   assert.ok((await pg.query('SELECT id FROM masterboy_staff.messages LIMIT 1')).rows.length);
-  await assert.rejects(pg.query('DELETE FROM masterboy_staff.messages'), /permission denied/);
+  assert.equal((await pg.query("SELECT has_table_privilege(current_user,'masterboy_staff.messages','DELETE') AS cleanup_allowed")).rows[0].cleanup_allowed, true);
   await pg.query("DELETE FROM public.users WHERE id='new-admin'");
   assert.equal((await pg.query('SELECT user_id FROM masterboy_staff.aliases WHERE code=$1', [nextCode])).rows[0].user_id, null);
   await pg.exec('RESET ROLE');
@@ -134,6 +136,60 @@ try {
   for (let n = 0; n < 31; n++) last = await post(people[0].id, 'bounded burst');
   assert.equal(last.status, 429);
   pass('private schema, RLS/backend permissions, deletion cascade, deployment writer fence and per-user send throttling');
+
+  const usersBeforeCleanup = JSON.stringify((await pg.query('SELECT * FROM public.users ORDER BY id')).rows);
+  const aliasesBeforeCleanup = JSON.stringify((await pg.query('SELECT * FROM masterboy_staff.aliases ORDER BY code')).rows);
+  const initialWindow = await storage.cleanupStaffChat();
+  const countBeforeCleanup = (await pg.query('SELECT count(*)::int AS n FROM masterboy_staff.messages')).rows[0].n;
+  assert.ok(countBeforeCleanup > 0);
+  assert.equal((await storage.cleanupStaffChat()).cycle, initialWindow.cycle);
+  assert.equal((await pg.query('SELECT count(*)::int AS n FROM masterboy_staff.messages')).rows[0].n, countBeforeCleanup);
+  await pg.query("UPDATE masterboy_staff.retention SET reset_at=clock_timestamp()-interval '1 second'");
+  failRetentionUpdate = true;
+  await assert.rejects(storage.cleanupStaffChat(), /isolated cleanup failure/);
+  failRetentionUpdate = false;
+  assert.equal((await pg.query('SELECT count(*)::int AS n FROM masterboy_staff.messages')).rows[0].n, countBeforeCleanup);
+  assert.equal(String((await pg.query('SELECT cycle FROM masterboy_staff.retention')).rows[0].cycle), initialWindow.cycle);
+  const cleared = await storage.cleanupStaffChat();
+  assert.equal(BigInt(cleared.cycle), BigInt(initialWindow.cycle) + 1n);
+  assert.equal((await pg.query('SELECT count(*)::int AS n FROM masterboy_staff.messages')).rows[0].n, 0);
+  assert.equal(JSON.stringify((await pg.query('SELECT * FROM public.users ORDER BY id')).rows), usersBeforeCleanup);
+  assert.equal(JSON.stringify((await pg.query('SELECT * FROM masterboy_staff.aliases ORDER BY code')).rows), aliasesBeforeCleanup);
+  assert.ok(Date.parse(cleared.resetAt) - Date.parse(cleared.serverNow) > 71 * 3600000);
+  assert.equal((await storage.cleanupStaffChat()).resetAt, cleared.resetAt);
+  const afterClear = await storage.writeStaffChat(people[0].id, 'new cycle', randomUUID());
+  assert.equal(afterClear.cycle, cleared.cycle);
+  await pg.query("UPDATE masterboy_staff.retention SET reset_at=clock_timestamp()-interval '145 hours'");
+  const caughtUp = await storage.cleanupStaffChat();
+  assert.equal(BigInt(caughtUp.cycle), BigInt(cleared.cycle) + 3n);
+  assert.equal((await pg.query('SELECT count(*)::int AS n FROM masterboy_staff.messages')).rows[0].n, 0);
+  assert.ok(Date.parse(caughtUp.resetAt) - Date.parse(caughtUp.serverNow) > 70 * 3600000);
+  pass('full-room hard deletion, stable 72-hour schedule, no alias/account changes, no early clearing and catch-up after downtime');
+
+  await storage.writeStaffChat(people[0].id, 'old window', randomUUID());
+  await pg.query("UPDATE masterboy_staff.retention SET reset_at=clock_timestamp()-interval '1 second'");
+  const readCleared = await request(people[0].id);
+  assert.equal(readCleared.status, 200); assert.deepEqual(readCleared.data.messages, []);
+  assert.ok(BigInt(readCleared.data.cycle) > BigInt(caughtUp.cycle));
+  await storage.writeStaffChat(people[0].id, 'before write cleanup', randomUUID());
+  await pg.query("UPDATE masterboy_staff.retention SET reset_at=clock_timestamp()-interval '1 second'");
+  const newMessage = await storage.writeStaffChat(people[0].id, 'after write cleanup', randomUUID());
+  const remaining = (await request(people[0].id)).data.messages;
+  assert.equal(remaining.length, 1); assert.equal(remaining[0].id, newMessage.id);
+  assert.equal(remaining[0].body, 'after write cleanup');
+  await pg.query("UPDATE masterboy_staff.retention SET reset_at=clock_timestamp()-interval '1 second'");
+  await Promise.all([storage.cleanupStaffChat(), storage.writeStaffChat(people[0].id, 'concurrent new cycle', randomUUID())]);
+  assert.equal((await request(people[0].id)).data.messages.length, 1);
+  for (const role of ['anon', 'authenticated']) {
+    await pg.exec(`SET ROLE ${role}`);
+    await assert.rejects(pg.query('SELECT * FROM masterboy_staff.retention'), /permission denied/);
+    await pg.exec('RESET ROLE');
+  }
+  await pg.exec("UPDATE masterboy_deploy.writer_control SET enforced=true,writer_token='11111111-1111-4111-8111-111111111111'; SET ROLE masterboy_app");
+  await assert.rejects(pg.query('DELETE FROM masterboy_staff.messages'), /DEPLOYMENT_WRITER_RETIRED/);
+  await assert.rejects(pg.query('UPDATE masterboy_staff.retention SET cycle=cycle+1'), /DEPLOYMENT_WRITER_RETIRED/);
+  await pg.exec('RESET ROLE');
+  pass('read/write expiry checks, safe concurrent send/cleanup, private schedule and fenced deletion');
 } finally {
   if (server) await new Promise(resolve => server.close(resolve));
   await pg.close();

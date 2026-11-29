@@ -81,6 +81,7 @@ async function runMigrations() {
     '019_deployment_writer_fence.sql',
     '020_top15_special_offers.sql',
     '20261129092233_staff_group_chat.sql',
+    '20261129094725_staff_chat_three_day_cleanup.sql',
   ];
 
   // Verify all files exist

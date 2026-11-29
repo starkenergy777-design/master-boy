@@ -11,6 +11,7 @@ import { seoRouter } from './server/seo.js';
 import { reconcilePendingBogOrders } from './server/bog-checkout-flow.js';
 import { durableApiResponses, installGracefulShutdown } from './server/deployment-lifecycle.js';
 import { isDeploymentHandoff } from './server/deployment-safety.js';
+import { startStaffChatRetention } from './server/staff-chat-retention.js';
 
 dotenv.config();
 
@@ -161,16 +162,18 @@ async function startServer() {
     }).finally(() => { reconciliation = undefined; });
   }, 60_000);
   pendingPayments.unref();
+  const staffChatRetention = startStaffChatRetention(() => storage.cleanupStaffChat());
+  server.on('close', () => staffChatRetention.stop());
   server.on('close', () => clearInterval(pendingPayments));
 
   const shutdown = installGracefulShutdown({
     stopAdmission: () => { draining = true; storage.stopWriteAdmission(); },
-    stopWorkers: () => clearInterval(pendingPayments),
+    stopWorkers: () => { clearInterval(pendingPayments); staffChatRetention.stop(); },
     closeServer: () => new Promise<void>((resolve, reject) => {
       server.close(error => error ? reject(error) : resolve());
       server.closeIdleConnections();
     }),
-    closeStorage: async () => { await reconciliation; await storage.close(); },
+    closeStorage: async () => { await reconciliation; await staffChatRetention.done(); await storage.close(); },
   });
   const terminate = () => {
     // Render's default forced shutdown is 30 seconds. Completed responses are
