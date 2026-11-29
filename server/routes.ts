@@ -7,6 +7,7 @@ import { quoteTop15 } from './top15-pricing.js';
 import { platformInformationHandler } from './platformInformation.js';
 import { storage } from './storage.js';
 import { StaffChatAccessError, StaffChatConflictError } from './staff-chat.js';
+import { StaffCabinetPresence } from './staff-chat-presence.js';
 import { BankApiError, verifyBogCallback, verifyBogCredentials } from './bank-gateway.js';
 import { BogCheckoutError, checkoutResponse, findPendingBogOrder, hasPendingBogRegistration, isBogCheckoutAvailable, openBogCheckout, reconcileBogPayment, registrationProofHash } from './bog-checkout-flow.js';
 import { coversTop15Term, FINANCIAL_TERMS_VERSION, unusedTimeRefundMinor } from './financial.js';
@@ -3198,13 +3199,28 @@ apiRouter.get('/admin/audit-log', requireAdmin, (req, res) => {
 });
 
 // Superadmin-only AI helper. Settings and conversation history stay in the private server_secrets store.
-// Staff authors are always assigned by the server; no user IDs or phones leave these routes.
+// Staff authors are server-assigned; only the persisted superadmin sees the directory.
+const staffCabinetPresence = new StaffCabinetPresence();
+apiRouter.post('/admin/staff-chat/presence', (_req, res, next) => {
+  res.locals.runtimeSnapshotHandled = true;
+  res.set('Cache-Control', 'no-store');
+  next();
+}, requireAdmin, (req: AuthRequest, res) => {
+  const { viewId, visible } = req.body || {};
+  if (typeof viewId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(viewId) || typeof visible !== 'boolean') {
+    return res.status(400).json({ code: 'INVALID_CABINET_PRESENCE' });
+  }
+  if (!rateLimit(`staff-presence:${req.sessionToken!}`, 120, 60_000)) return res.status(429).json({ code: 'STAFF_PRESENCE_RATE_LIMIT' });
+  staffCabinetPresence.update(req.sessionToken!, viewId, visible);
+  res.json({ ok: true });
+});
 apiRouter.get('/admin/staff-chat', requireAdmin, async (req: AuthRequest, res) => {
   res.set('Cache-Control', 'no-store');
   const { after, before } = req.query;
   const validCursor = (value: unknown) => value === undefined || (typeof value === 'string' && /^[1-9][0-9]{0,17}$/.test(value));
   if (!validCursor(after) || !validCursor(before) || (after && before)) return res.status(400).json({ code: 'INVALID_CHAT_CURSOR' });
-  try { res.json(await storage.readStaffChat(req.user!.id, after as string | undefined, before as string | undefined)); }
+  try { res.json(await storage.readStaffChat(req.user!.id, after as string | undefined, before as string | undefined,
+    staffCabinetPresence.onlineUsers(db.sessions, SESSION_TTL_MS))); }
   catch (error) {
     res.status(error instanceof StaffChatAccessError ? 403 : 503).json({ code: 'STAFF_CHAT_UNAVAILABLE' });
   }

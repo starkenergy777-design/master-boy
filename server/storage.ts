@@ -157,8 +157,8 @@ export class StorageService {
   stopWriteAdmission() { this.deploymentWriter.stopAdmission(); }
   isDeploymentWriterClaimed() { return this.deploymentWriter.isClaimed(); }
 
-  readStaffChat(userId: string, after?: string, before?: string) {
-    return readStaffChat(this.db(), userId, after, before);
+  readStaffChat(userId: string, after?: string, before?: string, onlineUsers?: ReadonlySet<string>) {
+    return readStaffChat(this.db(), userId, after, before, onlineUsers);
   }
   cleanupStaffChat() { return cleanupStaffChat(this.db()); }
   writeStaffChat(userId: string, body: string, requestId: string) {
