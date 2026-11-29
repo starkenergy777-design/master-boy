@@ -9,6 +9,7 @@ import {
   Cpu,
   Building2,
   Smartphone,
+  PhoneCall,
   CheckCircle,
   AlertCircle,
   Link,
@@ -171,7 +172,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       remove: 'ადმინისტრატორის წაშლა', confirmRemove: 'გაუუქმდეს ადმინისტრატორის წვდომა ამ ნომერს?', removed: 'ადმინისტრატორი წაიშალა.', removeError: 'წაშლა ვერ მოხერხდა.',
       title: 'ადმინისტრატორების მართვა',
       description: 'შექმენი ადმინისტრატორის ანგარიში, მიუთითე უნიკალური ტელეფონის ნომერი და კომპანიის წილში მისი პროცენტი.',
-      create: 'ადმინისტრატორის შექმნა', hide: 'ფორმის დახურვა', phone: 'ტელეფონის ნომერი',
+      create: 'ადმინისტრატორის შექმნა', hide: 'ფორმის დახურვა', phone: 'ტელეფონის ნომერი', call: 'დარეკვა',
       password: 'პაროლი (მინიმუმ 12 სიმბოლო)', share: 'კომპანიის წილი (%)', save: 'შენახვა', cancel: 'გაუქმება',
       empty: 'ადმინისტრატორები ჯერ არ არის დამატებული.',
       locked: 'კონფიგურაციის ჩაკეტვის დროს ადმინისტრატორის შექმნა მიუწვდომელია.',
@@ -186,7 +187,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       remove: 'Удалить администратора', confirmRemove: 'Отозвать права администратора у этого номера?', removed: 'Администратор удалён.', removeError: 'Не удалось удалить администратора.',
       title: 'Управление администраторами',
       description: 'Создайте учетную запись администратора, укажите уникальный номер телефона и его долю в компании.',
-      create: 'Создать администратора', hide: 'Закрыть форму', phone: 'Номер телефона',
+      create: 'Создать администратора', hide: 'Закрыть форму', phone: 'Номер телефона', call: 'Позвонить',
       password: 'Пароль (не менее 12 символов)', share: 'Доля компании (%)', save: 'Сохранить', cancel: 'Отмена',
       empty: 'Администраторы пока не добавлены.',
       locked: 'Создание администратора недоступно, пока настройки заблокированы.',
@@ -201,7 +202,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       remove: 'Delete administrator', confirmRemove: 'Remove administrator access for this number?', removed: 'Administrator removed.', removeError: 'Could not remove administrator.',
       title: 'Administrator management',
       description: 'Create an administrator account with a unique phone number and its percentage share of the company.',
-      create: 'Create administrator', hide: 'Close form', phone: 'Phone number',
+      create: 'Create administrator', hide: 'Close form', phone: 'Phone number', call: 'Call',
       password: 'Password (at least 12 characters)', share: 'Company share (%)', save: 'Save', cancel: 'Cancel',
       empty: 'No administrators have been added yet.',
       locked: 'Administrator creation is unavailable while configuration is locked.',
@@ -1021,11 +1022,16 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           ) : (
             <div className="grid grid-cols-1 gap-2 @min-[640px]/superadmin:grid-cols-2 @min-[1280px]/superadmin:grid-cols-3">
               {managedAdmins.map(admin => (
-                <div key={admin.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-3">
-                  <span className="min-w-0 truncate text-sm font-semibold text-slate-200">{admin.phone}</span>
+                <div key={admin.id} className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-3">
+                  <span dir="ltr" className="w-full break-all text-sm font-semibold text-slate-200">{admin.phone}</span>
                   <span className="shrink-0 rounded-full border border-cyan-300/20 bg-cyan-300/5 px-2.5 py-1 text-xs font-bold text-cyan-100">
                     {typeof admin.adminSharePercent === 'number' ? String(admin.adminSharePercent) + '%' : adminCopy.notAssigned}
                   </span>
+                  <a href={`tel:${admin.phone}`} aria-label={`${adminCopy.call}: ${admin.phone}`}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-emerald-800 bg-emerald-950/80 px-2 py-2 text-xs font-semibold text-emerald-400 transition-colors hover:bg-emerald-900">
+                    <PhoneCall aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    {adminCopy.call}
+                  </a>
                   {admin.id !== currentUser.id && !admin.roles.includes('SUPER_ADMIN') && (
                     <button type="button" disabled={adminSaving || configLock.locked}
                       onClick={() => removeAdmin(admin)}
