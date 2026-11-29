@@ -6,6 +6,7 @@ import { activateFreeOffer, activeTop15Offer, changeTop15OfferStatus, listTop15O
 import { quoteTop15 } from './top15-pricing.js';
 import { platformInformationHandler } from './platformInformation.js';
 import { storage } from './storage.js';
+import { StaffChatAccessError, StaffChatConflictError } from './staff-chat.js';
 import { BankApiError, verifyBogCallback, verifyBogCredentials } from './bank-gateway.js';
 import { BogCheckoutError, checkoutResponse, findPendingBogOrder, hasPendingBogRegistration, isBogCheckoutAvailable, openBogCheckout, reconcileBogPayment, registrationProofHash } from './bog-checkout-flow.js';
 import { coversTop15Term, FINANCIAL_TERMS_VERSION, unusedTimeRefundMinor } from './financial.js';
@@ -3197,6 +3198,33 @@ apiRouter.get('/admin/audit-log', requireAdmin, (req, res) => {
 });
 
 // Superadmin-only AI helper. Settings and conversation history stay in the private server_secrets store.
+// Staff authors are always assigned by the server; no user IDs or phones leave these routes.
+apiRouter.get('/admin/staff-chat', requireAdmin, async (req: AuthRequest, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { after, before } = req.query;
+  const validCursor = (value: unknown) => value === undefined || (typeof value === 'string' && /^[1-9][0-9]{0,17}$/.test(value));
+  if (!validCursor(after) || !validCursor(before) || (after && before)) return res.status(400).json({ code: 'INVALID_CHAT_CURSOR' });
+  try { res.json(await storage.readStaffChat(req.user!.id, after as string | undefined, before as string | undefined)); }
+  catch (error) {
+    res.status(error instanceof StaffChatAccessError ? 403 : 503).json({ code: 'STAFF_CHAT_UNAVAILABLE' });
+  }
+});
+apiRouter.post('/admin/staff-chat', requireAdmin, async (req: AuthRequest, res) => {
+  res.locals.runtimeSnapshotHandled = true;
+  res.set('Cache-Control', 'no-store');
+  const { body, requestId } = req.body || {};
+  if (typeof body !== 'string' || !body.trim() || body.length > 2000 ||
+      typeof requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+    return res.status(400).json({ code: 'INVALID_CHAT_MESSAGE' });
+  }
+  if (!rateLimit(`staff-chat:${req.user!.id}`, 30, 60 * 1000)) return res.status(429).json({ code: 'STAFF_CHAT_RATE_LIMIT' });
+  try { res.status(201).json(await storage.writeStaffChat(req.user!.id, body.trim(), requestId)); }
+  catch (error) {
+    res.status(error instanceof StaffChatAccessError ? 403 : error instanceof StaffChatConflictError ? 409 : 503)
+      .json({ code: 'STAFF_CHAT_UNAVAILABLE' });
+  }
+});
+
 apiRouter.get('/admin/agent', requireSuperAdmin, async (_req, res) => {
   try {
     res.json(await storage.loadSuperAdminAgentSettings());

@@ -4,6 +4,7 @@ import { sortProfessionsByDemand } from './professionOrder.js';
 import { decryptPaymentCredentials, encryptPaymentCredentials, PaymentCredentialKeyError, separatePaymentCredentials } from './payment-credentials.js';
 import type { PaymentIntent } from './types.js';
 import { DeploymentWriter } from './deployment-safety.js';
+import { readStaffChat, writeStaffChat } from './staff-chat.js';
 import { assertTop15Capacity, claimPaidOffer, completeOfferUse, lockTop15Category, Top15OfferError } from './top15-offers.js';
 
 export type AiProvider = 'gemini' | 'openai';
@@ -155,6 +156,13 @@ export class StorageService {
 
   stopWriteAdmission() { this.deploymentWriter.stopAdmission(); }
   isDeploymentWriterClaimed() { return this.deploymentWriter.isClaimed(); }
+
+  readStaffChat(userId: string, after?: string, before?: string) {
+    return readStaffChat(this.db(), userId, after, before);
+  }
+  writeStaffChat(userId: string, body: string, requestId: string) {
+    return writeStaffChat(this.db(), userId, body, requestId);
+  }
 
   async listFinancialCases(craftsmanId?: string): Promise<any[]> {
     const result = craftsmanId
