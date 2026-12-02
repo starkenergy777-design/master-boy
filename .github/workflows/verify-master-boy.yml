@@ -19,6 +19,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - run: node --test scripts/test-desktop-mode.mjs
       - run: npm run audit
       - run: node scripts/test-staff-group-chat.mjs
       - run: npx tsx --test server/staff-chat-retention.test.ts
