@@ -19,6 +19,24 @@
 .mb-home-account-body .mb-login form > button[type="submit"] { padding-top: 10px; padding-bottom: 10px; }
 .mb-home-account-register { width: 100%; max-width: 900px; margin-inline: auto; }
 .mb-home-information { flex-shrink: 0; }
+.mb-home-details-container { flex-shrink: 0; margin-top: 8px; }
+.mb-home-details-container[hidden] { display: none; }
+.mb-home-details > div { border-radius: 12px; padding: 10px 12px; }
+.mb-home-contact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mb-home-contact > * { margin: 0; }
+.mb-home-contact h3 { flex-basis: 100%; }
+.mb-home-contact > a, .mb-home-contact > div { padding: 0; border: 0; background: transparent; font-size: 11px; }
+.mb-home-information { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 8px; }
+.mb-home-information > a, .mb-home-information > button { flex: 1 1 200px; margin: 0; }
+.mb-home-share { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.mb-home-share > * { margin: 0; }
+.mb-home-share .mb-share-description, .mb-home-share .mb-share-link-row input { display: none; }
+.mb-home-share .mb-share-link-row { display: contents; }
+.mb-home-share button { min-width: 0; padding: 8px 6px; font-size: 11px; }
+.mb-home-share [data-share-instructions] { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 85; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 48px); overflow-y: auto; margin: 0; padding: 38px 14px 14px; box-shadow: 0 10px 30px rgb(0 0 0 / 30%); }
+.mb-home-share button.mb-share-close { position: absolute; width: 28px; height: 28px; min-height: 28px; padding: 0; font-size: 20px; }
+.mb-home-share > p[role="status"] { grid-column: 1 / -1; }
+.mb-home-share:has(> p[role="status"]) input { display: block; grid-column: 1 / -1; width: 100%; }
 @media (max-width: 480px) {
   .mb-home-account-trigger { gap: 4px; padding: 8px 6px; font-size: 12px; line-height: 1.4; }
   .mb-home-account-trigger svg { display: none; }

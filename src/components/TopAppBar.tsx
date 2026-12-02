@@ -103,11 +103,6 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
           title: lang === 'ka' ? 'სარეკლამო კაბინეტი' : lang === 'ru' ? 'Рекламный кабинет' : 'Ad Partner Portal',
           subtitle: lang === 'ka' ? 'ბანერის მართვა და გადახდა' : 'Banner Management',
         };
-      case 'settings':
-        return {
-          title: t.settings,
-          subtitle: lang === 'ka' ? 'ენები და პროფილი' : lang === 'ru' ? 'Язык и профиль' : 'Languages & Profile',
-        };
       default:
         return { title: 'MASTER_BOY' };
     }

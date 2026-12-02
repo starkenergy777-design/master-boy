@@ -220,6 +220,7 @@
   .mb-application .mb-site-frame:has([data-screen="main"]) .mb-navbar { top: 52px; height: 44px; min-height: 44px; padding: 4px max(24px, calc((100vw - 1280px) / 2)); }
   .mb-site-frame:has([data-screen="main"]) .mb-navbar button { min-height: 34px; padding: 6px 14px; }
   .mb-application .mb-screen-viewport[data-screen="main"] { flex: none; height: calc(100dvh - 96px); min-height: 0; width: min(1280px, calc(100% - 48px)); padding: 12px 0; }
+  .mb-application .mb-site-frame:not(:has(.mb-navbar)) .mb-screen-viewport[data-screen="main"] { height: calc(100dvh - 52px); }
   .mb-site-frame .mb-home { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 10px; }
   .mb-site-frame .mb-home-hero { min-height: 0; padding: 16px 24px; gap: 28px; grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr); }
   .mb-site-frame .mb-home-hero > * { margin-block: 0; }
@@ -247,8 +248,15 @@
   .mb-site-frame .mb-home-account-login .mb-login form > button { grid-column: 1 / -1; }
   .mb-site-frame .mb-home-information { margin: 0; }
   .mb-site-frame .mb-home-information > a { width: fit-content; margin: 0; min-height: 32px; padding: 6px 14px; font-size: 12px; line-height: 18px; border-color: #d8c390; background: #fff; color: #76561f; }
+  .mb-site-frame .mb-home-details-container { margin: 0; }
+  .mb-site-frame .mb-home-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mb-site-frame .mb-home-details > div { padding: 10px 14px; }
+  .mb-site-frame .mb-home-details h3 { font-size: 10px; }
+  .mb-site-frame .mb-home-about li { font-size: 11px; line-height: 1.4; }
+  .mb-site-frame .mb-home-about ul > * + * { margin-top: 4px; }
+  .mb-site-frame .mb-home-information { padding: 0; gap: 8px; }
+  .mb-site-frame .mb-home-information > a, .mb-site-frame .mb-home-terms { flex: 0 1 auto; margin: 0; min-height: 32px; padding: 6px 14px; font-size: 11px; line-height: 18px; border-color: #d8c390; background: #fff; color: #76561f; }
 
-  .mb-site-frame .mb-settings-share { display: none; }
   .mb-site-frame .mb-home-share { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 430px; margin-top: 16px; padding: 0; border: 0; background: transparent; }
   .mb-site-frame .mb-home-share > * { margin-block: 0; }
   .mb-home-share .mb-share-description, .mb-home-share .mb-share-link-row input { display: none; }

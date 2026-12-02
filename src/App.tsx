@@ -13,7 +13,7 @@ import { Top15Screen } from './screens/Top15Screen.js';
 import { SupportChatScreen } from './screens/SupportChatScreen.js';
 import { AdminDashboard } from './screens/AdminDashboard.js';
 import { SuperAdminScreen } from './screens/SuperAdminScreen.js';
-import { SettingsScreen } from './screens/SettingsScreen.js';
+import { HomeInformationPanel } from './components/HomeInformationPanel.js';
 import { AdPartnerScreen } from './screens/AdPartnerScreen.js';
 import { FinancialTermsScreen } from './screens/FinancialTermsScreen.js';
 import { PlatformInformationScreen } from './screens/PlatformInformationScreen.js';
@@ -36,7 +36,6 @@ type ScreenName =
   | 'admin'
   | 'superadmin'
   | 'adpartner'
-  | 'settings'
   | 'financial-terms'
   | 'platform-info';
 
@@ -222,8 +221,6 @@ export default function App() {
       } else {
         pushScreen('dashboard', 'craftsman');
       }
-    } else if (tab === 'settings') {
-      pushScreen('settings', 'settings');
     }
   };
 
@@ -322,6 +319,8 @@ export default function App() {
               onOpenPlatformInformation={() => pushScreen('platform-info', 'search')}
               onSelectCraftsman={handleSelectCraftsman}
               accountOpen={homeAccountMode !== null}
+              onOpenFinancialTerms={() => pushScreen('financial-terms', 'search')}
+              informationPanel={<HomeInformationPanel lang={lang} />}
               accountPanel={
                 <HomeAccountPanel
                   lang={lang}
@@ -330,6 +329,7 @@ export default function App() {
                   onLogin={() => pushScreen('login', 'craftsman')}
                   onRegister={() => pushScreen('wizard', 'craftsman')}
                   onCabinet={() => handleTabChange('craftsman')}
+                  onLogout={handleLogout}
                   onClose={goHome}
                 >
                   {activeScreen === 'login' && <LoginScreen lang={lang} onBack={goBack} onLoginSuccess={handleLoginSuccess} />}
@@ -424,27 +424,17 @@ export default function App() {
             />
           )}
 
-          {activeScreen === 'settings' && (
-            <SettingsScreen
-              lang={lang}
-              onOpenFinancialTerms={() => pushScreen('financial-terms', 'settings')}
-              onLanguageChange={handleLanguageChange}
-              currentUser={currentUser}
-              onLogout={handleLogout}
-              onBack={goBack}
-            />
-          )}
           {activeScreen === 'platform-info' && <PlatformInformationScreen lang={lang} onBack={goBack} />}
           {activeScreen === 'financial-terms' && <FinancialTermsScreen lang={lang} onBack={goBack} />}
         </div>
 
         {/* Global Bottom Navigation Bar */}
-        <Navbar
+        {!isHomeSurface && <Navbar
           currentTab={currentTab}
           onTabChange={handleTabChange}
           lang={lang}
           currentUser={currentUser}
-        />
+        />}
       {currentUser?.roles.includes('CRAFTSMAN') && <FinancialTermsGate key={currentUser.id} lang={lang} onExit={handleLogout} />}
       {bogOrderId && <BogPaymentReturn id={bogOrderId} lang={lang} onClose={() => setBogOrderId(null)} onCabinet={() => { setBogOrderId(null); handleTabChange('craftsman'); }} />}
 
