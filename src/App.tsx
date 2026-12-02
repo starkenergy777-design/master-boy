@@ -3,6 +3,7 @@ import { AndroidFrame } from './components/AndroidFrame.js';
 import { TopAppBar } from './components/TopAppBar.js';
 import { Navbar, NavTab } from './components/Navbar.js';
 import { MainScreen } from './screens/MainScreen.js';
+import { HomeAccountPanel } from './components/HomeAccountPanel.js';
 import { SearchResultsScreen } from './screens/SearchResultsScreen.js';
 import { CraftsmanDetailScreen } from './screens/CraftsmanDetailScreen.js';
 import { LoginScreen } from './screens/LoginScreen.js';
@@ -67,6 +68,8 @@ export default function App() {
   const [selectedCityId, setSelectedCityId] = useState<string | undefined>(publicPage.cityId);
   const [selectedProfessionId, setSelectedProfessionId] = useState<string | undefined>(publicPage.professionId);
   const [selectedCraftsman, setSelectedCraftsman] = useState<CraftsmanPublic | null>(publicPage.craftsman || null);
+  const isHomeSurface = activeScreen === 'main' || activeScreen === 'login' || activeScreen === 'wizard';
+  const homeAccountMode = activeScreen === 'login' ? 'login' : activeScreen === 'wizard' ? 'register' : null;
 
   useEffect(() => {
     const publicPath = activeScreen === 'detail' && selectedCraftsman
@@ -288,7 +291,7 @@ export default function App() {
       <div className="mb-app-layout flex-1 flex flex-col justify-between overflow-hidden relative">
         {/* Universal Sticky Top App Bar with Back Button (§User Request) */}
         <TopAppBar
-          currentScreen={activeScreen}
+          currentScreen={isHomeSurface ? 'main' : activeScreen}
           lang={lang}
           onLanguageChange={handleLanguageChange}
           onBack={goBack}
@@ -311,13 +314,37 @@ export default function App() {
         />
 
         {/* Dynamic Screen Viewport Container */}
-        <div data-screen={activeScreen} className="mb-screen-viewport flex-1 flex flex-col overflow-y-auto scrollbar-thin">
-          {activeScreen === 'main' && (
+        <div data-screen={isHomeSurface ? 'main' : activeScreen} data-home-account={homeAccountMode || undefined} className="mb-screen-viewport flex-1 flex flex-col overflow-y-auto scrollbar-thin">
+          {isHomeSurface && (
             <MainScreen
               lang={lang}
               onSearch={handleSearch}
               onOpenPlatformInformation={() => pushScreen('platform-info', 'search')}
               onSelectCraftsman={handleSelectCraftsman}
+              accountOpen={homeAccountMode !== null}
+              accountPanel={
+                <HomeAccountPanel
+                  lang={lang}
+                  mode={homeAccountMode}
+                  signedIn={!!currentUser}
+                  onLogin={() => pushScreen('login', 'craftsman')}
+                  onRegister={() => pushScreen('wizard', 'craftsman')}
+                  onCabinet={() => handleTabChange('craftsman')}
+                  onClose={goHome}
+                >
+                  {activeScreen === 'login' && <LoginScreen lang={lang} onBack={goBack} onLoginSuccess={handleLoginSuccess} />}
+                  {activeScreen === 'wizard' && (
+                    <RegistrationWizard
+                      lang={lang}
+                      onOpenFinancialTerms={() => pushScreen('financial-terms', 'craftsman')}
+                      step={wizardStep}
+                      onStepChange={setWizardStep}
+                      onCancel={goBack}
+                      onComplete={async () => { const user = await api.getMe(); setCurrentUser(user); pushScreen('dashboard', 'craftsman'); }}
+                    />
+                  )}
+                </HomeAccountPanel>
+              }
             />
           )}
 
@@ -338,26 +365,6 @@ export default function App() {
               lang={lang}
               onBack={goBack}
               onCall={handleCall}
-            />
-          )}
-
-          {activeScreen === 'login' && (
-            <LoginScreen
-              lang={lang}
-              onBack={goBack}
-              onLoginSuccess={handleLoginSuccess}
-              onOpenRegister={() => pushScreen('wizard', 'craftsman')}
-            />
-          )}
-
-          {activeScreen === 'wizard' && (
-            <RegistrationWizard
-              lang={lang}
-              onOpenFinancialTerms={() => pushScreen('financial-terms', 'craftsman')}
-              step={wizardStep}
-              onStepChange={setWizardStep}
-              onCancel={goBack}
-              onComplete={async () => { const user = await api.getMe(); setCurrentUser(user); pushScreen('dashboard', 'craftsman'); }}
             />
           )}
 

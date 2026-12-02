@@ -2,7 +2,7 @@ import { formatLocalizedDate, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
 import { UserCheck, Star, MessageSquare, Settings, Eye, EyeOff, Plus, Clock, LogOut, CheckCircle2, AlertTriangle, ShieldAlert, CreditCard, RefreshCw, X, AlertCircle, Trash2, Camera } from 'lucide-react';
 import { translations } from '../i18n.js';
-import { Language, User, Top15Membership, CraftsmanListingInfo, AdvertisementPublic } from '../types.js';
+import { Language, User, Top15Membership, CraftsmanListingInfo } from '../types.js';
 import { api } from '../api.js';
 import { photoPreviewUrl } from '../photo-url.js';
 import { redirectToBog } from '../bogCheckout.js';
@@ -34,7 +34,6 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   const [updating, setUpdating] = useState(false);
   const [activeTab, setActiveTab] = useState<'profile' | 'top15'>('profile');
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
-  const [activeAd, setActiveAd] = useState<AdvertisementPublic | null>(null);
   const [merchantDisclosure, setMerchantDisclosure] = useState<any>(null);
   const [top15Price, setTop15Price] = useState<{ amountMinor: number; currency: string; specialOffer?: import('../../server/types.js').Top15OfferSnapshot|null } | null>(null);
   const [top15PriceLoading, setTop15PriceLoading] = useState(true);
@@ -141,17 +140,15 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     try {
       setProfileLoadError('');
       setLoading(true);
-      const [resProfile, resMemberships, resListing, provList, resAd, resMerchant, pending] = await Promise.all([
+      const [resProfile, resMemberships, resListing, provList, resMerchant, pending] = await Promise.all([
         api.getMyCraftsman(),
         api.getMyMemberships(),
         api.getCraftsmanListing().catch(() => null),
         api.getPaymentProviders().catch(() => []),
-        api.getActiveAd().catch(() => ({ ad: null })),
         api.getMerchantDisclosure().catch(() => null),
         api.getPendingBogPayments().catch(() => []),
       ]);
       setCraftsman(resProfile.craftsman);
-      setActiveAd(resAd?.ad || null);
       setMerchantDisclosure(resMerchant);
       setMemberships(resMemberships);
       setPaymentProviders(Array.isArray(provList) ? provList : []);
@@ -406,26 +403,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         {order.kind === 'TOP15' ? 'Top 15' : lang === 'ka' ? 'პროფილის განთავსება' : lang === 'ru' ? 'Размещение профиля' : 'Profile listing'} · {lang === 'ka' ? 'გადახდის მდგომარეობა' : lang === 'ru' ? 'Статус оплаты' : 'Payment status'}
       </a>)}
 
-      {activeAd && activeAd.company_name && activeAd.image_url && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-          <div className="px-3 py-2 bg-slate-950/95 border-b border-slate-800 flex items-center justify-between">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-[9px] font-black uppercase tracking-wider text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                {lang === 'ka' ? 'რეკლამა' : lang === 'ru' ? 'Реклама' : 'Sponsored'}
-              </span>
-              <span className="text-xs font-bold text-white truncate">{activeAd.company_name}</span>
-            </div>
-          </div>
-          <a
-            href={activeAd.target_url || '#'}
-            target={activeAd.target_url ? '_blank' : undefined}
-            rel="noopener noreferrer"
-            className="block w-full aspect-[16/6] bg-slate-950 overflow-hidden"
-          >
-            <img src={activeAd.image_url} alt={activeAd.company_name} className="w-full h-full object-cover" loading="lazy" />
-          </a>
-        </div>
-      )}
+
 
       <div className="bg-gradient-to-br from-amber-500/20 via-slate-900 to-slate-900 border border-amber-500/40 rounded-3xl p-5 shadow-lg space-y-3">
         <div className="flex items-center gap-2">

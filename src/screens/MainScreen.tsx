@@ -3,10 +3,9 @@ import React, { useState, useEffect } from 'react';
 import {
   ChevronDown,
   X,
-  ExternalLink,
 } from 'lucide-react';
 import { translations } from '../i18n.js';
-import { City, Profession, Language, CraftsmanPublic, AdvertisementPublic } from '../types.js';
+import { City, Profession, Language, CraftsmanPublic } from '../types.js';
 import { api } from '../api.js';
 import { ProfessionPicker } from '../components/ProfessionPicker.js';
 import { informationFor } from '../platformInformation.js';
@@ -17,12 +16,16 @@ interface MainScreenProps {
   lang: Language;
   onSearch: (cityId?: string, professionId?: string) => void;
   onSelectCraftsman: (craftsman: CraftsmanPublic) => void;
+  accountPanel?: React.ReactNode;
+  accountOpen?: boolean;
 }
 
 export const MainScreen: React.FC<MainScreenProps> = ({
   lang,
   onSearch,
   onOpenPlatformInformation,
+  accountPanel,
+  accountOpen = false,
 }) => {
   const t = translations[lang] || translations.ka;
   const [cities, setCities] = useState<City[]>([]);
@@ -30,7 +33,6 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   const [selectedCityId, setSelectedCityId] = useState<string | null>(null);
   const [cityPickerOpen, setCityPickerOpen] = useState(false);
   const [selectedProfessionId, setSelectedProfessionId] = useState<string | null>(null);
-  const [activeAd, setActiveAd] = useState<AdvertisementPublic | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -38,14 +40,12 @@ export const MainScreen: React.FC<MainScreenProps> = ({
     try {
       setLoading(true);
       setLoadError('');
-      const [citiesData, professionsData, adData] = await Promise.all([
+      const [citiesData, professionsData] = await Promise.all([
         api.getCities(),
         api.getProfessions(),
-        api.getActiveAd().catch(() => ({ ad: null })),
       ]);
       setCities(citiesData);
       setProfessions(professionsData);
-      setActiveAd(adData?.ad || null);
     } catch (err) {
       console.error('Failed to load initial directory data:', err);
       setLoadError(lang === 'ka'
@@ -78,9 +78,9 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   };
 
   return localizeTree(lang, (
-    <div className="mb-home flex-1 flex flex-col p-3 sm:p-4 pb-0 animate-fade-in text-slate-100 min-h-0">
+    <div className={`mb-home ${accountOpen ? 'mb-home-account-open' : ''} flex-1 flex flex-col p-3 sm:p-4 pb-0 animate-fade-in text-slate-100 min-h-0`}>
       {/* Top Banner & Search Controls grouped */}
-      <div className="mb-home-search space-y-3 [@media(max-height:640px)]:space-y-1 shrink-0">
+      <div hidden={accountOpen} className="mb-home-search space-y-3 [@media(max-height:640px)]:space-y-1 shrink-0">
         {/* Unified welcome and search panel */}
         <div className="mb-home-hero rounded-xl border border-slate-800 shadow-sm bg-slate-900/90 p-3 sm:p-4 space-y-3">
         {/* Top Banner / Welcome - compact */}
@@ -225,68 +225,13 @@ export const MainScreen: React.FC<MainScreenProps> = ({
 
       </div>
 
-      {/* Commercial Advertisement Banner Container */}
-      <div className={`mb-home-advertising flex-1 -mx-3 sm:-mx-4 mb-0 mt-2 [@media(max-height:640px)]:mt-0 flex flex-col ${activeAd?.company_name && activeAd.image_url ? 'min-h-[160px]' : 'min-h-0'}`}>
+      {accountPanel}
+
+      <div className="mb-home-information -mx-3 sm:-mx-4 mt-2">
         <a href="/platform-info" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenPlatformInformation(); } }} className="mx-3 sm:mx-4 mb-2 flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
           {informationFor(lang).button}
         </a>
-        <div className="mb-ad-surface flex-1 flex flex-col min-h-0 bg-slate-900 border-t border-x border-slate-800/90 overflow-hidden transition-all group shadow-xl">
-          {activeAd && activeAd.company_name && activeAd.image_url ? (
-            <>
-              <div className="px-3 py-1.5 [@media(max-height:640px)]:py-0 bg-slate-950/95 border-b border-slate-800/80 flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-[9px] font-black uppercase tracking-wider text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 shrink-0">
-                    {lang === 'ka' ? 'რეკლამა' : lang === 'ru' ? 'Реклама' : 'Sponsored'}
-                  </span>
-                  <span className="text-xs font-bold text-white truncate" title={activeAd.company_name}>
-                    {activeAd.company_name}
-                  </span>
-                </div>
-                {activeAd.target_url && (
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-amber-400 shrink-0 transition-colors" />
-                )}
-              </div>
-
-              <a
-                href={activeAd.target_url || '#'}
-                target={activeAd.target_url ? '_blank' : undefined}
-                rel="noopener noreferrer"
-                className="flex-1 w-full min-h-0 relative overflow-hidden bg-slate-950 block"
-              >
-                <img
-                  src={activeAd.image_url}
-                  alt={activeAd.company_name}
-                  className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-                  loading="lazy"
-                />
-              </a>
-            </>
-          ) : (
-            <>
-              <div className="px-3 py-1.5 [@media(max-height:640px)]:py-0 bg-slate-950/95 border-b border-slate-800/80 flex items-center justify-between shrink-0">
-                <span className="text-[9px] font-black uppercase tracking-wider text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                  {lang === 'ka' ? 'სარეკლამო ადგილი' : lang === 'ru' ? 'Рекламное место' : 'Ad space'}
-                </span>
-                <span className="text-[10px] text-slate-500">
-                  {lang === 'ka' ? 'თავისუფალია' : lang === 'ru' ? 'Свободно' : 'Available'}
-                </span>
-              </div>
-              <div className="mb-ad-placeholder flex-1 min-h-0 [container-type:size] overflow-hidden flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-950 to-amber-950/10 border-x border-b border-dashed border-slate-700/80">
-                <div className="text-center px-5 [@container(max-height:80px)]:hidden">
-                  <p className="text-sm font-bold text-slate-300">
-                    {lang === 'ka' ? 'მოათავსეთ თქვენი რეკლამა აქ' : lang === 'ru' ? 'Разместите здесь свою рекламу' : 'Place your advertisement here'}
-                  </p>
-                  <p className="text-xs text-slate-500 mt-1">
-                    {lang === 'ka' ? 'აქტიური რეკლამის დამატების შემდეგ აქ ბანერი გამოჩნდება.' : lang === 'ru' ? 'Здесь появится баннер после добавления активной рекламы.' : 'An active advertisement banner will appear here.'}
-                  </p>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
       </div>
     </div>
   ));
 };
-
-

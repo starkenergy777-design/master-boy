@@ -1,5 +1,30 @@
 @import "tailwindcss";
 
+/* The existing account forms now expand inside the home screen. */
+.mb-home-search[hidden] { display: none; }
+.mb-home-account { flex-shrink: 0; }
+.mb-home-account-trigger { min-width: 0; overflow-wrap: anywhere; }
+.mb-home-account-trigger svg { flex-shrink: 0; }
+.mb-home-account-trigger[aria-expanded="true"] { border-color: #f59e0b; background-color: #78350f; color: #fff; }
+.mb-home-account-open { gap: 8px; overflow: hidden; }
+.mb-home-account-open .mb-home-account { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.mb-home-account-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.mb-home-account-open .mb-home-account-body { flex: 1; }
+.mb-home-account-body .mb-login, .mb-home-account-body .mb-registration { padding: 0; }
+.mb-home-account-body .mb-login-content { width: 100%; max-width: 640px; margin: 0 auto; padding: 0; }
+.mb-home-account-body .mb-login-content > * + * { margin-top: 14px; }
+.mb-home-account-body .mb-login-glyph { display: none; }
+.mb-home-account-body .mb-login-intro h2 { font-size: 18px; line-height: 1.4; }
+.mb-home-account-body .mb-login form input { padding-top: 10px; padding-bottom: 10px; }
+.mb-home-account-body .mb-login form > button[type="submit"] { padding-top: 10px; padding-bottom: 10px; }
+.mb-home-account-register { width: 100%; max-width: 900px; margin-inline: auto; }
+.mb-home-information { flex-shrink: 0; }
+@media (max-width: 480px) {
+  .mb-home-account-trigger { gap: 4px; padding: 8px 6px; font-size: 12px; line-height: 1.4; }
+  .mb-home-account-trigger svg { display: none; }
+  .mb-home-account-actions > button:last-child:not(.mb-home-account-trigger) { align-self: center; padding: 8px; }
+}
+
 /* Keep the superadmin controls inside the existing app frame at every viewport. */
 .superadmin-dashboard {
   overflow-wrap: anywhere;

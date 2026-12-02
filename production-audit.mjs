@@ -53,9 +53,9 @@ check('partner payment uses idempotency', () => {
   assert.match(routes, /IDEMPOTENCY_KEY_REQUIRED/);
   assert.match(api, /adpay-\$\{crypto\.randomUUID\(\)\}/);
 });
-check('public ad is server-authoritative', () => assert.match(main, /api\.getActiveAd\(\)/));
+check('home commercial advertisement is fully removed', () => assert.doesNotMatch(main, /getActiveAd|activeAd|mb-ad-surface|mb-ad-placeholder/));
 check('no hardcoded Gorgia/default ad remains in home UI', () => assert.doesNotMatch(main, /ad-gorgia-1|გორგია|gorgia\.ge/));
-check('craftsman cabinet displays active advertisement', () => assert.match(craftsman, /api\.getActiveAd\(\)/));
+check('craftsman cabinet commercial advertisement is fully removed', () => assert.doesNotMatch(craftsman, /getActiveAd|activeAd/));
 check('ad credentials are not returned by safe advertisement serializer', () => assert.match(routes, /function safeAdvertisement/));
 check('production durable storage remains mandatory', () => assert.match(db, /REQUIRE_DURABLE_STORAGE/));
 check('source archive endpoint is absent', () => assert.doesNotMatch(routes, /zip|source archive/i));
