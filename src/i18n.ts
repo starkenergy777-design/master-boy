@@ -814,6 +814,10 @@ const inlineTextRows = [
   ['კონდიციონერის ხელოსანი', 'Мастер по кондиционерам', 'Air conditioning technician'],
   ['ზეინკალი', 'Слесарь', 'Locksmith'],
   ['გათბობის ხელოსანი', 'Мастер по отоплению', 'Heating technician'],
+  ['გათბობის ქვაბის ხელოსანი', 'Мастер по котлам отопления', 'Heating boiler technician'],
+  ['დალაგება სახლის, რემონტის შემდეგ დალაგება', 'Уборка дома, уборка после ремонта', 'House cleaning, post-renovation cleaning'],
+  ['ბინის სრული რემონტი', 'Полный ремонт квартиры', 'Complete apartment renovation'],
+  ['სახლის აშენება', 'Строительство дома', 'House construction'],
   ['დურგალი', 'Плотник', 'Carpenter'],
   ['MASTER_BOY — კავშირის განახლება', 'MASTER_BOY — Обновление соединения', 'MASTER_BOY — Refresh connection'],
   ['სერვერი იღვიძებს ან მონაცემები განახლდა. გთხოვთ დააჭიროთ განახლებას.', 'Сервер запускается или данные обновились. Нажмите кнопку обновления.', 'The server is starting or the data has changed. Select refresh to continue.'],
@@ -1121,7 +1125,7 @@ const codeLabelTranslations: Record<string, Record<Language, string>> = {
   TILER: { ka: 'მომპირკეთებელი', ru: 'Плиточник', en: 'Tiler' },
   AC: { ka: 'კონდიციონერის ხელოსანი', ru: 'Мастер по кондиционерам', en: 'Air conditioning technician' },
   LOCKSMITH: { ka: 'ზეინკალი', ru: 'Слесарь', en: 'Locksmith' },
-  HEATING: { ka: 'გათბობის ხელოსანი', ru: 'Мастер по отоплению', en: 'Heating technician' },
+  HEATING: { ka: 'გათბობის ქვაბის ხელოსანი', ru: 'Мастер по котлам отопления', en: 'Heating boiler technician' },
   CARPENTER: { ka: 'დურგალი', ru: 'Плотник', en: 'Carpenter' },
 };
 for (const [id, labels] of Object.entries(codeLabelTranslations)) inlineTextLookup.set(id, labels);
