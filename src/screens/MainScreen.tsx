@@ -10,6 +10,7 @@ import { City, Profession, Language, CraftsmanPublic, AdvertisementPublic } from
 import { api } from '../api.js';
 import { ProfessionPicker } from '../components/ProfessionPicker.js';
 import { informationFor } from '../platformInformation.js';
+import { AppSharePanel } from '../components/AppSharePanel.js';
 
 interface MainScreenProps {
   onOpenPlatformInformation: () => void;
@@ -94,6 +95,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
               ? 'Найдите проверенных мастеров по всей Грузии с прямым звонком.'
               : 'Find verified craftsmen across Georgia with direct phone calling.'}
           </p>
+          <AppSharePanel lang={lang} compact className="mb-home-share hidden" />
         </div>
 
         {/* Main Search Controls — same surface, no inner frame */}
