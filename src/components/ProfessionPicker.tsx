@@ -4,6 +4,7 @@ import {
   Armchair,
   BrickWall,
   BriefcaseBusiness,
+  BrushCleaning,
   Cctv,
   Check,
   ChevronDown,
@@ -12,7 +13,8 @@ import {
   Flame,
   Frame,
   Grid2X2,
-  Heater,
+  HardHat,
+  HousePlus,
   KeyRound,
   LampCeiling,
   PaintRoller,
@@ -32,7 +34,6 @@ const professionIcons: Record<string, LucideIcon> = {
   'prof-painter': PaintRoller,
   'prof-tiler': Grid2X2,
   'prof-locksmith': KeyRound,
-  'prof-heating': Heater,
   'prof-demolition-drill': Drill,
   'prof-waste-removal': Trash2,
   'prof-gas-water-heater': Flame,
@@ -42,6 +43,9 @@ const professionIcons: Record<string, LucideIcon> = {
   'prof-window-door': Frame,
   'prof-door-lock': DoorClosed,
   'prof-cctv-alarm': Cctv,
+  'prof-house-cleaning': BrushCleaning,
+  'prof-apartment-renovation': HousePlus,
+  'prof-house-construction': HardHat,
 };
 
 interface CustomProfessionGlyphProps {
@@ -83,7 +87,16 @@ const WeldingHelmetGlyph: React.FC<CustomProfessionGlyphProps> = ({ className, s
   </svg>
 );
 
+const HeatingBoilerGlyph: React.FC<CustomProfessionGlyphProps> = ({ className, strokeWidth = 2 }) => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect x="5" y="2" width="14" height="17" rx="2" />
+    <path d="M9 19v3m6-3v3M8 15h8" />
+    <path d="M12 5c0 2-3 3-3 5a3 3 0 0 0 6 0c0-1-1-2-1-2s0 2-1 2c-1 0 0-3-1-5Z" />
+  </svg>
+);
+
 const customProfessionGlyphs: Record<string, React.FC<CustomProfessionGlyphProps>> = {
+  'prof-heating': HeatingBoilerGlyph,
   'prof-plumber': FaucetGlyph,
   'prof-sewer-cleaning': SewerSnakeGlyph,
   'prof-plasterer': TrowelGlyph,

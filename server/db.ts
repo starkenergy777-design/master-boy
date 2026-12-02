@@ -65,7 +65,7 @@ class Database {
     { id: 'prof-painter', name: { ka: 'მღებავი / სამღებრო', ru: 'Маляр', en: 'Painter' } },
     { id: 'prof-tiler', name: { ka: 'მეკაფელე', ru: 'Плиточник', en: 'Tiler' } },
     { id: 'prof-locksmith', name: { ka: 'საკეტების ხელოსანი', ru: 'Замочный мастер', en: 'Locksmith' } },
-    { id: 'prof-heating', name: { ka: 'გათბობის ხელოსანი', ru: 'Мастер по отоплению', en: 'Heating Specialist' } },
+    { id: 'prof-heating', name: { ka: 'გათბობის ქვაბის ხელოსანი', ru: 'Мастер по котлам отопления', en: 'Heating boiler technician' } },
     { id: 'prof-demolition-drill', name: { ka: 'პერფერატორით დანგრევა', ru: 'Демонтаж перфоратором', en: 'Demolition with a hammer drill' } },
     { id: 'prof-waste-removal', name: { ka: 'ნაგვის გატანა', ru: 'Вывоз мусора', en: 'Waste removal' } },
     { id: 'prof-gas-water-heater', name: { ka: 'გაზის კალონკის ხელოსანი', ru: 'Мастер по газовым колонкам', en: 'Gas water heater technician' } },
@@ -78,6 +78,9 @@ class Database {
     { id: 'prof-door-lock', name: { ka: 'კარისა და საკეტის ხელოსანი', ru: 'Мастер по дверям и замкам', en: 'Door and lock specialist' } },
     { id: 'prof-cctv-alarm', name: { ka: 'ვიდეოკამერებისა და სიგნალიზაციის ხელოსანი', ru: 'Мастер по видеонаблюдению и сигнализации', en: 'CCTV and alarm technician' } },
     { id: 'prof-welder', name: { ka: 'ელექტროშემდუღებელი (სვარკა)', ru: 'Электросварщик', en: 'Welder' } },
+    { id: 'prof-house-cleaning', name: { ka: 'დალაგება სახლის, რემონტის შემდეგ დალაგება', ru: 'Уборка дома, уборка после ремонта', en: 'House cleaning, post-renovation cleaning' } },
+    { id: 'prof-apartment-renovation', name: { ka: 'ბინის სრული რემონტი', ru: 'Полный ремонт квартиры', en: 'Complete apartment renovation' } },
+    { id: 'prof-house-construction', name: { ka: 'სახლის აშენება', ru: 'Строительство дома', en: 'House construction' } },
   ];
 
   users: Map<string, User> = new Map();
