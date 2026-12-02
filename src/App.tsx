@@ -283,7 +283,7 @@ export default function App() {
 
   return (
     <AndroidFrame onAndroidBack={goBack} onAndroidHome={goHome}>
-      <div className="flex-1 flex flex-col justify-between overflow-hidden relative">
+      <div className="mb-app-layout flex-1 flex flex-col justify-between overflow-hidden relative">
         {/* Universal Sticky Top App Bar with Back Button (§User Request) */}
         <TopAppBar
           currentScreen={activeScreen}
@@ -309,7 +309,7 @@ export default function App() {
         />
 
         {/* Dynamic Screen Viewport Container */}
-        <div className="flex-1 flex flex-col overflow-y-auto scrollbar-thin">
+        <div data-screen={activeScreen} className="mb-screen-viewport flex-1 flex flex-col overflow-y-auto scrollbar-thin">
           {activeScreen === 'main' && (
             <MainScreen
               lang={lang}

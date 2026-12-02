@@ -77,13 +77,13 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   };
 
   return localizeTree(lang, (
-    <div className="flex-1 flex flex-col p-3 sm:p-4 pb-0 animate-fade-in text-slate-100 min-h-0">
+    <div className="mb-home flex-1 flex flex-col p-3 sm:p-4 pb-0 animate-fade-in text-slate-100 min-h-0">
       {/* Top Banner & Search Controls grouped */}
-      <div className="space-y-3 [@media(max-height:640px)]:space-y-1 shrink-0">
+      <div className="mb-home-search space-y-3 [@media(max-height:640px)]:space-y-1 shrink-0">
         {/* Unified welcome and search panel */}
-        <div className="rounded-xl border border-slate-800 shadow-sm bg-slate-900/90 p-3 sm:p-4 space-y-3">
+        <div className="mb-home-hero rounded-xl border border-slate-800 shadow-sm bg-slate-900/90 p-3 sm:p-4 space-y-3">
         {/* Top Banner / Welcome - compact */}
-        <div>
+        <div className="mb-home-intro">
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight">
             {t.tagline}
           </h1>
@@ -97,7 +97,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
         </div>
 
         {/* Main Search Controls — same surface, no inner frame */}
-        <div className="space-y-2">
+        <div className="mb-home-controls space-y-2">
           {/* City selector */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between px-0.5">
@@ -113,7 +113,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
                 aria-haspopup="dialog"
                 aria-expanded={cityPickerOpen}
                 onClick={() => setCityPickerOpen(true)}
-                className="relative flex w-full h-[66px] min-w-0 items-center gap-3 border border-slate-700/80 rounded-lg pl-3 pr-12 py-2.5 text-left text-lg font-semibold text-white focus:outline-none focus:border-amber-500 transition-colors"
+                className="mb-home-selector relative flex w-full h-[66px] min-w-0 items-center gap-3 border border-slate-700/80 rounded-lg pl-3 pr-12 py-2.5 text-left text-lg font-semibold text-white focus:outline-none focus:border-amber-500 transition-colors"
                 style={{ backgroundColor: '#15803d' }}
               >
                 <span aria-hidden="true" className="h-11 w-11 shrink-0 invisible" />
@@ -122,14 +122,14 @@ export const MainScreen: React.FC<MainScreenProps> = ({
               </button>
             </div>
             {cityPickerOpen && (
-              <div role="dialog" aria-modal="true" aria-label={t.selectCity} className="fixed inset-0 z-[110] flex flex-col bg-slate-950 text-white">
+              <div role="dialog" aria-modal="true" aria-label={t.selectCity} className="mb-city-dialog fixed inset-0 z-[110] flex flex-col bg-slate-950 text-white">
                 <div className="flex shrink-0 items-center justify-between border-b border-slate-700 px-4 py-3">
                   <h2 className="text-lg font-bold">{t.selectCity}</h2>
                   <button type="button" onClick={() => setCityPickerOpen(false)} aria-label={t.close} className="rounded-lg p-2 text-slate-200 focus-visible:outline-2 focus-visible:outline-amber-400">
                     <X className="h-6 w-6" />
                   </button>
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
+                <div className="mb-city-options min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
                   <button type="button" onClick={() => handleCityChange('')} className="flex w-full items-center gap-3 rounded-lg border-b border-slate-800 px-3 py-4 text-left text-lg font-semibold text-white">
                     <span className="w-10 shrink-0 text-center text-amber-300">—</span>
                     {t.allCities}
@@ -161,12 +161,12 @@ export const MainScreen: React.FC<MainScreenProps> = ({
             closeLabel={t.close}
             allowClear
             labelClassName="px-0.5"
-            buttonClassName="min-h-14 rounded-lg border-slate-700/80 px-3 py-2.5 text-lg"
+            buttonClassName="mb-home-selector min-h-14 rounded-lg border-slate-700/80 px-3 py-2.5 text-lg"
             buttonStyle={{ backgroundColor: '#15803d', color: '#ffffff' }}
           />
 
           <div className="pt-1 grid grid-cols-1 gap-1.5">
-            <div className="grid h-10 min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-1.5 rounded-lg border border-orange-500 bg-white px-1.5 text-slate-950" aria-label="Bank of Georgia">
+            <div className="mb-bank-banner grid h-10 min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-1.5 rounded-lg border border-orange-500 bg-white px-1.5 text-slate-950" aria-label="Bank of Georgia">
               <div className="flex h-8 min-w-0 items-center border-r border-slate-300 pr-1.5">
                 <img src="/payment-logos/Bog-logo.png" alt="საქართველოს ბანკი / Bank of Georgia" width={1200} height={417} className="h-full w-full object-cover" />
               </div>
@@ -224,11 +224,11 @@ export const MainScreen: React.FC<MainScreenProps> = ({
       </div>
 
       {/* Commercial Advertisement Banner Container */}
-      <div className={`flex-1 -mx-3 sm:-mx-4 mb-0 mt-2 [@media(max-height:640px)]:mt-0 flex flex-col ${activeAd?.company_name && activeAd.image_url ? 'min-h-[160px]' : 'min-h-0'}`}>
+      <div className={`mb-home-advertising flex-1 -mx-3 sm:-mx-4 mb-0 mt-2 [@media(max-height:640px)]:mt-0 flex flex-col ${activeAd?.company_name && activeAd.image_url ? 'min-h-[160px]' : 'min-h-0'}`}>
         <a href="/platform-info" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenPlatformInformation(); } }} className="mx-3 sm:mx-4 mb-2 flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
           {informationFor(lang).button}
         </a>
-        <div className="flex-1 flex flex-col min-h-0 bg-slate-900 border-t border-x border-slate-800/90 overflow-hidden transition-all group shadow-xl">
+        <div className="mb-ad-surface flex-1 flex flex-col min-h-0 bg-slate-900 border-t border-x border-slate-800/90 overflow-hidden transition-all group shadow-xl">
           {activeAd && activeAd.company_name && activeAd.image_url ? (
             <>
               <div className="px-3 py-1.5 [@media(max-height:640px)]:py-0 bg-slate-950/95 border-b border-slate-800/80 flex items-center justify-between shrink-0">
@@ -269,7 +269,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
                   {lang === 'ka' ? 'თავისუფალია' : lang === 'ru' ? 'Свободно' : 'Available'}
                 </span>
               </div>
-              <div className="flex-1 min-h-0 [container-type:size] overflow-hidden flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-950 to-amber-950/10 border-x border-b border-dashed border-slate-700/80">
+              <div className="mb-ad-placeholder flex-1 min-h-0 [container-type:size] overflow-hidden flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-950 to-amber-950/10 border-x border-b border-dashed border-slate-700/80">
                 <div className="text-center px-5 [@container(max-height:80px)]:hidden">
                   <p className="text-sm font-bold text-slate-300">
                     {lang === 'ka' ? 'მოათავსეთ თქვენი რეკლამა აქ' : lang === 'ru' ? 'Разместите здесь свою рекламу' : 'Place your advertisement here'}

@@ -22,7 +22,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const t = translations[lang] || translations.ka;
 
   return localizeTree(lang, (
-    <nav className="bg-slate-950/95 backdrop-blur-md border-t border-slate-800/80 px-2 py-1.5 flex items-center justify-around z-30 select-none shrink-0">
+    <nav className="mb-navbar bg-slate-950/95 backdrop-blur-md border-t border-slate-800/80 px-2 py-1.5 flex items-center justify-around z-30 select-none shrink-0">
       <button
         onClick={() => onTabChange('search')}
         className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all ${
@@ -32,7 +32,8 @@ export const Navbar: React.FC<NavbarProps> = ({
         }`}
       >
         <Search className={`w-5 h-5 mb-0.5 ${currentTab === 'search' ? 'stroke-[2.5]' : 'stroke-2'}`} />
-        <span className="text-[10px] tracking-tight">{t.searchCraftsmen.split(' ')[0]}</span>
+        <span className="mb-navigation-short text-[10px] tracking-tight">{t.searchCraftsmen.split(' ')[0]}</span>
+        <span className="hidden mb-navigation-full">{t.searchCraftsmen}</span>
       </button>
 
       <button
