@@ -19,6 +19,7 @@ import { PlatformInformationScreen } from './screens/PlatformInformationScreen.j
 import { FinancialTermsGate } from './components/FinancialTermsGate.js';
 import { BogPaymentReturn } from './components/BogPaymentReturn.js';
 import { currentBogOrder } from './bogCheckout.js';
+import { termsFor } from './financialTerms.js';
 import { Language, User, CraftsmanPublic } from './types.js';
 import { api } from './api.js';
 
@@ -75,7 +76,8 @@ export default function App() {
         : activeScreen === 'results' && !selectedCityId && selectedProfessionId
           ? `/profesiebi/${encodeURIComponent(selectedProfessionId)}` : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : '/';
     window.history.replaceState(window.history.state, '', publicPath);
-    const title = activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy' : activeScreen === 'detail' && selectedCraftsman
+    const title = activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
+      : activeScreen === 'financial-terms' ? `${termsFor('ka').title} | მასტერ ბოი` : activeScreen === 'detail' && selectedCraftsman
       ? `${selectedCraftsman.name} — ${selectedCraftsman.professionName}, ${selectedCraftsman.cityName} | მასტერ ბოი`
       : activeScreen === 'results' && publicPage.screen === 'results' && selectedCityId === publicPage.cityId && selectedProfessionId === publicPage.professionId
         ? publicPage.title : 'Master Boy | მასტერ ბოი — მოძებნე ხელოსანი საქართველოში';

@@ -71,11 +71,14 @@ export function seoRouter(templatePath: string) {
     const terms = financialTerms.ka;
     const disclosure = db.merchantDisclosure;
     const title = `${terms.title} | მასტერ ბოი`;
+    const description = terms.introduction;
+    const canonical = `${origin}/financial-terms`;
     const merchant = `<section><h2>Master Boy — საკონტაქტო და საიდენტიფიკაციო ინფორმაცია</h2><p>იურიდიული დასახელება: ${escapeHtml(disclosure.legalName || 'არ არის მითითებული')}</p><p>საიდენტიფიკაციო კოდი: ${escapeHtml(disclosure.identificationCode || 'არ არის მითითებული')}</p><p>მისამართი: ${escapeHtml(disclosure.address || 'არ არის მითითებული')}</p><p>ტელეფონი: ${escapeHtml(disclosure.phone || 'არ არის მითითებული')}</p><p>ელფოსტა: ${escapeHtml(disclosure.email || 'არ არის მითითებული')}</p></section>`;
     const content = `<main style="max-width:720px;margin:auto;padding:24px"><a href="/">მასტერ ბოი</a><h1>${escapeHtml(terms.title)}</h1>${merchant}<p>${escapeHtml(terms.introduction)}</p>${terms.sections.map(([heading, body]) => `<section><h2>${escapeHtml(heading)}</h2><p>${escapeHtml(body)}</p></section>`).join('')}<small>${FINANCIAL_TERMS_VERSION}</small></main>`;
     const bootstrap = { screen: 'financial-terms', title };
-    const html = template.replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(title)}</title>`)
-      .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${origin}/financial-terms" />`)
+    const html = pageMetadata(template, title, description, canonical, publicImage(undefined, origin), [
+      { '@type': 'WebPage', name: title, description, url: canonical, inLanguage: 'ka' },
+    ])
       .replace(/<div id="root">[\s\S]*?<script src="\/app-bootstrap.js"><\/script>/, `<div id="root">${content}</div><script type="application/json" id="mb-public-page">${json(bootstrap)}</script><script src="/app-bootstrap.js"></script>`);
     res.set('Cache-Control', 'no-cache').type('html').send(html);
   });
@@ -92,7 +95,10 @@ export function seoRouter(templatePath: string) {
       }
       const professionInfo = profession && professionSeo[profession.id];
       const title = profile ? `${profile.name} — ${profile.professionName}, ${profile.cityName} | მასტერ ბოი` : isCategory ? `${selected[0].professionName} — ${selected[0].cityName} | მასტერ ბოი` : profession && professionInfo ? `${profession.name.ka} — ${professionInfo.also} | მასტერ ბოი` : 'Master Boy | მასტერ ბოი — მოძებნე ხელოსანი საქართველოში';
-      const description = profile ? `${profile.name}: ${profile.professionName}, ${profile.cityName}. ${profile.description || ''}`.slice(0, 300) : professionInfo ? `${professionInfo.service} ${professionInfo.also}. მოძებნეთ ხელოსანი მასტერ ბოიში ქალაქისა და პროფესიის მიხედვით.` : 'მასტერ ბოი (Master Boy) — მოძებნე ხელოსანი ქალაქისა და პროფესიის მიხედვით საქართველოში. ძიება რეგისტრაციის გარეშე.';
+      const description = profile ? `${profile.name}: ${profile.professionName}, ${profile.cityName}. ${profile.description || ''}`.slice(0, 300)
+        : isCategory ? `მოძებნეთ ხელოსანი მასტერ ბოიში რეგისტრაციის გარეშე. ქალაქი — ${selected[0].cityName}, პროფესია — ${selected[0].professionName}.`
+        : professionInfo ? `${professionInfo.service} ${professionInfo.also}. მოძებნეთ ხელოსანი მასტერ ბოიში ქალაქისა და პროფესიის მიხედვით.`
+        : 'მასტერ ბოი (Master Boy) — მოძებნე ხელოსანი ქალაქისა და პროფესიის მიხედვით საქართველოში. ძიება რეგისტრაციის გარეშე.';
       const canonical = origin + (profile ? profilePath(profile.id) : isCategory ? categoryPath(req.params.city, req.params.profession) : profession ? professionPath(profession.id) : '/');
       const ordered = [...selected].sort((a, b) => Number(!!b.isTop15) - Number(!!a.isTop15));
       const links = (profile ? [profile] : ordered).map(c => `<li><a href="${profilePath(c.id)}">${escapeHtml(c.name)} — ${escapeHtml(c.professionName)}, ${escapeHtml(c.cityName)}</a>${c.isTop15 ? ' <span>TOP 15</span>' : ''}</li>`).join('');

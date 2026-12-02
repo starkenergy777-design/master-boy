@@ -73,6 +73,9 @@ try {
   assert.equal(financialTerms.status, 200);
   assert.match(financialTermsHtml, /<h1>ხელოსნის გადახდისა და დაბრუნების წესები<\/h1>/);
   assert.match(financialTermsHtml, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/financial-terms"/);
+  assert.match(financialTermsHtml, /<meta name="description" content="ეს წესები ეხება/);
+  assert.match(financialTermsHtml, /<meta property="og:url" content="https:\/\/master-boy.onrender.com\/financial-terms"/);
+  assert.equal(schema(financialTermsHtml)['@graph'][0].url, 'https://master-boy.onrender.com/financial-terms');
   assert.match(financialTermsHtml, /id="mb-public-page"/);
   for (const id of ['prof-electrician', 'prof-tiler', 'prof-sewer-cleaning', 'prof-heating', 'prof-house-cleaning', 'prof-apartment-renovation', 'prof-house-construction', 'prof-stairwell-cleaning']) {
     assert.match(sitemap, new RegExp(`/profesiebi/${id}`));
@@ -137,6 +140,7 @@ try {
   const privateHtml = await (await get(`/xelosani/${regular.id}`)).text();
   assert.doesNotMatch(privateHtml, /\+995555000001|"telephone"/);
   const categoryHtml = await (await get('/xelosnebi/city-tbilisi/prof-plumber')).text();
+  assert.match(categoryHtml, /<meta name="description" content="[^"]*თბილისი[^"]*სანტექნიკოსი/);
   const list = schema(categoryHtml)['@graph'].find((entry: any) => entry['@type'] === 'ItemList');
   assert.equal(list.numberOfItems, 2);
   assert.equal(list.itemListElement[0].url, 'https://master-boy.onrender.com/xelosani/seo-top');
