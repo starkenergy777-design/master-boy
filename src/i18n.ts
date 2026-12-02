@@ -818,6 +818,7 @@ const inlineTextRows = [
   ['დალაგება სახლის, რემონტის შემდეგ დალაგება', 'Уборка дома, уборка после ремонта', 'House cleaning, post-renovation cleaning'],
   ['ბინის სრული რემონტი', 'Полный ремонт квартиры', 'Complete apartment renovation'],
   ['სახლის აშენება', 'Строительство дома', 'House construction'],
+  ['სადარბაზოების დალაგება', 'Уборка подъездов', 'Stairwell cleaning'],
   ['დურგალი', 'Плотник', 'Carpenter'],
   ['MASTER_BOY — კავშირის განახლება', 'MASTER_BOY — Обновление соединения', 'MASTER_BOY — Refresh connection'],
   ['სერვერი იღვიძებს ან მონაცემები განახლდა. გთხოვთ დააჭიროთ განახლებას.', 'Сервер запускается или данные обновились. Нажмите кнопку обновления.', 'The server is starting or the data has changed. Select refresh to continue.'],

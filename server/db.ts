@@ -81,6 +81,7 @@ class Database {
     { id: 'prof-house-cleaning', name: { ka: 'დალაგება სახლის, რემონტის შემდეგ დალაგება', ru: 'Уборка дома, уборка после ремонта', en: 'House cleaning, post-renovation cleaning' } },
     { id: 'prof-apartment-renovation', name: { ka: 'ბინის სრული რემონტი', ru: 'Полный ремонт квартиры', en: 'Complete apartment renovation' } },
     { id: 'prof-house-construction', name: { ka: 'სახლის აშენება', ru: 'Строительство дома', en: 'House construction' } },
+    { id: 'prof-stairwell-cleaning', name: { ka: 'სადარბაზოების დალაგება', ru: 'Уборка подъездов', en: 'Stairwell cleaning' } },
   ];
 
   users: Map<string, User> = new Map();

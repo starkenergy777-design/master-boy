@@ -30,7 +30,7 @@ try {
   const schema = (body: string) => JSON.parse(body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
   assert.equal(schema(html)['@graph'][0]['@type'], 'WebSite');
   const sitemap = await (await get('/sitemap.xml')).text();
-  assert.equal((sitemap.match(/<loc>/g) || []).length, 26);
+  assert.equal((sitemap.match(/<loc>/g) || []).length, 27);
   assert.match(sitemap, /https:\/\/master-boy.onrender.com\/platform-info/);
   assert.match(html, /href="\/platform-info"/);
   const information = await get('/platform-info');
@@ -74,7 +74,7 @@ try {
   assert.match(financialTermsHtml, /<h1>ხელოსნის გადახდისა და დაბრუნების წესები<\/h1>/);
   assert.match(financialTermsHtml, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/financial-terms"/);
   assert.match(financialTermsHtml, /id="mb-public-page"/);
-  for (const id of ['prof-electrician', 'prof-tiler', 'prof-sewer-cleaning', 'prof-heating', 'prof-house-cleaning', 'prof-apartment-renovation', 'prof-house-construction']) {
+  for (const id of ['prof-electrician', 'prof-tiler', 'prof-sewer-cleaning', 'prof-heating', 'prof-house-cleaning', 'prof-apartment-renovation', 'prof-house-construction', 'prof-stairwell-cleaning']) {
     assert.match(sitemap, new RegExp(`/profesiebi/${id}`));
     const page = await get(`/profesiebi/${id}`);
     const body = await page.text();
@@ -147,5 +147,5 @@ try {
   const expiredTopHtml = await (await get(`/xelosani/${top.id}`)).text();
   assert.doesNotMatch(expiredTopHtml, /<span>TOP 15<\/span>/);
   assert.match(await (await get('/sitemap.xml')).text(), /\/xelosani\/seo-top<\/loc>/);
-  console.log('SEO HTTP checks passed: home discovery, metadata, structured data, public TOP 15 profiles, membership expiry, privacy, sitemap, bootstrap, assets, verification, financial terms, 23 profession pages, 404, escaping.');
+  console.log('SEO HTTP checks passed: home discovery, metadata, structured data, public TOP 15 profiles, membership expiry, privacy, sitemap, bootstrap, assets, verification, financial terms, 24 profession pages, 404, escaping.');
 } finally { listener.close(); }

@@ -9,6 +9,7 @@ const server = read('server.ts');
 const seed = read('migrations/002_seed_data.sql');
 const additionalProfessions = read('migrations/010_add_additional_professions.sql');
 const latestProfessions = read('migrations/20261202080153_update_profession_catalog.sql');
+const stairwellProfession = read('migrations/20261202082205_add_stairwell_cleaning_profession.sql');
 const professionOrder = read('server/professionOrder.ts');
 const professionPicker = read('src/components/ProfessionPicker.tsx');
 const cityOrderMigration = read('migrations/006_georgian_alphabetical_city_order.sql');
@@ -114,14 +115,14 @@ check('development fallback catalog includes the latest cities and professions',
 check('all professions stay aligned across database, migration seed, display order, and icons', () => {
   const databaseBlock = db.match(/professions: Profession\[\] = \[([\s\S]*?)\n  \];/)?.[1] || '';
   const databaseIds = [...databaseBlock.matchAll(/id: '(prof-[^']+)'/g)].map((match) => match[1]);
-  const sqlIds = [...`${seed}\n${additionalProfessions}\n${latestProfessions}`.matchAll(/\('(prof-[^']+)'/g)].map((match) => match[1]);
+  const sqlIds = [...`${seed}\n${additionalProfessions}\n${latestProfessions}\n${stairwellProfession}`.matchAll(/\('(prof-[^']+)'/g)].map((match) => match[1]);
   const uniqueSqlIds = [...new Set(sqlIds)];
   const priorityIds = [...professionOrder.matchAll(/'((?:prof)-[^']+)'/g)].map((match) => match[1]);
   const iconBlock = professionPicker.match(/const professionIcons: Record<string, LucideIcon> = \{([\s\S]*?)\n\};/)?.[1] || '';
   const customIconBlock = professionPicker.match(/const customProfessionGlyphs: Record<string, React\.FC<CustomProfessionGlyphProps>> = \{([\s\S]*?)\n\};/)?.[1] || '';
   const iconIds = [...`${iconBlock}\n${customIconBlock}`.matchAll(/'(prof-[^']+)'\s*:/g)].map((match) => match[1]);
   const sorted = (values) => [...values].sort();
-  assert.equal(databaseIds.length, 23);
+  assert.equal(databaseIds.length, 24);
   assert.equal(new Set(databaseIds).size, databaseIds.length);
   assert.deepEqual(sorted(uniqueSqlIds), sorted(databaseIds));
   assert.deepEqual(sorted(priorityIds), sorted(databaseIds));

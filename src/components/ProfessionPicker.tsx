@@ -46,6 +46,7 @@ const professionIcons: Record<string, LucideIcon> = {
   'prof-house-cleaning': BrushCleaning,
   'prof-apartment-renovation': HousePlus,
   'prof-house-construction': HardHat,
+  'prof-stairwell-cleaning': BrushCleaning,
 };
 
 interface CustomProfessionGlyphProps {
