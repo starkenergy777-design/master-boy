@@ -1,6 +1,7 @@
-/* Presentation only. Touch devices and all smaller viewports keep the original UI.
+/* Presentation only. The HTML link keeps normal mobile and installed app views unchanged.
+   desktop-mode.js also enables this sheet for touch browsers requesting a desktop site.
    Bump this stylesheet's version in index.html when changing it, for PWA caching. */
-@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+@media (min-width: 980px) {
   @font-face {
     font-family: "Master Boy Desktop";
     src: url("/fonts/NotoSansGeorgian-Variable.ttf") format("truetype");
