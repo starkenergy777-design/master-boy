@@ -17,6 +17,8 @@ interface MainScreenProps {
   onSearch: (cityId?: string, professionId?: string) => void;
   onSelectCraftsman: (craftsman: CraftsmanPublic) => void;
   accountPanel?: React.ReactNode;
+  informationPanel?: React.ReactNode;
+  onOpenFinancialTerms: () => void;
   accountOpen?: boolean;
 }
 
@@ -25,6 +27,8 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   onSearch,
   onOpenPlatformInformation,
   accountPanel,
+  informationPanel,
+  onOpenFinancialTerms,
   accountOpen = false,
 }) => {
   const t = translations[lang] || translations.ka;
@@ -95,7 +99,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
               ? 'Найдите проверенных мастеров по всей Грузии с прямым звонком.'
               : 'Find verified craftsmen across Georgia with direct phone calling.'}
           </p>
-          <AppSharePanel lang={lang} compact className="mb-home-share hidden" />
+          <AppSharePanel lang={lang} compact className="mb-home-share" />
         </div>
 
         {/* Main Search Controls — same surface, no inner frame */}
@@ -227,10 +231,15 @@ export const MainScreen: React.FC<MainScreenProps> = ({
 
       {accountPanel}
 
+      <div hidden={accountOpen} className="mb-home-details-container">{informationPanel}</div>
+
       <div className="mb-home-information -mx-3 sm:-mx-4 mt-2">
         <a href="/platform-info" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenPlatformInformation(); } }} className="mx-3 sm:mx-4 mb-2 flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
           {informationFor(lang).button}
         </a>
+        <button type="button" onClick={onOpenFinancialTerms} className="mb-home-terms mx-3 sm:mx-4 mb-2 rounded-lg border border-amber-500/30 bg-slate-900 px-3 py-2 text-left text-xs font-semibold text-amber-300">
+          {lang === 'ka' ? 'ხელოსნის გადახდის, დაბრუნებისა და დავის წესები' : lang === 'ru' ? 'Правила оплаты, возврата и жалоб для мастеров' : 'Craftsman payment, refund and complaint terms'} →
+        </button>
       </div>
     </div>
   ));
