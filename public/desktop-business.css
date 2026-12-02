@@ -149,14 +149,6 @@
   .mb-site-frame .mb-bank-banner img { object-fit: contain; }
   .mb-site-frame .mb-bank-banner p { font-size: 10px; color: #243b30; }
   .mb-site-frame .mb-home-search > details { margin-top: 20px; padding: 0 4px 8px; font-size: 13px; }
-  .mb-site-frame .mb-home-advertising { margin: 16px 0 0; gap: 12px; }
-  .mb-site-frame .mb-home-advertising > a { width: fit-content; margin: 0; padding: 11px 18px; border-color: #d8c390; background: #fff; color: #76561f; }
-  .mb-site-frame .mb-ad-surface { min-height: 160px; border: 1px solid #dce5df; border-radius: 14px; box-shadow: none; }
-  .mb-site-frame .mb-ad-surface > div:first-child { padding: 10px 16px; }
-  .mb-site-frame .mb-ad-surface > a { height: 180px; flex: none; }
-  .mb-site-frame .mb-ad-surface > a img { object-fit: contain; }
-  .mb-site-frame .mb-ad-placeholder { min-height: 118px; container-type: normal; border: 0; background: #fafcfb; }
-  .mb-site-frame .mb-ad-placeholder > div { display: block; }
   .mb-site-frame .mb-city-dialog { inset: 64px 0; width: min(720px, calc(100vw - 80px)); height: calc(100dvh - 128px); margin: auto; border: 1px solid #d4dfd7; border-radius: 18px; box-shadow: 0 0 0 100vmax rgb(15 37 25 / 30%), 0 24px 80px rgb(15 37 25 / 18%); overflow: hidden; }
   .mb-site-frame .mb-city-dialog > div:first-child { padding: 20px 24px; }
   .mb-site-frame .mb-city-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 8px; padding: 16px; }
@@ -245,14 +237,16 @@
   .mb-site-frame .mb-home-controls .mb-bank-banner > div:first-child { height: 30px; }
   .mb-site-frame .mb-home-search > p { margin: 6px 0 0; padding: 2px 4px; font-size: 12px; line-height: 1.45; }
   .mb-site-frame .mb-home-search > details { margin: 6px 0 0; padding: 0 4px; font-size: 12px; }
-  .mb-site-frame .mb-home-advertising { flex: 1; min-height: 96px; max-height: 200px; margin: 0; gap: 8px; }
-  .mb-site-frame .mb-home-advertising > a { min-height: 32px; padding: 6px 14px; font-size: 12px; line-height: 18px; }
-  .mb-site-frame .mb-home-advertising .mb-ad-surface { flex: 1; min-height: 56px; }
-  .mb-site-frame .mb-home-advertising .mb-ad-surface > div:first-child { padding: 4px 10px; }
-  .mb-site-frame .mb-home-advertising .mb-ad-surface > a { height: auto; min-height: 0; flex: 1; }
-  .mb-site-frame .mb-home-advertising .mb-ad-placeholder { min-height: 0; flex: 1; padding: 4px; }
-  .mb-site-frame .mb-home-advertising .mb-ad-placeholder p { margin: 0; font-size: 11px; line-height: 1.35; }
-  .mb-site-frame .mb-home-advertising .mb-ad-placeholder p + p { margin-top: 2px; }
+  .mb-site-frame .mb-home-account { padding: 12px; border-color: #dce5df; background: #fff; }
+  .mb-site-frame .mb-home-account-actions { max-width: 720px; width: 100%; margin-inline: auto; }
+  .mb-site-frame .mb-home-account-trigger { min-height: 38px; font-size: 13px; color: #254333; background: #fff; border-color: #bed1c3; }
+  .mb-site-frame .mb-home-account-trigger[aria-expanded="true"] { background: #176342; color: #fff; border-color: #176342; }
+  .mb-site-frame .mb-home-account-actions > button:last-child:not(.mb-home-account-trigger) { background: #fff; color: #254333; border-color: #bed1c3; }
+  .mb-site-frame .mb-home-account-login .mb-login form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
+  .mb-site-frame .mb-home-account-login .mb-login form > * { margin: 0; }
+  .mb-site-frame .mb-home-account-login .mb-login form > button { grid-column: 1 / -1; }
+  .mb-site-frame .mb-home-information { margin: 0; }
+  .mb-site-frame .mb-home-information > a { width: fit-content; margin: 0; min-height: 32px; padding: 6px 14px; font-size: 12px; line-height: 18px; border-color: #d8c390; background: #fff; color: #76561f; }
 
   .mb-site-frame .mb-settings-share { display: none; }
   .mb-site-frame .mb-home-share { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 430px; margin-top: 16px; padding: 0; border: 0; background: transparent; }
@@ -289,8 +283,6 @@
     .mb-site-frame .mb-home-intro > p { margin-top: 8px; font-size: 12px; line-height: 1.45; }
     .mb-site-frame .mb-home-share { margin-top: 10px; }
     .mb-site-frame .mb-home-share button { min-height: 32px; padding: 5px 8px; }
-    .mb-site-frame .mb-home-advertising { min-height: 84px; }
-    .mb-site-frame .mb-home-advertising .mb-ad-surface { min-height: 44px; }
   }
   @media (max-height: 540px) {
     .mb-site-frame .mb-home-hero { padding: 10px 16px; }

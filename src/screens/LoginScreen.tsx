@@ -59,11 +59,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   return localizeTree(lang, (
-    <div className="flex-1 flex flex-col p-4 pb-20 justify-between animate-fade-in text-slate-100">
-        <div className="max-w-sm mx-auto space-y-6 pt-2">
+    <div className="mb-login flex-1 flex flex-col p-4 pb-20 justify-between animate-fade-in text-slate-100">
+        <div className="mb-login-content max-w-sm mx-auto space-y-6 pt-2">
           {/* Header */}
-          <div className="text-center space-y-1.5">
-            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto mb-3 text-amber-400 shadow-inner">
+          <div className="mb-login-intro text-center space-y-1.5">
+            <div className="mb-login-glyph w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto mb-3 text-amber-400 shadow-inner">
               <Lock className="w-8 h-8" />
             </div>
 

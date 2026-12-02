@@ -237,7 +237,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
   };
 
   return localizeTree(lang, (
-    <div className="flex-1 flex flex-col p-4 pb-20 justify-between animate-fade-in text-slate-100">
+    <div className="mb-registration flex-1 flex flex-col p-4 pb-20 justify-between animate-fade-in text-slate-100">
       <div>
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
