@@ -116,7 +116,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   const renderCraftsmanCard = (c: CraftsmanPublic, rankNumber?: number) => (
     <div
       key={c.id}
-      className={`rounded-2xl p-3.5 flex flex-col gap-2.5 transition-all border ${
+      className={`mb-craftsman-card rounded-2xl p-3.5 flex flex-col gap-2.5 transition-all border ${
         rankNumber
           ? 'bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-900 border-amber-500/50 shadow-md shadow-amber-950/20'
           : 'bg-slate-900/90 border-slate-800 hover:border-slate-700 shadow-sm'
@@ -182,7 +182,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
     </div>
   );
   return localizeTree(lang, (
-    <div className="flex-1 min-w-0 w-full max-w-full flex flex-col p-4 pb-20 space-y-4 animate-fade-in text-slate-100">
+    <div className="mb-results flex-1 min-w-0 w-full max-w-full flex flex-col p-4 pb-20 space-y-4 animate-fade-in text-slate-100">
       {!cityId && professionId && professionSeo[professionId] && (
         <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-3 text-sm leading-relaxed text-slate-300">
           <h1 className="mb-1 text-base font-bold text-white">{professions.find(p => p.id === professionId)?.name}</h1>
@@ -193,7 +193,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
       )}
       {/* Top Filter Bar */}
       <div className="w-full min-w-0">
-        <div className="grid w-full min-w-0 gap-2" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
+        <div className="mb-results-filters grid w-full min-w-0 gap-2" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <select
             value={cityId}
             onChange={(e) => handleFilterChange(e.target.value, professionId)}
@@ -272,7 +272,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
               {t.noCraftsmenFound}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2.5">
+            <div className="mb-results-grid grid grid-cols-1 gap-2.5">
               {allCraftsmen.map((c) => renderCraftsmanCard(c))}
             </div>
           )}
@@ -300,7 +300,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
                   : 'Top 15 slots in this category are currently available for purchase.'}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-2.5">
+              <div className="mb-results-grid grid grid-cols-1 gap-2.5">
                 {top15.map((c, index) => renderCraftsmanCard(c, index + 1))}
               </div>
             )}
@@ -376,7 +376,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
                   {lang === 'ka' ? 'დამატებითი ხელოსნები ამ კატეგორიაში არ მოიძებნა' : 'No other craftsmen in this category'}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-2.5">
+                <div className="mb-results-grid grid grid-cols-1 gap-2.5">
                   {allCraftsmen.map((c) => renderCraftsmanCard(c))}
                 </div>
               )}

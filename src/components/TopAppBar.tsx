@@ -116,7 +116,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   const { title, subtitle } = getScreenTitle();
 
   return localizeTree(lang, (
-    <div className="sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-3 py-2 flex items-center justify-between text-slate-100 shadow-md transition-all select-none min-h-[52px]">
+    <div className="mb-topbar sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-3 py-2 flex items-center justify-between text-slate-100 shadow-md transition-all select-none min-h-[52px]">
       {/* Left side: Back Button or Brand Logo */}
       <div className="flex items-center gap-2">
         {!isRoot ? (
@@ -135,9 +135,9 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
               alt="MASTER_BOY"
               width={32}
               height={32}
-              className="w-8 h-8 rounded-lg object-cover shadow-md"
+              className="mb-brand-logo w-8 h-8 rounded-lg object-cover shadow-md"
             />
-            <span className="font-black text-sm tracking-wider text-white max-[350px]:hidden">
+            <span className="mb-brand-name font-black text-sm tracking-wider text-white max-[350px]:hidden">
               MASTER_BOY
             </span>
           </div>
@@ -145,7 +145,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
 
         {/* Current Screen Title (if not on root) */}
         {!isRoot && (
-          <div className="flex flex-col ml-1 max-w-[170px] truncate">
+          <div className="mb-page-title flex flex-col ml-1 max-w-[170px] truncate">
             <span className="text-xs font-bold text-white truncate leading-tight">
               {title}
             </span>
@@ -159,7 +159,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
       </div>
 
       {isRoot && (
-        <div ref={languageMenuRef} className="absolute left-1/2 z-10 -translate-x-1/2">
+        <div ref={languageMenuRef} className="mb-language-menu absolute left-1/2 z-10 -translate-x-1/2">
           <button
             type="button"
             aria-label={lang === 'ka' ? 'ენის არჩევა' : lang === 'ru' ? 'Выбрать язык' : 'Choose language'}
