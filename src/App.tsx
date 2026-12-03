@@ -318,6 +318,7 @@ export default function App() {
               onSearch={handleSearch}
               onOpenPlatformInformation={() => pushScreen('platform-info', 'search')}
               onSelectCraftsman={handleSelectCraftsman}
+              onOpenPromotion={() => currentUser ? handleTabChange('craftsman') : pushScreen('wizard', 'craftsman')}
               accountOpen={homeAccountMode !== null}
               onOpenFinancialTerms={() => pushScreen('financial-terms', 'search')}
               informationPanel={<HomeInformationPanel lang={lang} />}
