@@ -278,7 +278,7 @@ export const ProfessionPicker: React.FC<ProfessionPickerProps> = ({
           role="dialog"
           aria-modal={isMobile ? true : undefined}
           aria-label={label || ariaLabel}
-          className="fixed inset-0 z-[100] mx-auto flex min-h-0 w-full max-w-lg flex-col overflow-hidden bg-slate-950 p-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),0.75rem)] sm:static sm:z-auto sm:mt-2 sm:block sm:w-auto sm:max-w-none sm:rounded-xl sm:border sm:border-slate-700 sm:p-0 sm:shadow-xl sm:shadow-black/40"
+          className="mb-profession-dialog fixed inset-0 z-[100] mx-auto flex min-h-0 w-full max-w-lg flex-col overflow-hidden bg-slate-950 p-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),0.75rem)] sm:static sm:z-auto sm:mt-2 sm:block sm:w-auto sm:max-w-none sm:rounded-xl sm:border sm:border-slate-700 sm:p-0 sm:shadow-xl sm:shadow-black/40"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 px-1 pb-3 sm:hidden">
             <h2 className="text-lg font-bold text-white">{label || ariaLabel}</h2>
