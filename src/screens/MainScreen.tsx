@@ -10,6 +10,7 @@ import { api } from '../api.js';
 import { ProfessionPicker } from '../components/ProfessionPicker.js';
 import { informationFor } from '../platformInformation.js';
 import { AppSharePanel } from '../components/AppSharePanel.js';
+import { DesktopHomeShowcase } from '../components/DesktopHomeShowcase.js';
 
 interface MainScreenProps {
   onOpenPlatformInformation: () => void;
@@ -20,6 +21,7 @@ interface MainScreenProps {
   informationPanel?: React.ReactNode;
   onOpenFinancialTerms: () => void;
   accountOpen?: boolean;
+  onOpenPromotion: () => void;
 }
 
 export const MainScreen: React.FC<MainScreenProps> = ({
@@ -30,6 +32,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   informationPanel,
   onOpenFinancialTerms,
   accountOpen = false,
+  onOpenPromotion,
 }) => {
   const t = translations[lang] || translations.ka;
   const [cities, setCities] = useState<City[]>([]);
@@ -191,6 +194,16 @@ export const MainScreen: React.FC<MainScreenProps> = ({
           </div>
         </div>
         </div>
+
+        <DesktopHomeShowcase
+          lang={lang}
+          professions={professions}
+          onOpenPromotion={onOpenPromotion}
+          onSelectProfession={id => {
+            handleProfessionChange(id);
+            if (selectedCityId === null) setCityPickerOpen(true);
+          }}
+        />
 
         {loadError && (
           <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 flex items-center justify-between gap-3 text-xs text-rose-300">
