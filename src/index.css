@@ -1,5 +1,97 @@
 @import "tailwindcss";
 
+/* Mobile: reserve the OS status/home-indicator areas inside the existing frame.
+   Desktop (including a phone's requested desktop canvas) keeps its own layout. */
+@media (max-width: 979px) {
+  .mb-site-frame {
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .mb-site-frame .mb-app-layout, .mb-site-frame .mb-screen-viewport { min-height: 0; }
+  .mb-site-frame .mb-city-dialog {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Compact the resting home only. Forms, result lists and expanded directories
+     retain their existing scrolling; no content is clipped to make it fit. */
+  .mb-home:not(.mb-home-account-open) { padding: 8px 8px 4px; gap: 6px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-search { display: flex; flex-direction: column; gap: 6px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-search > *,
+  .mb-home:not(.mb-home-account-open) .mb-home-hero > *,
+  .mb-home:not(.mb-home-account-open) .mb-home-controls > * { margin-block: 0; }
+  .mb-home:not(.mb-home-account-open) .mb-home-hero { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-intro h1 { font-size: 22px; line-height: 1.2; }
+  .mb-home:not(.mb-home-account-open) .mb-home-share { margin-top: 6px; gap: 6px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-share button { min-height: 36px; padding: 6px; font-size: 11px; line-height: 14px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-controls { display: flex; flex-direction: column; gap: 6px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-controls label { font-size: 12px; line-height: 16px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-controls label,
+  .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div + div { margin-top: 0; margin-bottom: 4px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div { margin-block: 0; }
+  .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child { margin-bottom: 4px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child label { margin: 0; }
+  .mb-home:not(.mb-home-account-open) .mb-home-selector { min-height: 48px; height: auto; padding: 6px 32px 6px 10px; gap: 8px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-selector > span { font-size: 16px; line-height: 1.2; }
+  .mb-home:not(.mb-home-account-open) .mb-home-selector > span.invisible { display: none; }
+  .mb-home:not(.mb-home-account-open) .mb-home-selector > span:first-child:has(svg) { width: 30px; height: 30px; border-radius: 8px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-selector svg { width: 20px; height: 20px; }
+  .mb-home:not(.mb-home-account-open) .mb-bank-banner { height: 38px; }
+  .mb-home:not(.mb-home-account-open) .mb-bank-banner > div:first-child { height: 28px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-search > p { margin: 0; padding: 0 4px; font-size: 10px; line-height: 13px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-search > details { padding: 0 4px; font-size: 11px; line-height: 16px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-account { padding: 8px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-account-trigger { min-height: 36px; padding: 6px; font-size: 11px; line-height: 14px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-details-container { margin-top: 0; }
+  .mb-home:not(.mb-home-account-open) .mb-home-details { gap: 6px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-details > div { padding: 8px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-details h3 { font-size: 10px; line-height: 14px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-about ul { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-about li { margin: 0; font-size: 10.5px; line-height: 14px; gap: 6px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-contact { gap: 4px 8px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-contact > a,
+  .mb-home:not(.mb-home-account-open) .mb-home-contact > div { font-size: 10.5px; line-height: 14px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-information { margin: 0; padding: 0; gap: 6px; }
+  .mb-home:not(.mb-home-account-open) .mb-home-information > a,
+  .mb-home:not(.mb-home-account-open) .mb-home-information > button { flex: 1 1 0; min-width: 0; min-height: 36px; padding: 6px; font-size: 10px; line-height: 13px; }
+
+  @media (max-height: 740px) {
+    .mb-home:not(.mb-home-account-open) { padding: 6px 6px 4px; gap: 4px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-search { gap: 4px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-hero { padding: 8px; gap: 6px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 6px 8px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-controls > div:last-child { grid-column: 1 / -1; }
+    .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child > span { display: none; }
+    .mb-home:not(.mb-home-account-open) .mb-home-controls label { min-height: 28px; font-size: 11px; line-height: 14px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-selector { min-height: 44px; padding: 5px 28px 5px 8px; gap: 4px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-selector > span { font-size: 13px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-selector > span:first-child:has(svg) { width: 20px; height: 20px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-selector > svg { right: 8px; width: 16px; height: 16px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-details > div { padding: 6px 8px; }
+  }
+  @media (max-height: 600px) {
+    .mb-home:not(.mb-home-account-open) { padding: 4px; gap: 3px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-search { gap: 3px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-hero { padding: 6px; gap: 4px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-intro h1 { font-size: 20px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-share button { min-height: 32px; padding: 4px; gap: 4px; font-size: 10px; line-height: 12px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-controls { row-gap: 4px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-controls label { min-height: 12px; font-size: 10px; line-height: 12px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-controls > div:last-child { padding-top: 0; }
+    .mb-home:not(.mb-home-account-open) .mb-bank-banner { height: 34px; }
+    .mb-home:not(.mb-home-account-open) .mb-bank-banner > div:first-child { height: 26px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-account { padding: 6px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-account-trigger { min-height: 34px; padding-block: 5px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-details > div { padding-block: 4px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-details h3 { line-height: 12px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-about ul { gap: 2px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-about li { font-size: 10px; line-height: 12px; }
+    .mb-home:not(.mb-home-account-open) .mb-home-information > a,
+    .mb-home:not(.mb-home-account-open) .mb-home-information > button { min-height: 34px; padding: 5px; font-size: 9.5px; line-height: 12px; }
+  }
+}
+
 /* The existing account forms now expand inside the home screen. */
 .mb-home-search[hidden] { display: none; }
 .mb-home-account { flex-shrink: 0; }
