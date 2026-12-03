@@ -13,6 +13,11 @@ const superAdminPrivacy = {
   ru: 'Номера и активность в кабинете видны только суперадминистратору.',
   en: 'Phone numbers and cabinet activity are visible only to the superadministrator.',
 } as const;
+const jarvisCopy={
+  ka:'მხოლოდ Master boy-ს შეუძლია jarvis-ის გამოძახება: ჯარვის, jarvis, ჯარვი, ჯარ ან jar. გამოძახებისას მიმდინარე მიმოწერა არჩეულ AI პროვაიდერს ეგზავნება; პასუხს მთელი ჯგუფი ხედავს.',
+  ru:'Только Master boy может вызвать jarvis: ჯარვის, jarvis, ჯარვი, ჯარ или jar. Текущая переписка передаётся выбранному провайдеру ИИ; ответ видит вся группа.',
+  en:'Only Master boy can invoke jarvis: ჯარვის, jarvis, ჯარვი, ჯარ or jar. The current conversation is sent to the selected AI provider; the whole group can see the reply.',
+};
 const copy = {
   ka: { title: 'ადმინისტრატორების საერთო ჩატი', identity: 'ჩატში შენი სახელი:', privacy: 'ადმინისტრატორები ჩანან მხოლოდ ციფრული კოდებით. პირადი მონაცემები მიმოწერაში არ გააზიაროთ.', empty: 'შეტყობინებები ჯერ არ არის.', placeholder: 'დაწერე შეტყობინება', send: 'გაგზავნა', older: 'წინა შეტყობინებები', error: 'ჩატი ვერ განახლდა. სცადე ხელახლა.', sendError: 'გაგზავნა ვერ დადასტურდა. სცადე ხელახლა.', retry: 'ხელახლა ცდა', loading: 'იტვირთება…', denied: 'ჩატზე წვდომა აღარ არის ხელმისაწვდომი.' },
   ru: { title: 'Общий чат администраторов', identity: 'Ваше имя в чате:', privacy: 'Администраторы видны только по цифровым кодам. Не публикуйте личные данные в переписке.', empty: 'Сообщений пока нет.', placeholder: 'Напишите сообщение', send: 'Отправить', older: 'Предыдущие сообщения', error: 'Не удалось обновить чат. Повторите попытку.', sendError: 'Отправка не подтверждена. Повторите попытку.', retry: 'Повторить', loading: 'Загрузка…', denied: 'Доступ к чату больше недоступен.' },
@@ -146,6 +151,7 @@ function StaffChatRoom({ lang }: { lang: Language }) {
   const administratorsByCode = new Map((administrators || []).map(administrator => [administrator.code, administrator] as const));
   return <div className="min-w-0 space-y-3 border-t border-slate-700 p-4">
     <p className="text-xs text-slate-300">{administrators ? superAdminPrivacy[lang] : t.privacy}</p>
+    <p className="text-xs text-slate-400">{jarvisCopy[lang]}</p>
     {selfName && <p className="text-sm text-emerald-200">{t.identity} <strong>{selfName}</strong></p>}
     {denied ? <p role="alert" className="text-sm text-rose-200">{t.denied}</p> : <>
       {error && <p role="alert" className="text-sm text-rose-200">{t.error} <button type="button" onClick={() => setReload(value => value + 1)} className="underline">{t.retry}</button></p>}
@@ -155,9 +161,12 @@ function StaffChatRoom({ lang }: { lang: Language }) {
         {loading ? <p role="status" className="text-sm text-slate-400">{t.loading}</p> : messages.length === 0 && <p className="text-sm text-slate-400">{t.empty}</p>}
         {messages.map(item => {
           const administrator = administratorsByCode.get(item.senderName);
-          return <article key={item.id} className={`min-w-0 rounded-xl border p-3 ${item.senderName === 'Master boy' ? 'border-amber-400/40 bg-amber-400/10' : 'border-slate-700 bg-slate-900'}`}>
+          return <article key={item.id} data-chat-author={item.senderName==='jarvis'?'jarvis':undefined} className={`min-w-0 rounded-xl border p-3 ${item.senderName === 'Master boy' ? 'border-amber-400/40 bg-amber-400/10' : item.senderName==='jarvis'?'border-cyan-400/40 bg-cyan-950/30':'border-slate-700 bg-slate-900'}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <strong className={item.senderName === 'Master boy' ? 'text-amber-200' : 'text-emerald-200'}>{item.senderName}</strong>
+            <span className="inline-flex items-center gap-2">
+              {item.senderName==='jarvis'&&<img src="/images/jarvis-avatar.png" alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-full" loading="lazy" />}
+              <strong className={item.senderName === 'Master boy' ? 'text-amber-200' : item.senderName==='jarvis'?'text-cyan-200':'text-emerald-200'}>{item.senderName}</strong>
+            </span>
             <time dateTime={item.createdAt} className="text-slate-400">{new Date(item.createdAt).toLocaleString(lang === 'ka' ? 'ka-GE' : lang === 'ru' ? 'ru-RU' : 'en-GB')}</time>
           </div>
           {administrator && <StaffChatAdministratorContact administrator={administrator} lang={lang} />}
