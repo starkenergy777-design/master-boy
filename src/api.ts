@@ -475,6 +475,18 @@ class ApiClient {
     return this.request<{ enabled: boolean; rules: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: string }> }>('/admin/agent');
   }
 
+  getAgentRoleRules() {
+    return this.request<{rules: import('../server/agent-rules.js').AgentRoleRules}>('/admin/agent/rules');
+  }
+
+  saveAgentRoleRule(role: import('../server/agent-rules.js').AgentRole, rules: string) {
+    return this.request<{rules: import('../server/agent-rules.js').AgentRoleRules}>(`/admin/agent/rules/${role}`, {method:'PUT',body:JSON.stringify({rules})});
+  }
+
+  sendAdministratorAssistantMessage(message: string) {
+    return this.request<{message:string;role:'ADMIN'}>('/admin/assistant/chat', {method:'POST',body:JSON.stringify({message})});
+  }
+
   updateSuperAdminAgent(settings: { enabled?: boolean; rules?: string }) {
     return this.request('/admin/agent/settings', {
       method: 'PUT',
