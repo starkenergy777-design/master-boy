@@ -17,6 +17,10 @@ const port = (listener.address() as {port:number}).port;
 try {
   const get = (path: string) => fetch(`http://127.0.0.1:${port}${path}`);
   const home = await get('/');
+  const favicon = await fetch(`http://127.0.0.1:${port}/favicon.ico`, { redirect: 'manual' });
+  assert.equal(favicon.status, 301);
+  assert.equal(favicon.headers.get('location'), '/icons/icon-192.jpg');
+  assert.equal(favicon.headers.get('x-robots-tag'), null);
   const html = await home.text();
   assert.equal(home.status, 200);
   assert.match(html, /google-site-verification/);
