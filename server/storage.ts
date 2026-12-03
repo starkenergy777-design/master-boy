@@ -3,6 +3,8 @@ import { Advertisement, AdminAuditLog, AiReport, ChatMessage, City, Craftsman, C
 import { sortProfessionsByDemand } from './professionOrder.js';
 import { decryptPaymentCredentials, encryptPaymentCredentials, PaymentCredentialKeyError, separatePaymentCredentials } from './payment-credentials.js';
 import type { PaymentIntent } from './types.js';
+import {AGENT_ROLES, DEFAULT_AGENT_RULES, normalizeAgentRoleRules} from './agent-rules.js';
+import type {AgentRole, AgentRoleRules} from './agent-rules.js';
 import { DeploymentWriter } from './deployment-safety.js';
 import { cleanupStaffChat, readStaffChat, writeStaffChat } from './staff-chat.js';
 import { assertTop15Capacity, claimPaidOffer, completeOfferUse, lockTop15Category, Top15OfferError } from './top15-offers.js';
@@ -90,6 +92,7 @@ export class StorageService {
   private healthProbeSequence = 0;
   private saveQueue: Promise<void> = Promise.resolve();
   private superAdminAgentSettings: SuperAdminAgentSettings = { enabled: false, rules: '', messages: [] };
+  private agentRoleRules: AgentRoleRules = {...DEFAULT_AGENT_RULES};
 
   constructor() {
     const connectionString = process.env.DATABASE_URL || process.env.SUPABASE_DB_URL;
@@ -445,6 +448,47 @@ export class StorageService {
     return normalizeSuperAdminAgentSettings(settings);
   }
 
+  async loadAgentRoleRules(): Promise<AgentRoleRules> {
+    if (!this.pool && process.env.NODE_ENV !== 'production') return {...this.agentRoleRules};
+    const result = await this.db().query("SELECT secret_value->'agentRoleRules' AS rules FROM public.server_secrets WHERE secret_name='provider_config'");
+    const saved = result.rows[0]?.rules;
+    if (!saved || AGENT_ROLES.some(role => typeof saved[role] !== 'string')) {
+      const seeded = await this.db().query(`INSERT INTO public.server_secrets AS config(secret_name,secret_value,updated_at)
+        VALUES('provider_config',jsonb_build_object('agentRoleRules',$1::jsonb),NOW())
+        ON CONFLICT(secret_name) DO UPDATE SET secret_value=jsonb_set(COALESCE(config.secret_value,'{}'::jsonb),'{agentRoleRules}',
+          $1::jsonb || COALESCE(config.secret_value->'agentRoleRules','{}'::jsonb)),updated_at=NOW()
+        RETURNING secret_value->'agentRoleRules' AS rules`,[JSON.stringify(DEFAULT_AGENT_RULES)]);
+      this.agentRoleRules=normalizeAgentRoleRules(seeded.rows[0]?.rules);
+    } else this.agentRoleRules=normalizeAgentRoleRules(saved);
+    return {...this.agentRoleRules};
+  }
+
+  async saveAgentRoleRule(role: AgentRole, rules: string): Promise<AgentRoleRules> {
+    if (!AGENT_ROLES.includes(role)) throw new Error('INVALID_AGENT_ROLE');
+    if (!this.pool && process.env.NODE_ENV !== 'production') {
+      this.agentRoleRules={...this.agentRoleRules,[role]:rules};return {...this.agentRoleRules};
+    }
+    const result=await this.db().query(`INSERT INTO public.server_secrets AS config(secret_name,secret_value,updated_at)
+      VALUES('provider_config',jsonb_build_object('agentRoleRules',$1::jsonb || jsonb_build_object($2::text,$3::text)),NOW())
+      ON CONFLICT(secret_name) DO UPDATE SET secret_value=jsonb_set(COALESCE(config.secret_value,'{}'::jsonb),'{agentRoleRules}',
+        $1::jsonb || COALESCE(config.secret_value->'agentRoleRules','{}'::jsonb) || jsonb_build_object($2::text,$3::text)),updated_at=NOW()
+      RETURNING secret_value->'agentRoleRules' AS rules`,[JSON.stringify(DEFAULT_AGENT_RULES),role,rules]);
+    this.agentRoleRules=normalizeAgentRoleRules(result.rows[0]?.rules);return {...this.agentRoleRules};
+  }
+
+  async agentAdministratorAliases(): Promise<Array<{userId:string;code:string}>> {
+    if (!this.pool && process.env.NODE_ENV !== 'production') return [];
+    const result=await this.db().query('SELECT user_id,code FROM masterboy_staff.aliases');
+    return result.rows.map(row=>({userId:row.user_id,code:String(row.code)}));
+  }
+
+  async recordAgentSessionEvent(event: AdminAuditLog): Promise<void> {
+    if (!this.pool && process.env.NODE_ENV !== 'production') return;
+    await this.db().query(`INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,reason,created_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO NOTHING`,
+      [event.id,event.actorType,event.actorId,event.action,event.targetType,event.targetId,event.reason,event.createdAt]);
+  }
+
   async saveSuperAdminAgentSettings(value: SuperAdminAgentSettings): Promise<SuperAdminAgentSettings> {
     const settings = normalizeSuperAdminAgentSettings(value);
     if (!this.pool && process.env.NODE_ENV !== 'production') {
@@ -462,6 +506,21 @@ export class StorageService {
     this.superAdminAgentSettings = settings;
     this.connected = true;
     return normalizeSuperAdminAgentSettings(settings);
+  }
+
+  async patchSuperAdminAgentSettings(patch: Partial<SuperAdminAgentSettings>): Promise<SuperAdminAgentSettings> {
+    const safePatch={...(patch.enabled===undefined?{}:{enabled:patch.enabled}),...(patch.rules===undefined?{}:{rules:patch.rules}),
+      ...(patch.messages===undefined?{}:{messages:normalizeSuperAdminAgentSettings({messages:patch.messages}).messages})};
+    if (!this.pool && process.env.NODE_ENV !== 'production') {
+      this.superAdminAgentSettings=normalizeSuperAdminAgentSettings({...this.superAdminAgentSettings,...safePatch});
+      return normalizeSuperAdminAgentSettings(this.superAdminAgentSettings);
+    }
+    const result=await this.db().query(`UPDATE public.server_secrets SET secret_value=jsonb_set(secret_value,'{superAdminAgent}',
+      COALESCE(secret_value->'superAdminAgent','{}'::jsonb) || $1::jsonb),updated_at=NOW()
+      WHERE secret_name='provider_config' RETURNING secret_value->'superAdminAgent' AS settings`,[JSON.stringify(safePatch)]);
+    if(!result.rows[0])throw new Error('AGENT_STORAGE_UNAVAILABLE');
+    this.superAdminAgentSettings=normalizeSuperAdminAgentSettings(result.rows[0].settings);
+    return normalizeSuperAdminAgentSettings(this.superAdminAgentSettings);
   }
 
   async loadRuntimeCollection<T=any>(name:string): Promise<Record<string,T>> {
@@ -959,7 +1018,7 @@ export class StorageService {
     await this.batchUpsert(client,sql,rows.map(values));
     // Offer audit entries are written transactionally alongside their durable
     // campaign ledger, independently of the older in-memory audit collection.
-    await client.query('DELETE FROM public.'+table+' WHERE NOT (id=ANY($1::text[]))'+(table==='audit_logs'?" AND target_type IS DISTINCT FROM 'TOP15_OFFER'":''),[rows.map((x)=>x.id)]);
+    await client.query('DELETE FROM public.'+table+' WHERE NOT (id=ANY($1::text[]))'+(table==='audit_logs'?" AND target_type IS DISTINCT FROM 'TOP15_OFFER' AND target_type IS DISTINCT FROM 'AGENT_SESSION'":''),[rows.map((x)=>x.id)]);
   }
 
   getStatus() { return { databaseConfigured:Boolean(this.pool), databaseConnected:this.connected }; }

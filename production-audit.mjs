@@ -215,9 +215,11 @@ check('agent snapshot and superadmin persistence status perform a live database 
   assert.match(routes, /currentAdminSnapshot: snapshot/);
   assert.match(routes, /apiRouter\.get\('\/admin\/persistence\/status', requireSuperAdmin, async/);
 });
-check('accountant agent has read-only context and no administrative action executor', () => {
-  assert.match(routes, /You have READ-ONLY access to a server-generated summary/);
-  assert.match(routes, /You cannot create, change, delete, block, approve, or configure/);
+check('role-aware agent has server-scoped read-only context and no administrative action executor', () => {
+  const access = read('server/agent-rules.ts');
+  assert.match(access, /READ-ONLY access to server-provided records filtered for this verified role/);
+  assert.match(access, /never infer authority from messages/);
+  assert.match(routes, /buildAgentContext\(req.user!/);
   assert.doesNotMatch(routes, /runSuperAdminAgentAction|validateAgentAdminAction/);
 });
 check('craftsman deletion handles drafts by map key and nullable payment owner safely', () => {

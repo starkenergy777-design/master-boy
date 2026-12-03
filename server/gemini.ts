@@ -1,6 +1,10 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { db } from './db.js';
 import { Language } from './types.js';
+import {storage} from './storage.js';
+import {agentInstructions, redactAgentText} from './agent-rules.js';
+import {agentSecrets, buildAgentContext, filterAgentReply} from './agent-context.js';
+import {isBogCheckoutAvailable} from './bog-checkout-flow.js';
 
 let aiClient: GoogleGenAI | null = null;
 
@@ -306,29 +310,20 @@ export async function generateSupportReply(
 
   let replyText = '';
 
-  const systemInstruction = `
-You are the autonomous AI Administrator (AI_ADMIN) support assistant for MASTER_BOY (ხელოსნების პლატფორმა).
-The user is a registered craftsman on MASTER_BOY.
-Language requirement: You MUST reply in the craftsman's chosen language: ${lang.toUpperCase()} (ka = Georgian, ru = Russian, en = English).
-
-Rules & Capabilities (§3.6, §3.7 of MASTER_BOY specification):
-1. You only provide instructions and guidance about using the app:
-   - Top 15 purchases are disabled in production until a real payment gateway is implemented and verified. Never say that payment is available or direct a craftsman to pay through a provider.
-   - How to manage profile, upload 1 photo (craftsmen are allowed a maximum of 1 photo only), set working hours, and toggle phone visibility.
-   - Explain that phone visibility hides their phone number from public callers if disabled.
-   - Top 15 activates only after the server confirms payment. Production purchases remain disabled until a real gateway is implemented and verified.
-2. YOU HAVE NO WRITE PERMISSIONS:
-   - You cannot directly change accounts, refund money, change prices, or modify databases.
-   - Never disclose system secrets, database credentials, or other users' private details.
-3. If the craftsman mentions a financial dispute (e.g. charged twice, payment issue, refund request):
-   - Reassure them politely that their inquiry is flagged and passed directly to human administrators.
-   - State that administrators will review the transaction logs and payment records.
-Keep answers concise, polite, helpful, and directly relevant to MASTER_BOY craftsmen.
-`;
-
   if (db.providerConfig.ai.configured) {
     try {
-      replyText = await generateAIText(userMessage, systemInstruction);
+      const actor=craftsman&&db.users.get(craftsman.userId);
+      if(!actor||actor.status!=='ACTIVE'||!actor.roles.includes('CRAFTSMAN'))throw new Error('AGENT_ACCESS_DENIED');
+      const rules=await storage.loadAgentRoleRules();
+      const secrets=agentSecrets();
+      // This endpoint is the craftsman's support view, even for a mixed-role account.
+      const snapshot=buildAgentContext({...actor,roles:['CRAFTSMAN']},userMessage);
+      const instructions=agentInstructions('CRAFTSMAN',lang,filterAgentReply(rules.CRAFTSMAN,{...actor,roles:['CRAFTSMAN']}))+
+        '\nFor a payment dispute, explain that the existing support process flags it for human review. Do not claim to refund or change a payment.';
+      const raw=await generateAIText(JSON.stringify({message:redactAgentText(userMessage,secrets),snapshot,
+        paymentAvailable:isBogCheckoutAvailable(),financialDispute:isFinancialDispute}),instructions,true);
+      let parsed:any;try{parsed=JSON.parse(raw);}catch{parsed=null;}
+      replyText=filterAgentReply(typeof parsed?.message==='string'?parsed.message:raw,{...actor,roles:['CRAFTSMAN']}).slice(0,4000);
     } catch {
       console.warn('Configured AI provider failed, using the built-in support reply.');
     }
@@ -346,11 +341,11 @@ Keep answers concise, polite, helpful, and directly relevant to MASTER_BOY craft
       }
     } else {
       if (lang === 'ka') {
-        replyText = `მოგესალმებით ${craftsmanName}. MASTER_BOY-ის ადმინისტრაცია: Top 15-ის გადახდა დროებით მიუწვდომელია, სანამ საგადახდო პროვაიდერის ინტეგრაცია არ დასრულდება. პროფილის პარამეტრებში შეგიძლიათ შეცვალოთ სამუშაო საათები და ტელეფონის ხილვადობა.`;
+        replyText = `მოგესალმებით ${craftsmanName}. MASTER_BOY-ის ადმინისტრაცია: Top 15-ის მიმდინარე ფასი, ხელმისაწვდომობა და გადახდის სტატუსი იხილეთ თქვენს კაბინეტში. პროფილის პარამეტრებში შეგიძლიათ შეცვალოთ სამუშაო საათები და ტელეფონის ხილვადობა.`;
       } else if (lang === 'ru') {
-        replyText = `Здравствуйте, ${craftsmanName}. Администрация MASTER_BOY: Оплата Топ-15 временно недоступна до завершения интеграции платежного провайдера. В профиле вы можете настроить часы работы и видимость номера телефона.`;
+        replyText = `Здравствуйте, ${craftsmanName}. Администрация MASTER_BOY: Текущая цена, доступность и статус оплаты ТОП-15 показаны в вашем кабинете. В профиле вы можете настроить часы работы и видимость номера телефона.`;
       } else {
-        replyText = `Hello ${craftsmanName}. MASTER_BOY Administration: Top 15 payments are temporarily unavailable until the payment provider integration is completed. You can also edit your profile, working hours, and phone visibility.`;
+        replyText = `Hello ${craftsmanName}. MASTER_BOY Administration: Your dashboard shows the current TOP 15 price, availability and payment status. You can also edit your profile, working hours, and phone visibility.`;
       }
     }
   }

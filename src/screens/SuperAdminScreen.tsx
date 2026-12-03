@@ -1,6 +1,7 @@
 import { formatLocalizedDate, formatLocalizedTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
 import { Top15OfferPanel } from '../components/Top15OfferPanel.js';
+import {AgentRulesPanel} from '../components/AgentRulesPanel.js';
 import { StaffGroupChat } from '../components/StaffGroupChat.js';
 import {
   Key,
@@ -44,12 +45,18 @@ const cabinetPanelCopy = {
   en: {hint:'Choose a management section',recipient:'Payment recipient details',listing:'Craftsman listing price',top15:'TOP 15 — prices and offers',credentials:'Security credential update',payments:'Payment system management',advertisements:'Advertisement management',backend:'Server connection details',storage:'Persistent settings storage'},
 } as const;
 
+const agentPanelTitles = {
+  ka:{chat:'ჩატი AI ასისტენტთან',rules:'აგენტის წესები — დაშვების დონეები',api:'აგენტის API და AI მოდელი'},
+  ru:{chat:'Чат с ИИ-ассистентом',rules:'Правила агента — уровни доступа',api:'API агента и модель ИИ'},
+  en:{chat:'Chat with AI assistant',rules:'Agent rules — access levels',api:'Agent API and AI model'},
+} as const;
+
 const AgentMessageContent: React.FC<{ text: string }> = ({ text }) => <>{text}</>;
 
 const superAdminAgentCopy = {
   ka: {
-    title: 'ბუღალტერი და ეკონომიკურ-სტრატეგიული მრჩეველი',
-    description: 'აგენტს შეუძლია მიმდინარე შეჯამების წაკითხვა, ანგარიშების მომზადება და რეკომენდაციების გაცემა. აპის ჩანაწერებსა და პარამეტრებს ვერ ცვლის.',
+    title: 'Master Boy-ის AI ასისტენტი',
+    description: 'ასისტენტი სუპერ ადმინისტრატორის მოთხოვნის მიხედვით კითხულობს პლატფორმის მიმდინარე მონაცემებს. დაშვება ანგარიშის როლით განისაზღვრება; მონაცემებს არ ცვლის.',
     on: 'ჩართულია',
     off: 'გამორთულია',
     enable: 'აგენტის ჩართვა',
@@ -68,7 +75,7 @@ const superAdminAgentCopy = {
     noRules: 'წესები ჯერ არ არის შენახული.',
     cancel: 'გაუქმება',
     chat: 'ჩატი აგენტთან',
-    chatHint: 'აგენტს აქვს მხოლოდ მიმდინარე შეჯამების წაკითხვის შესაძლებლობა. მას შეუძლია ანალიზი და რჩევები; ცვლილებებს სუპერადმინი თავად აკეთებს.',
+    chatHint: 'ასისტენტი სუპერ ადმინისტრატორის მოთხოვნის მიხედვით კითხულობს პლატფორმის მიმდინარე მონაცემებს. დაშვება ანგარიშის როლით განისაზღვრება; მონაცემებს არ ცვლის.',
     placeholder: 'დაწერე დავალება...',
     send: 'გაგზავნა',
     waiting: 'ამუშავებს...',
@@ -77,13 +84,13 @@ const superAdminAgentCopy = {
     clearChat: 'ჩატის ისტორიის წაშლა',
     confirmClearChat: 'წაიშალოს ჩატის მთელი ისტორია? ეს მოქმედება ვერ აღდგება.',
     chatDeleted: 'ჩატის ისტორია წაიშალა.',
-    privacy: 'ყოველ შეტყობინებაზე აგენტი იღებს აპის მიმდინარე, შეჯამებულ მონაცემებს: ხელოსნების, ფასების, გადახდების, პროვაიდერებისა და სისტემის სტატუსს. შეჯამებაში არ შედის გასაღებები, პაროლები, IBAN-ები, საიდენტიფიკაციო ან ტელეფონის ნომრები. ჩატის ტექსტი და შეჯამება არჩეულ AI პროვაიდერს ეგზავნება. ჩატის ისტორია Supabase-ში ინახება და 7 დღის შემდეგ ავტომატურად იშლება; წესები ცალკე ინახება.',
+    privacy: 'მოთხოვნის შესაბამისად ასისტენტს მიეწოდება ხელოსნების სახელები, ნომრები, საბანკო ანგარიშები, ვადები, გადახდები და ადმინისტრატორების მონაცემები. ჩატის ტექსტი და დაშვებული მონაცემები არჩეულ AI პროვაიდერს ეგზავნება. პაროლები, გასაღებები და სესიის ტოკენები გამორიცხულია. სუპერ ადმინისტრატორის ჩატის ისტორია 7 დღის შემდეგ იშლება; როლების წესები ცალკე ინახება.',
     loadFailed: 'აგენტის შენახული პარამეტრები ვერ ჩაიტვირთა.',
     failed: 'აგენტის მოთხოვნა ვერ შესრულდა.',
   },
   ru: {
-    title: 'Бухгалтер и экономический/стратегический советник',
-    description: 'Агент читает текущую сводку, готовит бухгалтерские отчёты и экономические/стратегические рекомендации. Он не может менять записи и настройки приложения.',
+    title: 'ИИ-ассистент Master Boy',
+    description: 'Ассистент читает текущие данные платформы по запросу суперадминистратора. Доступ определяется ролью аккаунта; записи не изменяются.',
     on: 'Включён',
     off: 'Выключен',
     enable: 'Включить агента',
@@ -102,7 +109,7 @@ const superAdminAgentCopy = {
     noRules: 'Правила ещё не сохранены.',
     cancel: 'Отмена',
     chat: 'Чат с агентом',
-    chatHint: 'Агент может только читать текущую сводку, анализировать её и давать рекомендации. Изменения выполняет суперадминистратор в панели.',
+    chatHint: 'Ассистент читает текущие данные платформы по запросу суперадминистратора. Доступ определяется ролью аккаунта; записи не изменяются.',
     placeholder: 'Напишите поручение...',
     send: 'Отправить',
     waiting: 'Обрабатывает...',
@@ -111,13 +118,13 @@ const superAdminAgentCopy = {
     clearChat: 'Удалить историю чата',
     confirmClearChat: 'Удалить всю историю чата? Это действие нельзя отменить.',
     chatDeleted: 'История чата удалена.',
-    privacy: 'При каждом сообщении агент получает текущую агрегированную сводку приложения: мастера, цены, платежи, провайдеры и состояние системы. В сводке нет ключей, паролей, IBAN, идентификационных номеров и телефонов. Текст чата и сводка передаются выбранному провайдеру ИИ. История чата хранится в Supabase и автоматически удаляется через 7 дней; правила хранятся отдельно.',
+    privacy: 'По запросу ассистент получает имена, телефоны, банковские счета, сроки, платежи мастеров и данные администраторов. Текст чата и разрешённые данные передаются выбранному провайдеру ИИ. Пароли, ключи и токены сессий исключены. История чата суперадминистратора удаляется через 7 дней; правила ролей хранятся отдельно.',
     loadFailed: 'Не удалось загрузить сохранённые настройки агента.',
     failed: 'Не удалось выполнить запрос агенту.',
   },
   en: {
-    title: 'Accountant and economic/strategic adviser',
-    description: 'The agent reads the current summary, prepares accounting reports, and gives economic and strategic advice. It cannot change application records or settings.',
+    title: 'Master Boy AI assistant',
+    description: 'The assistant reads current platform records for the verified super administrator. Access comes from the account role; records are not changed.',
     on: 'Enabled',
     off: 'Disabled',
     enable: 'Enable agent',
@@ -136,7 +143,7 @@ const superAdminAgentCopy = {
     noRules: 'No rules have been saved yet.',
     cancel: 'Cancel',
     chat: 'Chat with agent',
-    chatHint: 'The agent can only read the current summary, analyze it, and give recommendations. The superadmin makes changes in the dashboard.',
+    chatHint: 'The assistant reads current platform records for the verified super administrator. Access comes from the account role; records are not changed.',
     placeholder: 'Write a task...',
     send: 'Send',
     waiting: 'Working...',
@@ -145,7 +152,7 @@ const superAdminAgentCopy = {
     clearChat: 'Delete chat history',
     confirmClearChat: 'Delete the entire chat history? This cannot be undone.',
     chatDeleted: 'Chat history deleted.',
-    privacy: 'Each message includes a current aggregate summary of craftsmen, prices, payments, providers, and system status. It excludes API keys, passwords, IBANs, tax IDs, and phone numbers. Chat text and the summary go to the selected AI provider. Chat history is stored in Supabase and automatically deleted after 7 days; rules are stored separately.',
+    privacy: 'On request the assistant receives craftsman names, phones, bank accounts, service periods, payments and administrator records. Chat text and authorized data are sent to the selected AI provider. Passwords, keys and session tokens are excluded. Super administrator chat history expires after 7 days; role rules are stored separately.',
     loadFailed: 'Could not load the saved agent settings.',
     failed: 'The agent request failed.',
   },
@@ -304,8 +311,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
     rules: '',
     messages: [],
   });
-  const [agentRulesDraft, setAgentRulesDraft] = useState('');
-  const [agentRulesEditing, setAgentRulesEditing] = useState(false);
   const [agentInput, setAgentInput] = useState('');
   const [agentBusy, setAgentBusy] = useState(false);
   const [agentError, setAgentError] = useState('');
@@ -405,8 +410,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       setGeminiStatus(aiStat);
       if (agentStat) {
         setAgentConfig(agentStat);
-        setAgentRulesDraft(agentStat.rules || '');
-        setAgentRulesEditing(false);
       } else {
         setAgentError(superAdminAgentCopy[lang].loadFailed);
       }
@@ -530,58 +533,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
     }
   };
 
-  const handleReloadAgentRules = async () => {
-    setAgentError('');
-    setAgentNotice('');
-    try {
-      setAgentBusy(true);
-      const saved = await api.getSuperAdminAgent() as typeof agentConfig;
-      setAgentConfig(saved);
-      setAgentRulesDraft(saved.rules || '');
-      setAgentRulesEditing(false);
-      setAgentNotice(superAdminAgentCopy[lang].rulesReloaded);
-    } catch (err: any) {
-      setAgentError(err.message || superAdminAgentCopy[lang].loadFailed);
-    } finally {
-      setAgentBusy(false);
-    }
-  };
-
-  const handleSaveAgentRules = async () => {
-    setAgentError('');
-    setAgentNotice('');
-    try {
-      setAgentBusy(true);
-      const updated = await api.updateSuperAdminAgent({ rules: agentRulesDraft }) as typeof agentConfig;
-      setAgentConfig(updated);
-      setAgentRulesDraft(updated.rules || '');
-      setAgentRulesEditing(false);
-      setAgentNotice(superAdminAgentCopy[lang].rulesSaved);
-    } catch (err: any) {
-      setAgentError(err.message || superAdminAgentCopy[lang].failed);
-    } finally {
-      setAgentBusy(false);
-    }
-  };
-
-  const handleDeleteAgentRules = async () => {
-    if (!window.confirm(superAdminAgentCopy[lang].confirmDeleteRules)) return;
-    setAgentError('');
-    setAgentNotice('');
-    try {
-      setAgentBusy(true);
-      const updated = await api.updateSuperAdminAgent({ rules: '' }) as typeof agentConfig;
-      setAgentConfig(updated);
-      setAgentRulesDraft('');
-      setAgentRulesEditing(false);
-      setAgentNotice(superAdminAgentCopy[lang].rulesDeleted);
-    } catch (err: any) {
-      setAgentError(err.message || superAdminAgentCopy[lang].failed);
-    } finally {
-      setAgentBusy(false);
-    }
-  };
-
   const handleClearAgentChat = async () => {
     if (!agentConfig.messages.length || !window.confirm(superAdminAgentCopy[lang].confirmClearChat)) return;
     setAgentError('');
@@ -602,7 +553,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   const handleAgentChat = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = agentInput.trim();
-    if (!text || !agentConfig.enabled || agentBusy || agentRulesEditing) return;
+    if (!text || !agentConfig.enabled || agentBusy) return;
     setAgentError('');
     setAgentNotice('');
     try {
@@ -1101,7 +1052,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       </CabinetPanel>
 
       {/* 2. AI provider setup: Gemini and OpenAI */}
-      <CabinetPanel lang={lang} id="ai" title={aiCopy.title} icon={<Cpu className="h-5 w-5" />} open={openPanel==='ai'} onToggle={()=>togglePanel('ai')}>
+      <CabinetPanel lang={lang} id="ai" title={agentPanelTitles[lang].api} icon={<Cpu className="h-5 w-5" />} open={openPanel==='ai'} onToggle={()=>togglePanel('ai')}>
       <div className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
         <div className="superadmin-action-row flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -1188,8 +1139,12 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       </CabinetPanel>
       </div>
 
+      <CabinetPanel lang={lang} id="agent-rules" title={agentPanelTitles[lang].rules} icon={<ShieldAlert className="h-5 w-5" />} open={openPanel==='agent-rules'} onToggle={()=>togglePanel('agent-rules')}>
+        <AgentRulesPanel lang={lang} open={openPanel==='agent-rules'} />
+      </CabinetPanel>
+
       {/* Superadmin accountant/adviser: analysis preferences and chat */}
-      <CabinetPanel lang={lang} id="adviser" title={superAdminAgentCopy[lang].title} icon={<Cpu className="h-5 w-5" />} open={openPanel==='adviser'} onToggle={()=>togglePanel('adviser')}>
+      <CabinetPanel lang={lang} id="adviser" title={agentPanelTitles[lang].chat} icon={<Cpu className="h-5 w-5" />} open={openPanel==='adviser'} onToggle={()=>togglePanel('adviser')}>
       <section className="superadmin-panel superadmin-panel-featured rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-5" aria-labelledby="superadmin-agent-title">
         <div className="superadmin-action-row flex items-start justify-between gap-3">
           <div>
@@ -1211,102 +1166,10 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           {agentConfig.enabled ? superAdminAgentCopy[lang].on : superAdminAgentCopy[lang].off}
         </div>
 
-        <div className="space-y-2">
-          <div className="superadmin-action-row flex items-center justify-between gap-2">
-            <h4 className="text-xs font-semibold text-white">{superAdminAgentCopy[lang].rules}</h4>
-            {!agentRulesEditing && (
-              <button
-                type="button"
-                onClick={handleReloadAgentRules}
-                disabled={agentBusy}
-                className="rounded-lg bg-slate-800 px-3 py-1.5 text-[10px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-50"
-              >
-                {superAdminAgentCopy[lang].reloadRules}
-              </button>
-            )}
-          </div>
-          {agentRulesEditing ? (
-            <>
-              <textarea
-                id="superadmin-agent-rules"
-                value={agentRulesDraft}
-                onChange={(e) => setAgentRulesDraft(e.target.value)}
-                maxLength={6000}
-                rows={4}
-                placeholder={superAdminAgentCopy[lang].rulesHint}
-                className="w-full resize-y rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-              />
-              <p className="text-[10px] text-slate-500">{superAdminAgentCopy[lang].rulesHint}</p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={handleSaveAgentRules}
-                  disabled={agentBusy || agentRulesDraft.length > 6000}
-                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
-                >
-                  {superAdminAgentCopy[lang].saveRules}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAgentRulesDraft(agentConfig.rules || '');
-                    setAgentRulesEditing(false);
-                  }}
-                  disabled={agentBusy}
-                  className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700 disabled:opacity-50"
-                >
-                  {superAdminAgentCopy[lang].cancel}
-                </button>
-                {agentConfig.rules.trim() && (
-                  <button
-                    type="button"
-                    onClick={handleDeleteAgentRules}
-                    disabled={agentBusy}
-                    className="rounded-xl bg-rose-900/70 px-4 py-2 text-xs font-bold text-rose-100 hover:bg-rose-800 disabled:opacity-50"
-                  >
-                    {superAdminAgentCopy[lang].deleteRules}
-                  </button>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="min-h-12 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-200">
-                {agentConfig.rules.trim()
-                  ? <p className="whitespace-pre-wrap break-words">{agentConfig.rules}</p>
-                  : <p className="text-slate-500">{superAdminAgentCopy[lang].noRules}</p>}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAgentRulesDraft(agentConfig.rules || '');
-                    setAgentRulesEditing(true);
-                  }}
-                  disabled={agentBusy}
-                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
-                >
-                  {agentConfig.rules.trim() ? superAdminAgentCopy[lang].editRules : superAdminAgentCopy[lang].addRules}
-                </button>
-                {agentConfig.rules.trim() && (
-                  <button
-                    type="button"
-                    onClick={handleDeleteAgentRules}
-                    disabled={agentBusy}
-                    className="rounded-xl bg-rose-900/70 px-4 py-2 text-xs font-bold text-rose-100 hover:bg-rose-800 disabled:opacity-50"
-                  >
-                    {superAdminAgentCopy[lang].deleteRules}
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
         <div className="space-y-2 border-t border-slate-800 pt-4">
           <div className="superadmin-action-row flex items-start justify-between gap-2">
             <div>
-              <h4 className="text-xs font-bold text-white">{superAdminAgentCopy[lang].chat}</h4>
+              <h4 className="text-xs font-bold text-white">{agentPanelTitles[lang].chat}</h4>
               <p className="mt-1 text-[10px] text-slate-400">{superAdminAgentCopy[lang].chatHint}</p>
             </div>
             <button
@@ -1333,13 +1196,13 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
               onChange={(e) => setAgentInput(e.target.value)}
               maxLength={4000}
               rows={2}
-              disabled={!agentConfig.enabled || agentBusy || agentRulesEditing}
+              disabled={!agentConfig.enabled || agentBusy}
               placeholder={superAdminAgentCopy[lang].placeholder}
               className="min-w-0 flex-1 resize-y rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none disabled:opacity-50"
             />
             <button
               type="submit"
-              disabled={!agentConfig.enabled || agentBusy || agentRulesEditing || !agentInput.trim()}
+              disabled={!agentConfig.enabled || agentBusy || !agentInput.trim()}
               className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               {agentBusy ? superAdminAgentCopy[lang].waiting : superAdminAgentCopy[lang].send}
