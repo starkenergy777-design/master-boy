@@ -44,6 +44,7 @@ export function seoRouter(templatePath: string) {
   const profiles = () => publicProfiles();
   const categories = () => [...new Set(profiles().map(c => categoryPath(c.cityId, c.professionId)))];
   router.get('/index.html', (_req, res) => res.redirect(301, '/'));
+  router.get('/favicon.ico', (_req, res) => res.redirect(301, '/icons/icon-192.jpg'));
   router.get('/robots.txt', (_req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`));
   router.get('/sitemap.xml', (_req, res) => {
     const paths = ['/', '/financial-terms', '/platform-info', ...db.professions.filter(p => professionSeo[p.id]).map(p => professionPath(p.id)), ...categories(), ...profiles().map(c => profilePath(c.id))];
