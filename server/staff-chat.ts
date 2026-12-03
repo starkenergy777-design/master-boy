@@ -6,6 +6,8 @@ export interface StaffChatMessage { id: string; senderName: string; body: string
 export interface StaffChatWindow { cycle: string; resetAt: string; serverNow: string }
 export interface StaffChatAdministrator { code: string; phone: string; online: boolean }
 export interface StaffChatPage extends StaffChatWindow { selfName: string; messages: StaffChatMessage[]; hasMore: boolean; administrators?: StaffChatAdministrator[] }
+export interface JarvisInvocation { actorId:string; triggerId:string; requestId:string; cycle:string }
+export interface JarvisConversation { question:string; messages:StaffChatMessage[] }
 const iso = (value: any) => value instanceof Date ? value.toISOString() : String(value);
 
 async function rotateStaffChat(client: PoolClient): Promise<StaffChatWindow> {
@@ -98,4 +100,40 @@ export async function writeStaffChat(database: Pool, userId: string, body: strin
     return { ...message(row), ...window };
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
+}
+
+async function jarvisTrigger(client: PoolClient, invocation: JarvisInvocation): Promise<any | null> {
+  if (await identity(client,invocation.actorId,true) !== 'Master boy') throw new StaffChatAccessError();
+  const source=await client.query("SELECT id,sender_name,body,created_at FROM masterboy_staff.messages WHERE id=$1 AND request_id=$2 AND sender_name='Master boy'",[invocation.triggerId,invocation.requestId]);
+  return source.rows[0] || null;
+}
+
+export async function readJarvisConversation(database: Pool, invocation: JarvisInvocation): Promise<JarvisConversation|null> {
+  const client=await database.connect();
+  try {
+    await client.query('BEGIN');
+    const window=await rotateStaffChat(client);
+    if(window.cycle!==invocation.cycle){await client.query('COMMIT');return null;}
+    const source=await jarvisTrigger(client,invocation);
+    const existing=await client.query("SELECT id FROM masterboy_staff.messages WHERE sender_name='jarvis' AND request_id=$1",[invocation.requestId]);
+    if(!source||existing.rows.length){await client.query('COMMIT');return null;}
+    // Read the whole retained conversation through the invoking message, not
+    // merely the 50-message page currently visible in a browser.
+    const rows=await client.query('SELECT id,sender_name,body,created_at FROM masterboy_staff.messages WHERE id<=$1 ORDER BY id',[invocation.triggerId]);
+    await client.query('COMMIT');
+    return {question:source.body,messages:rows.rows.map(message)};
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+}
+
+export async function writeJarvisReply(database: Pool, invocation: JarvisInvocation, body:string): Promise<StaffChatMessage|null> {
+  const client=await database.connect();
+  try {
+    await client.query('BEGIN');
+    const window=await rotateStaffChat(client);
+    if(window.cycle!==invocation.cycle||!await jarvisTrigger(client,invocation)){await client.query('COMMIT');return null;}
+    const inserted=await client.query(`INSERT INTO masterboy_staff.messages(sender_name,request_id,body) VALUES('jarvis',$1,$2)
+      ON CONFLICT(sender_name,request_id) DO NOTHING RETURNING id,sender_name,body,created_at`,[invocation.requestId,body]);
+    await client.query('COMMIT');
+    return inserted.rows[0]?message(inserted.rows[0]):null;
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
 }

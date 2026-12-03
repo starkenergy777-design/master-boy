@@ -10,6 +10,7 @@ import { quoteTop15 } from './top15-pricing.js';
 import { platformInformationHandler } from './platformInformation.js';
 import { storage } from './storage.js';
 import { StaffChatAccessError, StaffChatConflictError } from './staff-chat.js';
+import {invokesJarvis,staffJarvis} from './staff-jarvis.js';
 import { StaffCabinetPresence } from './staff-chat-presence.js';
 import { BankApiError, verifyBogCallback, verifyBogCredentials } from './bank-gateway.js';
 import { BogCheckoutError, checkoutResponse, findPendingBogOrder, hasPendingBogRegistration, isBogCheckoutAvailable, openBogCheckout, reconcileBogPayment, registrationProofHash } from './bog-checkout-flow.js';
@@ -3250,7 +3251,13 @@ apiRouter.post('/admin/staff-chat', requireAdmin, async (req: AuthRequest, res) 
     return res.status(400).json({ code: 'INVALID_CHAT_MESSAGE' });
   }
   if (!rateLimit(`staff-chat:${req.user!.id}`, 30, 60 * 1000)) return res.status(429).json({ code: 'STAFF_CHAT_RATE_LIMIT' });
-  try { res.status(201).json(await storage.writeStaffChat(req.user!.id, body.trim(), requestId)); }
+  try {
+    const saved=await storage.writeStaffChat(req.user!.id,body.trim(),requestId);
+    res.status(201).json(saved);
+    if(req.user!.roles.includes('SUPER_ADMIN')&&saved.senderName==='Master boy'&&invokesJarvis(saved.body)) {
+      void staffJarvis.run({actorId:req.user!.id,triggerId:saved.id,requestId,cycle:saved.cycle},getLang(req));
+    }
+  }
   catch (error) {
     res.status(error instanceof StaffChatAccessError ? 403 : error instanceof StaffChatConflictError ? 409 : 503)
       .json({ code: 'STAFF_CHAT_UNAVAILABLE' });

@@ -6,7 +6,8 @@ import type { PaymentIntent } from './types.js';
 import {AGENT_ROLES, DEFAULT_AGENT_RULES, normalizeAgentRoleRules} from './agent-rules.js';
 import type {AgentRole, AgentRoleRules} from './agent-rules.js';
 import { DeploymentWriter } from './deployment-safety.js';
-import { cleanupStaffChat, readStaffChat, writeStaffChat } from './staff-chat.js';
+import { cleanupStaffChat, readStaffChat, writeStaffChat, readJarvisConversation, writeJarvisReply } from './staff-chat.js';
+import type {JarvisInvocation} from './staff-chat.js';
 import { assertTop15Capacity, claimPaidOffer, completeOfferUse, lockTop15Category, Top15OfferError } from './top15-offers.js';
 
 export type AiProvider = 'gemini' | 'openai';
@@ -167,6 +168,8 @@ export class StorageService {
   writeStaffChat(userId: string, body: string, requestId: string) {
     return writeStaffChat(this.db(), userId, body, requestId);
   }
+  readJarvisConversation(invocation:JarvisInvocation) {return readJarvisConversation(this.db(),invocation);}
+  writeJarvisReply(invocation:JarvisInvocation,body:string) {return writeJarvisReply(this.db(),invocation,body);}
 
   async listFinancialCases(craftsmanId?: string): Promise<any[]> {
     const result = craftsmanId
