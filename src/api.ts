@@ -471,6 +471,10 @@ class ApiClient {
     return this.request('/admin/providers/ai/status');
   }
 
+  sendPublicJarvisMessage(message: string, history: Array<{role:'user'|'assistant';content:string}>, signal?: AbortSignal) {
+    return this.request<{name:'jarvis';avatar:string;message:string}>('/public/jarvis/chat', {method:'POST',body:JSON.stringify({message,history}),signal});
+  }
+
   getSuperAdminAgent() {
     return this.request<{ enabled: boolean; rules: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: string }> }>('/admin/agent');
   }
@@ -479,7 +483,7 @@ class ApiClient {
     return this.request<{rules: import('../server/agent-rules.js').AgentRoleRules}>('/admin/agent/rules');
   }
 
-  saveAgentRoleRule(role: import('../server/agent-rules.js').AgentRole, rules: string) {
+  saveAgentRoleRule(role: import('../server/agent-rules.js').AgentRuleRole, rules: string) {
     return this.request<{rules: import('../server/agent-rules.js').AgentRoleRules}>(`/admin/agent/rules/${role}`, {method:'PUT',body:JSON.stringify({rules})});
   }
 
