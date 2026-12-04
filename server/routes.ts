@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import {AGENT_RULE_ROLES, agentRole, agentInstructions, redactAgentText} from './agent-rules.js';
 import {agentSecrets, buildAgentContext, filterAgentReply} from './agent-context.js';
 import type {AgentRuleRole} from './agent-rules.js';
+import {registrationGuidance,registrationHelpInstructions,publicCraftsmanSearchReply} from './agent-guidance.js';
 import {createPublicJarvisHandler} from './public-jarvis.js';
 import { isIP } from 'node:net';
 import { db, verifyPassword, hashPassword } from './db.js';
@@ -849,6 +850,9 @@ apiRouter.get('/cities', (req, res) => {
 
 // Public Jarvis has no authenticated-account context or administrative tools.
 apiRouter.post('/public/jarvis/chat', createPublicJarvisHandler({
+  guidance: async lang => {const {catalog,...guide}=await registrationGuidance(lang);return guide;},
+  helpInstructions: registrationHelpInstructions,
+  searchReply: publicCraftsmanSearchReply,
   ip: getClientIp,
   allow: rateLimit,
   configured: () => db.providerConfig.ai.configured,
@@ -3310,9 +3314,9 @@ apiRouter.post('/admin/assistant/chat', requireStaffAdmin, async (req:AuthReques
     const secrets=agentSecrets();
     const aliases=(await storage.agentAdministratorAliases()).filter(x=>x.userId===user.id);
     const snapshot=buildAgentContext(user,message,aliases);
-    const raw=await generateAIText(JSON.stringify({message:redactAgentText(message,secrets),snapshot}),
-      agentInstructions('ADMIN',getLang(req),filterAgentReply(rules.ADMIN,user)),true);
-    res.json({message:filterAgentReply(getPlainAgentReply(raw,parseAgentPlan(raw),getLang(req)),user).slice(0,4000),role:'ADMIN'});
+    const raw=await generateAIText(JSON.stringify({message:redactAgentText(message,secrets),snapshot,registrationGuidance:await registrationGuidance(getLang(req))}),
+      agentInstructions('ADMIN',getLang(req),filterAgentReply(rules.ADMIN,user)),true,{reliableChat:true});
+    res.json({message:(publicCraftsmanSearchReply(raw,getLang(req))??filterAgentReply(getPlainAgentReply(raw,parseAgentPlan(raw),getLang(req)),user)).slice(0,4000),role:'ADMIN'});
   }catch(error){
     const failure=error instanceof AIProviderError?error.failure:null;
     res.status(failure?aiProviderFailureStatus(failure):503).json({code:failure?aiProviderFailureCode(failure):'AGENT_REQUEST_FAILED'});
@@ -3393,7 +3397,7 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
   }
 
   agentChatsInProgress.add(userId);
-  let responseLanguage = 'ka';
+  let responseLanguage:Language = 'ka';
   let failedTranscript: Array<{ role: 'user' | 'assistant'; content: string; createdAt: string }> = [];
   try {
     const secrets = agentSecrets();
@@ -3408,9 +3412,9 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     const aliases = await storage.agentAdministratorAliases();
     const records = buildAgentContext(req.user!,message,aliases,staffCabinetPresence.onlineUsers(db.sessions,SESSION_TTL_MS));
     const instructions = agentInstructions('SUPER_ADMIN',isReportRequest?'ka':responseLanguage,redactAgentText(roleRules.SUPER_ADMIN,secrets));
-    const input = JSON.stringify({recentConversation:conversation,currentAdminSnapshot: snapshot,records});
-    const raw = await generateAIText(input,instructions,true);
-    const finalMessage = getPlainAgentReply(raw,parseAgentPlan(raw),responseLanguage,isReportRequest);
+    const input = JSON.stringify({recentConversation:conversation,currentAdminSnapshot: snapshot,records,registrationGuidance:await registrationGuidance(responseLanguage)});
+    const raw = await generateAIText(input,instructions,true,{reliableChat:true});
+    const finalMessage = publicCraftsmanSearchReply(raw,responseLanguage)??getPlainAgentReply(raw,parseAgentPlan(raw),responseLanguage,isReportRequest);
     const safeFinalMessage = redactAgentText(finalMessage,secrets).slice(0,4000);
     const assistantMessage = { role: 'assistant' as const, content: safeFinalMessage, createdAt: new Date().toISOString() };
     const updated = await storage.patchSuperAdminAgentSettings({
