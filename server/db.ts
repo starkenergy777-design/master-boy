@@ -82,6 +82,9 @@ class Database {
     { id: 'prof-apartment-renovation', name: { ka: 'ბინის სრული რემონტი', ru: 'Полный ремонт квартиры', en: 'Complete apartment renovation' } },
     { id: 'prof-house-construction', name: { ka: 'სახლის აშენება', ru: 'Строительство дома', en: 'House construction' } },
     { id: 'prof-stairwell-cleaning', name: { ka: 'სადარბაზოების დალაგება', ru: 'Уборка подъездов', en: 'Stairwell cleaning' } },
+    { id: 'prof-day-labourer', name: { ka: 'დღიური მუშა', ru: 'Разнорабочий с подённой оплатой', en: 'Day labourer' } },
+    { id: 'prof-tile-laying', name: { ka: 'ფილების დაგება', ru: 'Укладка плитки', en: 'Tile laying' } },
+    { id: 'prof-painting', name: { ka: 'მალიარი', ru: 'Маляр', en: 'Painter' } },
   ];
 
   users: Map<string, User> = new Map();

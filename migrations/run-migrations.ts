@@ -84,6 +84,7 @@ async function runMigrations() {
     '20261129094725_staff_chat_three_day_cleanup.sql',
     '20261202080153_update_profession_catalog.sql',
     '20261202082205_add_stairwell_cleaning_profession.sql',
+    '20261204000100_add_day_labourer_tile_laying_painting.sql',
   ];
 
   // Verify all files exist
