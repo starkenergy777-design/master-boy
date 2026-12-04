@@ -11,6 +11,7 @@ import { ProfessionPicker } from '../components/ProfessionPicker.js';
 import { informationFor } from '../platformInformation.js';
 import { AppSharePanel } from '../components/AppSharePanel.js';
 import { DesktopHomeShowcase } from '../components/DesktopHomeShowcase.js';
+import {JarvisChatLauncher,PublicJarvisChat} from '../components/PublicJarvisChat.js';
 
 interface MainScreenProps {
   onOpenPlatformInformation: () => void;
@@ -41,6 +42,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   const [cityPickerOpen, setCityPickerOpen] = useState(false);
   const [selectedProfessionId, setSelectedProfessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [publicChatOpen,setPublicChatOpen]=useState(false);
   const [loadError, setLoadError] = useState('');
 
   const loadData = async () => {
@@ -102,6 +104,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
               ? 'Найдите проверенных мастеров по всей Грузии с прямым звонком.'
               : 'Find verified craftsmen across Georgia with direct phone calling.'}
           </p>
+          <JarvisChatLauncher lang={lang} onOpen={()=>setPublicChatOpen(true)} className="mb-jarvis-desktop-launcher" />
           <AppSharePanel lang={lang} compact className="mb-home-share" />
         </div>
 
@@ -246,7 +249,9 @@ export const MainScreen: React.FC<MainScreenProps> = ({
 
       <div hidden={accountOpen} className="mb-home-details-container">{informationPanel}</div>
 
+      <PublicJarvisChat key={lang} lang={lang} open={publicChatOpen} onClose={()=>setPublicChatOpen(false)} />
       <div className="mb-home-information -mx-3 sm:-mx-4 mt-2">
+        {!accountOpen&&<JarvisChatLauncher lang={lang} onOpen={()=>setPublicChatOpen(true)} className="mb-jarvis-mobile-launcher" />}
         <a href="/platform-info" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenPlatformInformation(); } }} className="mx-3 sm:mx-4 mb-2 flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
           {informationFor(lang).button}
         </a>

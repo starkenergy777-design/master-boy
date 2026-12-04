@@ -496,3 +496,20 @@
     .mb-site-frame .mb-bank-banner p { font-size: 8px; }
   }
 }
+
+/* The desktop launcher uses the existing free space below the hero description. */
+@media (min-width: 980px) {
+  .mb-site-frame .mb-jarvis-desktop-launcher { display:flex; width:fit-content; max-width:100%; margin-top:12px; border-color:#8eb6a0; background:#ffffffed; color:#163e2b; }
+  .mb-site-frame .mb-home-information > .mb-jarvis-mobile-launcher { display:none; }
+  .mb-public-jarvis-dialog { background:#fff; color:#20372d; border-color:#b8cfbf; font-family:"Master Boy Desktop","Segoe UI",sans-serif; }
+  .mb-jarvis-header,.mb-jarvis-composer { border-color:#dce5df; }
+  .mb-jarvis-header button { background:#edf4ef; color:#20372d; border-color:#cadace; }
+  .mb-jarvis-header span,.mb-jarvis-message strong,.mb-jarvis-pending { color:#176342; }
+  .mb-jarvis-intro,.mb-jarvis-note { color:#596b62; }
+  .mb-jarvis-message > div { background:#f2f6f3; border-color:#dce5df; }
+  .mb-jarvis-user > div { background:#e7f3eb; }
+  .mb-jarvis-composer textarea { color:#20372d; background:#fff; border-color:#adc7b6; }
+  .mb-jarvis-composer button { background:#176342; border-color:#176342; }
+  .mb-jarvis-error { color:#9f2438; }
+  @media (max-height:600px) { .mb-site-frame .mb-jarvis-desktop-launcher { margin-top:6px; min-height:36px; padding:4px 8px; font-size:11px; } .mb-site-frame .mb-jarvis-desktop-launcher img { width:26px; height:26px; } }
+}

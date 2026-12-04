@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, HarmCategory, HarmBlockThreshold } from '@google/genai';
 import { db } from './db.js';
 import { Language } from './types.js';
 import {storage} from './storage.js';
@@ -201,6 +201,7 @@ export async function generateAIText(
   input: string,
   instructions = '',
   jsonOutput = false,
+  options: {publicChat?:boolean} = {},
 ): Promise<string> {
   if (db.providerConfig.ai.selectedProvider === 'openai') {
     const apiKey = db.openAiApiKey || process.env.OPENAI_API_KEY;
@@ -213,7 +214,7 @@ export async function generateAIText(
         instructions,
         input,
         store: false,
-        max_output_tokens: 800,
+        max_output_tokens: options.publicChat ? 1600 : 800,
       };
       const sendRequest = () => fetch('https://api.openai.com/v1/responses', {
         method: 'POST',
@@ -232,6 +233,8 @@ export async function generateAIText(
         throw new AIProviderError(failure);
       }
       const data: any = await response.json();
+      const refusal=(data.output||[]).flatMap((item:any)=>item.content||[]).find((part:any)=>part.type==='refusal'&&typeof part.refusal==='string')?.refusal;
+      if(options.publicChat&&refusal?.trim())return JSON.stringify({type:'message',message:refusal});
       const outputText = (data.output || [])
         .flatMap((item: any) => item.content || [])
         .filter((part: any) => part.type === 'output_text' && typeof part.text === 'string')
@@ -264,6 +267,7 @@ export async function generateAIText(
       config: {
         ...(instructions ? { systemInstruction: instructions } : {}),
         ...(jsonOutput ? { responseMimeType: 'application/json' } : {}),
+        ...(options.publicChat ? {maxOutputTokens:2048,safetySettings:[HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,HarmCategory.HARM_CATEGORY_HATE_SPEECH,HarmCategory.HARM_CATEGORY_HARASSMENT,HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT].map(category=>({category,threshold:HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE}))} : {}),
       },
     });
     const timeoutPromise = new Promise<never>((_, reject) => {

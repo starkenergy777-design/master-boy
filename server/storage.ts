@@ -3,8 +3,8 @@ import { Advertisement, AdminAuditLog, AiReport, ChatMessage, City, Craftsman, C
 import { sortProfessionsByDemand } from './professionOrder.js';
 import { decryptPaymentCredentials, encryptPaymentCredentials, PaymentCredentialKeyError, separatePaymentCredentials } from './payment-credentials.js';
 import type { PaymentIntent } from './types.js';
-import {AGENT_ROLES, DEFAULT_AGENT_RULES, normalizeAgentRoleRules} from './agent-rules.js';
-import type {AgentRole, AgentRoleRules} from './agent-rules.js';
+import {AGENT_RULE_ROLES, DEFAULT_AGENT_RULES, normalizeAgentRoleRules} from './agent-rules.js';
+import type {AgentRuleRole, AgentRoleRules} from './agent-rules.js';
 import { DeploymentWriter } from './deployment-safety.js';
 import { cleanupStaffChat, readStaffChat, writeStaffChat, readJarvisConversation, writeJarvisReply } from './staff-chat.js';
 import type {JarvisInvocation} from './staff-chat.js';
@@ -455,7 +455,7 @@ export class StorageService {
     if (!this.pool && process.env.NODE_ENV !== 'production') return {...this.agentRoleRules};
     const result = await this.db().query("SELECT secret_value->'agentRoleRules' AS rules FROM public.server_secrets WHERE secret_name='provider_config'");
     const saved = result.rows[0]?.rules;
-    if (!saved || AGENT_ROLES.some(role => typeof saved[role] !== 'string')) {
+    if (!saved || AGENT_RULE_ROLES.some(role => typeof saved[role] !== 'string')) {
       const seeded = await this.db().query(`INSERT INTO public.server_secrets AS config(secret_name,secret_value,updated_at)
         VALUES('provider_config',jsonb_build_object('agentRoleRules',$1::jsonb),NOW())
         ON CONFLICT(secret_name) DO UPDATE SET secret_value=jsonb_set(COALESCE(config.secret_value,'{}'::jsonb),'{agentRoleRules}',
@@ -466,8 +466,8 @@ export class StorageService {
     return {...this.agentRoleRules};
   }
 
-  async saveAgentRoleRule(role: AgentRole, rules: string): Promise<AgentRoleRules> {
-    if (!AGENT_ROLES.includes(role)) throw new Error('INVALID_AGENT_ROLE');
+  async saveAgentRoleRule(role: AgentRuleRole, rules: string): Promise<AgentRoleRules> {
+    if (!AGENT_RULE_ROLES.includes(role)) throw new Error('INVALID_AGENT_ROLE');
     if (!this.pool && process.env.NODE_ENV !== 'production') {
       this.agentRoleRules={...this.agentRoleRules,[role]:rules};return {...this.agentRoleRules};
     }

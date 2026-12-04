@@ -1,8 +1,9 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
-import {AGENT_ROLES, agentRole, agentInstructions, redactAgentText} from './agent-rules.js';
+import {AGENT_RULE_ROLES, agentRole, agentInstructions, redactAgentText} from './agent-rules.js';
 import {agentSecrets, buildAgentContext, filterAgentReply} from './agent-context.js';
-import type {AgentRole} from './agent-rules.js';
+import type {AgentRuleRole} from './agent-rules.js';
+import {createPublicJarvisHandler} from './public-jarvis.js';
 import { isIP } from 'node:net';
 import { db, verifyPassword, hashPassword } from './db.js';
 import { activateFreeOffer, activeTop15Offer, changeTop15OfferStatus, listTop15Offers, offerSnapshot, sameOffer, saveTop15Offer, top15ServiceEnd, Top15OfferError, validateOfferInput } from './top15-offers.js';
@@ -845,6 +846,17 @@ apiRouter.get('/cities', (req, res) => {
   }));
   res.json(result);
 });
+
+// Public Jarvis has no authenticated-account context or administrative tools.
+apiRouter.post('/public/jarvis/chat', createPublicJarvisHandler({
+  ip: getClientIp,
+  allow: rateLimit,
+  configured: () => db.providerConfig.ai.configured,
+  rules: async () => (await storage.loadAgentRoleRules()).PUBLIC,
+  catalog: () => ({cities:db.cities,professions:db.professions,prices:[...db.top15Prices.values()]}),
+  generate: (input,instructions) => generateAIText(input,instructions,true,{publicChat:true}),
+  secrets: () => [db.openAiApiKey,db.geminiApiKey,...Object.entries(process.env).filter(([key])=>/SECRET|TOKEN|PASSWORD|API_KEY|DATABASE_URL|SUPABASE_DB_URL/.test(key)).map(([,value])=>value)].filter((value):value is string=>typeof value==='string'),
+}));
 
 // GET /professions
 apiRouter.get('/professions', (req, res) => {
@@ -3271,9 +3283,9 @@ apiRouter.get('/admin/agent/rules', requireSuperAdmin, async (_req,res)=>{
 });
 apiRouter.put('/admin/agent/rules/:role', requireSuperAdmin, async (req,res)=>{
   res.locals.runtimeSnapshotHandled=true;
-  const role=req.params.role as AgentRole;
+  const role=req.params.role as AgentRuleRole;
   const rules=req.body?.rules;
-  if(!AGENT_ROLES.includes(role)||typeof rules!=='string'||rules.length>6000) return res.status(400).json({code:'INVALID_AGENT_RULES'});
+  if(!AGENT_RULE_ROLES.includes(role)||typeof rules!=='string'||rules.length>6000) return res.status(400).json({code:'INVALID_AGENT_RULES'});
   if(redactAgentText(rules,agentSecrets())!==rules) return res.status(422).json({code:'AGENT_RULES_CONTAIN_SECRET'});
   try {res.json({rules:await storage.saveAgentRoleRule(role,rules.trim())});}
   catch {res.status(503).json({code:'AGENT_STORAGE_UNAVAILABLE'});}
