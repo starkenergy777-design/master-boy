@@ -48,6 +48,9 @@ try{
   reply='{"type":"action","action":"delete"}';assert.equal((await request({message:'Say hello'})).status,503);reply='A plain text provider answer';assert.equal((await request({message:'General topic'})).body.message,'A plain text provider answer');reply={providerRefusal:'I cannot help with that request.'};assert.equal((await request({message:'Another general topic'})).body.message,'I cannot help with that request.');reply={type:'message',message:'Safe reply'};
   assert.equal((await storage.loadSuperAdminAgentSettings()).messages[0].content,'PRIVATE_ADMIN_MESSAGE_CANARY');assert.equal(db.craftsmen.get('private-craftsman').name,'PRIVATE_NAME_CANARY');
   console.log('PASS: only superadmin can edit PUBLIC preferences; fixed policy remains, output secrets are redacted, action/malformed replies fail closed, and private chats/data stay untouched.');
+  const faqCalls=calls;const configuredBefore=db.providerConfig.ai.configured;db.providerConfig.ai.configured=false;
+  const faq=await request({message:'რეგისტრაციისთვის საბანკო ბარათის მიბმა აუცილებელია?'},{lang:'ka'});assert.equal(faq.status,200);assert.match(faq.body.message,/IBAN/);
+  const steps=await request({message:'როგორ დავრეგისტრირდე ხელოსნად?'},{lang:'ka'});assert.equal(steps.status,200);assert.match(steps.body.message,/12/);assert.equal(calls,faqCalls);db.providerConfig.ai.configured=configuredBefore;
   const stamp=new Date().toISOString(),expires=new Date(Date.now()+86400000).toISOString();
   db.users.set('public-owner',{id:'public-owner',roles:['CRAFTSMAN'],status:'ACTIVE',phone:'+995555123456',createdAt:stamp});
   db.craftsmen.set('public-profile',{id:'public-profile',userId:'public-owner',name:'Verified Public Plumber',phone:'+995555123456',phoneVisible:true,photos:[],status:'ACTIVE',cityId:'city-a',professionId:'prof-a',bankAccount:'GE00BG0000000000000099'});

@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import {AGENT_RULE_ROLES, agentRole, agentInstructions, redactAgentText} from './agent-rules.js';
 import {agentSecrets, buildAgentContext, filterAgentReply} from './agent-context.js';
 import type {AgentRuleRole} from './agent-rules.js';
-import {registrationGuidance,registrationHelpInstructions,publicCraftsmanSearchReply} from './agent-guidance.js';
+import {registrationGuidance,registrationHelpInstructions,publicCraftsmanSearchReply,publicRegistrationAnswer} from './agent-guidance.js';
 import {createPublicJarvisHandler} from './public-jarvis.js';
 import { isIP } from 'node:net';
 import { db, verifyPassword, hashPassword } from './db.js';
@@ -852,6 +852,7 @@ apiRouter.get('/cities', (req, res) => {
 apiRouter.post('/public/jarvis/chat', createPublicJarvisHandler({
   guidance: async lang => {const {catalog,...guide}=await registrationGuidance(lang);return guide;},
   helpInstructions: registrationHelpInstructions,
+  knowledgeReply: publicRegistrationAnswer,
   searchReply: publicCraftsmanSearchReply,
   ip: getClientIp,
   allow: rateLimit,

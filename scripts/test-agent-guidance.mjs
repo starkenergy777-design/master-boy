@@ -22,6 +22,15 @@ try{
   data=await guidance.registrationGuidance('ru');assert.equal(data.registration.amountMinor,1000);assert.equal(data.top15Promotion.amountMinor,700);assert.equal(data.top15Promotion.cityId,'batumi');assert.equal(data.top15Promotion.activationBudgetAvailable,0);
   offer=null;data=await guidance.registrationGuidance('en');assert.equal(data.top15Promotion,null);assert.equal(data.promotionState,'NONE');
   storage.readTop15OfferData=async()=>{throw Error('fixture storage failure');};data=await guidance.registrationGuidance('en');assert.equal(data.promotionState,'UNKNOWN');assert.equal(data.top15Promotion,null);assert.equal(data.registration.amountMinor,1000);
+  assert.equal(data.registration.passwordMinimumCharacters,12);
+  for(const [message,lang] of [['როგორ დავრეგისტრირდე ხელოსნად?','ka'],['Как зарегистрироваться мастеру?','ru'],['How do I register as a craftsman?','en']]){
+    const answer=guidance.publicRegistrationAnswer(message,lang,data);assert.ok(answer.includes('12'));assert.ok(answer.includes('180'));assert.ok(answer.includes('10.00'));assert.ok(!answer.includes('10-12'));assert.ok(answer.length<4000);
+  }
+  data={...data,registration:{...data.registration,amountMinor:0},promotionState:'CONFIRMED',top15Promotion:{status:'ACTIVE',cityId:null,professionId:null,amountMinor:0,currency:'GEL',durationMonths:2,activationBudgetAvailable:3}};
+  const exact=guidance.publicRegistrationAnswer('როგორ დავრეგისტრირდე და რა აქციაა?','ka',data);assert.match(exact,/2 კალენდარული თვე/);assert.ok(!exact.includes('60 დღე'));assert.match(exact,/0 ლარი/);
+  for(const [message,lang] of [['რეგისტრაციისთვის საბანკო ბარათის მიბმა აუცილებელია?','ka'],['Зачем привязка карты при регистрации?','ru'],['Is card binding required for registration?','en']]){const answer=guidance.publicRegistrationAnswer(message,lang,data);assert.match(answer,/IBAN/);assert.match(answer,/CVV/);assert.ok(answer.length<4000);}
+  assert.equal(guidance.publicRegistrationAnswer('What is photosynthesis?','en',data),null);assert.equal(guidance.publicRegistrationAnswer('Which card game is best?','en',data),null);
+  console.log('PASS: exact multilingual product FAQs keep the 12-character minimum and calendar-month term, distinguish IBAN from card binding, and leave general questions to AI.');
   console.log('PASS: live free/paid registration, price units, 180-day listing, 30-day TOP 15, scoped calendar-month promotion and quota are distinct; failed offer reads do not break general chat or claim a free offer.');
 
   db.users.clear();db.craftsmen.clear();db.craftsmanListings.clear();db.top15Memberships.clear();
