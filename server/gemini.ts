@@ -1,9 +1,11 @@
+import {retryTransientChat} from './ai-chat-retry.js';
 import { GoogleGenAI, ThinkingLevel, HarmCategory, HarmBlockThreshold } from '@google/genai';
 import { db } from './db.js';
 import { Language } from './types.js';
 import {storage} from './storage.js';
 import {agentInstructions, redactAgentText} from './agent-rules.js';
 import {agentSecrets, buildAgentContext, filterAgentReply} from './agent-context.js';
+import {registrationGuidance,publicCraftsmanSearchReply} from './agent-guidance.js';
 import {isBogCheckoutAvailable} from './bog-checkout-flow.js';
 
 let aiClient: GoogleGenAI | null = null;
@@ -197,17 +199,22 @@ export async function testOpenAIKey(apiKey: string, model: string): Promise<AIPr
   }
 }
 
-export async function generateAIText(
+export async function generateAIText(input:string,instructions='',jsonOutput=false,options:{publicChat?:boolean;reliableChat?:boolean}={}):Promise<string> {
+  if(options.publicChat||options.reliableChat)return retryTransientChat(remainingMs=>generateAITextOnce(input,instructions,jsonOutput,{...options,timeoutMs:remainingMs}));
+  return generateAITextOnce(input,instructions,jsonOutput,options);
+}
+
+async function generateAITextOnce(
   input: string,
   instructions = '',
   jsonOutput = false,
-  options: {publicChat?:boolean} = {},
+  options: {publicChat?:boolean;reliableChat?:boolean;timeoutMs?:number} = {},
 ): Promise<string> {
   if (db.providerConfig.ai.selectedProvider === 'openai') {
     const apiKey = db.openAiApiKey || process.env.OPENAI_API_KEY;
     if (!apiKey) throw new Error('The selected OpenAI API key is not configured.');
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30000);
+    const timeout = setTimeout(() => controller.abort(), options.timeoutMs??30000);
     try {
       const requestBody: Record<string, unknown> = {
         model: db.providerConfig.ai.openaiModel || process.env.OPENAI_MODEL || (() => { throw new Error('OpenAI model is not configured.'); })(),
@@ -260,18 +267,20 @@ export async function generateAIText(
   const client = getAiClient();
   if (!client) throw new Error('The selected Gemini API key is not configured.');
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const controller=new AbortController();
   try {
     const generatePromise = client.models.generateContent({
       model: db.providerConfig.ai.geminiModel || process.env.GEMINI_MODEL || (() => { throw new Error('Gemini model is not configured.'); })(),
       contents: input,
       config: {
+        ...((options.publicChat||options.reliableChat)?{abortSignal:controller.signal,httpOptions:{timeout:options.timeoutMs??30000,retryOptions:{attempts:1}}}:{}),
         ...(instructions ? { systemInstruction: instructions } : {}),
         ...(jsonOutput ? { responseMimeType: 'application/json' } : {}),
         ...(options.publicChat ? {maxOutputTokens:2048,safetySettings:[HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,HarmCategory.HARM_CATEGORY_HATE_SPEECH,HarmCategory.HARM_CATEGORY_HARASSMENT,HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT].map(category=>({category,threshold:HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE}))} : {}),
       },
     });
     const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error('Gemini response timeout')), 30000);
+      timeoutId = setTimeout(() => {controller.abort();reject(new Error('Gemini response timeout'));}, options.timeoutMs??30000);
     });
     const response = await Promise.race([generatePromise, timeoutPromise]);
     if (!response.text?.trim()) {
@@ -304,8 +313,8 @@ export async function generateSupportReply(
 
   // Check if financial dispute keywords are present
   const disputeKeywords = [
-    'თანხა', 'დამექვითა', 'ფული', 'დაბრუნება', 'ჩამოჭრა', 'დავა', 'გადახდა ვერ', 'შეცდომა გადახდისას', 'დამიბრუნეთ',
-    'деньги', 'списали', 'возврат', 'оплата не прошла', 'ошибка платежа', 'верните деньги', 'спор',
+    'დამექვითა', 'დაბრუნება', 'ჩამოჭრა', 'დავა', 'გადახდა ვერ', 'შეცდომა გადახდისას', 'დამიბრუნეთ',
+    'списали', 'возврат', 'оплата не прошла', 'ошибка платежа', 'верните деньги', 'спор',
     'refund', 'charge', 'money lost', 'payment failed', 'dispute', 'double charge', 'charged twice'
   ];
 
@@ -325,9 +334,9 @@ export async function generateSupportReply(
       const instructions=agentInstructions('CRAFTSMAN',lang,filterAgentReply(rules.CRAFTSMAN,{...actor,roles:['CRAFTSMAN']}))+
         '\nFor a payment dispute, explain that the existing support process flags it for human review. Do not claim to refund or change a payment.';
       const raw=await generateAIText(JSON.stringify({message:redactAgentText(userMessage,secrets),snapshot,
-        paymentAvailable:isBogCheckoutAvailable(),financialDispute:isFinancialDispute}),instructions,true);
+        paymentAvailable:isBogCheckoutAvailable(),financialDispute:isFinancialDispute,registrationGuidance:await registrationGuidance(lang)}),instructions,true,{reliableChat:true});
       let parsed:any;try{parsed=JSON.parse(raw);}catch{parsed=null;}
-      replyText=filterAgentReply(typeof parsed?.message==='string'?parsed.message:raw,{...actor,roles:['CRAFTSMAN']}).slice(0,4000);
+      replyText=publicCraftsmanSearchReply(raw,lang)??filterAgentReply(typeof parsed?.message==='string'?parsed.message:raw,{...actor,roles:['CRAFTSMAN']}).slice(0,4000);
     } catch {
       console.warn('Configured AI provider failed, using the built-in support reply.');
     }

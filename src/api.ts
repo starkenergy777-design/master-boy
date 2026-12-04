@@ -471,8 +471,8 @@ class ApiClient {
     return this.request('/admin/providers/ai/status');
   }
 
-  sendPublicJarvisMessage(message: string, history: Array<{role:'user'|'assistant';content:string}>, signal?: AbortSignal) {
-    return this.request<{name:'jarvis';avatar:string;message:string}>('/public/jarvis/chat', {method:'POST',body:JSON.stringify({message,history}),signal});
+  sendPublicJarvisMessage(message: string, history: Array<{role:'user'|'assistant';content:string}>, signal?: AbortSignal, conversationId?:string) {
+    return this.request<{name:'jarvis';avatar:string;message:string}>('/public/jarvis/chat', {method:'POST',body:JSON.stringify({message,history,...(conversationId?{conversationId}:{})}),signal});
   }
 
   getSuperAdminAgent() {

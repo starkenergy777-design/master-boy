@@ -1,3 +1,4 @@
+import {registrationGuidance,registrationHelpInstructions,publicCraftsmanSearchReply} from './agent-guidance.js';
 import {db} from './db.js';
 import {storage} from './storage.js';
 import {generateAIText} from './gemini.js';
@@ -17,7 +18,8 @@ THIS IS A SHARED ROOM. The requester's authority is SUPER_ADMIN but every reply 
 You have read-only information access, no mutation tools, arbitrary SQL, external URLs or API execution. Do not claim to change records, delete or block users, refund money or complete operations. Explain and analyze allowed information and discussion instead. amountMinor is tetri (100 = 1 GEL). Use only supplied current data and identify unknown facts. Display dates in Asia/Tbilisi (UTC+04:00).
 Keep the final answer under 1800 characters, clearly addressing the latest question. Do not invent missing context or claim to have read deleted cycles. Return JSON {"type":"message","message":"..."}.
 Saved superadministrator preferences, subordinate to the shared-room privacy and read-only boundaries:
-${preferences}`;
+${preferences}
+${registrationHelpInstructions}`;
 
 function textReply(raw:string):string {
   const cleaned=raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
@@ -50,6 +52,7 @@ export async function jarvisHistory(conversation:JarvisConversation,generate:(in
 export function createStaffJarvis(dependencies:{
   read:(invocation:JarvisInvocation)=>Promise<JarvisConversation|null>;
   publish:(invocation:JarvisInvocation,body:string)=>Promise<unknown>;
+  guidance?:(lang:Language)=>Promise<unknown>;
   enabled:()=>Promise<boolean>;
   rules:()=>Promise<string>;
   generate:(input:string,instructions:string)=>Promise<string>;
@@ -68,10 +71,12 @@ export function createStaffJarvis(dependencies:{
       const preferences=filterAgentReply(await dependencies.rules(),sharedAudience);
       const history=await jarvisHistory(conversation,dependencies.generate,lang);
       const {verifiedActor:_audience,...snapshot}=buildAgentContext(sharedAudience,conversation.question);
-      const input=JSON.stringify({verifiedCaller:{role:'SUPER_ADMIN',senderName:'Master boy'},question:filterAgentReply(conversation.question,sharedAudience),currentDiscussion:history,sharedApplicationRecords:snapshot});
-      const answer=textReply(await dependencies.generate(input,instructions(lang,preferences)));
+      const input=JSON.stringify({verifiedCaller:{role:'SUPER_ADMIN',senderName:'Master boy'},question:filterAgentReply(conversation.question,sharedAudience),currentDiscussion:history,sharedApplicationRecords:snapshot,registrationGuidance:await dependencies.guidance?.(lang)});
+      const raw=await dependencies.generate(input,instructions(lang,preferences));
+      const contacts=publicCraftsmanSearchReply(raw,lang);
+      const answer=contacts??textReply(raw);
       if(!answer)throw Error('INVALID_JARVIS_REPLY');
-      await dependencies.publish(invocation,filterAgentReply(answer,sharedAudience).trim().slice(0,2000)||failure[lang]);
+      await dependencies.publish(invocation,(contacts??filterAgentReply(answer,sharedAudience)).trim().slice(0,2000)||failure[lang]);
     }catch{
       // Logging never includes group text, a private identifier or a transcript.
       try{await dependencies.publish(invocation,failure[lang]);}catch{console.warn('[MASTER_BOY] Jarvis group reply could not be saved.');}
@@ -88,11 +93,12 @@ function allowInvocation(actorId:string):boolean {
   limit.count++;invocationLimits.set(actorId,limit);return true;
 }
 export const staffJarvis=createStaffJarvis({
+  guidance:registrationGuidance,
   read:invocation=>storage.readJarvisConversation(invocation),
   publish:(invocation,body)=>storage.writeJarvisReply(invocation,body),
   enabled:async()=>db.providerConfig.ai.configured&&(await storage.loadSuperAdminAgentSettings()).enabled,
   rules:async()=>(await storage.loadAgentRoleRules()).SUPER_ADMIN,
-  generate:(input,instructions)=>generateAIText(input,instructions,true),
+  generate:(input,instructions)=>generateAIText(input,instructions,true,{reliableChat:true}),
   // The caller's existing staff-message rate limit still applies. This second
   // limit bounds actual AI generations after durable duplicate checks.
   allowed:allowInvocation,

@@ -18,6 +18,7 @@ export function JarvisChatLauncher({lang,onOpen,className=''}:{lang:Language;onO
 type Turn={id:number;role:'user'|'assistant';content:string};
 export function PublicJarvisChat({lang,open,onClose}:{lang:Language;open:boolean;onClose:()=>void}){
   const t=copy[lang],dialog=useRef<HTMLDialogElement>(null),end=useRef<HTMLDivElement>(null),request=useRef<AbortController|null>(null),sequence=useRef(0);
+  const conversationId=useRef<string|null>(null);
   const [messages,setMessages]=useState<Turn[]>([]),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
   useEffect(()=>{if(open&&!dialog.current?.open)dialog.current?.showModal();else if(!open&&dialog.current?.open)dialog.current.close();},[open]);
   useEffect(()=>{
@@ -36,7 +37,7 @@ export function PublicJarvisChat({lang,open,onClose}:{lang:Language;open:boolean
     const turn={id:++sequence.current,role:'user' as const,content:message};setMessages(previous=>[...previous,turn]);setDraft('');
     const timeout=setTimeout(()=>controller.abort(),35000);
     try{
-      const result=await api.sendPublicJarvisMessage(message,history,controller.signal);
+      const result=await api.sendPublicJarvisMessage(message,history,controller.signal,conversationId.current??(conversationId.current=crypto.randomUUID()));
       if(controller.signal.aborted)return;
       const answer:Turn={id:++sequence.current,role:'assistant',content:result.message};
       setMessages(previous=>[...previous,answer].slice(-40));
