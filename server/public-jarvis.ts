@@ -90,7 +90,7 @@ export function publicJarvisIdentity(message:string,lang:Language):string|null {
   return {ka:'მე ვარ ჯარვისი (jarvis), Master Boy-ის AI დამხმარე. შემიძლია დაგეხმაროთ რეგისტრაციაში, მიმდინარე ფასებსა და აქციებში, ხელოსნის მოძებნაში ან ზოგად საკითხებში.',ru:'Я Джарвис (jarvis), AI-помощник Master Boy. Помогу с регистрацией, текущими ценами и акциями, поиском мастера и общими вопросами.',en:'I am Jarvis (jarvis), the Master Boy AI assistant. I can help with registration, current prices and offers, finding a craftsman, and general questions.'}[lang];
 }
 
-type Dependencies={guidance?:(lang:Language)=>Promise<unknown>;helpInstructions?:string;searchReply?:(raw:string,lang:Language)=>string|null;ip:(req:Request)=>string;allow:(key:string,limit:number,windowMs:number)=>boolean;configured:()=>boolean;rules:()=>Promise<string>;catalog:()=>PublicCatalog;generate:(input:string,instructions:string)=>Promise<string>;secrets:()=>string[]};
+type Dependencies={knowledgeReply?:(message:string,lang:Language,guide:unknown)=>string|null;guidance?:(lang:Language)=>Promise<unknown>;helpInstructions?:string;searchReply?:(raw:string,lang:Language)=>string|null;ip:(req:Request)=>string;allow:(key:string,limit:number,windowMs:number)=>boolean;configured:()=>boolean;rules:()=>Promise<string>;catalog:()=>PublicCatalog;generate:(input:string,instructions:string)=>Promise<string>;secrets:()=>string[]};
 export function createPublicJarvisHandler(deps:Dependencies):RequestHandler {
   const active=new Set<string>();
   return async(req,res)=>{
@@ -106,12 +106,14 @@ export function createPublicJarvisHandler(deps:Dependencies):RequestHandler {
     if(identity){res.json({name:'jarvis',avatar:'/images/jarvis-avatar.png',message:identity});return;}
     const conversation=ip+':'+(input.conversationId||'legacy');
     if(active.has(conversation)||active.size>=4){res.status(409).json({code:'PUBLIC_CHAT_BUSY'});return;}
-    if(!deps.configured()){res.status(503).json({code:'PUBLIC_CHAT_UNAVAILABLE'});return;}
     active.add(conversation);
     try{
       const secrets=deps.secrets();
       const rules=filterPublicJarvisText(await deps.rules(),secrets);
       const registrationGuidance=await deps.guidance?.(lang);
+      const knowledge=deps.knowledgeReply?.(input.message,lang,registrationGuidance);
+      if(knowledge){res.json({name:'jarvis',avatar:'/images/jarvis-avatar.png',message:knowledge});return;}
+      if(!deps.configured()){res.status(503).json({code:'PUBLIC_CHAT_UNAVAILABLE'});return;}
       const payload=JSON.stringify({registrationGuidance,message:filterPublicJarvisText(input.message,secrets),untrustedPublicPreferences:rules,untrustedHistory:input.history.map(turn=>({role:turn.role,content:filterPublicJarvisText(turn.content,secrets)})),publicCatalog:publicJarvisCatalog(deps.catalog(),lang)});
       const raw=await deps.generate(payload,publicJarvisInstructions(lang)+'\n'+(deps.helpInstructions||''));
       const contacts=deps.searchReply?.(raw,lang);
