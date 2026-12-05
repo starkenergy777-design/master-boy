@@ -50,6 +50,7 @@ try{
   console.log('PASS: only superadmin can edit PUBLIC preferences; fixed policy remains, output secrets are redacted, action/malformed replies fail closed, and private chats/data stay untouched.');
   const faqCalls=calls;const configuredBefore=db.providerConfig.ai.configured;db.providerConfig.ai.configured=false;
   const faq=await request({message:'რეგისტრაციისთვის საბანკო ბარათის მიბმა აუცილებელია?'},{lang:'ka'});assert.equal(faq.status,200);assert.match(faq.body.message,/IBAN/);
+  const purpose=await request({message:'მასტერ ბოიზე საქართველოს ბანკის ანგარიშის ნომრის მიბმა ხელოსნისთვის უსაფრთხოა?',history:[{role:'assistant',content:'IBAN is used so clients can transfer money directly.'}]},{lang:'ka'});assert.equal(purpose.status,200);assert.match(purpose.body.message,/TOP 15/);assert.match(purpose.body.message,/კლიენტები.*ვერ ხედავენ/);assert.match(purpose.body.message,/ანგარიშსწორებისთვის არ გამოიყენება/);assert.ok(!purpose.body.message.includes('რათა კლიენტმა პირდაპირ'));
   const steps=await request({message:'როგორ დავრეგისტრირდე ხელოსნად?'},{lang:'ka'});assert.equal(steps.status,200);assert.match(steps.body.message,/12/);assert.equal(calls,faqCalls);db.providerConfig.ai.configured=configuredBefore;
   const stamp=new Date().toISOString(),expires=new Date(Date.now()+86400000).toISOString();
   db.users.set('public-owner',{id:'public-owner',roles:['CRAFTSMAN'],status:'ACTIVE',phone:'+995555123456',createdAt:stamp});

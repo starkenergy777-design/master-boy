@@ -15,6 +15,9 @@ try{
   let data=await guidance.registrationGuidance('ka');
   assert.equal(data.registration.amountMinor,0);assert.equal(data.registration.listingDurationDays,180);assert.equal(data.registration.steps.length,5);
   assert.match(data.registration.steps.join(' '),/12 characters/);assert.match(data.registration.steps.join(' '),/no bank payment/);assert.match(data.banking.requiredField,/not a payment card/);assert.match(data.banking.payment,/does not require saved-card binding/);
+  assert.match(data.banking.purpose,/reserving a TOP 15 place/);assert.match(data.banking.purpose,/if the craftsman wins/);
+  assert.match(data.banking.purpose,/Clients cannot view this account number/);assert.match(data.banking.purpose,/not used for settlements/);
+  assert.ok(!data.banking.purpose.includes('enables direct transfers from clients'));
   assert.equal(data.catalog.top15.standardAmountMinor,500);assert.equal(data.catalog.top15.durationDays,30);
   assert.equal(data.top15Promotion.amountMinor,0);assert.equal(data.top15Promotion.durationMonths,2);assert.equal(data.top15Promotion.activationBudgetAvailable,44);assert.equal(data.promotionState,'CONFIRMED');assert.ok(!JSON.stringify(data).includes('PRIVATE_PROMO_CANARY'));
   assert.match(data.top15Promotion.conditions.join(' '),/FULL TOP 15 offer term/);assert.match(data.top15Promotion.conditions.join(' '),/15-place category capacity/);
@@ -29,6 +32,15 @@ try{
   data={...data,registration:{...data.registration,amountMinor:0},promotionState:'CONFIRMED',top15Promotion:{status:'ACTIVE',cityId:null,professionId:null,amountMinor:0,currency:'GEL',durationMonths:2,activationBudgetAvailable:3}};
   const exact=guidance.publicRegistrationAnswer('როგორ დავრეგისტრირდე და რა აქციაა?','ka',data);assert.match(exact,/2 კალენდარული თვე/);assert.ok(!exact.includes('60 დღე'));assert.match(exact,/0 ლარი/);
   for(const [message,lang] of [['რეგისტრაციისთვის საბანკო ბარათის მიბმა აუცილებელია?','ka'],['Зачем привязка карты при регистрации?','ru'],['Is card binding required for registration?','en']]){const answer=guidance.publicRegistrationAnswer(message,lang,data);assert.match(answer,/IBAN/);assert.match(answer,/CVV/);assert.ok(answer.length<4000);}
+  for(const [lang,question,privacy,noSettlement,oldClaim] of [
+    ['ka','მასტერ ბოიზე საქართველოს ბანკის ანგარიშის ნომრის მიბმა ხელოსნისთვის უსაფრთხოა?',/კლიენტები.*ვერ ხედავენ/,/ანგარიშსწორებისთვის არ გამოიყენება/,'რათა კლიენტმა პირდაპირ გადმოგირიცხოთ'],
+    ['ru','Безопасна ли привязка банковского счёта при регистрации?',/Клиенты не видят/,/не используется для расчётов с клиентами/,'чтобы клиент мог перевести вам деньги напрямую'],
+    ['en','Is linking my bank account for registration safe?',/Clients cannot see/,/not used for settlements with clients/,'so clients can transfer money to you directly'],
+  ]){
+    const answer=guidance.publicRegistrationAnswer(question,lang,data);assert.match(answer,/TOP 15/);assert.match(answer,privacy);assert.match(answer,noSettlement);assert.ok(!answer.includes(oldClaim));
+  }
+  assert.match(guidance.registrationHelpInstructions,/Correct contrary claims in older messages or help text/);
+  console.log('PASS: all chat scopes receive the corrected TOP 15 bank-account purpose; multilingual public replies state client non-visibility and exclude the old client-transfer claim.');
   assert.equal(guidance.publicRegistrationAnswer('What is photosynthesis?','en',data),null);assert.equal(guidance.publicRegistrationAnswer('Which card game is best?','en',data),null);
   console.log('PASS: exact multilingual product FAQs keep the 12-character minimum and calendar-month term, distinguish IBAN from card binding, and leave general questions to AI.');
   console.log('PASS: live free/paid registration, price units, 180-day listing, 30-day TOP 15, scoped calendar-month promotion and quota are distinct; failed offer reads do not break general chat or claim a free offer.');
