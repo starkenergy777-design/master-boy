@@ -1,3 +1,4 @@
+import {MemoryPublicChatDeviceStore,SqlPublicChatDeviceStore} from './public-chat-policy.js';
 import { Pool, PoolClient } from 'pg';
 import { Advertisement, AdminAuditLog, AiReport, ChatMessage, City, Craftsman, CraftsmanDraft, CraftsmanListing, ListingPrice, Profession, ProviderConfig, RecipientAccount, MerchantDisclosure, ConfigLock, Top15Membership, Top15Price, Top15Reservation, User } from './types.js';
 import { sortProfessionsByDemand } from './professionOrder.js';
@@ -88,6 +89,7 @@ export class StorageService {
   private readonly deploymentWriter = new DeploymentWriter();
   private guardedPool: Pool | null = null;
   private pool: Pool | null = null;
+  private readonly publicChatDevStore=new MemoryPublicChatDeviceStore();
   private connected = false;
   private connectionError: string | null = null;
   private healthProbeSequence = 0;
@@ -164,6 +166,12 @@ export class StorageService {
   readStaffChat(userId: string, after?: string, before?: string, onlineUsers?: ReadonlySet<string>) {
     return readStaffChat(this.db(), userId, after, before, onlineUsers);
   }
+  publicChatDeviceStore() {
+    if(this.pool)return new SqlPublicChatDeviceStore(this.db());
+    if(process.env.NODE_ENV==='production')throw new Error('Public chat durable storage unavailable.');
+    return this.publicChatDevStore;
+  }
+  cleanupPublicChatDevices(){return this.publicChatDeviceStore().cleanup();}
   cleanupStaffChat() { return cleanupStaffChat(this.db()); }
   writeStaffChat(userId: string, body: string, requestId: string) {
     return writeStaffChat(this.db(), userId, body, requestId);

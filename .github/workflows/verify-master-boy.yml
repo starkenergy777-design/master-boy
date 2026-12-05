@@ -23,6 +23,8 @@ jobs:
       - run: npm run audit
       - run: node scripts/test-agent-access.mjs
       - run: node scripts/test-agent-guidance.mjs
+      - run: node scripts/test-public-chat-policy.mjs
+      - run: npx tsx --test src/publicJarvisRetention.test.ts
       - run: node scripts/test-public-jarvis.mjs
       - run: node scripts/test-staff-jarvis.mjs
       - run: node scripts/test-staff-group-chat.mjs

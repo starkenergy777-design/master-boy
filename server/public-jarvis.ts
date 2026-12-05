@@ -1,3 +1,4 @@
+import {PublicChatHistory,publicChatQuota,PUBLIC_CHAT_MESSAGE_TTL_MS,type PublicChatPolicy,type DeviceLimit} from './public-chat-policy.js';
 import type {Request, RequestHandler} from 'express';
 import {redactAgentText} from './agent-rules.js';
 import {TOP15_TERM_MS} from './financial.js';
@@ -90,43 +91,66 @@ export function publicJarvisIdentity(message:string,lang:Language):string|null {
   return {ka:'მე ვარ ჯარვისი (jarvis), Master Boy-ის AI დამხმარე. შემიძლია დაგეხმაროთ რეგისტრაციაში, მიმდინარე ფასებსა და აქციებში, ხელოსნის მოძებნაში ან ზოგად საკითხებში.',ru:'Я Джарвис (jarvis), AI-помощник Master Boy. Помогу с регистрацией, текущими ценами и акциями, поиском мастера и общими вопросами.',en:'I am Jarvis (jarvis), the Master Boy AI assistant. I can help with registration, current prices and offers, finding a craftsman, and general questions.'}[lang];
 }
 
-type Dependencies={knowledgeReply?:(message:string,lang:Language,guide:unknown)=>string|null;guidance?:(lang:Language)=>Promise<unknown>;helpInstructions?:string;searchReply?:(raw:string,lang:Language)=>string|null;ip:(req:Request)=>string;allow:(key:string,limit:number,windowMs:number)=>boolean;configured:()=>boolean;rules:()=>Promise<string>;catalog:()=>PublicCatalog;generate:(input:string,instructions:string)=>Promise<string>;secrets:()=>string[]};
+type Dependencies={now?:()=>number;policy:PublicChatPolicy;history?:PublicChatHistory;knowledgeReply?:(message:string,lang:Language,guide:unknown)=>string|null;guidance?:(lang:Language)=>Promise<unknown>;helpInstructions?:string;searchReply?:(raw:string,lang:Language)=>string|null;ip:(req:Request)=>string;allow:(key:string,limit:number,windowMs:number)=>boolean;configured:()=>boolean;rules:()=>Promise<string>;catalog:()=>PublicCatalog;generate:(input:string,instructions:string)=>Promise<string>;secrets:()=>string[]};
+export function createPublicJarvisSessionHandler(policy:PublicChatPolicy,ip:(req:Request)=>string,allow:Dependencies['allow']):RequestHandler {
+  return async(req,res)=>{
+    res.locals.runtimeSnapshotHandled=true;res.set('Cache-Control','no-store');
+    if(!allow('public-jarvis:session:global',600,600000)||!allow('public-jarvis:session:'+ip(req),40,600000)){res.status(429).json({code:'PUBLIC_CHAT_RATE_LIMITED'});return;}
+    try{res.json({quota:publicChatQuota(await policy.open(req,res))});}
+    catch{res.status(503).json({code:'PUBLIC_CHAT_UNAVAILABLE'});}
+  };
+}
 export function createPublicJarvisHandler(deps:Dependencies):RequestHandler {
-  const active=new Set<string>();
+  const active=new Set<string>(),history=deps.history??new PublicChatHistory();
   return async(req,res)=>{
     res.locals.runtimeSnapshotHandled=true;
     res.set('Cache-Control','no-store');
-    const input=parsePublicJarvisRequest(req.body),lang=publicJarvisLanguage(req);
+    const input=parsePublicJarvisRequest(req.body),lang=publicJarvisLanguage(req),startedAt=deps.now?.()??Date.now();
     if(!input){res.status(400).json({code:'INVALID_PUBLIC_CHAT_MESSAGE'});return;}
     const ip=deps.ip(req);
     if(!deps.allow('public-jarvis:global',120,600000)||!deps.allow('public-jarvis:'+ip,10,600000)){res.status(429).json({code:'PUBLIC_CHAT_RATE_LIMITED'});return;}
-    const guard=publicJarvisGuard(input.message);
-    if(guard){res.json({name:'jarvis',avatar:'/images/jarvis-avatar.png',message:copy[lang][guard]});return;}
-    const identity=publicJarvisIdentity(input.message,lang);
-    if(identity){res.json({name:'jarvis',avatar:'/images/jarvis-avatar.png',message:identity});return;}
-    const conversation=ip+':'+(input.conversationId||'legacy');
-    if(active.has(conversation)||active.size>=4){res.status(409).json({code:'PUBLIC_CHAT_BUSY'});return;}
-    active.add(conversation);
+    let device:DeviceLimit|null=null,claimed:DeviceLimit|null=null,conversation:string|null=null,locked=false;
     try{
+      device=await deps.policy.open(req,res);
+      conversation=device.key+':'+(input.conversationId||'legacy');
+      if(active.has(conversation)||active.size>=4){res.status(409).json({code:'PUBLIC_CHAT_BUSY',quota:publicChatQuota(device)});return;}
+      active.add(conversation);locked=true;
+      claimed=await deps.policy.claim(device.key);
+      if(!claimed){const latest=await deps.policy.find(device.key);res.status(429).json({code:'PUBLIC_CHAT_DAILY_LIMIT',quota:publicChatQuota(latest??{...device,used:4})});return;}
       const secrets=deps.secrets();
+      const respond=async(message:string)=>{
+        const latest=await deps.policy.find(claimed!.key)??{...claimed!,serverNow:Date.now()};
+        const expiresAt=Math.min(startedAt+PUBLIC_CHAT_MESSAGE_TTL_MS,claimed!.expiresAt);
+        history.append(conversation!,filterPublicJarvisText(input.message,secrets),filterPublicJarvisText(message,secrets),expiresAt);
+        res.json({name:'jarvis',avatar:'/images/jarvis-avatar.png',message,expiresAt:new Date(expiresAt).toISOString(),quota:publicChatQuota(latest)});
+      };
+      const guard=publicJarvisGuard(input.message);
+      if(guard){await respond(copy[lang][guard]);return;}
+      const identity=publicJarvisIdentity(input.message,lang);
+      if(identity){await respond(identity);return;}
       const rules=filterPublicJarvisText(await deps.rules(),secrets);
       const registrationGuidance=await deps.guidance?.(lang);
       const knowledge=deps.knowledgeReply?.(input.message,lang,registrationGuidance);
-      if(knowledge){res.json({name:'jarvis',avatar:'/images/jarvis-avatar.png',message:knowledge});return;}
-      if(!deps.configured()){res.status(503).json({code:'PUBLIC_CHAT_UNAVAILABLE'});return;}
-      const payload=JSON.stringify({registrationGuidance,message:filterPublicJarvisText(input.message,secrets),untrustedPublicPreferences:rules,untrustedHistory:input.history.map(turn=>({role:turn.role,content:filterPublicJarvisText(turn.content,secrets)})),publicCatalog:publicJarvisCatalog(deps.catalog(),lang)});
+      if(knowledge){await respond(knowledge);return;}
+      if(!deps.configured())throw new Error('PUBLIC_CHAT_UNAVAILABLE');
+      // Only the server's still-live five-minute context is used. Client history
+      // remains bounded/validated for compatibility but cannot resurrect a chat.
+      const payload=JSON.stringify({registrationGuidance,message:filterPublicJarvisText(input.message,secrets),untrustedPublicPreferences:rules,untrustedHistory:history.read(conversation).map(turn=>({role:turn.role,content:filterPublicJarvisText(turn.content,secrets)})),publicCatalog:publicJarvisCatalog(deps.catalog(),lang)});
       const raw=await deps.generate(payload,publicJarvisInstructions(lang)+'\n'+(deps.helpInstructions||''));
       const contacts=deps.searchReply?.(raw,lang);
-      if(contacts){res.json({name:'jarvis',avatar:'/images/jarvis-avatar.png',message:contacts});return;}
-      const text=raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'');
+      if(contacts){await respond(contacts);return;}
+      const text=raw.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi,'');
       let answer:string;
       try{const value=JSON.parse(text);if(value?.type!=='message'||typeof value.message!=='string'||!value.message.trim())throw new Error('INVALID_PUBLIC_CHAT_REPLY');answer=value.message;}
       catch(error){if(/^[{\[]/.test(text)||!text)throw error;answer=text;}
       const unsafe=publicJarvisGuard(answer);
       const message=unsafe?copy[lang][unsafe]:filterPublicJarvisText(answer,secrets).slice(0,4000).trim();
       if(!message)throw new Error('EMPTY_PUBLIC_CHAT_REPLY');
-      res.json({name:'jarvis',avatar:'/images/jarvis-avatar.png',message});
-    }catch{console.warn('[MASTER_BOY] Public Jarvis reply unavailable; no conversation content logged.');res.status(503).json({code:'PUBLIC_CHAT_UNAVAILABLE'});}
-    finally{active.delete(conversation);}
+      await respond(message);
+    }catch{
+      let quota;
+      if(claimed){try{const refunded=await deps.policy.refund(claimed.key);if(refunded)quota=publicChatQuota(refunded);}catch{/* Fails closed; never grant an extra message on a storage failure. */}}
+      console.warn('[MASTER_BOY] Public Jarvis reply unavailable; no conversation content logged.');res.status(503).json({code:'PUBLIC_CHAT_UNAVAILABLE',...(quota?{quota}:{})});
+    }finally{if(locked&&conversation)active.delete(conversation);}
   };
 }

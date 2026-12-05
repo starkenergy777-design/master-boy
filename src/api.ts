@@ -1,3 +1,4 @@
+import type {PublicJarvisQuota} from './publicJarvisRetention.js';
 import { Language, User, Advertisement, AdvertisementPublic, AdminTop15Member } from './types.js';
 import { localizeApiError } from './i18n.js';
 import type { PlatformInformation } from './platformInformation.js';
@@ -471,8 +472,14 @@ class ApiClient {
     return this.request('/admin/providers/ai/status');
   }
 
+  async getPublicJarvisSession() {
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+    try{return await this.request<{quota:PublicJarvisQuota}>('/public/jarvis/session',{cache:'no-store',signal:controller.signal});}
+    finally{clearTimeout(timeout);}
+  }
+
   sendPublicJarvisMessage(message: string, history: Array<{role:'user'|'assistant';content:string}>, signal?: AbortSignal, conversationId?:string) {
-    return this.request<{name:'jarvis';avatar:string;message:string}>('/public/jarvis/chat', {method:'POST',body:JSON.stringify({message,history,...(conversationId?{conversationId}:{})}),signal});
+    return this.request<{name:'jarvis';avatar:string;message:string;expiresAt:string;quota:PublicJarvisQuota}>('/public/jarvis/chat', {method:'POST',body:JSON.stringify({message,history,...(conversationId?{conversationId}:{})}),signal});
   }
 
   getSuperAdminAgent() {

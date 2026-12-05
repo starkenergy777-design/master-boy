@@ -85,6 +85,7 @@ async function runMigrations() {
     '20261202080153_update_profession_catalog.sql',
     '20261202082205_add_stairwell_cleaning_profession.sql',
     '20261204000100_add_day_labourer_tile_laying_painting.sql',
+    '20261205112841_public_jarvis_device_limits.sql',
   ];
 
   // Verify all files exist
