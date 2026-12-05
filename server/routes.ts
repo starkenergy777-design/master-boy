@@ -4,7 +4,8 @@ import {AGENT_RULE_ROLES, agentRole, agentInstructions, redactAgentText} from '.
 import {agentSecrets, buildAgentContext, filterAgentReply} from './agent-context.js';
 import type {AgentRuleRole} from './agent-rules.js';
 import {registrationGuidance,registrationHelpInstructions,publicCraftsmanSearchReply,publicRegistrationAnswer} from './agent-guidance.js';
-import {createPublicJarvisHandler} from './public-jarvis.js';
+import {publicChatPolicy} from './public-chat-policy.js';
+import {createPublicJarvisHandler,createPublicJarvisSessionHandler} from './public-jarvis.js';
 import { isIP } from 'node:net';
 import { db, verifyPassword, hashPassword } from './db.js';
 import { activateFreeOffer, activeTop15Offer, changeTop15OfferStatus, listTop15Offers, offerSnapshot, sameOffer, saveTop15Offer, top15ServiceEnd, Top15OfferError, validateOfferInput } from './top15-offers.js';
@@ -849,7 +850,10 @@ apiRouter.get('/cities', (req, res) => {
 });
 
 // Public Jarvis has no authenticated-account context or administrative tools.
+const publicJarvisPolicy=publicChatPolicy(()=>storage.publicChatDeviceStore());
+apiRouter.get('/public/jarvis/session',createPublicJarvisSessionHandler(publicJarvisPolicy,getClientIp,rateLimit));
 apiRouter.post('/public/jarvis/chat', createPublicJarvisHandler({
+  policy:publicJarvisPolicy,
   guidance: async lang => {const {catalog,...guide}=await registrationGuidance(lang);return guide;},
   helpInstructions: registrationHelpInstructions,
   knowledgeReply: publicRegistrationAnswer,

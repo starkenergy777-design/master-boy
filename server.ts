@@ -1,3 +1,4 @@
+import {startPublicChatRetention} from './server/public-chat-policy.js';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -162,18 +163,20 @@ async function startServer() {
     }).finally(() => { reconciliation = undefined; });
   }, 60_000);
   pendingPayments.unref();
+  const publicChatRetention=startPublicChatRetention(()=>storage.cleanupPublicChatDevices());
+  server.on('close',()=>publicChatRetention.stop());
   const staffChatRetention = startStaffChatRetention(() => storage.cleanupStaffChat());
   server.on('close', () => staffChatRetention.stop());
   server.on('close', () => clearInterval(pendingPayments));
 
   const shutdown = installGracefulShutdown({
     stopAdmission: () => { draining = true; storage.stopWriteAdmission(); },
-    stopWorkers: () => { clearInterval(pendingPayments); staffChatRetention.stop(); },
+    stopWorkers: () => { clearInterval(pendingPayments); staffChatRetention.stop(); publicChatRetention.stop(); },
     closeServer: () => new Promise<void>((resolve, reject) => {
       server.close(error => error ? reject(error) : resolve());
       server.closeIdleConnections();
     }),
-    closeStorage: async () => { await reconciliation; await staffChatRetention.done(); await storage.close(); },
+    closeStorage: async () => { await reconciliation; await staffChatRetention.done(); await publicChatRetention.done(); await storage.close(); },
   });
   const terminate = () => {
     // Render's default forced shutdown is 30 seconds. Completed responses are
