@@ -421,7 +421,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
                 className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-500 uppercase"
               />
               <p className="text-[10px] text-slate-500 px-1">
-                ჩაწერეთ თქვენი ანგარიშის ნომერი, რათა კლიენტებმა შეძლონ პირდაპირი გადარიცხვა.
+                ჩაწერეთ თქვენი ანგარიშის ნომერი, რათა შეძლოთ რჩეულ 15 ხელოსნის ადგილის ყიდვა.
               </p>
             </div>
 
