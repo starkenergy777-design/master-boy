@@ -9,12 +9,14 @@ import { City, Profession, Language, CraftsmanPublic } from '../types.js';
 import { api } from '../api.js';
 import { ProfessionPicker } from '../components/ProfessionPicker.js';
 import { informationFor } from '../platformInformation.js';
+import { publicToolsCopy } from '../publicToolsCopy.js';
 import { AppSharePanel } from '../components/AppSharePanel.js';
 import { DesktopHomeShowcase } from '../components/DesktopHomeShowcase.js';
 import {JarvisChatLauncher,PublicJarvisChat} from '../components/PublicJarvisChat.js';
 
 interface MainScreenProps {
   onOpenPlatformInformation: () => void;
+  onOpenTools: () => void;
   lang: Language;
   onSearch: (cityId?: string, professionId?: string) => void;
   onSelectCraftsman: (craftsman: CraftsmanPublic) => void;
@@ -29,6 +31,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   lang,
   onSearch,
   onOpenPlatformInformation,
+  onOpenTools,
   accountPanel,
   informationPanel,
   onOpenFinancialTerms,
@@ -252,6 +255,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
       <PublicJarvisChat key={lang} lang={lang} open={publicChatOpen} onClose={()=>setPublicChatOpen(false)} />
       <div className="mb-home-information -mx-3 sm:-mx-4 mt-2">
         {!accountOpen&&<JarvisChatLauncher lang={lang} onOpen={()=>setPublicChatOpen(true)} className="mb-jarvis-mobile-launcher" />}
+        <a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>
         <a href="/platform-info" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenPlatformInformation(); } }} className="mx-3 sm:mx-4 mb-2 flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
           {informationFor(lang).button}
         </a>

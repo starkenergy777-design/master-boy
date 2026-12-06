@@ -53,6 +53,8 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   // Determine localized title for the current sub-screen
   const getScreenTitle = (): { title: string; subtitle?: string } => {
     switch (currentScreen) {
+      case 'tools':
+        return {title: lang === 'ka' ? 'სასარგებლო ხელსაწყოები' : lang === 'ru' ? 'Полезные инструменты' : 'Useful tools'};
       case 'results':
         return {
           title: lang === 'ka' ? 'ძიების შედეგები' : lang === 'ru' ? 'Результаты поиска' : 'Search Results',

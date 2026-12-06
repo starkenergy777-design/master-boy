@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import {publicToolsRouter} from './public-tools.js';
 import crypto from 'crypto';
 import {AGENT_RULE_ROLES, agentRole, agentInstructions, redactAgentText} from './agent-rules.js';
 import {agentSecrets, buildAgentContext, filterAgentReply} from './agent-context.js';
@@ -848,6 +849,14 @@ apiRouter.get('/cities', (req, res) => {
   }));
   res.json(result);
 });
+
+// Independent public information: no credentials, account data, or writes.
+apiRouter.use('/public/tools', (req, res, next) => {
+  if (!rateLimit('public-tools:global', 1200, 600_000) || !rateLimit('public-tools:' + getClientIp(req), 120, 600_000)) {
+    res.set('Cache-Control', 'no-store').set('Retry-After', '60').status(429).json({code: 'RATE_LIMITED'}); return;
+  }
+  next();
+}, publicToolsRouter(() => db.cities.filter(c => c.isActive && Number.isFinite(c.lat) && Number.isFinite(c.lng))));
 
 // Public Jarvis has no authenticated-account context or administrative tools.
 const publicJarvisPolicy=publicChatPolicy(()=>storage.publicChatDeviceStore());

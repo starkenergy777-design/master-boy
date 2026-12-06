@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { AndroidFrame } from './components/AndroidFrame.js';
 import { TopAppBar } from './components/TopAppBar.js';
 import { Navbar, NavTab } from './components/Navbar.js';
@@ -24,6 +24,8 @@ import { termsFor } from './financialTerms.js';
 import { Language, User, CraftsmanPublic } from './types.js';
 import { api } from './api.js';
 
+const PublicToolsScreen = lazy(() => import('./screens/PublicToolsScreen.js'));
+
 type ScreenName =
   | 'main'
   | 'results'
@@ -37,7 +39,8 @@ type ScreenName =
   | 'superadmin'
   | 'adpartner'
   | 'financial-terms'
-  | 'platform-info';
+  | 'platform-info'
+  | 'tools';
 
 interface HistoryItem {
   screen: ScreenName;
@@ -76,9 +79,9 @@ export default function App() {
       : activeScreen === 'results' && selectedCityId && selectedProfessionId
         ? `/xelosnebi/${encodeURIComponent(selectedCityId)}/${encodeURIComponent(selectedProfessionId)}`
         : activeScreen === 'results' && !selectedCityId && selectedProfessionId
-          ? `/profesiebi/${encodeURIComponent(selectedProfessionId)}` : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : '/';
+          ? `/profesiebi/${encodeURIComponent(selectedProfessionId)}` : activeScreen === 'tools' ? '/tools' : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : '/';
     window.history.replaceState(window.history.state, '', publicPath);
-    const title = activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
+    const title = activeScreen === 'tools' ? 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy' : activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
       : activeScreen === 'financial-terms' ? `${termsFor('ka').title} | მასტერ ბოი` : activeScreen === 'detail' && selectedCraftsman
       ? `${selectedCraftsman.name} — ${selectedCraftsman.professionName}, ${selectedCraftsman.cityName} | მასტერ ბოი`
       : activeScreen === 'results' && publicPage.screen === 'results' && selectedCityId === publicPage.cityId && selectedProfessionId === publicPage.professionId
@@ -317,6 +320,7 @@ export default function App() {
               lang={lang}
               onSearch={handleSearch}
               onOpenPlatformInformation={() => pushScreen('platform-info', 'search')}
+              onOpenTools={() => pushScreen('tools', 'search')}
               onSelectCraftsman={handleSelectCraftsman}
               onOpenPromotion={() => currentUser ? handleTabChange('craftsman') : pushScreen('wizard', 'craftsman')}
               accountOpen={homeAccountMode !== null}
@@ -425,6 +429,7 @@ export default function App() {
             />
           )}
 
+          {activeScreen === 'tools' && <Suspense fallback={<p role="status" className="p-4">{lang === 'ka' ? 'იტვირთება…' : lang === 'ru' ? 'Загрузка…' : 'Loading…'}</p>}><PublicToolsScreen lang={lang} /></Suspense>}
           {activeScreen === 'platform-info' && <PlatformInformationScreen lang={lang} onBack={goBack} />}
           {activeScreen === 'financial-terms' && <FinancialTermsScreen lang={lang} onBack={goBack} />}
         </div>
