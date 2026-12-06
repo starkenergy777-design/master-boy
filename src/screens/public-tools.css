@@ -1,0 +1,67 @@
+/* Scoped to the new public tools page; existing screens keep their own styles. */
+.mb-tools { --tools-bg:#0f172a; --tools-card:#162235; --tools-fg:#f1f5f9; --tools-muted:#b1c1d2; --tools-border:#334155; --tools-accent:#67e8f9; width:100%; max-width:1400px; margin:0 auto; padding:16px 12px 24px; color:var(--tools-fg); font-size:14px; line-height:1.5; }
+.mb-tools header { margin-bottom:14px; }
+.mb-tools h1 { font-size:22px; font-weight:800; }
+.mb-tools h2 { font-size:18px; font-weight:700; }
+.mb-tools h3 { font-weight:700; }
+.mb-tools header p,.mb-tools-note,.mb-tools-timestamp,.mb-tools-source { color:var(--tools-muted); font-size:12px; }
+.mb-tools-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:14px; }
+.mb-tools button,.mb-tools select,.mb-tools input { border:1px solid var(--tools-border); border-radius:10px; background:var(--tools-card); color:var(--tools-fg); min-width:0; }
+.mb-tools button { cursor:pointer; min-height:44px; padding:8px 10px; font-weight:600; }
+.mb-tools-tabs button { font-size:11px; padding-inline:4px; }
+.mb-tools-tabs [aria-selected="true"] { color:#07333b; background:#67e8f9; border-color:#67e8f9; }
+.mb-tools :is(button,select,input):focus-visible { outline:2px solid var(--tools-accent); outline-offset:3px; }
+.mb-tools-panel { padding:14px; border:1px solid var(--tools-border); border-radius:16px; background:var(--tools-bg); }
+.mb-tools-weather-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+.mb-tools label { display:flex; flex-direction:column; gap:5px; font-size:12px; font-weight:600; }
+.mb-tools select,.mb-tools input { width:100%; min-height:44px; padding:8px 10px; font-size:16px; }
+.mb-tools-weather-heading label { flex:1 1 180px; max-width:280px; }
+.mb-tools-timestamp { margin:10px 0; }
+.mb-tools-days { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.mb-tools-day { min-width:0; border:1px solid var(--tools-border); border-radius:12px; padding:10px 8px; background:var(--tools-card); }
+.mb-tools-day h3 { font-size:12px; }
+.mb-tools-weather-icon { width:32px; height:32px; margin:8px 0 4px; color:var(--tools-accent); }
+.mb-tools-condition { min-height:18px; font-size:11px; }
+.mb-tools-temperature { display:flex; gap:10px; align-items:baseline; margin:4px 0 8px; }
+.mb-tools-temperature strong { font-size:23px; }
+.mb-tools-temperature span { color:var(--tools-muted); }
+.mb-tools-day > p:has(svg) { display:flex; align-items:center; gap:4px; color:var(--tools-muted); font-size:10px; }
+.mb-tools-day svg { flex-shrink:0; }
+.mb-tools-source { margin-top:16px; overflow-wrap:anywhere; }
+.mb-tools-source p + p { margin-top:6px; }
+.mb-tools a { color:var(--tools-accent); text-decoration:underline; }
+.mb-tools-state { min-height:180px; display:flex; flex-direction:column; gap:16px; align-items:center; justify-content:center; }
+.mb-tools-state button { display:flex; gap:8px; align-items:center; }
+.mb-tools-warning { margin:10px 0; padding:8px 10px; border:1px solid #ca8a04; border-radius:8px; color:#fde68a; font-size:12px; }
+.mb-tools-rates { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0; }
+.mb-tools-rates article { padding:14px 10px; border:1px solid var(--tools-border); border-radius:12px; background:var(--tools-card); }
+.mb-tools-rates h3 { font-size:12px; margin-bottom:10px; }
+.mb-tools-rates p { color:var(--tools-muted); font-size:11px; }
+.mb-tools-rates strong { display:block; margin-top:6px; color:var(--tools-accent); font-size:24px; }
+.mb-tools-converter { margin-top:18px; }
+.mb-tools-converter > * + * { margin-top:12px; }
+.mb-tools output { display:block; padding:12px; border-radius:10px; background:var(--tools-card); color:var(--tools-accent); font-size:18px; font-weight:700; overflow-wrap:anywhere; }
+.mb-tools-calculator { max-width:420px; margin:0 auto; }
+.mb-tools-calculator form { margin-top:14px; }
+.mb-tools-calculator output { margin:12px 0; min-height:52px; }
+.mb-tools-keypad { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.mb-tools-keypad button { font-size:20px; }
+.mb-tools-keypad button[type="submit"] { color:#07333b; background:#67e8f9; }
+@media(min-width:700px) {
+  .mb-tools-days { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .mb-tools-currency-grid { display:grid; grid-template-columns:1fr 1fr; gap:32px; }
+  .mb-tools-converter { margin-top:12px; }
+}
+@media(max-width:360px) { .mb-tools-tabs button { font-size:10px; } }
+/* Match the active desktop presentation, including a phone's desktop-site mode. */
+@media(min-width:980px) {
+  .mb-tools { --tools-bg:#fff; --tools-card:#f1f6f2; --tools-fg:#18392b; --tools-muted:#53695c; --tools-border:#cbdccf; --tools-accent:#176342; }
+  .mb-tools { padding:12px 0 24px; }
+  .mb-tools-tabs { max-width:620px; }
+  .mb-tools-panel { padding:24px; }
+  .mb-tools-days { grid-template-columns:repeat(7,minmax(0,1fr)); }
+  .mb-tools-day { padding:14px 10px; }
+  .mb-tools-day h3 { font-size:13px; }
+  .mb-tools-day > p:has(svg) { font-size:11px; }
+  .mb-tools-warning { color:#784900; background:#fff7df; }
+}

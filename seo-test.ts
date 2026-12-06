@@ -34,7 +34,15 @@ try {
   const schema = (body: string) => JSON.parse(body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
   assert.equal(schema(html)['@graph'][0]['@type'], 'WebSite');
   const sitemap = await (await get('/sitemap.xml')).text();
-  assert.equal((sitemap.match(/<loc>/g) || []).length, 27);
+  assert.equal((sitemap.match(/<loc>/g) || []).length, 28);
+  assert.match(sitemap, /https:\/\/master-boy.onrender.com\/tools/);
+  const tools = await get('/tools');
+  const toolsHtml = await tools.text();
+  assert.equal(tools.status, 200);
+  assert.match(toolsHtml, /"screen":"tools"/);
+  assert.match(toolsHtml, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/tools"/);
+  assert.match(toolsHtml, /MET Norway/);
+  assert.equal((toolsHtml.match(/id="root"/g) || []).length, 1);
   assert.match(sitemap, /https:\/\/master-boy.onrender.com\/platform-info/);
   assert.match(html, /href="\/platform-info"/);
   const information = await get('/platform-info');

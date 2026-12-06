@@ -47,8 +47,17 @@ export function seoRouter(templatePath: string) {
   router.get('/favicon.ico', (_req, res) => res.redirect(301, '/icons/icon-192.jpg'));
   router.get('/robots.txt', (_req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`));
   router.get('/sitemap.xml', (_req, res) => {
-    const paths = ['/', '/financial-terms', '/platform-info', ...db.professions.filter(p => professionSeo[p.id]).map(p => professionPath(p.id)), ...categories(), ...profiles().map(c => profilePath(c.id))];
+    const paths = ['/', '/financial-terms', '/platform-info', '/tools', ...db.professions.filter(p => professionSeo[p.id]).map(p => professionPath(p.id)), ...categories(), ...profiles().map(c => profilePath(c.id))];
     res.set('Cache-Control', 'no-cache').type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(p => `<url><loc>${escapeHtml(origin + p)}</loc></url>`).join('')}</urlset>`);
+  });
+  router.get('/tools', (_req, res) => {
+    const title = 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy';
+    const description = 'საქართველოს ქალაქების 7-დღიანი ამინდის პროგნოზი, საქართველოს ბანკის დოლარის კურსი და უფასო კალკულატორი.';
+    const canonical = origin + '/tools';
+    const content = '<main><a href="/">Master Boy</a><h1>ამინდი, დოლარის კურსი და კალკულატორი</h1><p>აირჩიეთ ქალაქი 7-დღიანი ამინდის პროგნოზისთვის. წყარო: MET Norway / ECMWF.</p><p>დოლარის ყიდვისა და გაყიდვის კურსი: საქართველოს ბანკი. ვალუტის კონვერტაცია და ჩვეულებრივი კალკულატორი.</p></main>';
+    const html = pageMetadata(template, title, description, canonical, publicImage(undefined, origin), [{ '@type': 'WebPage', name: title, description, url: canonical, inLanguage: 'ka' }])
+      .replace(/<div id="root">[\s\S]*?<script src="\/app-bootstrap.js"><\/script>/, () => '<div id="root">' + content + '</div><script type="application/json" id="mb-public-page">' + json({screen: 'tools', title}) + '</script><script src="/app-bootstrap.js"></script>');
+    res.set('Cache-Control', 'no-cache').type('html').send(html);
   });
   router.get('/platform-info', (_req, res) => {
     const copy = informationFor('ka');
