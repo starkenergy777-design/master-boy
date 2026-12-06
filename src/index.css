@@ -181,6 +181,27 @@
   .mb-home-account-actions > button:last-child:not(.mb-home-account-trigger) { align-self: center; padding: 8px; }
 }
 
+/* Only the mobile login/register pair: enlarge the labels visually while
+   preserving their original layout metrics and the buttons' existing geometry. */
+.mb-mobile-account-label { display: contents; }
+@media (max-width: 979px) {
+  .mb-home-account-actions > .mb-home-account-trigger[aria-expanded]:first-child {
+    background-color: #164e63; border-color: #22d3ee; color: #ecfeff;
+  }
+  .mb-home-account-actions > .mb-home-account-trigger[aria-expanded]:nth-child(2) {
+    background-color: #fbbf24; border-color: #fcd34d; color: #111827;
+  }
+  .mb-home-account-actions > .mb-home-account-trigger[aria-expanded="true"]:first-child {
+    background-color: #0e7490; border-color: #67e8f9;
+  }
+  .mb-home-account-actions > .mb-home-account-trigger[aria-expanded="true"]:nth-child(2) {
+    background-color: #f59e0b; border-color: #fde68a;
+  }
+  .mb-home-account-actions > .mb-home-account-trigger[aria-expanded] > .mb-mobile-account-label {
+    display: inline-block; transform: scale(1.06); transform-origin: center;
+  }
+}
+
 /* Keep the superadmin controls inside the existing app frame at every viewport. */
 .superadmin-dashboard {
   overflow-wrap: anywhere;
