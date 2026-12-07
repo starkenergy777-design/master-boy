@@ -43,6 +43,11 @@ test('restaurant BOG uses existing config, durable idempotency, verified amounts
     assert.deepEqual(await gateway.readReceipt(input),{externalOrderId:id,bankId,environment:'sandbox',currency:'GEL',
       requestedMinor:1234,settledMinor:1234,refundedMinor:123,state:'REFUND_CONFIRMED'});
     status='refunded';refund='12.34';assert.equal((await gateway.readReceipt(input)).refundedMinor,1234);
+    // The documented BOG refund receipt uses the remaining transfer amount.
+    settled='0.00';assert.equal((await gateway.readReceipt(input)).settledMinor,1234);
+    status='refunded_partially';settled='11.11';refund='1.23';
+    assert.equal((await gateway.readReceipt(input)).settledMinor,1234);
+    status='refunded';settled='12.34';
     refund=undefined;assert.equal((await gateway.readReceipt(input)).state,'REFUND_REVIEW');
     status='completed';settled=undefined;await assert.rejects(gateway.readReceipt(input),/Unconfirmed/);
     settled='12.34';external=randomUUID();await assert.rejects(gateway.readReceipt(input),/does not match/);
