@@ -252,6 +252,10 @@ apiRouter.get('/health', (req, res) => {
 });
 
 // GET /cities
+// The existing home looks and behaves the same while this flag is off.
+apiRouter.get('/restaurants/availability', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ enabled: process.env.RESTAURANTS_ENABLED === 'true' });
+});
 // Restaurant catalog is opt-in until its migration and integration tests pass.
 apiRouter.get('/restaurants', async (req, res) => {
   if (process.env.RESTAURANTS_ENABLED !== 'true') return res.sendStatus(404);

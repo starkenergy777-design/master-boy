@@ -1,66 +1,100 @@
-import React, { useEffect, useState } from 'react';
-import type { City, Language } from '../types.js';
-import { getRestaurants, getRestaurantDishes, restaurantDirections } from './catalog.js';
-import type { Restaurant, RestaurantDish } from './catalog.js';
+import React,{useEffect,useRef,useState} from 'react';
+import type {City,Language} from '../types.js';
+import {api} from '../api.js';
+import {getRestaurants,getRestaurantDishes,restaurantDirections} from './catalog.js';
+import type {Restaurant,RestaurantDish} from './catalog.js';
 
-const labels = {
-  ka: { city: 'აირჩიეთ ქალაქი', menu: 'ჩვენი კერძები', back: 'უკან', directions: 'მისასვლელი მარშრუტი', more: 'მეტის ნახვა', empty: 'ჩანაწერები არ მოიძებნა', error: 'მონაცემების ჩატვირთვა ვერ მოხერხდა', loading: 'იტვირთება…' },
-  ru: { city: 'Выберите город', menu: 'Наши блюда', back: 'Назад', directions: 'Маршрут', more: 'Показать ещё', empty: 'Нет результатов', error: 'Не удалось загрузить данные', loading: 'Загрузка…' },
-  en: { city: 'Select city', menu: 'Our dishes', back: 'Back', directions: 'Directions', more: 'Show more', empty: 'No results', error: 'Could not load data', loading: 'Loading…' },
-};
+const labels={
+  ka:{title:'მოძებნე რესტორანი',city:'აირჩიეთ ქალაქი',menu:'ჩვენი კერძები',back:'უკან',directions:'მისასვლელი მარშრუტი',more:'მეტის ნახვა',empty:'ჩანაწერები არ მოიძებნა',error:'მონაცემების ჩატვირთვა ვერ მოხერხდა',loading:'იტვირთება…',retry:'ხელახლა ცდა',paid:'TOP 15 · ფასიანი განთავსება',top:'TOP 15 · აქცია',owner:'რესტორნის კაბინეტი',register:'რესტორნის რეგისტრაცია'},
+  ru:{title:'Найти ресторан',city:'Выберите город',menu:'Наши блюда',back:'Назад',directions:'Маршрут',more:'Показать ещё',empty:'Нет результатов',error:'Не удалось загрузить данные',loading:'Загрузка…',retry:'Повторить',paid:'TOP 15 · Платное размещение',top:'TOP 15 · Акция',owner:'Кабинет ресторана',register:'Регистрация ресторана'},
+  en:{title:'Find a restaurant',city:'Select city',menu:'Our dishes',back:'Back',directions:'Directions',more:'Show more',empty:'No results',error:'Could not load data',loading:'Loading…',retry:'Retry',paid:'TOP 15 · Paid placement',top:'TOP 15 · Promotion',owner:'Restaurant dashboard',register:'Register a restaurant'},
+} as const;
 
-export function RestaurantSearch({ cities, lang, onBack }: { cities: City[]; lang: Language; onBack: () => void }) {
-  const t = labels[lang] || labels.ka;
-  const [city, setCity] = useState('');
-  const [offset, setOffset] = useState(0);
-  const [rows, setRows] = useState<Restaurant[]>([]);
-  const [more, setMore] = useState(false);
-  const [selected, setSelected] = useState<Restaurant | null>(null);
-  const [dishes, setDishes] = useState<RestaurantDish[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
-  useEffect(() => {
+function managedDishPhoto(value:string|null):string|undefined {
+  return value && /^\/api\/v1\/photos\/[0-9a-f-]{36}$/i.test(value) ? value : undefined;
+}
+
+export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Language;onBack:()=>void;onRegister?:()=>void;onCabinet?:()=>void}) {
+  const t=labels[lang];
+  const [cities,setCities]=useState<City[]>([]);
+  const [city,setCity]=useState('');
+  const [offset,setOffset]=useState(0);
+  const [rows,setRows]=useState<Restaurant[]>([]);
+  const [more,setMore]=useState(false);
+  const rankingWindow=useRef<number|undefined>(undefined);
+  const [selected,setSelected]=useState<Restaurant|null>(null);
+  const [dishes,setDishes]=useState<RestaurantDish[]>([]);
+  const [state,setState]=useState<'ready'|'loading'|'error'>('loading');
+  const [citiesError,setCitiesError]=useState(false);
+  const [cityRetry,setCityRetry]=useState(0);
+  const [retry,setRetry]=useState(0);
+
+  useEffect(()=>{
+    const abort=new AbortController();
+    setCitiesError(false);
+    void api.request<City[]>('/cities',{signal:abort.signal}).then(data=>{
+      if (!abort.signal.aborted) {setCities(data.filter(item=>item.isActive));setState(previous=>previous==='loading'&&!city?'ready':previous);}
+    }).catch(()=>{if(!abort.signal.aborted){setCitiesError(true);setState('ready');}});
+    return ()=>abort.abort();
+    // City labels come from the existing catalog, localized on the server.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[lang,cityRetry]);
+
+  useEffect(()=>{
     if (!city || selected) return;
-    let active = true;
-    setLoading(true); setError(false);
-    getRestaurants(city, offset).then(page => {
-      if (!active) return;
-      setRows(previous => offset === 0 ? page.restaurants : [...previous, ...page.restaurants.filter(r => !previous.some(p => p.id === r.id))]);
-      setMore(page.hasMore);
-    }).catch(() => { if (active) setError(true); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [city, offset, selected]);
-  useEffect(() => {
-    if (!selected) return;
-    let active = true;
-    setDishes([]); setLoading(true); setError(false);
-    getRestaurantDishes(selected.id).then(data => { if (active) setDishes(data); })
-      .catch(() => { if (active) setError(true); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [selected]);
-  return <section className="w-full min-w-0 space-y-4 p-3 text-slate-100">
-    <button type="button" className="rounded-lg border border-slate-500 px-4 py-3 text-base" onClick={() => selected ? setSelected(null) : onBack()}>{t.back}</button>
-    {!selected && <label className="block text-base">{t.city}
-      <select className="mt-2 block w-full rounded-lg bg-slate-900 border border-slate-500 p-3 text-base" value={city} onChange={e => { setRows([]); setMore(false); setOffset(0); setCity(e.target.value); setError(false); }}>
-        <option value="">{t.city}</option>
-        {cities.filter(c => c.isActive).map(c => <option key={c.id} value={c.id}>{c.name[lang]}</option>)}
-      </select>
-    </label>}
-    {selected ? <><h2 className="text-xl font-bold break-words">{selected.name} — {t.menu}</h2>
-      {dishes.map(d => <article key={d.id} className="rounded-xl border border-slate-700 p-4 break-words">
-        <h3 className="text-lg font-semibold">{d.name}</h3><p>{d.description}</p><p className="font-bold">{(d.priceTetri / 100).toFixed(2)} GEL</p>
-      </article>)}</> : rows.map(r => {
-        const directions = restaurantDirections(r);
-        return <article key={r.id} className="rounded-xl border border-slate-700 bg-slate-900 p-4 space-y-2 break-words">
-          <h2 className="text-xl font-bold">{r.name}</h2><p>{r.address}</p><p>{r.description}</p>
-          <a className="block underline" href={'tel:' + r.phone.replace(/[^+0-9]/g, '')}>{r.phone}</a>
-          {directions && <a className="block rounded-lg border border-slate-500 p-3 text-center" href={directions} target="_blank" rel="noopener noreferrer">{t.directions}</a>}
-          <button type="button" className="w-full rounded-lg bg-emerald-700 p-3 text-white font-semibold" onClick={() => setSelected(r)}>{t.menu}</button>
-        </article>;
-      })}
-    {loading && <p role="status">{t.loading}</p>}
-    {error && <p role="alert">{t.error}</p>}
-    {!loading && !error && city && (selected ? dishes.length === 0 : rows.length === 0) && <p>{t.empty}</p>}
-    {!selected && more && !loading && !error && <button type="button" className="w-full rounded-lg border p-3" onClick={() => setOffset(n => n + 50)}>{t.more}</button>}
+    const abort=new AbortController();
+    setState('loading');
+    void getRestaurants(city,offset,abort.signal,offset===0?undefined:rankingWindow.current).then(page=>{
+      if(abort.signal.aborted)return;
+      if(offset===0)rankingWindow.current=page.rankingWindow;
+      setRows(previous=>offset===0?page.restaurants:[...previous,...page.restaurants.filter(r=>!previous.some(p=>p.id===r.id))]);
+      setMore(page.hasMore);setState('ready');
+    }).catch(()=>{if(!abort.signal.aborted)setState('error');});
+    return ()=>abort.abort();
+  },[city,offset,selected,retry]);
+
+  useEffect(()=>{
+    if(!selected)return;
+    const abort=new AbortController();setDishes([]);setState('loading');
+    void getRestaurantDishes(selected.id,abort.signal).then(data=>{if(!abort.signal.aborted){setDishes(data);setState('ready');}})
+      .catch(()=>{if(!abort.signal.aborted)setState('error');});
+    return ()=>abort.abort();
+  },[selected,retry]);
+
+  return <section className="w-full min-w-0 space-y-4 p-3 text-base text-slate-100 [overflow-wrap:anywhere]">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <button type="button" className="min-h-11 rounded-lg border border-slate-500 px-4 py-2" onClick={()=>selected?setSelected(null):onBack()}>{t.back}</button>
+      {!selected&&(onCabinet||onRegister)&&<button type="button" className="min-h-11 rounded-lg border border-emerald-600 px-4 py-2" onClick={onCabinet||onRegister}>{onCabinet?t.owner:t.register}</button>}
+    </div>
+    {selected?<h1 className="text-2xl font-black">{selected.name} — {t.menu}</h1>:<>
+      <h1 className="text-2xl font-black">{t.title}</h1>
+      <label className="block font-semibold">{t.city}
+        <select className="mt-2 block min-h-12 w-full rounded-lg border border-slate-500 bg-slate-900 p-3 text-lg"
+          value={city} onChange={e=>{rankingWindow.current=undefined;setRows([]);setMore(false);setOffset(0);setCity(e.target.value);setState(e.target.value?'loading':'ready');}}>
+          <option value="">{t.city}</option>
+          {cities.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </label>
+    </>}
+    {selected?dishes.map(d=><article key={d.id} className="space-y-2 rounded-xl border border-slate-700 bg-slate-900 p-4">
+      {managedDishPhoto(d.photoObjectKey)&&<img src={managedDishPhoto(d.photoObjectKey)} alt={d.name} loading="lazy" decoding="async" className="aspect-video max-h-60 w-full rounded-lg object-contain" />}
+      <h2 className="text-xl font-bold">{d.name}</h2><p>{d.description}</p>
+      <p className="font-bold">{new Intl.NumberFormat(lang==='ka'?'ka-GE':lang,{style:'currency',currency:'GEL'}).format(d.priceTetri/100)}</p>
+    </article>):rows.map(r=>{
+      const directions=restaurantDirections(r);
+      const phone=r.phone.replace(/[^+0-9]/g,'');
+      return <article key={r.id} className="space-y-2 rounded-xl border border-slate-700 bg-slate-900 p-4">
+        {r.isTop15&&<p className="font-bold text-amber-300">{r.isPaidPlacement?t.paid:t.top}</p>}
+        <h2 className="text-xl font-bold">{r.name}</h2><p>{r.address}</p><p>{r.description}</p>
+        {/^(?:\+)?[0-9]{7,15}$/.test(phone)&&<a className="block py-2 underline" href={'tel:'+phone}>{r.phone}</a>}
+        {directions&&<a className="block rounded-lg border border-slate-500 px-4 py-3 text-center" href={directions} target="_blank" rel="noopener noreferrer">{t.directions}</a>}
+        <button type="button" className="w-full rounded-lg bg-emerald-700 px-4 py-3 font-bold text-white" onClick={()=>setSelected(r)}>{t.menu}</button>
+      </article>;
+    })}
+    {state==='loading'&&<p role="status">{t.loading}</p>}
+    {(state==='error'||citiesError)&&<div role="alert" className="space-y-2"><p>{t.error}</p>
+      <button type="button" className="rounded-lg border px-4 py-2" onClick={()=>citiesError?setCityRetry(n=>n+1):setRetry(n=>n+1)}>{t.retry}</button></div>}
+    {state==='ready'&&!citiesError&&city&&(selected?dishes.length===0:rows.length===0)&&<p>{t.empty}</p>}
+    {!selected&&more&&state==='ready'&&<button type="button" className="w-full rounded-lg border px-4 py-3" onClick={()=>setOffset(n=>n+50)}>{t.more}</button>}
   </section>;
 }

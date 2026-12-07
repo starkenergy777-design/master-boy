@@ -9,6 +9,8 @@ export interface Restaurant {
   latitude: number;
   longitude: number;
   description: string;
+  isTop15?: boolean;
+  isPaidPlacement?: boolean;
 }
 export interface RestaurantDish {
   id: string;
@@ -20,15 +22,21 @@ export interface RestaurantDish {
 export interface RestaurantPage {
   restaurants: Restaurant[];
   hasMore: boolean;
+  rankingWindow?: number;
 }
 
-export function getRestaurants(cityId: string, offset = 0) {
+export function getRestaurantAvailability(signal?: AbortSignal) {
+  return api.request<{enabled: boolean}>('/restaurants/availability', {signal, cache: 'no-store'});
+}
+
+export function getRestaurants(cityId: string, offset = 0, signal?: AbortSignal, rankingWindow?: number) {
   const query = new URLSearchParams({ cityId, offset: String(offset) });
-  return api.request<RestaurantPage>('/restaurants?' + query.toString());
+  if (rankingWindow !== undefined) query.set('rankingWindow', String(rankingWindow));
+  return api.request<RestaurantPage>('/restaurants?' + query.toString(), {signal});
 }
 
-export function getRestaurantDishes(id: string) {
-  return api.request<RestaurantDish[]>('/restaurants/' + encodeURIComponent(id) + '/dishes');
+export function getRestaurantDishes(id: string, signal?: AbortSignal) {
+  return api.request<RestaurantDish[]>('/restaurants/' + encodeURIComponent(id) + '/dishes', {signal});
 }
 
 export function restaurantDirections(restaurant: Pick<Restaurant, 'latitude' | 'longitude'>): string | null {

@@ -1,0 +1,19 @@
+# Master Boy restaurants: integration audit and release gate
+
+## Verified starting point (2026-12-07)
+- The working branch was `feature/restaurants` at `cd7155a56c326b70f9aafdc7cfdc43f97472deb3`. It was 11 commits ahead of GitHub `main` (`354aeb532d943a6a90ae044e17b1b6a22ea84cf2`), not behind it.
+- Render uses `codex/master-boy-supabase-render` (`d26f5cf83c981138ad59c6b9ede7d09aeccc140a` at audit). The working branch had 31 commits not in that branch and was missing 244 commits present there. This working branch is not a release candidate. A dry-run merge surfaced direct conflicts including routes, storage, App, migrations and CraftsmanDashboard. Do not resolve these by replacing the production files.
+- The requested initial typecheck failed: city names from the existing catalog are already localized strings, but RestaurantSearch attempted to index them by language. Vite bundling previously did not catch the error.
+- `008_restaurants.sql` is not in the migration runner. Its numeric prefix conflicts with an existing live migration. Assign a new unique name on the live-based release candidate, preserve all prior migration files and records, and do not run a full migration replay on production.
+- There is no real Bank of Georgia gateway on this old feature base: the existing purchase flow is a legacy simulation/disabled in production. The verified live gateway and callback/reconciliation must be reused from a live-based integration candidate; do not turn on a development bank adapter.
+- Existing craft link replacement avoids delete-before-write, but the old branch persists through a background runtime snapshot and is materially different from live transactional storage. Regression tests of this branch alone do not qualify the live release.
+
+## Safe integration order
+1. Validate additive migrations against an isolated database and test both flags disabled and enabled. Retain existing routes, account records, listings, payments and images.
+2. With approval, prepare a release candidate based on the *then-live* branch, porting the restaurant-owned files and each narrow route/UI integration rather than directly merging this working branch. Compare the candidate to live; unrelated source, schema, permissions, SEO, PWA and UI should remain unchanged.
+3. Validate isolated signed object upload, real image validation, failed replacement and cleanup with a non-production storage bucket. Keep flags disabled until the bucket, CORS/CSP and backend-only credentials are verified.
+4. Use only official bank sandbox or simulated provider responses. Test simultaneous last-slot purchase, repeated callbacks, delayed confirmation, amount/currency mismatch, expirations and supported full/partial refund events before giving this code production access.
+5. Require explicit approval before production migrations, any merge with `main` and a Render release. Keep old production commit and flag values. Roll back feature flags first and restore previous application commit if needed; keep additive data/tables intact. Never drop or reset them to roll back. Recorded external bank payments still require reconciliation even if a feature flag is disabled.
+
+## Photo budget (worst case before cleanup/backups)
+A 100,000-byte cap is 0.1 MB per image. At 1,000 craftsman photos and 100 restaurants with 50 photos each: about 600 MB retained. At 10,000 uncached photo views per month: about 1 GB transferred. Include existing organization traffic and staging/old objects in planning. Supabase currently lists 1 GB storage on Free and 100 GB on Pro, then $0.0213/GB-month on Pro excess; Free egress includes 5 GB uncached plus 5 GB cached and Pro includes 250 GB per type, subject to current terms/spending cap. Private signed objects may not always hit CDN cache; plan conservatively as uncached. See [storage pricing](https://supabase.com/docs/guides/storage/pricing) and [egress pricing](https://supabase.com/kb/faqs/platform/egress-cost).

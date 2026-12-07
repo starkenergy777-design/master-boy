@@ -16,9 +16,12 @@ import { SettingsScreen } from './screens/SettingsScreen.js';
 import { AdPartnerScreen } from './screens/AdPartnerScreen.js';
 import { Language, User, CraftsmanPublic } from './types.js';
 import { api } from './api.js';
+import { RestaurantSearch } from './restaurants/RestaurantSearch.js';
+import { getRestaurantAvailability } from './restaurants/catalog.js';
 
 type ScreenName =
   | 'main'
+  | 'restaurants'
   | 'results'
   | 'detail'
   | 'login'
@@ -44,6 +47,14 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [currentTab, setCurrentTab] = useState<NavTab>('search');
   const [activeScreen, setActiveScreen] = useState<ScreenName>('main');
+  const [restaurantsEnabled, setRestaurantsEnabled] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void getRestaurantAvailability(controller.signal).then(result => {
+      if (!controller.signal.aborted) setRestaurantsEnabled(result.enabled === true);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   // Navigation History Stack (§Universal Back Navigation)
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -276,8 +287,13 @@ export default function App() {
             <MainScreen
               lang={lang}
               onSearch={handleSearch}
+              onOpenRestaurants={restaurantsEnabled ? () => pushScreen('restaurants', 'search') : undefined}
               onSelectCraftsman={handleSelectCraftsman}
             />
+          )}
+
+          {activeScreen === 'restaurants' && restaurantsEnabled && (
+            <RestaurantSearch lang={lang} onBack={goBack} />
           )}
 
           {activeScreen === 'results' && (

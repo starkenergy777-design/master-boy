@@ -12,11 +12,13 @@ interface MainScreenProps {
   lang: Language;
   onSearch: (cityId?: string, professionId?: string) => void;
   onSelectCraftsman: (craftsman: CraftsmanPublic) => void;
+  onOpenRestaurants?: () => void;
 }
 
 export const MainScreen: React.FC<MainScreenProps> = ({
   lang,
   onSearch,
+  onOpenRestaurants,
 }) => {
   const t = translations[lang] || translations.ka;
   const [cities, setCities] = useState<City[]>([]);
@@ -85,6 +87,11 @@ export const MainScreen: React.FC<MainScreenProps> = ({
               : 'Find verified craftsmen across Georgia with direct phone calling.'}
           </p>
         </div>
+
+        {onOpenRestaurants && <button type="button" onClick={onOpenRestaurants}
+          className="w-full min-w-0 rounded-xl border border-emerald-500/60 bg-slate-900 px-4 py-3 text-lg font-bold text-emerald-200 [overflow-wrap:anywhere]">
+          {lang === 'ka' ? 'მოძებნე რესტორანი' : lang === 'ru' ? 'Найти ресторан' : 'Find a restaurant'}
+        </button>}
 
         {/* Main Search Controls */}
         <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4 shadow-sm space-y-2">
