@@ -2,11 +2,11 @@ import React from 'react';
 import { PhoneCall } from 'lucide-react';
 import { Language } from '../types.js';
 
-export interface StaffChatAdministrator { code: string; phone: string; online: boolean }
+export interface StaffChatAdministrator { code: string; phone: string; online: boolean; lastCabinetAt: string | null }
 const copy = {
-  ka: { title: 'ადმინისტრატორები', call: 'დარეკვა', online: 'კაბინეტში აქტიურია', offline: 'კაბინეტში არ არის აქტიური' },
-  ru: { title: 'Администраторы', call: 'Позвонить', online: 'Активен в кабинете', offline: 'Не активен в кабинете' },
-  en: { title: 'Administrators', call: 'Call', online: 'Active in cabinet', offline: 'Not active in cabinet' },
+  ka: { title: 'ადმინისტრატორები', lastCabinet: 'ბოლოს კაბინეტში იყო', notRecorded: 'არ დაფიქსირებულა', call: 'დარეკვა', online: 'კაბინეტში აქტიურია', offline: 'კაბინეტში არ არის აქტიური' },
+  ru: { title: 'Администраторы', lastCabinet: 'Последняя активность в кабинете', notRecorded: 'нет записи', call: 'Позвонить', online: 'Активен в кабинете', offline: 'Не активен в кабинете' },
+  en: { title: 'Administrators', lastCabinet: 'Last active in cabinet', notRecorded: 'Not recorded', call: 'Call', online: 'Active in cabinet', offline: 'Not active in cabinet' },
 } as const;
 
 export function StaffChatAdministratorContact({ administrator, lang }: { administrator: StaffChatAdministrator; lang: Language }) {
@@ -25,12 +25,19 @@ export function StaffChatAdministratorContact({ administrator, lang }: { adminis
 }
 
 export function StaffChatAdministrators({ administrators, lang }: { administrators: StaffChatAdministrator[]; lang: Language }) {
+  const t = copy[lang];
+  const loginDate = new Intl.DateTimeFormat({ ka: 'ka-GE', ru: 'ru-RU', en: 'en-GB' }[lang], {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tbilisi', hourCycle: 'h23',
+  });
   return <section aria-labelledby="staff-chat-administrators-title" className="min-w-0 space-y-2 border-t border-slate-700 pt-4">
     <h3 id="staff-chat-administrators-title" className="text-sm font-bold text-slate-100">{copy[lang].title} ({administrators.length})</h3>
     <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
       {administrators.map(administrator => <article key={administrator.code} className="min-w-0 rounded-xl border border-slate-700 bg-slate-950 p-3">
         <strong className="text-sm text-emerald-200">{administrator.code}</strong>
         <StaffChatAdministratorContact administrator={administrator} lang={lang} />
+        <p className="mt-2 break-words text-xs text-slate-300">{t.lastCabinet}: {administrator.lastCabinetAt
+          ? <time dateTime={administrator.lastCabinetAt}>{loginDate.format(new Date(administrator.lastCabinetAt))} (UTC+4)</time>
+          : t.notRecorded}</p>
       </article>)}
     </div>
   </section>;

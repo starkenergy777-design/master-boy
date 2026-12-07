@@ -23,6 +23,7 @@ import { currentBogOrder } from './bogCheckout.js';
 import { termsFor } from './financialTerms.js';
 import { Language, User, CraftsmanPublic } from './types.js';
 import { api } from './api.js';
+import { useSitePresence } from './sitePresence.js';
 
 const PublicToolsScreen = lazy(() => import('./screens/PublicToolsScreen.js'));
 
@@ -51,6 +52,7 @@ interface HistoryItem {
 }
 
 export default function App() {
+  useSitePresence();
   const [bogOrderId, setBogOrderId] = useState(currentBogOrder);
   const [publicPage] = useState(() => {
     try { return JSON.parse(document.getElementById('mb-public-page')?.textContent || '{}'); }
