@@ -209,7 +209,7 @@ try{
   const buyers=[people[400],people[401]];
   const paidQuote=await quote(buyers[0]),callsBeforeForgery=bankCalls;
   await activate(buyers[0],{...paidQuote.specialOffer,amountMinor:0},409);assert.equal(bankCalls,callsBeforeForgery);assert.equal((await current(paid.id)).used,0);
-  const tickets=await Promise.all(buyers.map(async p=>{const q=await quote(p);assert.equal(q.amountMinor,250);return request('/top15/reserve',{method:'POST',user:p.user.id,body:{cityId:p.c.cityId,professionId:p.c.professionId,specialOffer:q.specialOffer,expectedAmountMinor:q.amountMinor}});}));
+  const tickets=await Promise.all(buyers.map(async p=>{const q=await quote(p);assert.equal(q.amountMinor,250);return request('/top15/reserve',{method:'POST',user:p.user.id,body:{cityId:p.c.cityId,professionId:p.c.professionId,specialOffer:q.specialOffer,expectedAmountMinor:q.amountMinor,bankAccount:'GE00BG0000000000000000'}});}));
   const attempts=await Promise.all(buyers.map(async(p,index)=>{
     const response=await fetch(base+'/top15/pay',{method:'POST',headers:{Authorization:'Bearer session-'+p.user.id,'Content-Type':'application/json','Idempotency-Key':'isolated-offer-payment-'+index},body:JSON.stringify({reservationId:tickets[index].reservationId,providerId:'prov-bog',financialTermsAccepted:true,financialTermsVersion:terms.FINANCIAL_TERMS_VERSION})});return {status:response.status,data:await response.json(),buyer:p};
   }));
@@ -228,7 +228,7 @@ try{
   pass('paid campaign keeps the existing bank path: one last budget claim, one bank order, confirmed activation, immutable consent and idempotent reconciliation');
   const failedOffer=await request('/admin/top15/offers',{method:'POST',body:{amountMinor:250,limit:2,durationMonths:1},expected:201});await status(failedOffer.id,'ACTIVE');
   const failureBuyers=[people[405],people[406]];
-  const failedTickets=await Promise.all(failureBuyers.map(async p=>{const q=await quote(p);assert.equal(q.specialOffer.id,failedOffer.id);return request('/top15/reserve',{method:'POST',user:p.user.id,body:{cityId:p.c.cityId,professionId:p.c.professionId,specialOffer:q.specialOffer,expectedAmountMinor:q.amountMinor}});}));
+  const failedTickets=await Promise.all(failureBuyers.map(async p=>{const q=await quote(p);assert.equal(q.specialOffer.id,failedOffer.id);return request('/top15/reserve',{method:'POST',user:p.user.id,body:{cityId:p.c.cityId,professionId:p.c.professionId,specialOffer:q.specialOffer,expectedAmountMinor:q.amountMinor,bankAccount:'GE00BG0000000000000000'}});}));
   const failedOrders=await Promise.all(failureBuyers.map((p,i)=>request('/top15/pay',{method:'POST',user:p.user.id,headers:{'Idempotency-Key':'isolated-failed-offer-'+i},body:{reservationId:failedTickets[i].reservationId,providerId:'prov-bog',financialTermsAccepted:true,financialTermsVersion:terms.FINANCIAL_TERMS_VERSION},expected:202})));
   assert.equal((await current(failedOffer.id)).pending,2);assert.equal((await current(failedOffer.id)).used,0);
   for(let i=0;i<failedOrders.length;i++){

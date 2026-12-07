@@ -305,10 +305,10 @@ class ApiClient {
     return this.request(`/top15/availability?cityId=${cityId}&professionId=${professionId}`);
   }
 
-  reserveTop15Slot(cityId: string, professionId: string, quote?: {amountMinor:number;specialOffer?:import('../server/types.js').Top15OfferSnapshot|null}) {
+  reserveTop15Slot(cityId: string, professionId: string, quote?: {amountMinor:number;specialOffer?:import('../server/types.js').Top15OfferSnapshot|null}, bankAccount?: string) {
     return this.request('/top15/reserve', {
       method: 'POST',
-      body: JSON.stringify({ cityId, professionId, specialOffer:quote?.specialOffer, expectedAmountMinor:quote?.amountMinor }),
+      body: JSON.stringify({ cityId, professionId, specialOffer:quote?.specialOffer, expectedAmountMinor:quote?.amountMinor, bankAccount }),
     });
   }
 

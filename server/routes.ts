@@ -1265,8 +1265,8 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
   }
 
   const normalizedBankAccount = typeof bankAccount === 'string' ? bankAccount.trim() : '';
-  if (!normalizedBankAccount || normalizedBankAccount.length > 64) {
-    return res.status(422).json({ code: 'BANK_ACCOUNT_REQUIRED', message: 'საბანკო ანგარიში სავალდებულოა.' });
+  if (normalizedBankAccount.length > 64) {
+    return res.status(422).json({ code: 'INVALID_BANK_ACCOUNT', message: 'საბანკო ანგარიშის ნომერი ზედმეტად გრძელია.' });
   }
 
   if (description !== undefined && (typeof description !== 'string' || description.length > 4000)) {
@@ -1389,7 +1389,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
     status: initialStatus,
     cityId,
     professionId,
-    bankAccount: normalizedBankAccount,
+    bankAccount: normalizedBankAccount || null,
     photos: craftsmanPhotos,
     createdAt: startsAt,
     updatedAt: startsAt,
@@ -1579,9 +1579,6 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
   }
 
   const bankAccount = typeof data.bankAccount === 'string' ? data.bankAccount.trim() : '';
-  if (!bankAccount) {
-    return res.status(422).json({ code: 'BANK_ACCOUNT_REQUIRED', message: 'საბანკო ანგარიში სავალდებულოა.' });
-  }
 
   const incomingPhotos = data.photos === undefined ? (data.photoUrl ? [data.photoUrl] : []) : data.photos;
   if (!Array.isArray(incomingPhotos)) {
@@ -1653,7 +1650,7 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
     status: initialStatus,
     cityId: data.cityId,
     professionId: data.professionId,
-    bankAccount,
+    bankAccount: bankAccount || null,
     photos: photoUrls.map((url, idx) => ({
       id: `ph-${craftsmanId}-${idx}`,
       craftsmanId,
@@ -2256,6 +2253,23 @@ apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res)
     });
   }
 
+  if (price.amountMinor > 0 && !c.bankAccount?.trim()) {
+    const bankAccount = typeof req.body.bankAccount === 'string'
+      ? req.body.bankAccount.toUpperCase().replace(/\s/g, '')
+      : '';
+    if (!bankAccount || bankAccount.length > 64) {
+      return res.status(422).json({ code: 'BANK_ACCOUNT_REQUIRED', message: 'ფასიანი Top 15-ისთვის მიუთითეთ საბანკო ანგარიშის ნომერი (IBAN).' });
+    }
+    const updatedAt = new Date().toISOString();
+    try {
+      await storage.updateCraftsmanProfile(c.id, req.user!.id, { bankAccount }, updatedAt, () => {
+        Object.assign(c, { bankAccount, updatedAt });
+      });
+    } catch {
+      return res.status(503).json({ code: 'PROFILE_SAVE_FAILED', message: 'საბანკო ანგარიში ვერ შეინახა. სცადეთ ხელახლა.' });
+    }
+  }
+
   const holdDurationMs = 3 * 60 * 1000; // 3 minutes per §4.2
   const reservationId = `res-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const expiresAt = Date.now() + holdDurationMs;
@@ -2359,6 +2373,9 @@ apiRouter.post(['/top15/pay', '/top15/purchase'], requireCraftsman, async (req: 
   const reservation = db.top15Reservations.get(reservationId);
   if (!reservation || reservation.craftsmanId !== craftsman.id) {
     return res.status(404).json({ code: 'RESERVATION_NOT_FOUND', message: 'Reservation not found' });
+  }
+  if (reservation.amountMinor > 0 && !craftsman.bankAccount?.trim()) {
+    return res.status(422).json({ code: 'BANK_ACCOUNT_REQUIRED', message: 'ფასიანი Top 15-ისთვის მიუთითეთ საბანკო ანგარიშის ნომერი (IBAN).' });
   }
   if (reservation.specialOffer && !realBog) return res.status(503).json({code:'PAYMENT_PROVIDER_NOT_READY'});
   try {

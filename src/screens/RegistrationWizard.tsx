@@ -60,7 +60,6 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
     phone: '+9955',
     password: '',
     description: '',
-    bankAccount: '',
     cityId: '',
     professionId: '',
     phoneVisible: true,
@@ -106,7 +105,8 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
           const myDraftRes = await api.getMyCraftsman();
           if (myDraftRes && myDraftRes.draft) {
             setStep(myDraftRes.draft.step || 1);
-            setFormData((prev) => ({ ...prev, ...(myDraftRes.draft.data || {}) }));
+            const { bankAccount: _bankAccount, ...draftData } = myDraftRes.draft.data || {};
+            setFormData((prev) => ({ ...prev, ...draftData }));
           }
         } catch {
           // Clean initial wizard step for new craftsmen
@@ -153,10 +153,6 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
         setErrorMsg(lang === 'ka' ? 'შეიყვანეთ თქვენი სახელი და გვარი' : lang === 'ru' ? 'Введите имя и фамилию' : 'Enter your name');
         return;
       }
-      if (!formData.bankAccount.trim()) {
-        setErrorMsg(lang === 'ka' ? 'საბანკო ანგარიში სავალდებულოა' : lang === 'ru' ? 'Банковский счёт обязателен' : 'Bank account is required');
-        return;
-      }
       if (!formData.phone || formData.phone.trim().length < 8) {
         setErrorMsg(lang === 'ka' ? 'შეიყვანეთ ვალიდური ტელეფონის ნომერი (მინ. 8 ციფრი)' : 'Enter valid phone number');
         return;
@@ -181,11 +177,6 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
     setErrorMsg('');
     if (!registrationPrice) {
       setErrorMsg(priceError || (lang === 'ka' ? 'რეგისტრაციის ტარიფი ჯერ არ ჩაიტვირთა' : lang === 'ru' ? 'Тариф регистрации ещё не загружен' : 'Registration price has not loaded yet'));
-      return;
-    }
-    if (!formData.bankAccount.trim()) {
-      setErrorMsg(lang === 'ka' ? 'საბანკო ანგარიში სავალდებულოა' : lang === 'ru' ? 'Банковский счёт обязателен' : 'Bank account is required');
-      setStep(1);
       return;
     }
     try {
@@ -401,28 +392,6 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
                 placeholder="აღწერეთ თქვენი გამოცდილება, სერვისები და პირობები..."
                 className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2 text-xs text-white focus:outline-none focus:border-amber-500 resize-none"
               />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-medium text-slate-400 px-1">
-                {lang === 'ka'
-                  ? 'საბანკო ანგარიში / IBAN (საქართველოს ბანკი)'
-                  : lang === 'ru'
-                    ? 'Банковский счёт / IBAN (Банк Грузии)'
-                    : 'Bank account / IBAN (Bank of Georgia)'} <span className="text-rose-400" aria-hidden="true">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                aria-required="true"
-                placeholder="GE00BG0000000000000000"
-                value={formData.bankAccount}
-                onChange={(e) => setFormData({ ...formData, bankAccount: e.target.value.toUpperCase().replace(/\s/g, '') })}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-500 uppercase"
-              />
-              <p className="text-[10px] text-slate-500 px-1">
-                ჩაწერეთ თქვენი ანგარიშის ნომერი, რათა შეძლოთ რჩეულ 15 ხელოსნის ადგილის ყიდვა.
-              </p>
             </div>
 
             <div className="space-y-1.5">
