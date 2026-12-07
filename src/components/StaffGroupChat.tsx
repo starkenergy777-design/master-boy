@@ -14,9 +14,9 @@ const superAdminPrivacy = {
   en: 'Phone numbers and cabinet activity are visible only to the superadministrator.',
 } as const;
 const jarvisCopy={
-  ka:'მხოლოდ Master boy-ს შეუძლია jarvis-ის გამოძახება: ჯარვის, jarvis, ჯარვი, ჯარ ან jar. გამოძახებისას მიმდინარე მიმოწერა არჩეულ AI პროვაიდერს ეგზავნება; პასუხს მთელი ჯგუფი ხედავს.',
-  ru:'Только Master boy может вызвать jarvis: ჯარვის, jarvis, ჯარვი, ჯარ или jar. Текущая переписка передаётся выбранному провайдеру ИИ; ответ видит вся группа.',
-  en:'Only Master boy can invoke jarvis: ჯარვის, jarvis, ჯარვი, ჯარ or jar. The current conversation is sent to the selected AI provider; the whole group can see the reply.',
+  ka:'ჯარვისის გამოძახება ორივე როლს შეუძლია: ჯარვის, jarvis, ჯარვი, ჯარ ან jar. ადმინისტრატორის მოთხოვნაზე იგზავნება მხოლოდ მისი კითხვა და დაშვებული მონაცემები; სუპერ ადმინისტრატორის მოთხოვნაზე შეიძლება გაიგზავნოს მიმდინარე მიმოწერაც. პასუხს მთელი ჯგუფი ხედავს.',
+  ru:'Обе роли могут вызвать jarvis: ჯარვის, jarvis, ჯარვი, ჯარ или jar. Для администратора ИИ получает только его вопрос и разрешённые данные; при запросе суперадминистратора может передаваться и текущая переписка. Ответ видит вся группа.',
+  en:'Either role can invoke jarvis: ჯარვის, jarvis, ჯარვი, ჯარ or jar. For administrators the AI provider gets only their question and allowed data; superadministrator requests may also include the current discussion. The whole group can see the reply.',
 };
 const copy = {
   ka: { title: 'ადმინისტრატორების საერთო ჩატი', identity: 'ჩატში შენი სახელი:', privacy: 'ადმინისტრატორები ჩანან მხოლოდ ციფრული კოდებით. პირადი მონაცემები მიმოწერაში არ გააზიაროთ.', empty: 'შეტყობინებები ჯერ არ არის.', placeholder: 'დაწერე შეტყობინება', send: 'გაგზავნა', older: 'წინა შეტყობინებები', error: 'ჩატი ვერ განახლდა. სცადე ხელახლა.', sendError: 'გაგზავნა ვერ დადასტურდა. სცადე ხელახლა.', retry: 'ხელახლა ცდა', loading: 'იტვირთება…', denied: 'ჩატზე წვდომა აღარ არის ხელმისაწვდომი.' },

@@ -4,6 +4,7 @@ import {storage} from './storage.js';
 import {generateAIText} from './gemini.js';
 import {buildAgentContext, filterAgentReply} from './agent-context.js';
 import type {JarvisInvocation, JarvisConversation} from './staff-chat.js';
+import {adminAccessDenied, adminDiscussionInstructions, adminDiscussionRecords, filterAdminDiscussion, parseAdminDiscussionReply, requestsRestrictedStaffAccess} from './staff-jarvis-admin.js';
 import type {Language, User} from './types.js';
 
 export const invokesJarvis = (text:string) => /(?:^|[^\p{L}\p{N}_])(?:ჯარვის|jarvis|ჯარვი|ჯარ|jar)(?=$|[^\p{L}\p{N}_])/iu.test(text);
@@ -58,16 +59,33 @@ export function createStaffJarvis(dependencies:{
   generate:(input:string,instructions:string)=>Promise<string>;
   allowed:(actorId:string)=>boolean;
 }) {
-  const active=new Set<string>();
+  const active=new Map<string, JarvisInvocation['actorRole']>();
   return {async run(invocation:JarvisInvocation,lang:Language):Promise<void>{
     const key=invocation.cycle+':'+invocation.triggerId;
     if(active.has(key))return;
-    active.add(key);
+    active.set(key,invocation.actorRole);
     try{
       const conversation=await dependencies.read(invocation);
       if(!conversation||!invokesJarvis(conversation.question))return;
-      if(active.size>2||!dependencies.allowed(invocation.actorId)){await dependencies.publish(invocation,busy[lang]);return;}
+      if([...active.values()].filter(role=>role===invocation.actorRole).length>2||!dependencies.allowed(invocation.actorId)){await dependencies.publish(invocation,busy[lang]);return;}
+      if(invocation.actorRole==='ADMIN'&&requestsRestrictedStaffAccess(conversation.question)){
+        await dependencies.publish(invocation,adminAccessDenied[lang]);return;
+      }
       if(!await dependencies.enabled()){await dependencies.publish(invocation,failure[lang]);return;}
+      if(invocation.actorRole==='ADMIN'){
+        const raw=await dependencies.generate(JSON.stringify({
+          verifiedCaller:{role:'ADMIN'},
+          question:filterAdminDiscussion(conversation.question),
+          sharedApplicationRecords:adminDiscussionRecords(conversation.question),
+          registrationGuidance:await dependencies.guidance?.(lang),
+        }),adminDiscussionInstructions(lang));
+        const reply=parseAdminDiscussionReply(raw);
+        const answer=reply?.type==='access_denied'?adminAccessDenied[lang]
+          :reply?.type==='craftsman_search'?publicCraftsmanSearchReply(raw,lang)
+          :reply?.type==='message'?filterAdminDiscussion(reply.message):null;
+        await dependencies.publish(invocation,answer?.trim().slice(0,1800)||failure[lang]);
+        return;
+      }
       const preferences=filterAgentReply(await dependencies.rules(),sharedAudience);
       const history=await jarvisHistory(conversation,dependencies.generate,lang);
       const {verifiedActor:_audience,...snapshot}=buildAgentContext(sharedAudience,conversation.question);

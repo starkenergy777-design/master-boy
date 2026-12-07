@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 
 export class StaffChatAccessError extends Error {}
@@ -6,7 +7,8 @@ export interface StaffChatMessage { id: string; senderName: string; body: string
 export interface StaffChatWindow { cycle: string; resetAt: string; serverNow: string }
 export interface StaffChatAdministrator { code: string; phone: string; online: boolean; lastCabinetAt: string | null }
 export interface StaffChatPage extends StaffChatWindow { selfName: string; messages: StaffChatMessage[]; hasMore: boolean; administrators?: StaffChatAdministrator[] }
-export interface JarvisInvocation { actorId:string; triggerId:string; requestId:string; cycle:string }
+type JarvisRole = 'ADMIN' | 'SUPER_ADMIN';
+export interface JarvisInvocation { actorId:string; actorRole:JarvisRole; triggerId:string; requestId:string; cycle:string }
 export interface JarvisConversation { question:string; messages:StaffChatMessage[] }
 const iso = (value: any) => value instanceof Date ? value.toISOString() : String(value);
 
@@ -113,9 +115,21 @@ export async function writeStaffChat(database: Pool, userId: string, body: strin
 }
 
 async function jarvisTrigger(client: PoolClient, invocation: JarvisInvocation): Promise<any | null> {
-  if (await identity(client,invocation.actorId,true) !== 'Master boy') throw new StaffChatAccessError();
-  const source=await client.query("SELECT id,sender_name,body,created_at FROM masterboy_staff.messages WHERE id=$1 AND request_id=$2 AND sender_name='Master boy'",[invocation.triggerId,invocation.requestId]);
+  const sender = await identity(client, invocation.actorId, true);
+  const role = sender === 'Master boy' ? 'SUPER_ADMIN' : 'ADMIN';
+  if (role !== invocation.actorRole) throw new StaffChatAccessError();
+  const source = await client.query(
+    'SELECT id,sender_name,body,created_at FROM masterboy_staff.messages WHERE id=$1 AND request_id=$2 AND sender_name=$3',
+    [invocation.triggerId, invocation.requestId, sender]);
   return source.rows[0] || null;
+}
+
+export function jarvisReplyKey(invocation: JarvisInvocation): string {
+  if (invocation.actorRole === 'SUPER_ADMIN') return invocation.requestId;
+  // Ordinary callers choose their message request ID, not the bot reply key.
+  // Distinct invocation messages cannot suppress or impersonate each other's replies.
+  const hex = createHash('sha256').update(`staff-jarvis-admin:${invocation.cycle}:${invocation.triggerId}`).digest('hex');
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-8${hex.slice(13,16)}-a${hex.slice(17,20)}-${hex.slice(20,32)}`;
 }
 
 export async function readJarvisConversation(database: Pool, invocation: JarvisInvocation): Promise<JarvisConversation|null> {
@@ -125,13 +139,15 @@ export async function readJarvisConversation(database: Pool, invocation: JarvisI
     const window=await rotateStaffChat(client);
     if(window.cycle!==invocation.cycle){await client.query('COMMIT');return null;}
     const source=await jarvisTrigger(client,invocation);
-    const existing=await client.query("SELECT id FROM masterboy_staff.messages WHERE sender_name='jarvis' AND request_id=$1",[invocation.requestId]);
+    const existing=await client.query("SELECT id FROM masterboy_staff.messages WHERE sender_name='jarvis' AND request_id=$1",[jarvisReplyKey(invocation)]);
     if(!source||existing.rows.length){await client.query('COMMIT');return null;}
     // Read the whole retained conversation through the invoking message, not
     // merely the 50-message page currently visible in a browser.
-    const rows=await client.query('SELECT id,sender_name,body,created_at FROM masterboy_staff.messages WHERE id<=$1 ORDER BY id',[invocation.triggerId]);
+    const messages=invocation.actorRole==='SUPER_ADMIN'
+      ? (await client.query('SELECT id,sender_name,body,created_at FROM masterboy_staff.messages WHERE id<=$1 ORDER BY id',[invocation.triggerId])).rows.map(message)
+      : [];
     await client.query('COMMIT');
-    return {question:source.body,messages:rows.rows.map(message)};
+    return {question:source.body,messages};
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
 }
 
@@ -142,7 +158,7 @@ export async function writeJarvisReply(database: Pool, invocation: JarvisInvocat
     const window=await rotateStaffChat(client);
     if(window.cycle!==invocation.cycle||!await jarvisTrigger(client,invocation)){await client.query('COMMIT');return null;}
     const inserted=await client.query(`INSERT INTO masterboy_staff.messages(sender_name,request_id,body) VALUES('jarvis',$1,$2)
-      ON CONFLICT(sender_name,request_id) DO NOTHING RETURNING id,sender_name,body,created_at`,[invocation.requestId,body]);
+      ON CONFLICT(sender_name,request_id) DO NOTHING RETURNING id,sender_name,body,created_at`,[jarvisReplyKey(invocation),body]);
     await client.query('COMMIT');
     return inserted.rows[0]?message(inserted.rows[0]):null;
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
