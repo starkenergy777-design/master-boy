@@ -45,9 +45,9 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
   const [bankAccountRequired, setBankAccountRequired] = useState(false);
   const needsBankAccount = (availability?.amountMinor ?? 0) > 0
     && (bankAccountRequired || (craftsmanProfile && !craftsmanProfile.bankAccount?.trim()));
-  const bankAccountMessage = lang === 'ka' ? 'ფასიანი Top 15-ისთვის მიუთითეთ საბანკო ანგარიშის ნომერი (IBAN).'
-    : lang === 'ru' ? 'Укажите номер банковского счёта (IBAN) для покупки места в Top 15.'
-    : 'Enter your bank account number (IBAN) to buy a Top 15 spot.';
+  const bankAccountMessage = lang === 'ka' ? 'ფასიანი TOP 15-ის ადგილის შესაძენად მიუთითეთ თქვენი ანგარიშის ნომერი (IBAN). შეგიძლიათ გამოიყენოთ საქართველოში მოქმედი ნებისმიერი ბანკის ანგარიში.'
+    : lang === 'ru' ? 'Для покупки места в Top 15 укажите номер своего банковского счёта (IBAN). Подойдёт счёт в любом банке, действующем в Грузии.'
+    : 'To buy a Top 15 spot, enter your bank account number (IBAN). You can use an account with any bank operating in Georgia.';
   const displayedOffer=reservation ? reservation.specialOffer : availability?.specialOffer;
 
   useEffect(() => {
