@@ -1064,7 +1064,12 @@ apiRouter.put('/craftsmen/me/photos/:id', requireCraftsman, (req: AuthRequest, r
     return res.status(404).json({ code: 'PHOTO_NOT_FOUND', message: 'Photo not found' });
   }
 
-  const { isPrimary, displayOrder } = req.body;
+  const { isPrimary, displayOrder, url } = req.body;
+  if (url !== undefined) {
+    const validated = typeof url === 'string' ? validateHttpUrl(url, 'url', false) : null;
+    if (!validated) return res.status(400).json({ code: 'INVALID_URL', message: 'Invalid photo URL' });
+    photo.url = validated;
+  }
   if (isPrimary) {
     c.photos.forEach(p => (p.isPrimary = false));
     photo.isPrimary = true;
