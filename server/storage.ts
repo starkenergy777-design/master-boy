@@ -1,3 +1,4 @@
+import { listRestaurants, listRestaurantDishes } from './restaurants/catalog.js';
 import { Pool, PoolClient } from 'pg';
 import { Advertisement, AdminAuditLog, AiReport, ChatMessage, City, Craftsman, CraftsmanDraft, CraftsmanListing, ListingPrice, Profession, ProviderConfig, RecipientAccount, ConfigLock, Top15Membership, Top15Price, Top15Reservation, User } from './types.js';
 
@@ -79,6 +80,14 @@ export class StorageService {
       this.connectionError = null;
     }
     catch (e: any) { this.connected = false; this.connectionError = e.message; throw e; }
+  }
+
+  async listRestaurants(cityId: string, offset: number) {
+    return listRestaurants(this.db(), cityId, offset);
+  }
+
+  async listRestaurantDishes(restaurantId: string) {
+    return listRestaurantDishes(this.db(), restaurantId);
   }
 
   async loadCatalogs(): Promise<{ cities: City[]; professions: Profession[] }> {
