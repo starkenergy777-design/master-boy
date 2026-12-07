@@ -34,7 +34,6 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   const [updating, setUpdating] = useState(false);
   const [activeTab, setActiveTab] = useState<'profile' | 'top15'>('profile');
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
-  const [merchantDisclosure, setMerchantDisclosure] = useState<any>(null);
   const [top15Price, setTop15Price] = useState<{ amountMinor: number; currency: string; specialOffer?: import('../../server/types.js').Top15OfferSnapshot|null } | null>(null);
   const [top15PriceLoading, setTop15PriceLoading] = useState(true);
 
@@ -140,16 +139,14 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     try {
       setProfileLoadError('');
       setLoading(true);
-      const [resProfile, resMemberships, resListing, provList, resMerchant, pending] = await Promise.all([
+      const [resProfile, resMemberships, resListing, provList, pending] = await Promise.all([
         api.getMyCraftsman(),
         api.getMyMemberships(),
         api.getCraftsmanListing().catch(() => null),
         api.getPaymentProviders().catch(() => []),
-        api.getMerchantDisclosure().catch(() => null),
         api.getPendingBogPayments().catch(() => []),
       ]);
       setCraftsman(resProfile.craftsman);
-      setMerchantDisclosure(resMerchant);
       setMemberships(resMemberships);
       setPaymentProviders(Array.isArray(provList) ? provList : []);
       setPendingBankOrders(Array.isArray(pending) ? pending : []);
@@ -376,11 +373,6 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
           <LogOut className="w-4 h-4" />
         </button>
       </div>
-
-      {merchantDisclosure?.configured && <div className="rounded-2xl border border-amber-500/25 bg-slate-900 p-3 text-xs text-slate-300 space-y-1">
-        <div className="flex items-center justify-between"><span className="font-semibold text-amber-300">{lang === 'ka' ? 'Master Boy — იურიდიული და საკონტაქტო ინფორმაცია' : lang === 'ru' ? 'Master Boy — юридическая и контактная информация' : 'Master Boy — legal and contact information'}</span><button type="button" onClick={onOpenFinancialTerms} className="text-amber-400 underline">{lang === 'ka' ? 'წესები' : lang === 'ru' ? 'Условия' : 'Terms'}</button></div>
-        <p>{merchantDisclosure.legalName}</p><p>{lang === 'ka' ? 'საიდენტიფიკაციო კოდი' : lang === 'ru' ? 'Идентификационный код' : 'Identification code'}: {merchantDisclosure.identificationCode}</p><p>{merchantDisclosure.address}</p><p>{merchantDisclosure.phone} · {merchantDisclosure.email}</p>
-      </div>}
 
       <div className="flex items-start justify-between gap-3 text-xs">
         <button type="button" onClick={openFinancialCases} className="min-w-0 text-left text-xs text-amber-400 underline">{lang === 'ka' ? 'გადახდის დავა და დაბრუნების მოთხოვნა' : lang === 'ru' ? 'Спор по оплате и запрос возврата' : 'Payment dispute or refund request'}</button>
