@@ -3323,8 +3323,10 @@ apiRouter.post('/admin/staff-chat', requireAdmin, async (req: AuthRequest, res) 
   try {
     const saved=await storage.writeStaffChat(req.user!.id,body.trim(),requestId);
     res.status(201).json(saved);
-    if(req.user!.roles.includes('SUPER_ADMIN')&&saved.senderName==='Master boy'&&invokesJarvis(saved.body)) {
-      void staffJarvis.run({actorId:req.user!.id,triggerId:saved.id,requestId,cycle:saved.cycle},getLang(req));
+    if(invokesJarvis(saved.body)) {
+      // The stored sender was assigned from the persisted account, not the request body.
+      const actorRole=saved.senderName==='Master boy'?'SUPER_ADMIN':'ADMIN';
+      void staffJarvis.run({actorId:req.user!.id,actorRole,triggerId:saved.id,requestId,cycle:saved.cycle},getLang(req));
     }
   }
   catch (error) {
