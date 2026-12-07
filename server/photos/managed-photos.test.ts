@@ -65,4 +65,10 @@ test('Storage API validates the private bucket, requests no upsert, never return
   assert.deepEqual(JSON.parse(query),{prefixes:[key]});
   const publicBucket = createSupabasePhotoStorage(project,secret,async ()=>Response.json({id:PHOTO_BUCKET,public:true,file_size_limit:100000,allowed_mime_types:['image/webp']}));
   await assert.rejects(publicBucket.signUpload(key),hasCode('PHOTO_STORAGE_UNAVAILABLE'));
+  for (const versioning_status of ['ENABLED', 'SUSPENDED']) {
+    const versioned = createSupabasePhotoStorage(project,secret,async ()=>Response.json({
+      id:PHOTO_BUCKET,public:false,file_size_limit:100000,allowed_mime_types:['image/webp'],versioning_status,
+    }));
+    await assert.rejects(versioned.signUpload(key),hasCode('PHOTO_STORAGE_UNAVAILABLE'));
+  }
 });

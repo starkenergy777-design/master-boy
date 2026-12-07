@@ -12,7 +12,7 @@
     "migrate": "tsx migrations/run-migrations.ts",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test:restaurants": "node --import tsx --test server/photos/managed-photos.test.ts src/photos/managedPhoto.test.ts && node --import tsx scripts/test-restaurant-owner.mjs && node --import tsx scripts/test-restaurant-top15.mjs && node --import tsx scripts/test-managed-photos-isolated.mjs && node --import tsx scripts/test-restaurants-http.mjs"
+    "test:restaurants": "node --import tsx --test server/photos/managed-photos.test.ts server/photos/storage-wire.test.ts src/photos/managedPhoto.test.ts && node --import tsx scripts/test-restaurant-owner.mjs && node --import tsx scripts/test-restaurant-top15.mjs && node --import tsx scripts/test-managed-photos-isolated.mjs && node --import tsx scripts/test-restaurants-http.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

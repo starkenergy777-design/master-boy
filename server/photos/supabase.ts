@@ -54,7 +54,10 @@ export function createSupabasePhotoStorage(origin: string, serviceKey: string, r
     const value = await response.json().catch(() => null);
     if (value?.id !== PHOTO_BUCKET || value?.public !== false || Number(value?.file_size_limit) !== MAX_PHOTO_BYTES ||
         !Array.isArray(value?.allowed_mime_types) || value.allowed_mime_types.length !== 1 ||
-        value.allowed_mime_types[0] !== 'image/webp') throw unavailable();
+        value.allowed_mime_types[0] !== 'image/webp' ||
+        // Older Storage versions omit this optional field. On newer ones,
+        // versioned deletes can leave billed bytes or create delete markers.
+        (value.versioning_status !== undefined && value.versioning_status !== 'DISABLED')) throw unavailable();
     bucketCheckedUntil = Date.now() + 60_000;
   }
   return {

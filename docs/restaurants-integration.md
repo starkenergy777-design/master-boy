@@ -91,3 +91,6 @@ The development migration runner includes these files only with `MB_RESTAURANT_M
 - `src/screens/SuperAdminScreen.tsx`
 - `src/types.ts`
 - `server/photos/README.md`
+
+### Follow-up Storage verification
+The signed Storage protocol was cross-checked against the official Supabase Storage implementation, pinned at `686ececbbf8ae0b5b9dbc76260cf8e5aca46c268` ([signed upload](https://github.com/supabase/storage/blob/686ececbbf8ae0b5b9dbc76260cf8e5aca46c268/src/http/routes/object/getSignedUploadURL.ts), [binary PUT](https://github.com/supabase/storage/blob/686ececbbf8ae0b5b9dbc76260cf8e5aca46c268/src/http/routes/object/uploadSignedObject.ts)). The new loopback HTTP test verifies capability scope and expiry, no app token/cookie on browser PUT, byte limits, overwrite refusal, private reads and cleanup. Bucket preflight also fails closed if Supabase reports object versioning enabled/suspended; normal cleanup must not leave billed versions behind. A real staging bucket and CORS remain release gates.
