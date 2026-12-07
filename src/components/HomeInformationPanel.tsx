@@ -7,7 +7,7 @@ export const HomeInformationPanel: React.FC<{lang: Language}> = ({lang}) => {
   return localizeTree(lang, (
     <div className="mb-home-details grid gap-2">
       {/* Platform Info */}
-      <div className="mb-home-about bg-slate-900 border border-slate-800 rounded-3xl p-3 space-y-2 text-xs">
+      <div className="mb-home-about hidden bg-slate-900 border border-slate-800 rounded-3xl p-3 space-y-2 text-xs">
         <h3 className="font-bold text-amber-400 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
           <Shield className="w-3.5 h-3.5 text-amber-400" />
           <span>

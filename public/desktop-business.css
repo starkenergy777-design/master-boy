@@ -265,6 +265,7 @@
   .mb-site-frame .mb-home-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mb-site-frame .mb-home-details > div { padding: 10px 14px; }
   .mb-site-frame .mb-home-details h3 { font-size: 10px; }
+  .mb-site-frame .mb-home-about { display: block; }
   .mb-site-frame .mb-home-about li { font-size: 11px; line-height: 1.4; }
   .mb-site-frame .mb-home-about ul > * + * { margin-top: 4px; }
   .mb-site-frame .mb-home-information { padding: 0; gap: 8px; }
