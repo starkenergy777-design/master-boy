@@ -141,11 +141,10 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     setPhotoError('');
     setPhotoSaving(true);
     try {
-      // Remove existing photo if any (strictly 1 photo rule)
-      if (craftsman?.photos && craftsman.photos.length > 0) {
-        await api.deletePhoto(craftsman.photos[0].id);
-      }
-      const added = await api.addPhoto(photoInputUrl.trim(), true);
+      const existing = craftsman?.photos?.[0];
+      const added = existing
+        ? await api.replacePhoto(existing.id, photoInputUrl.trim())
+        : await api.addPhoto(photoInputUrl.trim(), true);
       setCraftsman({ ...craftsman, photos: [added] });
       setPhotoModalOpen(false);
     } catch (e: any) {
