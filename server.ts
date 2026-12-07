@@ -1,3 +1,5 @@
+import {photoUploadCspOrigin,startManagedPhotoCleanup} from './server/photos/http.js';
+import {reconcilePendingRestaurantOrders} from './server/restaurants/bog.js';
 import {startPublicChatRetention} from './server/public-chat-policy.js';
 import express from 'express';
 import path from 'path';
@@ -63,7 +65,7 @@ async function startServer() {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     const productionCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
     const developmentCsp = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
-    res.setHeader('Content-Security-Policy', process.env.NODE_ENV === 'production' ? productionCsp : developmentCsp);
+    res.setHeader('Content-Security-Policy', process.env.NODE_ENV === 'production' ? productionCsp.replace("connect-src 'self'","connect-src 'self'"+photoUploadCspOrigin()) : developmentCsp);
     if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept-Language, Idempotency-Key');
@@ -158,11 +160,13 @@ async function startServer() {
   let reconciliation: Promise<void> | undefined;
   const pendingPayments = setInterval(() => {
     if (draining || persistenceFailed || reconciliation) return;
-    reconciliation = storage.assertDeploymentWriter().then(() => reconcilePendingBogOrders()).catch(error => {
+    reconciliation = storage.assertDeploymentWriter().then(async () => {await reconcilePendingBogOrders();await reconcilePendingRestaurantOrders();}).catch(error => {
       if (!isDeploymentHandoff(error)) console.error('[MASTER_BOY] Payment reconciliation unavailable:', error);
     }).finally(() => { reconciliation = undefined; });
   }, 60_000);
   pendingPayments.unref();
+  const restaurantPhotoCleanup=startManagedPhotoCleanup();
+  server.on('close',()=>restaurantPhotoCleanup.stop());
   const publicChatRetention=startPublicChatRetention(()=>storage.cleanupPublicChatDevices());
   server.on('close',()=>publicChatRetention.stop());
   const staffChatRetention = startStaffChatRetention(() => storage.cleanupStaffChat());
@@ -171,12 +175,12 @@ async function startServer() {
 
   const shutdown = installGracefulShutdown({
     stopAdmission: () => { draining = true; storage.stopWriteAdmission(); },
-    stopWorkers: () => { clearInterval(pendingPayments); staffChatRetention.stop(); publicChatRetention.stop(); },
+    stopWorkers: () => { clearInterval(pendingPayments); staffChatRetention.stop(); publicChatRetention.stop(); restaurantPhotoCleanup.stop(); },
     closeServer: () => new Promise<void>((resolve, reject) => {
       server.close(error => error ? reject(error) : resolve());
       server.closeIdleConnections();
     }),
-    closeStorage: async () => { await reconciliation; await staffChatRetention.done(); await publicChatRetention.done(); await storage.close(); },
+    closeStorage: async () => { await reconciliation; await staffChatRetention.done(); await publicChatRetention.done(); await restaurantPhotoCleanup.done(); await storage.close(); },
   });
   const terminate = () => {
     // Render's default forced shutdown is 30 seconds. Completed responses are

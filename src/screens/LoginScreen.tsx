@@ -6,6 +6,7 @@ import { Language, User } from '../types.js';
 import { api } from '../api.js';
 
 interface LoginScreenProps {
+  titleOverride?: string;
   lang: Language;
   onBack: () => void;
   onLoginSuccess: (user: User, isNewUser: boolean) => void;
@@ -17,6 +18,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onBack,
   onLoginSuccess,
   onOpenRegister,
+  titleOverride,
 }) => {
   const t = translations[lang] || translations.ka;
   
@@ -67,7 +69,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <Lock className="w-8 h-8" />
             </div>
 
-            <h2 className="text-xl font-black text-white">{t.craftsmanLogin}</h2>
+            <h2 className="text-xl font-black text-white">{titleOverride??t.craftsmanLogin}</h2>
 
             <p className="text-xs text-slate-400">
               {lang === 'ka'

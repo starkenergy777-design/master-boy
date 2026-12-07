@@ -1,3 +1,9 @@
+import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
+import {canonicalRestaurantPhone,restaurantOwnerRouter,restaurantGate,requireRestaurantOwner} from './restaurants/http.js';
+import {getOwnedRestaurant} from './restaurants/owner.js';
+import {mountRestaurantTop15OwnerRoutes} from './restaurants/top15-routes.js';
+import {listRankedRestaurants,restaurantTop15AdminSummary,setRestaurantTop15CityConfig,RestaurantTop15Error} from './restaurants/top15.js';
+import {managedPhotoRouter,retireManagedDishPhoto} from './photos/http.js';
 import { Router, Request, Response, NextFunction } from 'express';
 import {publicToolsRouter} from './public-tools.js';
 import crypto from 'crypto';
@@ -752,6 +758,10 @@ function canManageAccount(req: AuthRequest, res: Response, target: User, action:
     return false;
   }
 
+  if(target.roles.includes('RESTAURANT_OWNER')) {
+    res.status(403).json({code:'USE_RESTAURANT_MODERATION'});
+    return false;
+  }
   const isStaff = target.roles.some(role => role === 'ADMIN' || role === 'SUPER_ADMIN');
   const isSuperAdmin = req.user?.roles.includes('SUPER_ADMIN') === true;
   if (isStaff && !isSuperAdmin) {
@@ -839,6 +849,63 @@ apiRouter.get('/health', async (req, res) => {
 });
 
 // GET /cities
+// Owner routes precede the public /restaurants/:id/dishes pattern.
+apiRouter.use(restaurantOwnerRouter(requireAuth,requireSuperAdmin,rateLimit,retireManagedDishPhoto,getClientIp));
+apiRouter.use(managedPhotoRouter(requireAuth,rateLimit,getClientIp));
+mountRestaurantTop15OwnerRoutes(apiRouter,{
+  enabled:restaurantGate,requireOwner:requireRestaurantOwner(requireAuth),
+  pool:()=>storage.extensionDatabase(),getOwnedRestaurant,
+  allowRequest:(userId,op)=>rateLimit('restaurant-top15:'+op+':'+userId,op==='start'?8:60,60_000),
+  get bank(){return restaurantBogGateway();},
+  receiptBank:restaurantBogGateway,
+});
+apiRouter.get('/admin/restaurants/top15',restaurantGate,requireSuperAdmin,async(req:AuthRequest,res)=>{
+  try{return res.json(await restaurantTop15AdminSummary(storage.extensionDatabase(),req.user!.id));}
+  catch(error){return res.status(error instanceof RestaurantTop15Error?error.status:503).json({code:error instanceof RestaurantTop15Error?error.code:'RESTAURANT_TOP15_UNAVAILABLE'});}
+});
+apiRouter.put('/admin/restaurants/top15/:cityId',restaurantGate,requireSuperAdmin,checkConfigLock,async(req:AuthRequest,res)=>{
+  if(!/^[a-z0-9_-]{1,64}$/i.test(req.params.cityId))return res.sendStatus(400);
+  if(!rateLimit('restaurant-top15-admin:'+req.user!.id,20,60_000))return res.sendStatus(429);
+  try{return res.json(await setRestaurantTop15CityConfig(storage.extensionDatabase(),req.user!.id,req.params.cityId,req.body));}
+  catch(error){return res.status(error instanceof RestaurantTop15Error?error.status:503).json({code:error instanceof RestaurantTop15Error?error.code:'RESTAURANT_TOP15_UNAVAILABLE'});}
+});
+
+// GET /cities
+// The existing home looks and behaves the same while this flag is off.
+apiRouter.get('/restaurants/availability', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ enabled: process.env.RESTAURANTS_ENABLED === 'true' });
+});
+// Restaurant catalog is opt-in until its migration and integration tests pass.
+apiRouter.get('/restaurants', async (req, res) => {
+  if (process.env.RESTAURANTS_ENABLED !== 'true') return res.sendStatus(404);
+  const cityId = req.query.cityId;
+  const rawOffset = req.query.offset ?? '0';
+  const rankingWindow=req.query.rankingWindow;
+  if (typeof cityId !== 'string' || !db.cities.some(c => c.id === cityId && c.isActive) ||
+      typeof rawOffset !== 'string' || !/^\d{1,6}$/.test(rawOffset) ||
+      (rankingWindow!==undefined&&(typeof rankingWindow!=='string'||!/^\d{1,10}$/.test(rankingWindow)))) {
+    return res.status(400).json({ code: 'INVALID_QUERY', message: 'Invalid city or offset' });
+  }
+  if (!rateLimit('restaurant-list:' + getClientIp(req), 60, 60000)) return res.sendStatus(429);
+  try {
+    return res.json(await listRankedRestaurants(storage.extensionDatabase(),cityId,Number(rawOffset),rankingWindow===undefined?undefined:Number(rankingWindow)));
+  } catch(error) {
+    if(error instanceof RestaurantTop15Error)return res.status(error.status).json({code:error.code});
+    return res.status(503).json({ code: 'RESTAURANT_CATALOG_UNAVAILABLE' });
+  }
+});
+
+apiRouter.get('/restaurants/:id/dishes', async (req, res) => {
+  if (process.env.RESTAURANTS_ENABLED !== 'true') return res.sendStatus(404);
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(req.params.id)) return res.sendStatus(400);
+  if (!rateLimit('restaurant-menu:' + getClientIp(req), 60, 60000)) return res.sendStatus(429);
+  try {
+    return res.json(await storage.listRestaurantDishes(req.params.id));
+  } catch {
+    return res.status(503).json({ code: 'RESTAURANT_CATALOG_UNAVAILABLE' });
+  }
+});
+
 apiRouter.get('/cities', (req, res) => {
   const lang = getLang(req);
   const result = db.cities.map(c => ({
@@ -1173,7 +1240,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], (re
   // 2. Check Database Users (Craftsmen & Staff Admins)
   let foundUser: User | undefined;
   for (const u of db.users.values()) {
-    if (u.phone === normalizedPhone) {
+    if (u.phone === normalizedPhone || (u.roles.includes('RESTAURANT_OWNER') && canonicalRestaurantPhone(normalizedPhone) === u.phone)) {
       foundUser = u;
       break;
     }
@@ -1213,7 +1280,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], (re
         hasCraftsmanProfile: !!craftsman,
         craftsmanId: craftsman?.id || null,
         isAdPartner: foundUser.roles.includes('AD_PARTNER'),
-        isNewUser: !craftsman && !foundUser.roles.some(r => r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'AD_PARTNER'),
+        isNewUser: !craftsman && !foundUser.roles.some(r => r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'AD_PARTNER' || r === 'RESTAURANT_OWNER'),
       });
   }
 });
@@ -2539,7 +2606,11 @@ apiRouter.post('/payments/bog/callback/:environment', async (req, res) => {
   const event = verifyBogCallback(req.body, req.header('Callback-Signature'), environment);
   if (!event) return res.sendStatus(401);
   const intent = db.paymentIntents.get(event.externalOrderId);
-  if (!intent || intent.providerCheckout?.environment !== environment) return res.sendStatus(404);
+  if (!intent) {
+    try {return res.sendStatus(await restaurantBogCallback(event.externalOrderId,event.bankPaymentId,environment)?200:404);}
+    catch (error) {return sendBogResult(res,error);}
+  }
+  if (intent.providerCheckout?.environment !== environment) return res.sendStatus(404);
   try {
     await reconcileBogPayment(intent.id, event.bankPaymentId);
     return res.sendStatus(200);

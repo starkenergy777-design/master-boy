@@ -87,6 +87,9 @@ async function runMigrations() {
     '20261204000100_add_day_labourer_tile_laying_painting.sql',
     '20261205112841_public_jarvis_device_limits.sql',
     '20261207110500_staff_cabinet_last_seen.sql',
+    ...(process.env.MB_RESTAURANT_MIGRATIONS==='true'&&process.env.NODE_ENV!=='production' ? [
+      '20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql','20261207144500_managed_photos.sql',
+    ]:[]),
   ];
 
   // Verify all files exist

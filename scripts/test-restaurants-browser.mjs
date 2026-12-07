@@ -1,0 +1,92 @@
+import {spawn} from 'node:child_process';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import {fileURLToPath} from 'node:url';
+import assert from 'node:assert/strict';
+const origin=process.env.RESTAURANT_PREVIEW_URL;
+if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin??''))throw Error('Synthetic loopback preview required');
+const workspace=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
+const output=process.env.RESTAURANT_BROWSER_OUTPUT;
+if(output)await fs.mkdir(output,{recursive:true});
+const temporaryRoot=await fs.realpath(os.tmpdir());
+const profile=await fs.mkdtemp(path.join(temporaryRoot,'master-boy-restaurant-'));
+const chrome=spawn(process.env.CHROME_BIN||(process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':'/usr/bin/google-chrome'),['--headless=new','--disable-gpu','--disable-extensions','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+let ws;
+try{
+ let port;
+ for(let n=0;n<100;n++){try{port=Number((await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);break;}catch{await delay(100);}}
+ assert.ok(port,'Chrome startup');
+ const target=await (await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
+ ws=new WebSocket(target.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+ let seq=0;const requests=new Map(),errors=[];
+ ws.onmessage=({data})=>{const m=JSON.parse(data);if(m.id){const r=requests.get(m.id);requests.delete(m.id);if(m.error)r?.reject(Error(JSON.stringify(m.error)));else r?.resolve(m.result);}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text+': '+m.params.exceptionDetails.exception?.description);};
+ const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;requests.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+ const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
+ const wait=async expression=>{for(let n=0;n<100;n++){if(await evaluate("Boolean("+expression+")"))return;await delay(100);}throw Error('UI timeout: '+expression+'\n'+await evaluate('document.body.innerText'));};
+ const clickText=async(text,scope='button')=>{await evaluate(`(()=>{const b=[...document.querySelectorAll(${JSON.stringify(scope)})].find(e=>e.textContent.trim()===${JSON.stringify(text)});if(!b)throw Error('Button missing '+${JSON.stringify(text)});b.scrollIntoView({block:'center'});b.click();})()`);};
+ const screenshot=async name=>{if(!output)return;const r=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await fs.writeFile(path.join(output,name+'.png'),Buffer.from(r.data,'base64'));};
+ await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');
+ await cdp('Network.setBlockedURLs',{urls:['*://*.supabase.co/*','*://*.google.com/*','*://*.bog.ge/*']});
+ await cdp('Page.navigate',{url:origin});await wait('document.querySelector(".mb-home")');
+ const report=[];
+ const labels={ka:{nav:'რესტორნები',register:'რესტორნის რეგისტრაცია',menu:'ჩვენი კერძები'},ru:{nav:'Рестораны',register:'Регистрация ресторана',menu:'Наши блюда'},en:{nav:'Restaurants',register:'Register a restaurant',menu:'Our dishes'}};
+ for(const [width,height]of [[390,844],[320,568],[1440,900]])for(const lang of ['ka','ru','en']){
+  await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});
+  await evaluate(`localStorage.setItem('mb_lang',${JSON.stringify(lang)});localStorage.removeItem('mb_session_token');`);
+  await fetch(origin+'/__restaurant-flag',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:false})});
+  await cdp('Page.navigate',{url:origin});await wait('document.querySelector(".mb-home-search")');await evaluate('document.fonts.ready.then(()=>true)');await delay(200);
+  const baseline=await evaluate('(()=>{const e=document.querySelector(".mb-screen-viewport");return {height:e.clientHeight,scrollHeight:e.scrollHeight};})()');
+  await fetch(origin+'/__restaurant-flag',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:true})});
+  await cdp('Page.navigate',{url:origin});
+  await wait('document.querySelector(".mb-restaurant-link")');await evaluate('document.fonts.ready.then(()=>true)');await delay(200);
+  const home=await evaluate(`(()=>{const e=document.querySelector('.mb-screen-viewport');return {width:e.clientWidth,scrollWidth:e.scrollWidth,height:e.clientHeight,scrollHeight:e.scrollHeight}})()`);
+  assert.ok(home.scrollWidth<=home.width+1,JSON.stringify({width,lang,home}));
+  await screenshot('home-'+lang+'-'+width);
+  assert.ok(home.scrollHeight<=Math.max(baseline.scrollHeight,home.height)+2,JSON.stringify({width,lang,home,baseline}));
+
+  await clickText(labels[lang].nav);
+  await wait('document.querySelector("[data-screen=restaurants] select option[value=city1]")');
+  await evaluate(`(()=>{const s=document.querySelector('[data-screen=restaurants] select');s.value='city1';s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await wait('document.body.innerText.includes("Our Restaurant")');
+  assert.match(await evaluate("document.querySelector('[data-screen=restaurants] a[target=_blank]').href"),/^https:\/\/www.google.com\/maps\//);
+  const layout=await evaluate("(()=>{const e=document.querySelector('[data-screen=restaurants]');return {width:e.clientWidth,scrollWidth:e.scrollWidth}})()");
+  assert.ok(layout.scrollWidth<=layout.width+1,JSON.stringify({width,lang,layout}));
+  await screenshot('catalog-'+lang+'-'+width);
+  await clickText(labels[lang].menu);
+  await wait('document.body.innerText.includes("ხაჭაპური")');
+  await cdp('Page.navigate',{url:origin});
+  await wait(`[...document.querySelectorAll('button')].some(e=>e.textContent.trim()===${JSON.stringify(labels[lang].nav)})`);
+  await clickText(labels[lang].nav);await wait('document.querySelector("[data-screen=restaurants] select")');
+  await clickText(labels[lang].register);
+  await wait('document.querySelector("input[name=accountPhone]")');
+  const form=await evaluate("(()=>{const e=document.querySelector('[data-screen=restaurant-registration]');return {width:e.clientWidth,scrollWidth:e.scrollWidth,inputs:[...e.querySelectorAll('input,select,textarea')].length}})()");
+  assert.ok(form.scrollWidth<=form.width+1&&form.inputs>=9,JSON.stringify({width,lang,form}));
+  await screenshot('registration-'+lang+'-'+width);
+  report.push({width,height,lang,home,baseline,form});
+  if(width===390&&lang==='ka'){
+    await evaluate('(()=>{const values={accountPhone:"555010900",password:"browser-fixture-strong",name:"Browser Restaurant",cityId:"city1",phone:"+995555010900",address:"Browser fixture street",latitude:"42",longitude:"41",description:"Synthetic UI verification"};for(const [key,value]of Object.entries(values)){const e=document.querySelector("[name="+key+"]");e.value=value;e.dispatchEvent(new Event("change",{bubbles:true}));}document.querySelector("input[name=accountPhone]").form.requestSubmit();})()');
+    await wait('document.querySelector("#restaurant-owner-heading")');
+    await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="კერძის დამატება")');
+    await clickText('კერძის დამატება');
+    await wait('document.querySelector("input[name=price]")');
+    await evaluate('(()=>{const form=document.querySelector("input[name=price]").form;form.querySelector("[name=name]").value="Browser dish";form.querySelector("[name=price]").value="18.50";form.requestSubmit();})()');
+    await wait('[...document.querySelectorAll("article")].some(e=>e.textContent.includes("Browser dish")&&e.textContent.includes("18.50"))');
+    await evaluate('window.confirm=()=>true');
+    await clickText('წაშლა','article button');
+    await wait('![...document.querySelectorAll("article")].some(e=>e.textContent.includes("Browser dish"))');
+  }
+ }
+ assert.deepEqual(errors,[]);
+ if(output)await fs.writeFile(path.join(output,'browser-report.json'),JSON.stringify(report,null,2));
+ console.log('PASS browser: Georgian/Russian/English at 320×568, 390×844 and 1440×900; no extra home height, catalog/menu navigation, Maps, owner signup, dish create/delete, registration forms, no horizontal overflow or JS exceptions');
+ await cdp('Browser.close');
+}finally{
+ ws?.close();chrome.kill();await delay(700);
+ const resolved=await fs.realpath(profile);
+ const allowed=temporaryRoot;
+ if(!resolved.startsWith(allowed+path.sep)||!path.basename(resolved).startsWith('master-boy-restaurant-')||(await fs.lstat(resolved)).isSymbolicLink())throw Error('Unexpected browser cleanup target');
+ await fs.rm(resolved,{recursive:true,force:true,maxRetries:5,retryDelay:400});
+}

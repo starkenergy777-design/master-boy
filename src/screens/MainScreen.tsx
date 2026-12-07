@@ -1,3 +1,4 @@
+import '../restaurants/navigation.css';
 import { localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
 import {
@@ -17,6 +18,7 @@ import {JarvisChatLauncher,PublicJarvisChat} from '../components/PublicJarvisCha
 interface MainScreenProps {
   onOpenPlatformInformation: () => void;
   onOpenTools: () => void;
+  onOpenRestaurants?: () => void;
   lang: Language;
   onSearch: (cityId?: string, professionId?: string) => void;
   onSelectCraftsman: (craftsman: CraftsmanPublic) => void;
@@ -32,6 +34,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   onSearch,
   onOpenPlatformInformation,
   onOpenTools,
+  onOpenRestaurants,
   accountPanel,
   informationPanel,
   onOpenFinancialTerms,
@@ -255,7 +258,11 @@ export const MainScreen: React.FC<MainScreenProps> = ({
       <PublicJarvisChat key={lang} lang={lang} open={publicChatOpen} onClose={()=>setPublicChatOpen(false)} />
       <div className="mb-home-information -mx-3 sm:-mx-4 mt-2">
         {!accountOpen&&<JarvisChatLauncher lang={lang} onOpen={()=>setPublicChatOpen(true)} className="mb-jarvis-mobile-launcher" />}
-        <a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>
+        {onOpenRestaurants?<div className="mb-restaurant-tools-group">
+          <button type="button" onClick={onOpenRestaurants} className="mb-restaurant-link rounded-lg border border-emerald-500 text-emerald-300">{lang==='ka'?'რესტორნები':lang==='ru'?'Рестораны':'Restaurants'}</button>
+          <a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>
+        </div>:<a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>}
+
         <a href="/platform-info" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenPlatformInformation(); } }} className="mx-3 sm:mx-4 mb-2 flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
           {informationFor(lang).button}
         </a>

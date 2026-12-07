@@ -1,3 +1,4 @@
+import {listRestaurantDishes} from './restaurants/catalog.js';
 import {MemoryPublicChatDeviceStore,SqlPublicChatDeviceStore} from './public-chat-policy.js';
 import { Pool, PoolClient } from 'pg';
 import { Advertisement, AdminAuditLog, AiReport, ChatMessage, City, Craftsman, CraftsmanDraft, CraftsmanListing, ListingPrice, Profession, ProviderConfig, RecipientAccount, MerchantDisclosure, ConfigLock, Top15Membership, Top15Price, Top15Reservation, User } from './types.js';
@@ -136,6 +137,15 @@ export class StorageService {
     }
     return this.pool;
   }
+
+  /** Restaurant extensions share the existing restricted, deployment-fenced pool. */
+  extensionDatabase(): Pool { return this.db(); }
+  withRuntimeWriteLock<T>(write:()=>Promise<T>):Promise<T> {
+    const result=this.saveQueue.then(write);
+    this.saveQueue=result.then(()=>undefined,()=>undefined);
+    return result;
+  }
+  listRestaurantDishes(id:string) { return listRestaurantDishes(this.db(),id); }
 
   async claimDeploymentWriter(): Promise<void> {
     if (process.env.NODE_ENV !== 'production') return;

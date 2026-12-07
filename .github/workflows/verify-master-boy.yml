@@ -22,6 +22,7 @@ jobs:
       - run: npx tsx --test server/public-tools.test.ts
       - run: node --test scripts/test-desktop-mode.mjs
       - run: npm run audit
+      - run: npm run test:restaurants
       - run: node scripts/test-agent-access.mjs
       - run: node scripts/test-agent-guidance.mjs
       - run: node scripts/test-public-chat-policy.mjs
