@@ -69,6 +69,15 @@ export class StorageService {
     return this.pool;
   }
 
+  extensionDatabase(): Pool { return this.db(); }
+
+  /** Serialize targeted writes that also update the old runtime maps with their existing snapshot saves. */
+  withRuntimeWriteLock<T>(write:()=>Promise<T>):Promise<T> {
+    const result=this.saveQueue.then(write);
+    this.saveQueue=result.then(()=>undefined,()=>undefined);
+    return result;
+  }
+
   async connect(): Promise<void> {
     if (!this.pool && process.env.NODE_ENV !== 'production') return;
     try {
@@ -206,7 +215,7 @@ export class StorageService {
 
   async saveRuntimeState(state:RuntimeState):Promise<void> {
     if (!this.pool && process.env.NODE_ENV !== 'production') return;
-    const next=this.saveQueue.then(()=>this.persist(state)); this.saveQueue=next.catch(()=>undefined); return next;
+    return this.withRuntimeWriteLock(()=>this.persist(state));
   }
 
   private async persist(s:RuntimeState):Promise<void> {
@@ -231,7 +240,7 @@ export class StorageService {
       for(const [id,x] of s.top15Prices) await up("INSERT INTO public.top15_prices(id,city_id,profession_id,amount_minor,currency,updated_at,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO UPDATE SET city_id=EXCLUDED.city_id,profession_id=EXCLUDED.profession_id,amount_minor=EXCLUDED.amount_minor,currency=EXCLUDED.currency,updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by",[id,x.cityId,x.professionId,x.amountMinor,x.currency,x.updatedAt,s.users.has(x.updatedBy)?x.updatedBy:null]);
       await sync('top15_prices','id',[...s.top15Prices.keys()]);
       for(const x of s.craftsmanListings.values()) await up("INSERT INTO public.craftsman_listings(id,craftsman_id,city_id,profession_id,status,starts_at,expires_at,grace_ends_at,last_payment_id,created_at,updated_at) VALUES($1,$2,$3,$4,$5::craftsman_status,$6,$7,$8,$9,$10,$11) ON CONFLICT(id) DO UPDATE SET craftsman_id=EXCLUDED.craftsman_id,city_id=EXCLUDED.city_id,profession_id=EXCLUDED.profession_id,status=EXCLUDED.status,starts_at=EXCLUDED.starts_at,expires_at=EXCLUDED.expires_at,grace_ends_at=EXCLUDED.grace_ends_at,last_payment_id=EXCLUDED.last_payment_id,updated_at=EXCLUDED.updated_at",[x.id,x.craftsmanId,x.cityId,x.professionId,x.status,x.startsAt||null,x.expiresAt||null,x.graceEndsAt||null,x.lastPaymentId||null,x.createdAt,x.updatedAt]);
-      await sync('craftsman_listings','id',[...s.craftsmanListings.keys()]);
+      await sync('craftsman_listings','id',Array.from(s.craftsmanListings.values(), listing => listing.id));
       for(const x of s.top15Reservations.values()) await up("INSERT INTO public.top15_reservations(id,city_id,profession_id,craftsman_id,amount_minor,currency,reserved_at,expires_at,status) VALUES($1,$2,$3,$4,$5,$6,NOW(),to_timestamp($7/1000.0),$8::reservation_status) ON CONFLICT(id) DO UPDATE SET city_id=EXCLUDED.city_id,profession_id=EXCLUDED.profession_id,craftsman_id=EXCLUDED.craftsman_id,amount_minor=EXCLUDED.amount_minor,currency=EXCLUDED.currency,expires_at=EXCLUDED.expires_at,status=EXCLUDED.status",[x.id,x.cityId,x.professionId,x.craftsmanId,x.amountMinor,x.currency,x.expiresAt,x.status==='PAID'?'CONFIRMED':x.status==='EXPIRED'?'EXPIRED':'PENDING']);
       await sync('top15_reservations','id',[...s.top15Reservations.keys()]);
       for(const x of s.top15Memberships.values()) await up("INSERT INTO public.top15_memberships(id,city_id,profession_id,craftsman_id,status,starts_at,expires_at,created_at) VALUES($1,$2,$3,$4,$5::membership_status,$6,$7,$6) ON CONFLICT(id) DO UPDATE SET city_id=EXCLUDED.city_id,profession_id=EXCLUDED.profession_id,craftsman_id=EXCLUDED.craftsman_id,status=EXCLUDED.status,starts_at=EXCLUDED.starts_at,expires_at=EXCLUDED.expires_at",[x.id,x.cityId,x.professionId,x.craftsmanId,x.status,x.startsAt,x.expiresAt]);

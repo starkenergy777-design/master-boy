@@ -2,6 +2,12 @@ import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { db, verifyPassword, hashPassword } from './db.js';
 import { storage } from './storage.js';
+import { canonicalRestaurantPhone,restaurantOwnerRouter,restaurantGate,requireRestaurantOwner } from './restaurants/http.js';
+import { getOwnedRestaurant } from './restaurants/owner.js';
+import { mountRestaurantTop15OwnerRoutes } from './restaurants/top15-routes.js';
+import { listRankedRestaurants,restaurantTop15AdminSummary,setRestaurantTop15CityConfig,RestaurantTop15Error } from './restaurants/top15.js';
+import { managedPhotoRouter,replaceManagedCraftWithLegacy,retireManagedDishPhoto } from './photos/http.js';
+import { managedPhotoId,PhotoError } from './photos/service.js';
 import { generateSupportReply, generateSuperAdminReply, generatePeriodicReport, testGeminiKey, resetAiClient } from './gemini.js';
 import {
   Language,
@@ -68,6 +74,12 @@ function validateHttpUrl(value: unknown, field: string, allowEmpty = true): stri
   } catch {
     return null;
   }
+}
+
+function validLegacyPhotoLink(value:unknown):boolean {
+  if(typeof value!=='string')return false;
+  const normalized=validateHttpUrl(value,'url',false);
+  return normalized!==null&&!managedPhotoId(new URL(normalized).pathname);
 }
 
 function safeProvider(provider: any) {
@@ -188,6 +200,10 @@ function canManageAccount(req: AuthRequest, res: Response, target: User, action:
     return false;
   }
 
+  if(target.roles.includes('RESTAURANT_OWNER')){
+    res.status(403).json({code:'USE_RESTAURANT_MODERATION'});
+    return false;
+  }
   const isStaff = target.roles.some(role => role === 'ADMIN' || role === 'SUPER_ADMIN');
   const isSuperAdmin = req.user?.roles.includes('SUPER_ADMIN') === true;
   if (isStaff && !isSuperAdmin) {
@@ -251,6 +267,27 @@ apiRouter.get('/health', (req, res) => {
   res.json({ status: 'UP', service: 'MASTER_BOY API Server', version: 'v1.4.0', durableStorage: durableReady });
 });
 
+// Owner routes precede the public /restaurants/:id/dishes pattern.
+apiRouter.use(restaurantOwnerRouter(requireAuth,requireSuperAdmin,rateLimit,retireManagedDishPhoto));
+apiRouter.use(managedPhotoRouter(requireAuth,requireCraftsman,rateLimit));
+mountRestaurantTop15OwnerRoutes(apiRouter,{
+  enabled:restaurantGate,requireOwner:requireRestaurantOwner(requireAuth),
+  pool:()=>storage.extensionDatabase(),getOwnedRestaurant,
+  allowRequest:(userId,op)=>rateLimit('restaurant-top15:'+op+':'+userId,op==='start'?8:60,60_000),
+  // The active Render gateway is not present on this stale feature base.
+  // Do not attach the legacy payment simulation as a paid adapter.
+});
+apiRouter.get('/admin/restaurants/top15',restaurantGate,requireSuperAdmin,async(req:AuthRequest,res)=>{
+  try{return res.json(await restaurantTop15AdminSummary(storage.extensionDatabase(),req.user!.id));}
+  catch(error){return res.status(error instanceof RestaurantTop15Error?error.status:503).json({code:error instanceof RestaurantTop15Error?error.code:'RESTAURANT_TOP15_UNAVAILABLE'});}
+});
+apiRouter.put('/admin/restaurants/top15/:cityId',restaurantGate,requireSuperAdmin,checkConfigLock,async(req:AuthRequest,res)=>{
+  if(!/^[a-z0-9_-]{1,64}$/i.test(req.params.cityId))return res.sendStatus(400);
+  if(!rateLimit('restaurant-top15-admin:'+req.user!.id,20,60_000))return res.sendStatus(429);
+  try{return res.json(await setRestaurantTop15CityConfig(storage.extensionDatabase(),req.user!.id,req.params.cityId,req.body));}
+  catch(error){return res.status(error instanceof RestaurantTop15Error?error.status:503).json({code:error instanceof RestaurantTop15Error?error.code:'RESTAURANT_TOP15_UNAVAILABLE'});}
+});
+
 // GET /cities
 // The existing home looks and behaves the same while this flag is off.
 apiRouter.get('/restaurants/availability', (_req, res) => {
@@ -261,14 +298,17 @@ apiRouter.get('/restaurants', async (req, res) => {
   if (process.env.RESTAURANTS_ENABLED !== 'true') return res.sendStatus(404);
   const cityId = req.query.cityId;
   const rawOffset = req.query.offset ?? '0';
+  const rankingWindow=req.query.rankingWindow;
   if (typeof cityId !== 'string' || !db.cities.some(c => c.id === cityId && c.isActive) ||
-      typeof rawOffset !== 'string' || !/^\d{1,5}$/.test(rawOffset)) {
+      typeof rawOffset !== 'string' || !/^\d{1,6}$/.test(rawOffset) ||
+      (rankingWindow!==undefined&&(typeof rankingWindow!=='string'||!/^\d{1,10}$/.test(rankingWindow)))) {
     return res.status(400).json({ code: 'INVALID_QUERY', message: 'Invalid city or offset' });
   }
   if (!rateLimit('restaurant-list:' + req.ip, 60, 60000)) return res.sendStatus(429);
   try {
-    return res.json(await storage.listRestaurants(cityId, Number(rawOffset)));
-  } catch {
+    return res.json(await listRankedRestaurants(storage.extensionDatabase(),cityId,Number(rawOffset),rankingWindow===undefined?undefined:Number(rankingWindow)));
+  } catch(error) {
+    if(error instanceof RestaurantTop15Error)return res.status(error.status).json({code:error.code});
     return res.status(503).json({ code: 'RESTAURANT_CATALOG_UNAVAILABLE' });
   }
 });
@@ -592,7 +632,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], (re
   // 2. Check Database Users (Craftsmen & Staff Admins)
   let foundUser: User | undefined;
   for (const u of db.users.values()) {
-    if (u.phone === phone) {
+    if (u.phone === phone || (u.roles.includes('RESTAURANT_OWNER') && canonicalRestaurantPhone(phone) === u.phone)) {
       foundUser = u;
       break;
     }
@@ -631,7 +671,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], (re
         hasCraftsmanProfile: !!craftsman,
         craftsmanId: craftsman?.id || null,
         isAdPartner: foundUser.roles.includes('AD_PARTNER'),
-        isNewUser: !craftsman && !foundUser.roles.some(r => r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'AD_PARTNER'),
+        isNewUser: !craftsman && !foundUser.roles.some(r => r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'AD_PARTNER' || r === 'RESTAURANT_OWNER'),
       });
     } else {
       return res.status(401).json({
@@ -699,6 +739,11 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], (req, res) => {
     }
   }
 
+  const linkedPhotos = photos ?? (photoUrl ? [photoUrl] : []);
+  if(!Array.isArray(linkedPhotos)||linkedPhotos.length>1||linkedPhotos.some(p=>!validLegacyPhotoLink(typeof p==='string'?p:p?.url))){
+    return res.status(422).json({code:'INVALID_PHOTO_URL'});
+  }
+
   // Check if phone already registered with a craftsman profile
   let user: User | undefined;
   for (const u of db.users.values()) {
@@ -735,7 +780,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], (req, res) => {
   const initialStatus: CraftsmanStatus = isPaid ? 'ACTIVE' : 'UNPAID_DRAFT';
 
   // Photo handling (strictly max 1 photo)
-  const incomingPhotos = photos || (photoUrl ? [photoUrl] : []);
+  const incomingPhotos = linkedPhotos;
   const craftsmanPhotos: CraftsmanPhoto[] = incomingPhotos.slice(0, 1).map((p: any, idx: number) => {
     const url = typeof p === 'string' ? p : p.url;
     return {
@@ -887,6 +932,8 @@ apiRouter.post('/craftsmen/register', requireCraftsman, (req: AuthRequest, res) 
   const draft = db.craftsmanDrafts.get(req.user!.id);
   const incoming = req.body.data || req.body || {};
   const data = { ...(draft?.data || {}), ...incoming };
+  if(data?.photos!==undefined&&(!Array.isArray(data.photos)||data.photos.length>1||data.photos.some((p:any)=>!validLegacyPhotoLink(typeof p==='string'?p:p?.url))))
+    return res.status(422).json({code:'INVALID_PHOTO_URL'});
 
   if (!data.name || !data.cityId || !data.professionId) {
     return res.status(422).json({ code: 'VALIDATION_FAILED', message: 'Name, City, and Profession are required' });
@@ -1059,8 +1106,8 @@ apiRouter.post('/craftsmen/me/photos', requireCraftsman, (req: AuthRequest, res)
   }
 
   const { url, isPrimary } = req.body;
-  if (!url) {
-    return res.status(400).json({ code: 'INVALID_URL', message: 'Photo URL is required' });
+  if (!validLegacyPhotoLink(url)) {
+    return res.status(400).json({ code: 'INVALID_URL', message: 'Valid photo link is required' });
   }
 
   const photoId = `ph-${Date.now()}-${Math.floor(Math.random() * 100)}`;
@@ -1085,7 +1132,7 @@ apiRouter.post('/craftsmen/me/photos', requireCraftsman, (req: AuthRequest, res)
 });
 
 // PUT /craftsmen/me/photos/:id
-apiRouter.put('/craftsmen/me/photos/:id', requireCraftsman, (req: AuthRequest, res) => {
+apiRouter.put('/craftsmen/me/photos/:id', requireCraftsman, async (req: AuthRequest, res) => {
   const c = getMyCraftsman(req.user!.id);
   if (!c) {
     return res.status(404).json({ code: 'NOT_FOUND', message: 'Craftsman not found' });
@@ -1099,7 +1146,12 @@ apiRouter.put('/craftsmen/me/photos/:id', requireCraftsman, (req: AuthRequest, r
   const { isPrimary, displayOrder, url } = req.body;
   if (url !== undefined) {
     const validated = typeof url === 'string' ? validateHttpUrl(url, 'url', false) : null;
-    if (!validated) return res.status(400).json({ code: 'INVALID_URL', message: 'Invalid photo URL' });
+    if (!validated || !validLegacyPhotoLink(validated)) return res.status(400).json({ code: 'INVALID_URL', message: 'Invalid photo URL' });
+    if(managedPhotoId(photo.url)){
+      res.locals.runtimeSnapshotHandled=true;
+      try{return res.json(await replaceManagedCraftWithLegacy(req.user!.id,photo.id,validated));}
+      catch(error){return res.status(error instanceof PhotoError?error.status:503).json({code:error instanceof PhotoError?error.code:'PHOTO_STORAGE_UNAVAILABLE'});}
+    }
     photo.url = validated;
   }
   if (isPrimary) {
@@ -1115,7 +1167,7 @@ apiRouter.put('/craftsmen/me/photos/:id', requireCraftsman, (req: AuthRequest, r
 });
 
 // DELETE /craftsmen/me/photos/:id
-apiRouter.delete('/craftsmen/me/photos/:id', requireCraftsman, (req: AuthRequest, res) => {
+apiRouter.delete('/craftsmen/me/photos/:id', requireCraftsman, async (req: AuthRequest, res) => {
   const c = getMyCraftsman(req.user!.id);
   if (!c) {
     return res.status(404).json({ code: 'NOT_FOUND', message: 'Craftsman not found' });
@@ -1126,6 +1178,11 @@ apiRouter.delete('/craftsmen/me/photos/:id', requireCraftsman, (req: AuthRequest
     return res.status(404).json({ code: 'PHOTO_NOT_FOUND', message: 'Photo not found' });
   }
 
+  if(managedPhotoId(c.photos[idx].url)){
+    res.locals.runtimeSnapshotHandled=true;
+    try{await replaceManagedCraftWithLegacy(req.user!.id,c.photos[idx].id,null);return res.json({success:true});}
+    catch(error){return res.status(error instanceof PhotoError?error.status:503).json({code:error instanceof PhotoError?error.code:'PHOTO_STORAGE_UNAVAILABLE'});}
+  }
   const deleted = c.photos.splice(idx, 1)[0];
   if (deleted.isPrimary && c.photos.length > 0) {
     c.photos[0].isPrimary = true;

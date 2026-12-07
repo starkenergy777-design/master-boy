@@ -28,12 +28,14 @@ interface SuperAdminScreenProps {
   lang: Language;
   currentUser: User;
   onBack: () => void;
+  restaurantPanel?: React.ReactNode;
 }
 
 export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   lang,
   currentUser,
   onBack,
+  restaurantPanel,
 }) => {
   const t = translations[lang] || translations.ka;
   const chatLabels = {
@@ -397,6 +399,8 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           </div>
         </div>
       </div>
+
+      {restaurantPanel}
 
       {errorMsg && (
         <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 text-xs text-rose-300 flex items-center gap-2">

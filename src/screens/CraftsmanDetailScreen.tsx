@@ -191,7 +191,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
                     : 'border-slate-800 opacity-60 hover:opacity-100'
                 }`}
               >
-                <img src={photo.url} alt="" className="w-full h-full object-cover" />
+                <img src={photo.url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
               </button>
             ))}
           </div>

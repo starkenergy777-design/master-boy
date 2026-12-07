@@ -2,8 +2,10 @@ import { formatLocalizedDate, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
 import { UserCheck, Star, MessageSquare, Settings, Eye, EyeOff, Plus, Clock, LogOut, CheckCircle2, AlertTriangle, ShieldAlert, CreditCard, RefreshCw, X, AlertCircle, Trash2, Camera } from 'lucide-react';
 import { translations } from '../i18n.js';
-import { Language, User, Top15Membership, CraftsmanListingInfo, AdvertisementPublic } from '../types.js';
+import { Language, User, Top15Membership, CraftsmanListingInfo, AdvertisementPublic, CraftsmanPhoto } from '../types.js';
 import { api } from '../api.js';
+import { ManagedPhotoPicker } from '../components/ManagedPhotoPicker.js';
+import { managedPhotoMessages, uploadCraftsmanPhoto, usePhotoAvailability } from '../photos/managedPhoto.js';
 
 interface CraftsmanDashboardProps {
   lang: Language;
@@ -43,6 +45,10 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   const [photoInputUrl, setPhotoInputUrl] = useState('');
   const [photoSaving, setPhotoSaving] = useState(false);
   const [photoError, setPhotoError] = useState('');
+  const photoUploadEnabled = usePhotoAvailability();
+  const [selectedPhoto, setSelectedPhoto] = useState<Blob | null>(null);
+  const [photoPending, setPhotoPending] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState<number | null>(null);
   const [showDeletePhotoConfirm, setShowDeletePhotoConfirm] = useState(false);
 
   const [paymentProviders, setPaymentProviders] = useState<{ id: string; name: string }[]>([
@@ -134,7 +140,8 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   };
 
   const handleSavePhoto = async () => {
-    if (!photoInputUrl.trim()) {
+    if (photoSaving || photoPending) return;
+    if (!selectedPhoto && !photoInputUrl.trim()) {
       setPhotoError(lang === 'ka' ? 'შეიყვანეთ ვალიდური ფოტოს URL' : 'Please enter a valid photo URL');
       return;
     }
@@ -142,14 +149,18 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     setPhotoSaving(true);
     try {
       const existing = craftsman?.photos?.[0];
-      const added = existing
-        ? await api.replacePhoto(existing.id, photoInputUrl.trim())
-        : await api.addPhoto(photoInputUrl.trim(), true);
-      setCraftsman({ ...craftsman, photos: [added] });
+      const added = selectedPhoto
+        ? (await uploadCraftsmanPhoto<CraftsmanPhoto>(selectedPhoto, setPhotoProgress)).photo
+        : existing
+          ? await api.replacePhoto(existing.id, photoInputUrl.trim())
+          : await api.addPhoto(photoInputUrl.trim(), true);
+      setCraftsman((current: typeof craftsman) => ({ ...current, photos: [added] }));
+      setSelectedPhoto(null);
       setPhotoModalOpen(false);
     } catch (e: any) {
-      setPhotoError(e.message || 'Failed to update photo');
+      setPhotoError(selectedPhoto ? managedPhotoMessages[lang].failed : (e.message || 'Failed to update photo'));
     } finally {
+      setPhotoProgress(null);
       setPhotoSaving(false);
     }
   };
@@ -167,6 +178,18 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
       setPhotoSaving(false);
     }
   };
+
+  const currentPhotoUrl=craftsman?.photos?.[0]?.url;
+  const [privatePhoto,setPrivatePhoto]=useState<{reference:string;url:string}|null>(null);
+  useEffect(()=>{
+    if(!currentPhotoUrl?.startsWith('/api/v1/photos/')||listing?.status==='ACTIVE')return;
+    const abort=new AbortController();
+    void api.request<{url:string}>('/craftsmen/me/photo-view',{signal:abort.signal}).then(result=>{
+      if(!abort.signal.aborted&&result.url.startsWith('https://'))setPrivatePhoto({reference:currentPhotoUrl,url:result.url});
+    }).catch(()=>{});
+    return ()=>abort.abort();
+  },[currentPhotoUrl,listing?.status]);
+  const photoForDisplay=privatePhoto?.reference===currentPhotoUrl?privatePhoto?.url:currentPhotoUrl;
 
   // Format seconds into Days, Hours, Minutes, Seconds
   const days = Math.floor(remainingSeconds / (24 * 3600));
@@ -451,7 +474,8 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
               <div className="flex items-center gap-3 bg-slate-950 p-2.5 rounded-xl border border-slate-800">
                 <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-800 border border-amber-500/40 shrink-0">
                   <img
-                    src={craftsman.photos[0].url}
+                    src={photoForDisplay}
+                    loading="lazy"
                     alt={craftsman.name}
                     className="w-full h-full object-cover"
                   />
@@ -466,7 +490,8 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
                   <div className="flex gap-2 mt-2">
                     <button
                       onClick={() => {
-                        setPhotoInputUrl(craftsman.photos[0].url);
+                        setPhotoInputUrl(craftsman.photos[0].url.startsWith('/') ? '' : craftsman.photos[0].url);
+                        setSelectedPhoto(null);
                         setPhotoError('');
                         setPhotoModalOpen(true);
                       }}
@@ -491,6 +516,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
                 <button
                   onClick={() => {
                     setPhotoInputUrl('');
+                    setSelectedPhoto(null);
                     setPhotoError('');
                     setPhotoModalOpen(true);
                   }}
@@ -652,7 +678,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
       {/* Photo Add / Change In-App Modal (Replaces window.prompt/alert) */}
       {photoModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 max-w-xs w-full space-y-4 shadow-2xl animate-scale-up">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 max-w-xs w-full max-h-[90dvh] overflow-y-auto space-y-4 shadow-2xl animate-scale-up">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2">
                 <Camera className="w-4 h-4 text-amber-400" />
@@ -665,6 +691,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setPhotoModalOpen(false)}
+                disabled={photoSaving || photoPending}
                 className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
               >
                 <X className="w-4 h-4" />
@@ -677,6 +704,10 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
                 : 'Enter direct image URL (e.g. https://...):'}
             </p>
 
+            {photoUploadEnabled && <ManagedPhotoPicker lang={lang} value={selectedPhoto}
+              onChange={value => { setSelectedPhoto(value); setPhotoError(''); }}
+              onPendingChange={setPhotoPending} disabled={photoSaving} progress={photoProgress} />}
+
             {photoError && (
               <div className="p-2.5 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-300 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
@@ -688,13 +719,14 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
               <input
                 type="url"
                 value={photoInputUrl}
+                disabled={photoSaving || !!selectedPhoto}
                 onChange={(e) => setPhotoInputUrl(e.target.value)}
                 placeholder="https://images.unsplash.com/..."
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500 font-mono"
               />
             </div>
 
-            {photoInputUrl && (
+            {photoInputUrl && !selectedPhoto && (
               <div className="w-20 h-20 rounded-xl overflow-hidden border border-slate-700 mx-auto">
                 <img
                   src={photoInputUrl}
@@ -709,6 +741,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setPhotoModalOpen(false)}
+                disabled={photoSaving || photoPending}
                 className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold"
               >
                 {lang === 'ka' ? 'გაუქმება' : 'Cancel'}
@@ -716,7 +749,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
               <button
                 type="button"
                 onClick={handleSavePhoto}
-                disabled={photoSaving}
+                disabled={photoSaving || photoPending}
                 className="flex-1 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 rounded-xl text-xs font-bold disabled:opacity-50"
               >
                 {photoSaving ? '...' : (lang === 'ka' ? 'შენახვა' : 'Save')}
@@ -768,4 +801,3 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     </div>
   ));
 };
-

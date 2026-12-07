@@ -95,6 +95,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
           {c.primaryPhotoUrl ? (
             <img
               src={c.primaryPhotoUrl}
+              loading="lazy" decoding="async"
               alt={c.name}
               className="w-full h-full object-cover"
             />

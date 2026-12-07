@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { apiRouter } from './server/routes.js';
+import { photoUploadCspOrigin,startManagedPhotoCleanup } from './server/photos/http.js';
 import { db } from './server/db.js';
 import { storage } from './server/storage.js';
 
@@ -50,7 +51,7 @@ async function startServer() {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     const productionCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
     const developmentCsp = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
-    res.setHeader('Content-Security-Policy', process.env.NODE_ENV === 'production' ? productionCsp : developmentCsp);
+    res.setHeader('Content-Security-Policy', process.env.NODE_ENV === 'production' ? productionCsp.replace("connect-src 'self'","connect-src 'self'"+photoUploadCspOrigin()) : developmentCsp);
     if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept-Language, Idempotency-Key');
@@ -66,7 +67,7 @@ async function startServer() {
   const mutatingMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
   app.use((req, res, next) => {
     res.on('finish', () => {
-      if (req.path.startsWith('/api/v1/') && mutatingMethods.has(req.method) && res.statusCode < 500) {
+      if (req.path.startsWith('/api/v1/') && mutatingMethods.has(req.method) && res.locals.runtimeSnapshotHandled !== true && res.statusCode < 500) {
         void db.persistRuntimeState().catch((err) => console.error('[MASTER_BOY] Runtime persistence failed:', err));
       }
     });
@@ -115,6 +116,7 @@ async function startServer() {
     });
   }
 
+  startManagedPhotoCleanup();
   const server = app.listen(PORT, HOST, () => {
     console.log(`[MASTER_BOY] Server running on http://${HOST}:${PORT} in ${isProd ? 'production' : 'development'} mode`);
     console.log(`[MASTER_BOY] API v1 base: http://${HOST}:${PORT}/api/v1`);

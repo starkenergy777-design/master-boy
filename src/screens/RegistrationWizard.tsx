@@ -4,6 +4,9 @@ import { ArrowLeft, Check, Sparkles, AlertCircle, Camera, Clock, Eye, EyeOff, Cr
 import { translations } from '../i18n.js';
 import { Language, City, Profession, PaymentProvider } from '../types.js';
 import { api } from '../api.js';
+import { ManagedPhotoPicker } from '../components/ManagedPhotoPicker.js';
+import { attachRegistrationPhoto, managedPhotoMessages, stageRegistrationPhoto, usePhotoAvailability } from '../photos/managedPhoto.js';
+import type { RegistrationGrant } from '../photos/managedPhoto.js';
 
 interface RegistrationWizardProps {
   lang: Language;
@@ -34,6 +37,12 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
   const [cities, setCities] = useState<City[]>([]);
   const [professions, setProfessions] = useState<Profession[]>([]);
   const [loading, setLoading] = useState(false);
+  const photoUploadEnabled = usePhotoAvailability();
+  const [selectedPhoto, setSelectedPhoto] = useState<Blob | null>(null);
+  const [photoPending, setPhotoPending] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState<number | null>(null);
+  const [pendingPhotoAttachment, setPendingPhotoAttachment] = useState<RegistrationGrant | null>(null);
+  const photoCopy = managedPhotoMessages[lang];
   const [errorMsg, setErrorMsg] = useState('');
   const [selectedProviderId, setSelectedProviderId] = useState('prov-bog');
   const [showPassword, setShowPassword] = useState(false);
@@ -138,6 +147,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
   };
 
   const handleNext = () => {
+    if (photoPending || loading || pendingPhotoAttachment) return;
     setErrorMsg('');
     if (step === 1) {
       if (!formData.name.trim()) {
@@ -167,8 +177,28 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
     autoSaveDraft(nextStep, formData);
   };
 
+  const retryPhotoAttachment = async (grant: RegistrationGrant) => {
+    setLoading(true);
+    setPhotoProgress(100);
+    try {
+      await attachRegistrationPhoto(grant);
+    } catch {
+      setPendingPhotoAttachment(grant);
+      setErrorMsg(photoCopy.pending);
+      return false;
+    } finally {
+      setLoading(false);
+      setPhotoProgress(null);
+    }
+    setPendingPhotoAttachment(null);
+    onComplete();
+    return true;
+  };
+
   const handleSubmit = async () => {
+    if (photoPending || loading) return;
     setErrorMsg('');
+    if (pendingPhotoAttachment) { await retryPhotoAttachment(pendingPhotoAttachment); return; }
     if (!registrationPrice) {
       setErrorMsg(priceError || (lang === 'ka' ? 'რეგისტრაციის ტარიფი ჯერ არ ჩაიტვირთა' : lang === 'ru' ? 'Тариф регистрации ещё не загружен' : 'Registration price has not loaded yet'));
       return;
@@ -180,11 +210,19 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
     }
     try {
       setLoading(true);
+      let grant: RegistrationGrant | null = null;
+      if (photoUploadEnabled && selectedPhoto) {
+        try { grant = await stageRegistrationPhoto(selectedPhoto, setPhotoProgress); }
+        catch { setErrorMsg(photoCopy.failed); return; }
+      }
       const payload = {
         ...formData,
+        // The selected upload takes precedence. Never put its secret grant or
+        // temporary blob URL in the existing registration or draft payload.
+        ...(grant ? { photoUrl: '' } : {}),
         paid: !isFreeRegistration,
         ...(isFreeRegistration ? {} : { providerId: selectedProviderId }),
-        photos: [
+        photos: grant || !formData.photoUrl.trim() ? [] : [
           {
             id: `ph-${Date.now()}`,
             url: formData.photoUrl,
@@ -204,6 +242,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
           api.setToken(res.sessionToken);
         }
       }
+      if (grant) { await retryPhotoAttachment(grant); return; }
       onComplete();
     } catch (err: any) {
       setErrorMsg(err.code === 'PAYMENT_PROVIDER_NOT_READY' || err.code === 'PAYMENT_PROVIDER_UNAVAILABLE'
@@ -214,6 +253,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
             : 'The payment provider is not configured yet. No account was created; please try again later.')
         : (err.message || 'Registration failed'));
     } finally {
+      setPhotoProgress(null);
       setLoading(false);
     }
   };
@@ -234,10 +274,11 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
                 : lang === 'ka' ? `გამოწერა (${registrationPriceLabel})` : lang === 'ru' ? `Подписка (${registrationPriceLabel})` : `Subscription (${registrationPriceLabel})`)}
             </span>
           </div>
-          {step > 1 && (
+          {step > 1 && !pendingPhotoAttachment && (
             <button
               type="button"
               onClick={() => setStep(step - 1)}
+              disabled={loading}
               className="text-xs text-slate-400 hover:text-amber-400 flex items-center gap-1 transition-colors px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 hover:border-amber-500/40"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-amber-400" />
@@ -409,6 +450,8 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
               </p>
             </div>
 
+            {photoUploadEnabled && <ManagedPhotoPicker lang={lang} value={selectedPhoto}
+              onChange={setSelectedPhoto} onPendingChange={setPhotoPending} disabled={loading} />}
             <div className="space-y-1.5">
               <label className="text-[11px] font-medium text-slate-400 px-1 flex items-center justify-between">
                 <span>პროფილის ფოტოს URL</span>
@@ -417,12 +460,13 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
               <input
                 type="url"
                 value={formData.photoUrl}
+                disabled={!!selectedPhoto}
                 onChange={(e) => setFormData({ ...formData, photoUrl: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2 text-xs text-white focus:outline-none focus:border-amber-500 font-mono"
               />
-              <div className="w-16 h-16 rounded-xl overflow-hidden border border-slate-700 mt-2">
-                <img src={formData.photoUrl} alt="Preview" className="w-full h-full object-cover" />
-              </div>
+              {!selectedPhoto && <div className="w-16 h-16 rounded-xl overflow-hidden border border-slate-700 mt-2">
+                <img src={formData.photoUrl} alt="Preview" loading="lazy" className="w-full h-full object-cover" />
+              </div>}
             </div>
           </div>
         )}
@@ -556,21 +600,26 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
           <button
             type="button"
             onClick={handleNext}
+            disabled={photoPending || loading}
             className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold py-3.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 text-sm transition-all active:scale-[0.98]"
           >
             <span>{t.next}</span>
           </button>
         ) : (
           <div className="space-y-2">
+            {photoProgress !== null && <div role="status" className="text-sm text-slate-200">
+              <p>{photoProgress === 100 ? photoCopy.saving : photoCopy.upload + ': ' + photoProgress + '%'}</p>
+              <progress className="w-full" aria-label={photoCopy.upload} max={100} value={photoProgress} />
+            </div>}
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={loading || priceLoading || !registrationPrice}
+              disabled={loading || photoPending || (!pendingPhotoAttachment && (priceLoading || !registrationPrice))}
               className="w-full bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 text-slate-950 font-bold py-3.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 text-sm transition-all active:scale-[0.98] disabled:opacity-50"
             >
               {loading ? (
                 <div className="w-5 h-5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
-              ) : (
+              ) : pendingPhotoAttachment ? photoCopy.retry : (
                 <>
                   <Check className="w-4 h-4 stroke-[3]" />
                   <span>{isFreeRegistration
@@ -583,6 +632,8 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
                 </>
               )}
             </button>
+            {pendingPhotoAttachment && <button type="button" onClick={onComplete} disabled={loading}
+              className="w-full rounded-xl border border-slate-700 px-4 py-3 text-sm text-slate-200">{photoCopy.finish}</button>}
 
           </div>
         )}
@@ -592,6 +643,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
           <button
             type="button"
             onClick={onCancel}
+            disabled={loading}
             className="text-xs text-amber-400 hover:underline font-semibold"
           >
             {t.alreadyRegistered} {t.signIn}
@@ -601,4 +653,3 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
     </div>
   ));
 };
-

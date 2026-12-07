@@ -49,7 +49,12 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
       if(offset===0)rankingWindow.current=page.rankingWindow;
       setRows(previous=>offset===0?page.restaurants:[...previous,...page.restaurants.filter(r=>!previous.some(p=>p.id===r.id))]);
       setMore(page.hasMore);setState('ready');
-    }).catch(()=>{if(!abort.signal.aborted)setState('error');});
+    }).catch(error=>{
+      if(abort.signal.aborted)return;
+      if(offset>0&&error?.code==='RESTAURANT_RANKING_WINDOW_CHANGED'){
+        rankingWindow.current=undefined;setRows([]);setMore(false);setOffset(0);
+      }else setState('error');
+    });
     return ()=>abort.abort();
   },[city,offset,selected,retry]);
 

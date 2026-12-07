@@ -11,7 +11,8 @@
     "clean": "rm -rf dist server.js",
     "migrate": "tsx migrations/run-migrations.ts",
     "lint": "tsc --noEmit",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:restaurants": "node --import tsx --test server/photos/managed-photos.test.ts src/photos/managedPhoto.test.ts && node --import tsx scripts/test-restaurant-owner.mjs && node --import tsx scripts/test-restaurant-top15.mjs && node --import tsx scripts/test-managed-photos-isolated.mjs && node --import tsx scripts/test-restaurants-http.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -27,13 +28,14 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.0",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21",
-    "@types/pg": "^8.23.1"
+    "typescript": "^7.0.2"
   }
 }

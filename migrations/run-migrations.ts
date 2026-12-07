@@ -67,6 +67,14 @@ async function runMigrations() {
     '005_sort_catalog_and_disable_demo_profiles.sql',
     '006_georgian_alphabetical_city_order.sql',
     '007_remove_redundant_indexes.sql',
+    // This is a development/staging-only opt-in; do not replay the historical
+    // runner against production. An approved live-based plan applies additive files once.
+    ...(process.env.MB_RESTAURANT_MIGRATIONS === 'true' && process.env.NODE_ENV !== 'production' ? [
+      '008_restaurants.sql',
+      '20261207143001_restaurant_owners.sql',
+      '20261207143100_restaurant_top15.sql',
+      '20261207144500_managed_photos.sql',
+    ] : []),
   ];
 
   // Verify all files exist
