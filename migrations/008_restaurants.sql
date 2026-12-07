@@ -32,4 +32,12 @@ CREATE INDEX IF NOT EXISTS idx_restaurant_dishes_order ON restaurant_dishes(rest
 ALTER TABLE restaurants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE restaurant_dishes ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON restaurants, restaurant_dishes FROM PUBLIC, anon, authenticated;
+-- Runtime role is already used by the existing storage pool.
+GRANT SELECT ON public.restaurants, public.restaurant_dishes TO masterboy_app;
+DROP POLICY IF EXISTS restaurant_public_read ON public.restaurants;
+CREATE POLICY restaurant_public_read ON public.restaurants FOR SELECT TO masterboy_app USING (status = 'ACTIVE');
+DROP POLICY IF EXISTS restaurant_dish_public_read ON public.restaurant_dishes;
+CREATE POLICY restaurant_dish_public_read ON public.restaurant_dishes FOR SELECT TO masterboy_app USING (
+    is_available AND EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.status = 'ACTIVE')
+);
 COMMIT;
