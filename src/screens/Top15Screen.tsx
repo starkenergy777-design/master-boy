@@ -41,6 +41,13 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
 
   const [craftsmanProfile, setCraftsmanProfile] = useState<any>(null);
+  const [bankAccount, setBankAccount] = useState('');
+  const [bankAccountRequired, setBankAccountRequired] = useState(false);
+  const needsBankAccount = (availability?.amountMinor ?? 0) > 0
+    && (bankAccountRequired || (craftsmanProfile && !craftsmanProfile.bankAccount?.trim()));
+  const bankAccountMessage = lang === 'ka' ? 'ფასიანი Top 15-ისთვის მიუთითეთ საბანკო ანგარიშის ნომერი (IBAN).'
+    : lang === 'ru' ? 'Укажите номер банковского счёта (IBAN) для покупки места в Top 15.'
+    : 'Enter your bank account number (IBAN) to buy a Top 15 spot.';
   const displayedOffer=reservation ? reservation.specialOffer : availability?.specialOffer;
 
   useEffect(() => {
@@ -127,6 +134,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
   // Reserve Slot (§4.2 step 3 & 4)
   const handleReserve = async () => {
     if (loading || !availability) return;
+    if (needsBankAccount && !bankAccount.trim()) { setErrorMsg(bankAccountMessage); return; }
     setErrorMsg('');
     try {
       setLoading(true);
@@ -142,14 +150,20 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
         return;
       }
       }
-      const res = await api.reserveTop15Slot(cityId, professionId,availability);
+      const res = await api.reserveTop15Slot(cityId, professionId, availability, needsBankAccount ? bankAccount : undefined);
+      if (needsBankAccount && bankAccount) {
+        setCraftsmanProfile((previous: any) => ({ ...previous, bankAccount }));
+        setBankAccount('');
+        setBankAccountRequired(false);
+      }
       if(res.freeActivation && res.status==='SUCCEEDED') {
         setFreeMembership(res.membership);setIsSuccess(true);return;
       }
       setReservation(res);
       setCountdown(res.ttlSeconds || 180);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to reserve slot');
+      if (err.code === 'BANK_ACCOUNT_REQUIRED') setBankAccountRequired(true);
+      setErrorMsg(err.code === 'BANK_ACCOUNT_REQUIRED' ? bankAccountMessage : (err.message || 'Failed to reserve slot'));
       if (['TOP15_FULL','TOP15_PRICE_CHANGED','OFFER_EXHAUSTED','OFFER_ALREADY_USED','OFFER_LISTING_TERM_TOO_SHORT'].includes(err.code)) void checkAvailability(true);
     } finally {
       setLoading(false);
@@ -178,6 +192,13 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
         setErrorMsg('Payment could not be completed.');
       }
     } catch (err: any) {
+      if (err.code === 'BANK_ACCOUNT_REQUIRED') {
+        setBankAccountRequired(true);
+        setReservation(null);
+        setCountdown(0);
+        setErrorMsg(bankAccountMessage);
+        return;
+      }
       const reference = typeof err.data?.reference === 'string' && /^[a-f0-9-]{36}$/.test(err.data.reference)
         ? ` (${lang === 'ka' ? 'შეცდომის ნომერი' : lang === 'ru' ? 'Номер ошибки' : 'Error reference'}: ${err.data.reference})`
         : '';
@@ -312,6 +333,20 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
                   </span>
                 </div>
 
+                {availability.freeSlots > 0 && needsBankAccount && (
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-semibold text-slate-200">{bankAccountMessage}</span>
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      maxLength={64}
+                      aria-required="true"
+                      value={bankAccount}
+                      onChange={event => setBankAccount(event.target.value.toUpperCase().replace(/\s/g, ''))}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-500"
+                    />
+                  </label>
+                )}
                 {availability.freeSlots > 0 ? (
                   <button
                     onClick={handleReserve}

@@ -70,7 +70,7 @@ async function action(label,path,{method='POST',body={},token=owner.token,status
   if(!baseline&&bounded){assert.equal(measurement.snapshots,0,`${label} must not rewrite unrelated business data`);assert.ok(measurement.queries<25,`${label} must use bounded SQL`);}
   return data;
 }
-const registration = suffix=>({phone:`+9955557${suffix}`,password:'Isolated-password-123',name:'Test registration',cityId:'city-tbilisi',professionId:'prof-plumber',bankAccount:'GE00ISOLATED',paid:true,providerId:'prov-bog',checkoutProof:'a'.repeat(64),financialTermsAccepted:true,financialTermsVersion:FINANCIAL_TERMS_VERSION});
+const registration = suffix=>({phone:`+9955557${suffix}`,password:'Isolated-password-123',name:'Test registration',cityId:'city-tbilisi',professionId:'prof-plumber',paid:true,providerId:'prov-bog',checkoutProof:'a'.repeat(64),financialTermsAccepted:true,financialTermsVersion:FINANCIAL_TERMS_VERSION});
 try {
   await action('wizard draft','/craftsmen/me/draft',{method:'PUT',body:{step:2,data:{name:'Draft'}}});
   await action('phone visibility','/craftsmen/me',{method:'PUT',body:{phoneVisible:false}});assert.equal(owner.c.phoneVisible,false);
@@ -81,7 +81,16 @@ try {
   const photo=await action('photo add','/craftsmen/me/photos',{body:{url:'https://example.com/photo.jpg',isPrimary:true}});
   await action('photo replace',`/craftsmen/me/photos/${photo.id}`,{method:'PUT',body:{url:'https://example.com/updated.jpg'}});
   await action('photo delete',`/craftsmen/me/photos/${photo.id}`,{method:'DELETE'});
-  const reservation=await action('reserve slot','/top15/reserve',{body:{cityId:owner.c.cityId,professionId:owner.c.professionId}});
+  const category={cityId:owner.c.cityId,professionId:owner.c.professionId};
+  const beforeTickets=db.top15Reservations.size;
+  const missingIban=await action('paid Top15 requires IBAN','/top15/reserve',{status:422,body:category});
+  assert.equal(missingIban.code,'BANK_ACCOUNT_REQUIRED');
+  assert.equal(db.top15Reservations.size,beforeTickets);
+  const reservation=await action('reserve slot with new IBAN','/top15/reserve',{body:{...category,bankAccount:'ge00 bg00 0000 0000 0000 00'}});
+  assert.equal(owner.c.bankAccount,'GE00BG0000000000000000');
+  assert.equal('bankAccount' in reservation,false);
+  await action('stored IBAN is reused','/top15/reserve',{body:{...category,bankAccount:'GE00BG9999999999999999'}});
+  assert.equal(owner.c.bankAccount,'GE00BG0000000000000000');
   assert.equal(reservation.ttlSeconds,180);
   const checkout=await action('listing bank redirect','/craftsmen/me/listing/pay',{status:202,body:{providerId:'prov-bog',financialTermsAccepted:true,financialTermsVersion:FINANCIAL_TERMS_VERSION},headers:{'Idempotency-Key':'isolated-listing-request'}});
   assert.match(checkout.redirectUrl,/^https:\/\/payment-sandbox.bog.ge\//);
@@ -123,8 +132,9 @@ try {
     assert.deepEqual(db.craftsmanDrafts.get(owner.user.id),previousDraft);
     const ticketsBefore=db.top15Reservations.size;
     const reserveOwner=fixture('failed-reservation');
-    await action('failed reservation save','/top15/reserve',{token:reserveOwner.token,status:503,body:{cityId:reserveOwner.c.cityId,professionId:reserveOwner.c.professionId}});
+    await action('failed reservation save','/top15/reserve',{token:reserveOwner.token,status:503,body:{cityId:reserveOwner.c.cityId,professionId:reserveOwner.c.professionId,bankAccount:'GE00BG0000000000000000'}});
     assert.equal(db.top15Reservations.size,ticketsBefore);
+    assert.equal(reserveOwner.c.bankAccount,undefined);
     failWrites=false;
   }
   console.log(JSON.stringify({mode:baseline?'before':'after',prices:db.top15Prices.size,bankOrders,measurements},null,2));
