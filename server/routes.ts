@@ -252,6 +252,34 @@ apiRouter.get('/health', (req, res) => {
 });
 
 // GET /cities
+// Restaurant catalog is opt-in until its migration and integration tests pass.
+apiRouter.get('/restaurants', async (req, res) => {
+  if (process.env.RESTAURANTS_ENABLED !== 'true') return res.sendStatus(404);
+  const cityId = req.query.cityId;
+  const rawOffset = req.query.offset ?? '0';
+  if (typeof cityId !== 'string' || !db.cities.some(c => c.id === cityId && c.isActive) ||
+      typeof rawOffset !== 'string' || !/^\d{1,5}$/.test(rawOffset)) {
+    return res.status(400).json({ code: 'INVALID_QUERY', message: 'Invalid city or offset' });
+  }
+  if (!rateLimit('restaurant-list:' + req.ip, 60, 60000)) return res.sendStatus(429);
+  try {
+    return res.json(await storage.listRestaurants(cityId, Number(rawOffset)));
+  } catch {
+    return res.status(503).json({ code: 'RESTAURANT_CATALOG_UNAVAILABLE' });
+  }
+});
+
+apiRouter.get('/restaurants/:id/dishes', async (req, res) => {
+  if (process.env.RESTAURANTS_ENABLED !== 'true') return res.sendStatus(404);
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(req.params.id)) return res.sendStatus(400);
+  if (!rateLimit('restaurant-menu:' + req.ip, 60, 60000)) return res.sendStatus(429);
+  try {
+    return res.json(await storage.listRestaurantDishes(req.params.id));
+  } catch {
+    return res.status(503).json({ code: 'RESTAURANT_CATALOG_UNAVAILABLE' });
+  }
+});
+
 apiRouter.get('/cities', (req, res) => {
   const lang = getLang(req);
   const result = db.cities.map(c => ({
