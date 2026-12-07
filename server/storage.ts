@@ -7,7 +7,7 @@ import type { PaymentIntent } from './types.js';
 import {AGENT_RULE_ROLES, DEFAULT_AGENT_RULES, normalizeAgentRoleRules} from './agent-rules.js';
 import type {AgentRuleRole, AgentRoleRules} from './agent-rules.js';
 import { DeploymentWriter } from './deployment-safety.js';
-import { cleanupStaffChat, readStaffChat, writeStaffChat, readJarvisConversation, writeJarvisReply } from './staff-chat.js';
+import { cleanupStaffChat, readStaffChat, recordStaffCabinetVisit, writeStaffChat, readJarvisConversation, writeJarvisReply } from './staff-chat.js';
 import type {JarvisInvocation} from './staff-chat.js';
 import { assertTop15Capacity, claimPaidOffer, completeOfferUse, lockTop15Category, Top15OfferError } from './top15-offers.js';
 
@@ -165,6 +165,9 @@ export class StorageService {
 
   readStaffChat(userId: string, after?: string, before?: string, onlineUsers?: ReadonlySet<string>) {
     return readStaffChat(this.db(), userId, after, before, onlineUsers);
+  }
+  recordStaffCabinetVisit(userId: string) {
+    return recordStaffCabinetVisit(this.db(), userId);
   }
   publicChatDeviceStore() {
     if(this.pool)return new SqlPublicChatDeviceStore(this.db());

@@ -34,3 +34,15 @@ test('expired authentication never counts as online and tracked views are bounde
   presence.update('token', 'valid-view', true, 1000);
   assert.equal(presence.onlineUsers(sessions, 999, 1000).size, 0);
 });
+
+test('site presence counts browser sessions, not pings, and expires stale sessions', async () => {
+  const { SitePresence } = await import('./site-presence.js');
+  const site = new SitePresence();
+  assert.deepEqual(site.count(0), { total: 0, mobile: 0, desktop: 0 });
+  site.touch('phone', 'mobile', 1);
+  site.touch('laptop', 'desktop', 2);
+  site.touch('phone', 'mobile', 20_000);
+  assert.deepEqual(site.count(20_001), { total: 2, mobile: 1, desktop: 1 });
+  assert.deepEqual(site.count(60_002), { total: 1, mobile: 1, desktop: 0 });
+  assert.deepEqual(site.count(80_000), { total: 0, mobile: 0, desktop: 0 });
+});

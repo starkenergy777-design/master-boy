@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Top15OfferPanel } from '../components/Top15OfferPanel.js';
 import {AgentRulesPanel} from '../components/AgentRulesPanel.js';
 import { StaffGroupChat } from '../components/StaffGroupChat.js';
+import { SuperAdminLiveSessions } from '../components/SuperAdminLiveSessions.js';
 import {
   Key,
   Lock,
@@ -863,6 +864,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         <ShieldAlert className="h-7 w-7 text-cyan-200" />
         <div className="min-w-0"><h2 className="text-xl font-bold text-white">{t.superAdminCabinet}</h2><p className="mt-1 text-sm text-slate-400">{panelCopy.hint}</p></div>
       </header>
+      <SuperAdminLiveSessions lang={lang} />
       <StaffGroupChat lang={lang} />
       <button type="button" onClick={onOpenAdminTools} style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold">
         <Settings2 className="h-5 w-5" /><span className="min-w-0 flex-1 break-words">{aiCopy.adminTools}</span>

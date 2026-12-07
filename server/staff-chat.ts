@@ -4,7 +4,7 @@ export class StaffChatAccessError extends Error {}
 export class StaffChatConflictError extends Error {}
 export interface StaffChatMessage { id: string; senderName: string; body: string; createdAt: string }
 export interface StaffChatWindow { cycle: string; resetAt: string; serverNow: string }
-export interface StaffChatAdministrator { code: string; phone: string; online: boolean }
+export interface StaffChatAdministrator { code: string; phone: string; online: boolean; lastCabinetAt: string | null }
 export interface StaffChatPage extends StaffChatWindow { selfName: string; messages: StaffChatMessage[]; hasMore: boolean; administrators?: StaffChatAdministrator[] }
 export interface JarvisInvocation { actorId:string; triggerId:string; requestId:string; cycle:string }
 export interface JarvisConversation { question:string; messages:StaffChatMessage[] }
@@ -71,15 +71,25 @@ export async function readStaffChat(database: Pool, userId: string, after?: stri
     // The persisted identity determines access, never a client role flag/header.
     // Deleted accounts lose their alias link and cannot expose an old phone.
     const administrators = selfName === 'Master boy' ? (await client.query(
-      `SELECT a.code,u.id,u.phone,u.status FROM masterboy_staff.aliases a
+      `SELECT a.code,u.id,u.phone,u.status,activity.last_seen_at FROM masterboy_staff.aliases a
          JOIN public.users u ON u.id=a.user_id
+         LEFT JOIN masterboy_staff.cabinet_last_seen activity ON activity.user_id=u.id
          WHERE 'ADMIN'=ANY(u.roles) AND NOT ('SUPER_ADMIN'=ANY(u.roles)) AND u.status<>'DELETED'
-         ORDER BY a.code`)).rows.map(row => ({ code: row.code, phone: row.phone, online: row.status === 'ACTIVE' && onlineUsers.has(row.id) })) : undefined;
+         ORDER BY a.code`)).rows.map(row => ({ code: row.code, phone: row.phone, online: row.status === 'ACTIVE' && onlineUsers.has(row.id), lastCabinetAt: row.last_seen_at == null ? null : iso(row.last_seen_at) })) : undefined;
     await client.query('COMMIT');
     return { ...window, selfName, messages: (forward ? rows : rows.reverse()).map(message), hasMore: result.rows.length > 50,
       ...(administrators ? { administrators } : {}) };
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
+}
+
+export async function recordStaffCabinetVisit(database: Pool, userId: string): Promise<void> {
+  await database.query(
+    `INSERT INTO masterboy_staff.cabinet_last_seen AS activity(user_id,last_seen_at)
+       SELECT id,clock_timestamp() FROM public.users
+       WHERE id=$1 AND status='ACTIVE' AND 'ADMIN'=ANY(roles) AND NOT ('SUPER_ADMIN'=ANY(roles))
+       ON CONFLICT(user_id) DO UPDATE SET last_seen_at=EXCLUDED.last_seen_at
+       WHERE activity.last_seen_at < EXCLUDED.last_seen_at - interval '10 seconds'`, [userId]);
 }
 
 export async function writeStaffChat(database: Pool, userId: string, body: string, requestId: string): Promise<StaffChatMessage & StaffChatWindow> {

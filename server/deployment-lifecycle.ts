@@ -20,6 +20,10 @@ export function durableApiResponses(lifecycle: PersistenceLifecycle): RequestHan
     const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
     const bankStatus = /^\/api\/v1\/payments\/bog\/[a-f0-9-]{36}\/status\/?$/i.test(requestPath);
     if (!mutating && !bankStatus) return next();
+    // This anonymous heartbeat is process-local and neither reads nor writes Postgres.
+    if (req.method === 'POST' && /^\/api\/v1\/public\/site-presence\/?$/i.test(requestPath)) {
+      return lifecycle.isDraining() ? res.sendStatus(503) : next();
+    }
     const end = res.end;
     const unavailable = (error?: unknown) => {
       if (res.headersSent || res.destroyed) return;

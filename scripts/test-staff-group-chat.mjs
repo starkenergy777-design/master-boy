@@ -54,6 +54,7 @@ try {
   const originalUsers = JSON.stringify((await pg.query('SELECT * FROM public.users ORDER BY id')).rows);
   await pg.exec(await readFile(new URL('../migrations/20261129092233_staff_group_chat.sql', import.meta.url), 'utf8'));
   await pg.exec(await readFile(new URL('../migrations/20261129094725_staff_chat_three_day_cleanup.sql', import.meta.url), 'utf8'));
+  await pg.exec(await readFile(new URL('../migrations/20261207110500_staff_cabinet_last_seen.sql', import.meta.url), 'utf8'));
   assert.equal(JSON.stringify((await pg.query('SELECT * FROM public.users ORDER BY id')).rows), originalUsers);
   const codes = (await pg.query('SELECT * FROM masterboy_staff.aliases')).rows;
   assert.equal(codes.length, 2); codes.forEach(row => assert.match(row.code, /^\d{6}$/));
@@ -88,8 +89,9 @@ try {
   const viewA = randomUUID(), viewB = randomUUID();
   const superBefore = (await request(people[0].id)).data;
   assert.equal(superBefore.administrators.length, 2);
-  assert.deepEqual(Object.keys(superBefore.administrators[0]).sort(), ['code', 'online', 'phone']);
+  assert.deepEqual(Object.keys(superBefore.administrators[0]).sort(), ['code', 'lastCabinetAt', 'online', 'phone']);
   assert.ok(superBefore.administrators.every(admin => admin.online === false));
+  assert.ok(superBefore.administrators.every(admin => admin.lastCabinetAt === null));
   assert.equal('administrators' in (await request(people[1].id)).data, false);
   for (const user of [null, people[3].id, people[4].id]) assert.equal((await presence(user, viewA, true)).status, user ? 403 : 401);
   assert.equal((await presence(people[1].id, 'bad-view', true)).status, 400);
@@ -100,6 +102,9 @@ try {
   assert.equal(roster.find(admin => admin.code === adminCode).phone, people[1].phone);
   assert.equal(roster.find(admin => admin.code === adminCode).online, true);
   assert.equal(roster.find(admin => admin.phone === people[2].phone).online, false);
+  assert.equal(roster.find(admin => admin.phone === people[2].phone).lastCabinetAt, null);
+  const lastCabinetAt = roster.find(admin => admin.code === adminCode).lastCabinetAt;
+  assert.ok(lastCabinetAt && Math.abs(Date.now() - new Date(lastCabinetAt).getTime()) < 10_000);
   const privateStaffPage = JSON.stringify((await request(people[2].id)).data);
   people.forEach(person => assert.ok(!privateStaffPage.includes(person.phone)));
   assert.ok(!privateStaffPage.includes('administrators'));
@@ -107,7 +112,9 @@ try {
   await presence(people[1].id, viewA, false);
   assert.equal((await request(people[0].id)).data.administrators.find(admin => admin.code === adminCode).online, true);
   await presence(people[1].id, viewB, false);
-  assert.equal((await request(people[0].id)).data.administrators.find(admin => admin.code === adminCode).online, false);
+  const afterHide = (await request(people[0].id)).data.administrators.find(admin => admin.code === adminCode);
+  assert.equal(afterHide.online, false);
+  assert.equal(afterHide.lastCabinetAt, lastCabinetAt);
   await presence(people[1].id, viewA, true);
   const savedSession = db.sessions.get('session-' + people[1].id);
   db.sessions.delete('session-' + people[1].id);
@@ -123,6 +130,29 @@ try {
   failInsert = true; assert.equal((await post(people[1].id, 'failed')).status, 503); failInsert = false;
   assert.equal((await pg.query('SELECT count(*)::int AS n FROM masterboy_staff.messages')).rows[0].n, 3);
   pass('validation, simultaneous retry and storage-failure rollback');
+  const siteHeartbeat = (id, device, site = 'same-origin') => fetch(origin + '/public/site-presence', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': site },
+    body: JSON.stringify({ id, device }),
+  });
+  const liveSessions = user => fetch(origin + '/admin/site-presence', {
+    headers: user ? { Authorization: 'Bearer session-' + user } : {},
+  });
+  snapshots = 0;
+  const phone = randomUUID(), desktop = randomUUID();
+  assert.equal((await siteHeartbeat('not-a-uuid', 'desktop')).status, 400);
+  assert.equal((await siteHeartbeat(randomUUID(), 'other')).status, 400);
+  assert.equal((await siteHeartbeat(randomUUID(), 'mobile', 'cross-site')).status, 403);
+  assert.equal((await siteHeartbeat(phone, 'mobile')).status, 204);
+  assert.equal((await siteHeartbeat(phone.toUpperCase(), 'mobile')).status, 204);
+  assert.equal((await siteHeartbeat(desktop, 'desktop')).status, 204);
+  assert.equal((await liveSessions()).status, 401);
+  assert.equal((await liveSessions(people[1].id)).status, 403);
+  const metrics = await liveSessions(people[0].id);
+  assert.equal(metrics.status, 200);
+  assert.equal(metrics.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await metrics.json(), { total: 2, mobile: 1, desktop: 1 });
+  assert.equal(snapshots, 0);
+  pass('anonymous session counting, deduplication, input validation, superadmin-only aggregates and no runtime writes');
   await pg.query("INSERT INTO masterboy_staff.messages(sender_name,request_id,body) SELECT $1,md5(n::text)::uuid,'history ' || n FROM generate_series(1,120) n", [adminCode]);
   const latest = (await request(people[1].id)).data; assert.equal(latest.messages.length, 50); assert.equal(latest.hasMore, true);
   const older = (await request(people[1].id, 'GET', null, '?before=' + latest.messages[0].id)).data;
@@ -146,6 +176,7 @@ try {
   assert.equal((await request(people[1].id)).status, 403); assert.equal((await post(people[1].id, 'blocked')).status, 403);
   await pg.query('DELETE FROM public.users WHERE id=$1', [people[1].id]);
   assert.equal((await pg.query('SELECT user_id FROM masterboy_staff.aliases WHERE code=$1', [adminCode])).rows[0].user_id, null);
+  assert.equal((await pg.query('SELECT user_id FROM masterboy_staff.cabinet_last_seen WHERE user_id=$1', [people[1].id])).rows.length, 0);
   assert.equal((await request(people[1].id)).status, 403);
   assert.ok(!(await request(people[0].id)).data.administrators.some(admin => admin.code === adminCode));
   assert.equal((await request(people[0].id)).data.messages.length, 50);
@@ -155,6 +186,7 @@ try {
   for (const role of ['anon', 'authenticated']) {
     await pg.exec(`SET ROLE ${role}`);
     await assert.rejects(pg.query('SELECT * FROM masterboy_staff.messages'), /permission denied/);
+    await assert.rejects(pg.query('SELECT * FROM masterboy_staff.cabinet_last_seen'), /permission denied/);
     await pg.exec('RESET ROLE');
   }
   await pg.exec('SET ROLE masterboy_app');

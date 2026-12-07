@@ -16,6 +16,7 @@ import { storage } from './storage.js';
 import { StaffChatAccessError, StaffChatConflictError } from './staff-chat.js';
 import {invokesJarvis,staffJarvis} from './staff-jarvis.js';
 import { StaffCabinetPresence } from './staff-chat-presence.js';
+import { SitePresence } from './site-presence.js';
 import { BankApiError, verifyBogCallback, verifyBogCredentials } from './bank-gateway.js';
 import { BogCheckoutError, checkoutResponse, findPendingBogOrder, hasPendingBogRegistration, isBogCheckoutAvailable, openBogCheckout, reconcileBogPayment, registrationProofHash } from './bog-checkout-flow.js';
 import { coversTop15Term, FINANCIAL_TERMS_VERSION, unusedTimeRefundMinor } from './financial.js';
@@ -3257,6 +3258,22 @@ apiRouter.get('/admin/analytics', requireAdmin, (req, res) => {
   });
 });
 
+const sitePresence = new SitePresence();
+apiRouter.post('/public/site-presence', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.get('Sec-Fetch-Site') && req.get('Sec-Fetch-Site') !== 'same-origin') return res.sendStatus(403);
+  const { id, device } = req.body || {};
+  if (!req.is('application/json') || typeof id !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id) ||
+      (device !== 'mobile' && device !== 'desktop')) return res.sendStatus(400);
+  if (!rateLimit(`site-presence:${getClientIp(req)}`, 3600, 60_000) ||
+      !sitePresence.touch(id.toLowerCase(), device)) return res.sendStatus(429);
+  return res.status(204).end();
+});
+apiRouter.get('/admin/site-presence', requireSuperAdmin, (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(sitePresence.count());
+});
+
 // GET /admin/audit-log
 apiRouter.get('/admin/audit-log', requireAdmin, (req: AuthRequest, res) => {
   res.json(db.auditLog.filter(event=>req.user?.roles.includes('SUPER_ADMIN')||event.targetType!=='AGENT_SESSION').slice(0, 50));
@@ -3269,13 +3286,18 @@ apiRouter.post('/admin/staff-chat/presence', (_req, res, next) => {
   res.locals.runtimeSnapshotHandled = true;
   res.set('Cache-Control', 'no-store');
   next();
-}, requireAdmin, (req: AuthRequest, res) => {
+}, requireAdmin, async (req: AuthRequest, res) => {
   const { viewId, visible } = req.body || {};
   if (typeof viewId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(viewId) || typeof visible !== 'boolean') {
     return res.status(400).json({ code: 'INVALID_CABINET_PRESENCE' });
   }
   if (!rateLimit(`staff-presence:${req.sessionToken!}`, 120, 60_000)) return res.status(429).json({ code: 'STAFF_PRESENCE_RATE_LIMIT' });
   staffCabinetPresence.update(req.sessionToken!, viewId, visible);
+  if (visible && req.user!.roles.includes('ADMIN') && !req.user!.roles.includes('SUPER_ADMIN')) {
+    // Keep the existing online indicator useful even if the historical save fails.
+    try { await storage.recordStaffCabinetVisit(req.user!.id); }
+    catch { console.warn('[MASTER_BOY] Last cabinet activity could not be saved.'); }
+  }
   res.json({ ok: true });
 });
 apiRouter.get('/admin/staff-chat', requireAdmin, async (req: AuthRequest, res) => {
