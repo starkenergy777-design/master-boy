@@ -21,14 +21,24 @@ import { FinancialTermsGate } from './components/FinancialTermsGate.js';
 import { BogPaymentReturn } from './components/BogPaymentReturn.js';
 import { currentBogOrder } from './bogCheckout.js';
 import { termsFor } from './financialTerms.js';
-import { Language, User, CraftsmanPublic } from './types.js';
+import { City, Language, User, CraftsmanPublic } from './types.js';
 import { api } from './api.js';
 import { useSitePresence } from './sitePresence.js';
 
+import {rememberRestaurantReturn} from './restaurants/top15Checkout.js';
+import {getRestaurantAvailability} from './restaurants/catalog.js';
+const RestaurantSearch=lazy(()=>import('./restaurants/RestaurantSearch.js').then(m=>({default:m.RestaurantSearch})));
+const RestaurantOwnerRegistration=lazy(()=>import('./restaurants/RestaurantOwnerRegistration.js').then(m=>({default:m.RestaurantOwnerRegistration})));
+const RestaurantOwnerCabinet=lazy(()=>import('./restaurants/RestaurantOwnerCabinet.js').then(m=>({default:m.RestaurantOwnerCabinet})));
+const RestaurantAdminPanel=lazy(()=>import('./restaurants/RestaurantAdminPanel.js').then(m=>({default:m.RestaurantAdminPanel})));
 const PublicToolsScreen = lazy(() => import('./screens/PublicToolsScreen.js'));
 
 type ScreenName =
   | 'main'
+  | 'restaurants'
+  | 'restaurant-login'
+  | 'restaurant-registration'
+  | 'restaurant-cabinet'
   | 'results'
   | 'detail'
   | 'login'
@@ -63,6 +73,25 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>('search');
   const [activeScreen, setActiveScreen] = useState<ScreenName>(publicPage.screen || 'main');
 
+  const [restaurantReturn]=useState(rememberRestaurantReturn);
+  const restaurantReturnHandled=useRef(false);
+  const [restaurantsEnabled,setRestaurantsEnabled]=useState(false);
+  const [restaurantCities,setRestaurantCities]=useState<City[]>([]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    void getRestaurantAvailability(controller.signal).then(async available=>{
+      if(!available.enabled||controller.signal.aborted)return;
+      const cities=await api.request<City[]>('/cities',{signal:controller.signal});
+      if(!controller.signal.aborted){setRestaurantCities(cities.filter(c=>c.isActive));setRestaurantsEnabled(true);}
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[lang]);
+
+  useEffect(()=>{
+    if(restaurantReturn&&!restaurantReturnHandled.current&&restaurantsEnabled&&currentUser?.roles.includes('RESTAURANT_OWNER')){
+      restaurantReturnHandled.current=true;setActiveScreen('restaurant-cabinet');setCurrentTab('craftsman');
+    }
+  },[restaurantReturn,restaurantsEnabled,currentUser]);
   // Navigation History Stack (§Universal Back Navigation)
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const browserEntryId = useRef<string | null>(null);
@@ -221,6 +250,8 @@ export default function App() {
         pushScreen('superadmin', 'craftsman');
       } else if (currentUser.roles.includes('ADMIN')) {
         pushScreen('admin', 'craftsman');
+      } else if (currentUser.roles.includes('RESTAURANT_OWNER')) {
+        pushScreen('restaurant-cabinet','craftsman');
       } else if (currentUser.roles.includes('AD_PARTNER')) {
         pushScreen('adpartner', 'craftsman');
       } else {
@@ -268,6 +299,8 @@ export default function App() {
       pushScreen('superadmin', 'craftsman');
     } else if (user.roles.includes('ADMIN')) {
       pushScreen('admin', 'craftsman');
+    } else if (user.roles.includes('RESTAURANT_OWNER')) {
+      pushScreen('restaurant-cabinet','craftsman');
     } else if (user.roles.includes('AD_PARTNER')) {
       pushScreen('adpartner', 'craftsman');
     } else if (isNewUser) {
@@ -307,6 +340,8 @@ export default function App() {
               pushScreen('superadmin', 'craftsman');
             } else if (currentUser.roles.includes('ADMIN')) {
               pushScreen('admin', 'craftsman');
+            } else if (currentUser.roles.includes('RESTAURANT_OWNER')) {
+              pushScreen('restaurant-cabinet','craftsman');
             } else if (currentUser.roles.includes('AD_PARTNER')) {
               pushScreen('adpartner', 'craftsman');
             } else {
@@ -323,6 +358,7 @@ export default function App() {
               onSearch={handleSearch}
               onOpenPlatformInformation={() => pushScreen('platform-info', 'search')}
               onOpenTools={() => pushScreen('tools', 'search')}
+              onOpenRestaurants={restaurantsEnabled?()=>pushScreen('restaurants','search'):undefined}
               onSelectCraftsman={handleSelectCraftsman}
               onOpenPromotion={() => currentUser ? handleTabChange('craftsman') : pushScreen('wizard', 'craftsman')}
               accountOpen={homeAccountMode !== null}
@@ -355,6 +391,12 @@ export default function App() {
             />
           )}
 
+          {restaurantsEnabled&&<Suspense fallback={<p role="status" className="p-4">{lang==='ka'?'იტვირთება…':lang==='ru'?'Загрузка…':'Loading…'}</p>}>
+            {activeScreen==='restaurants'&&<RestaurantSearch lang={lang} onBack={goBack} onRegister={()=>pushScreen('restaurant-registration','craftsman')} onCabinet={()=>currentUser?.roles.includes('RESTAURANT_OWNER')?pushScreen('restaurant-cabinet','craftsman'):pushScreen('restaurant-login','craftsman')} />}
+            {activeScreen==='restaurant-login'&&<LoginScreen lang={lang} titleOverride={lang==='ka'?'რესტორნის კაბინეტში შესვლა':lang==='ru'?'Вход в кабинет ресторана':'Restaurant sign in'} onBack={goBack} onLoginSuccess={handleLoginSuccess} onOpenRegister={()=>pushScreen('restaurant-registration','craftsman')}/>}
+            {activeScreen==='restaurant-registration'&&<RestaurantOwnerRegistration lang={lang} cities={restaurantCities} onBack={goBack} onRegistered={user=>handleLoginSuccess(user,false)} onLogin={()=>pushScreen('restaurant-login','craftsman')} />}
+            {activeScreen==='restaurant-cabinet'&&currentUser?.roles.includes('RESTAURANT_OWNER')&&<RestaurantOwnerCabinet lang={lang} cities={restaurantCities} onBack={goBack} onLogout={handleLogout}/>}
+          </Suspense>}
           {activeScreen === 'results' && (
             <SearchResultsScreen
               lang={lang}
@@ -419,6 +461,7 @@ export default function App() {
               currentUser={currentUser}
               onBack={goBack}
               onOpenAdminTools={() => pushScreen('admin', 'craftsman')}
+              restaurantPanel={restaurantsEnabled?<Suspense fallback={<p role="status">Loading…</p>}><RestaurantAdminPanel lang={lang} cities={restaurantCities}/></Suspense>:undefined}
             />
           )}
 

@@ -247,3 +247,23 @@ function bankAmountMinor(value: unknown): number | null {
 }
 
 export function newBankRequestKey(): string { return randomUUID(); }
+
+/** Verified, non-personal receipt fields for isolated product ledgers. The
+ * existing craftsman state mapping remains unchanged. */
+export async function readBogReceipt(credentials: BankCredentials, environment: BogEnvironment,
+  bankId: string, externalOrderId: string, amountMinor: number, fetcher: typeof fetch = fetch) {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(bankId) || !Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+    throw new Error('Invalid BOG receipt request.');
+  }
+  const token = await bogToken(credentials, fetcher, environment);
+  const body = await bankJson(fetcher, `https://${bogHosts[environment].api}/payments/v1/receipt/${encodeURIComponent(bankId)}`, {
+    headers: {Authorization: `Bearer ${token}`},
+  });
+  if (body.order_id !== bankId || body.external_order_id !== externalOrderId ||
+      body.purchase_units?.currency_code !== 'GEL' || bankAmountMinor(body.purchase_units?.request_amount) !== amountMinor) {
+    throw new Error('BOG receipt does not match the local order.');
+  }
+  return {status: String(body.order_status?.key ?? ''),
+    settledMinor: bankAmountMinor(body.purchase_units?.transfer_amount),
+    refundedMinor: bankAmountMinor(body.purchase_units?.refund_amount)};
+}

@@ -160,6 +160,7 @@ const superAdminAgentCopy = {
 } as const;
 
 interface SuperAdminScreenProps {
+  restaurantPanel?: React.ReactNode;
   lang: Language;
   currentUser: User;
   onBack: () => void;
@@ -167,6 +168,7 @@ interface SuperAdminScreenProps {
 }
 
 export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
+  restaurantPanel,
   lang,
   currentUser,
   onBack,
@@ -1592,6 +1594,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
 
       <div className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
       {/* 7. Signed Backend URL */}
+      {restaurantPanel&&<CabinetPanel lang={lang} id="restaurants" title={lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='restaurants'} onToggle={()=>togglePanel('restaurants')}>{restaurantPanel}</CabinetPanel>}
       {backendConfig && (
         <CabinetPanel lang={lang} id="backend" title={panelCopy.backend} icon={<Link className="h-5 w-5" />} open={openPanel==='backend'} onToggle={()=>togglePanel('backend')}>
       <div className="superadmin-panel rounded-2xl p-4 text-xs space-y-2">

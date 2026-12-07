@@ -35,6 +35,12 @@ export function getBogEnvironment(): BogEnvironment {
   return process.env.BOG_PAYMENT_ENV === 'sandbox' ? 'sandbox' : 'live';
 }
 
+// Restaurant orders reuse the same provider credentials, origin and environment
+// validation. This adds no alternative configuration or payment provider.
+export function bogCheckoutConnection(environment = getBogEnvironment(), newOrders = true) {
+  return config(environment, newOrders);
+}
+
 export function isBogCheckoutAvailable(): boolean {
   const environment = process.env.BOG_PAYMENT_ENV;
   return (environment === undefined || environment === 'live' || environment === 'sandbox') && config() !== null;
