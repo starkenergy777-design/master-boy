@@ -45,6 +45,14 @@ export function restaurantBogGateway(environment: BogEnvironment = getBogEnviron
       else if (receipt.status==='refunded'||receipt.status==='refunded_partially') {
         state=receipt.settledMinor!==null&&receipt.refundedMinor!==null&&receipt.refundedMinor>0?'REFUND_CONFIRMED':'REFUND_REVIEW';
       }
+      // BOG's refunded receipt can report the remaining transfer (zero after a
+      // full refund). The ledger tracks cumulative settlement before refunds.
+      // Normalize only when the verified transfer + refund exactly matches the
+      // immutable order amount; retain compatibility with gross-transfer receipts.
+      if ((state === 'REFUND_CONFIRMED') && receipt.settledMinor !== null && receipt.refundedMinor !== null &&
+          receipt.settledMinor + receipt.refundedMinor === input.amountMinor) {
+        base.settledMinor = input.amountMinor;
+      }
       return {...base,state};
     },
   };
