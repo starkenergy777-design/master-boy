@@ -334,7 +334,7 @@ export async function generateSupportReply(
       const instructions=agentInstructions('CRAFTSMAN',lang,filterAgentReply(rules.CRAFTSMAN,{...actor,roles:['CRAFTSMAN']}))+
         '\nFor a payment dispute, explain that the existing support process flags it for human review. Do not claim to refund or change a payment.';
       const raw=await generateAIText(JSON.stringify({message:redactAgentText(userMessage,secrets),snapshot,
-        paymentAvailable:isBogCheckoutAvailable(),financialDispute:isFinancialDispute,registrationGuidance:await registrationGuidance(lang)}),instructions,true,{reliableChat:true});
+        paymentAvailable:isBogCheckoutAvailable(),financialDispute:isFinancialDispute,registrationGuidance:await registrationGuidance(lang,{...actor,roles:['CRAFTSMAN']},userMessage)}),instructions,true,{reliableChat:true});
       let parsed:any;try{parsed=JSON.parse(raw);}catch{parsed=null;}
       replyText=publicCraftsmanSearchReply(raw,lang)??filterAgentReply(typeof parsed?.message==='string'?parsed.message:raw,{...actor,roles:['CRAFTSMAN']}).slice(0,4000);
     } catch {

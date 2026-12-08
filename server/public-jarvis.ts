@@ -130,7 +130,9 @@ export function createPublicJarvisHandler(deps:Dependencies):RequestHandler {
       if(identity){await respond(identity);return;}
       const rules=filterPublicJarvisText(await deps.rules(),secrets);
       const registrationGuidance=await deps.guidance?.(lang);
-      const knowledge=deps.knowledgeReply?.(input.message,lang,registrationGuidance);
+      const restaurantThread=/რესტორ|restaurant|ресторан/i.test(history.read(conversation).slice(-4).map(turn=>turn.content).join(' '));
+      const explicitCraftsman=/ხელოს|craftsman|мастер/i.test(input.message);
+      const knowledge=restaurantThread&&!explicitCraftsman?null:deps.knowledgeReply?.(input.message,lang,registrationGuidance);
       if(knowledge){await respond(knowledge);return;}
       if(!deps.configured())throw new Error('PUBLIC_CHAT_UNAVAILABLE');
       // Only the server's still-live five-minute context is used. Client history

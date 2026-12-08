@@ -7,8 +7,11 @@ const copy={
   ru:{title:'Чат с ИИ-ассистентом',hint:'Ассистент отвечает в пределах прав администратора. Текст чата и доступные данные передаются выбранному провайдеру ИИ.',send:'Отправить',waiting:'Обработка…',input:'Задайте вопрос',error:'Не удалось получить ответ. Уточните у суперадминистратора, включён ли ассистент и настроен ли ИИ.'},
   en:{title:'Chat with AI assistant',hint:'The assistant answers within your administrator access. Chat text and permitted data are sent to the selected AI provider.',send:'Send',waiting:'Processing…',input:'Ask a question',error:'Could not prepare a reply. Ask the super administrator to check that the assistant and AI configuration are enabled.'},
 };
-export const AdministratorAssistant:React.FC<{lang:Language}>=({lang})=>{
-  const t=copy[lang];
+export const AdministratorAssistant:React.FC<{lang:Language;restaurantOwner?:boolean}>=({lang,restaurantOwner=false})=>{
+  const t=restaurantOwner?{...copy[lang],
+    title:{ka:'ჩატი ჯარვისთან',ru:'Чат с Джарвисом',en:'Chat with Jarvis'}[lang],
+    hint:{ka:'ჯარვისი ხედავს მხოლოდ თქვენი რესტორნის პირად მონაცემებს და საჯარო ინფორმაციას. ტექსტი და დაშვებული მონაცემები AI პროვაიდერს ეგზავნება. პაროლებს და საბარათე მონაცემებს ჩატში ნუ ჩაწერთ.',ru:'Джарвис видит только личные данные вашего ресторана и публичную информацию. Текст и разрешённые данные передаются провайдеру ИИ. Не вводите пароли и данные карт.',en:'Jarvis sees only your restaurant’s private records and public information. Text and permitted records are sent to the AI provider. Do not enter passwords or card details.'}[lang]}:copy[lang];
+  const chatId=restaurantOwner?'restaurant-assistant-chat':'administrator-assistant-chat';
   const [open,setOpen]=useState(false);
   const [text,setText]=useState('');
   const [messages,setMessages]=useState<Array<{role:'user'|'assistant';text:string}>>([]);
@@ -17,14 +20,14 @@ export const AdministratorAssistant:React.FC<{lang:Language}>=({lang})=>{
   const send=async(event:React.FormEvent)=>{
     event.preventDefault();const message=text.trim();if(!message||busy)return;
     setBusy(true);setError('');
-    try{const reply=await api.sendAdministratorAssistantMessage(message);setMessages(old=>[...old,{role:'user' as const,text:message},{role:'assistant' as const,text:reply.message}].slice(-50));setText('');}
+    try{const reply=await (restaurantOwner?api.request<{message:string}>('/restaurants/me/assistant/chat',{method:'POST',body:JSON.stringify({message})}):api.sendAdministratorAssistantMessage(message));setMessages(old=>[...old,{role:'user' as const,text:message},{role:'assistant' as const,text:reply.message}].slice(-50));setText('');}
     catch{setError(t.error);}finally{setBusy(false);}
   };
-  return <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3" data-administrator-assistant="true">
-    <button type="button" aria-expanded={open} aria-controls="administrator-assistant-chat" onClick={()=>setOpen(value=>!value)} className="w-full text-left text-sm font-bold text-amber-300">{t.title}</button>
-    <div id="administrator-assistant-chat" hidden={!open} className="space-y-3">
+  return <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3" data-administrator-assistant={restaurantOwner?undefined:"true"} data-restaurant-assistant={restaurantOwner?"true":undefined}>
+    <button type="button" aria-expanded={open} aria-controls={chatId} onClick={()=>setOpen(value=>!value)} className="w-full text-left text-sm font-bold text-amber-300">{restaurantOwner&&<img src="/images/jarvis-avatar.png" alt="" className="mr-2 inline-block h-7 w-7 rounded-full"/>}{t.title}</button>
+    <div id={chatId} hidden={!open} className="space-y-3">
       <p className="text-xs text-slate-400">{t.hint}</p>
-      <div aria-live="polite" className="max-h-80 space-y-2 overflow-y-auto">{messages.map((message,index)=><p key={index} className={`whitespace-pre-wrap break-words rounded-xl p-3 text-xs ${message.role==='user'?'bg-indigo-600/20 text-indigo-100':'bg-slate-800 text-slate-200'}`}>{message.text}</p>)}</div>
+      <div aria-live="polite" className="max-h-80 space-y-2 overflow-y-auto">{messages.map((message,index)=><p key={index} className={`whitespace-pre-wrap break-words rounded-xl p-3 text-xs ${message.role==='user'?'bg-indigo-600/20 text-indigo-100':'bg-slate-800 text-slate-200'}`}>{restaurantOwner&&message.role==='assistant'&&<strong className="mb-1 block">jarvis</strong>}{message.text}</p>)}</div>
       <form onSubmit={send} className="flex items-end gap-2">
         <textarea aria-label={t.input} placeholder={t.input} value={text} onChange={event=>setText(event.target.value)} maxLength={4000} rows={2} disabled={busy} className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 p-3 text-xs text-slate-100" />
         <button type="submit" disabled={busy||!text.trim()} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busy?t.waiting:t.send}</button>

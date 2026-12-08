@@ -4,11 +4,12 @@ import {activeTop15Offer} from './top15-offers.js';
 import {publicJarvisCatalog} from './public-jarvis.js';
 import {agentSecrets} from './agent-context.js';
 import {redactAgentText} from './agent-rules.js';
-import type {Language} from './types.js';
+import type {Language,User} from './types.js';
+import {restaurantAgentContext} from './restaurant-agent-context.js';
 
 // Public product knowledge is shared by every chat. No account, payment,
 // reservation, bank account or staff record is serialized here.
-export async function registrationGuidance(lang:Language) {
+export async function registrationGuidance(lang:Language,actor:User|null=null,request='') {
   let offer:Awaited<ReturnType<typeof activeTop15Offer>>=null;
   let promotionState:'CONFIRMED'|'NONE'|'UNKNOWN'='NONE';
   try{offer=await storage.readTop15OfferData(sql=>activeTop15Offer(sql),null);promotionState=offer?'CONFIRMED':'NONE';}
@@ -16,6 +17,7 @@ export async function registrationGuidance(lang:Language) {
 
   return {
     checkedAt:new Date().toISOString(),
+    restaurants:await restaurantAgentContext(actor,request),
     catalog:publicJarvisCatalog({cities:db.cities,professions:db.professions,prices:[...db.top15Prices.values()]},lang),
     registration:{amountMinor:db.listingPrice.amountMinor,currency:db.listingPrice.currency,listingDurationDays:180,passwordMinimumCharacters:12,
       steps:[
@@ -43,6 +45,8 @@ export {registrationHelpInstructions} from './agent-help-policy.js';
 // available when that provider temporarily returns 503.
 export function publicRegistrationAnswer(message:string,lang:Language,value:unknown):string|null {
   const text=message.toLowerCase();
+  // The craftsman-only deterministic FAQ must not answer restaurant questions.
+  if(/რესტორ|restaurant|ресторан/i.test(text))return null;
   const bank=/(?:საბანკო|ბანკის\s+ანგარიშ|ბარათ|იბან|iban|банковск|карт|card|bank account)/i.test(text)&&/(?:რეგისტრ|მიბმ|რატომ|აუცილებელ|უსაფრთხო|რაში|регистрац|привяз|зачем|безопас|register|registration|link|bind|why|safe|secure)/i.test(text);
   const how=/(?:როგორ.{0,100}(?:დავრეგისტრ|რეგისტრ)|(?:как|how).{0,100}(?:зарегистр|регистрац|register|sign up)|registration steps)/i.test(text);
   if(!bank&&!how)return null;

@@ -37,8 +37,14 @@ const objects=new Map();
 const image=Buffer.from('UklGRjoAAABXRUJQVlA4IC4AAACQAQCdASoBAAEAAQAcJaACdLoAA5gA/uwmX6FPtRTsP/1On/6nT/9Tp/9SgAAA','base64');
 const bucket='masterboy-managed-photos';
 const originalFetch=fetch;
+let assistantInput;
+let fixtureAI=false;
 globalThis.fetch=async(url,options={})=>{
   const target=new URL(url);
+  if(fixtureAI&&target.hostname==='api.openai.com'){
+    assistantInput=JSON.parse(String(options.body));
+    return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify({type:'message',message:'jarvis restaurant reply'})}]}]});
+  }
   if(target.hostname==='test-storage.supabase.co'){
     const route=target.pathname.replace('/storage/v1','');
     const key=route.split('/').at(-1);
@@ -129,6 +135,35 @@ try{
   await req('/admin/restaurants',{token:one.sessionToken,status:403});
   await req('/admin/restaurants',{token:'admin',status:403});
   await req('/restaurants/me/dishes',{token:'existing-craft',status:403});
+  // New restaurant assistant uses real HTTP authentication and real scoped SQL.
+  await req('/restaurants/me/assistant/chat',{method:'POST',json:{message:'my restaurant'},status:401});
+  await req('/restaurants/me/assistant/chat',{method:'POST',token:'admin',json:{message:'my restaurant'},status:403});
+  await req('/restaurants/me/assistant/chat',{method:'POST',token:'existing-craft',json:{message:'my restaurant'},status:403});
+  const originalAgentSettings=storage.loadSuperAdminAgentSettings;
+  const originalAI={...db.providerConfig.ai};const originalAIKey=db.openAiApiKey;
+  try{
+    storage.loadSuperAdminAgentSettings=async()=>({enabled:true,rules:'',messages:[]});
+    db.openAiApiKey='sk-FIXTURESECRET-12345678901234567890';db.providerConfig.ai={...db.providerConfig.ai,selectedProvider:'openai',openaiModel:'fixture-model',configured:true};
+    fixtureAI=true;
+    const reply=await req('/restaurants/me/assistant/chat',{method:'POST',token:one.sessionToken,json:{message:'my restaurant',role:'SUPER_ADMIN',ownerId:two.user.id}});
+    assert.equal(reply.role,'RESTAURANT_OWNER');assert.equal(reply.message,'jarvis restaurant reply');
+    const received=JSON.parse(assistantInput.input);
+    assert.equal(received.snapshot.verifiedActor.role,'RESTAURANT_OWNER');
+    assert.equal(received.snapshot.craftsmen.total,0);
+    assert.equal(received.registrationGuidance.restaurants.scope,'RESTAURANT_OWNER');
+    assert.equal(received.registrationGuidance.restaurants.restaurants.items.length,1);
+    assert.equal(received.registrationGuidance.restaurants.restaurants.items[0].id,one.restaurant.id);
+    assert.ok(!JSON.stringify(received).includes(two.user.id));
+    assert.match(assistantInput.instructions,/Restaurant and craftsman products are separate/);
+    await req('/restaurants/me/assistant/chat',{method:'POST',token:one.sessionToken,json:{message:' '},status:400});
+    storage.loadSuperAdminAgentSettings=async()=>({enabled:false,rules:'',messages:[]});
+    await req('/restaurants/me/assistant/chat',{method:'POST',token:one.sessionToken,json:{message:'my restaurant'},status:409});
+    process.env.RESTAURANTS_ENABLED='false';
+    await req('/restaurants/me/assistant/chat',{method:'POST',token:one.sessionToken,json:{message:'my restaurant'},status:404});
+    process.env.RESTAURANTS_ENABLED='true';
+  }finally{
+    storage.loadSuperAdminAgentSettings=originalAgentSettings;db.providerConfig.ai=originalAI;db.openAiApiKey=originalAIKey;fixtureAI=false;
+  }
   const dish=await req('/restaurants/me/dishes',{method:'POST',token:one.sessionToken,json:{name:'ხაჭაპური',description:'Fresh',priceTetri:1350,isAvailable:true,displayOrder:1,photoObjectKey:'fake.webp'},status:201});
   assert.equal(dish.photoObjectKey,null);assert.equal(dish.priceTetri,1350);
   const dishPath='/restaurants/me/dishes/'+dish.id;
