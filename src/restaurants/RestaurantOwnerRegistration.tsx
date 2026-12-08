@@ -73,7 +73,7 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
     <p className="text-slate-300">{t.review}</p>
     {signedIn ? <p role="status">{t.signOutToRegister}</p> : <form className={panelClass} onSubmit={submit}>
       <label className="block">{t.accountPhone}<input required name="accountPhone" type="tel" autoComplete="username" maxLength={32} className={inputClass} disabled={pending} /></label>
-      <label className="block">{t.password}<input required name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} aria-describedby="restaurant-password-help" className={inputClass} disabled={pending} />
+      <label className="block">{t.password}<input required name="password" type="text" autoComplete="new-password" minLength={12} maxLength={128} aria-describedby="restaurant-password-help" className={inputClass} disabled={pending} />
         <span id="restaurant-password-help" className="text-slate-300">{t.passwordHelp}</span></label>
       <RestaurantFields cities={cities} lang={lang} disabled={pending} />
       {error&&<p role="alert" className="text-rose-300">{error}</p>}
