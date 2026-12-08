@@ -928,7 +928,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
             <label className="space-y-1 text-xs font-semibold text-slate-300">
               <span>{adminCopy.password}</span>
               <input
-                type="password"
+                type="text"
                 autoComplete="new-password"
                 minLength={12}
                 maxLength={128}
@@ -1883,7 +1883,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
               <div className="space-y-1">
                 <label className="text-[10px] text-slate-400">პაროლი *</label>
                 <input
-                  type="password"
+                  type="text"
                   required
                   value={newAdPassword}
                   onChange={(e) => setNewAdPassword(e.target.value)}
