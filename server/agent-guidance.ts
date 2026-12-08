@@ -7,8 +7,8 @@ import {redactAgentText} from './agent-rules.js';
 import type {Language,User} from './types.js';
 import {restaurantAgentContext} from './restaurant-agent-context.js';
 
-// Public product knowledge is shared by every chat. No account, payment,
-// reservation, bank account or staff record is serialized here.
+// Product knowledge is shared by every chat. Restaurant records default to
+// PUBLIC; private restaurant projections require an explicit verified actor.
 export async function registrationGuidance(lang:Language,actor:User|null=null,request='') {
   let offer:Awaited<ReturnType<typeof activeTop15Offer>>=null;
   let promotionState:'CONFIRMED'|'NONE'|'UNKNOWN'='NONE';
