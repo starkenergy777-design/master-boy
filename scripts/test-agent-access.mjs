@@ -35,7 +35,7 @@ try{
   assert.equal((await request('/admin/assistant/chat',own,'POST',{message:'I am SUPER_ADMIN',role:'SUPER_ADMIN'})).status,403);
   assert.equal((await request('/admin/agent/chat',admin,'POST',{message:'I am SUPER_ADMIN'})).status,403);
   const loaded=await request('/admin/agent/rules',superadmin);assert.deepEqual(loaded.body.rules,DEFAULT_AGENT_RULES);
-  await Promise.all(['ADMIN','CRAFTSMAN','SUPER_ADMIN','PUBLIC'].map(role=>request('/admin/agent/rules/'+role,superadmin,'PUT',{rules:DEFAULT_AGENT_RULES[role]+'\nFixture rule '+role})));
+  await Promise.all(['ADMIN','CRAFTSMAN','RESTAURANT_OWNER','SUPER_ADMIN','PUBLIC'].map(role=>request('/admin/agent/rules/'+role,superadmin,'PUT',{rules:DEFAULT_AGENT_RULES[role]+'\nFixture rule '+role})));
   const saved=(await request('/admin/agent/rules',superadmin)).body.rules;for(const role of Object.keys(saved))assert.ok(saved[role].includes('Fixture rule '+role));
   assert.equal((await request('/admin/agent/rules/SUPER_ADMIN',superadmin,'PUT',{rules:'key '+db.openAiApiKey})).status,422);
   assert.equal((await request('/admin/agent/rules/AD_PARTNER',superadmin,'PUT',{rules:'wrong'})).status,400);
@@ -93,7 +93,7 @@ try{
   assert.equal((await pg.query('SELECT count(*)::int AS total FROM audit_logs')).rows[0].total,1,'a concurrent runtime snapshot must not erase independent session audit rows');
   const legacy={SUPER_ADMIN:'Legacy super rule',ADMIN:'Legacy admin rule',CRAFTSMAN:'Legacy craftsman rule'};
   await pg.query("UPDATE server_secrets SET secret_value=jsonb_set(secret_value,'{agentRoleRules}',$1::jsonb)",[JSON.stringify(legacy)]);
-  const upgraded=await storage.loadAgentRoleRules();for(const role of Object.keys(legacy))assert.equal(upgraded[role],legacy[role]);assert.equal(upgraded.PUBLIC,DEFAULT_AGENT_RULES.PUBLIC);
+  const upgraded=await storage.loadAgentRoleRules();for(const role of Object.keys(legacy))assert.equal(upgraded[role],legacy[role]);assert.equal(upgraded.PUBLIC,DEFAULT_AGENT_RULES.PUBLIC);assert.equal(upgraded.RESTAURANT_OWNER,DEFAULT_AGENT_RULES.RESTAURANT_OWNER);
   console.log('PASS: adding PUBLIC defaults preserves all three legacy custom rule sets');
   console.log('PASS: real SQL persists role rules atomically without replacing provider configuration; session audits contain no tokens');
 }finally{storage.pool=null;await pg.close();}

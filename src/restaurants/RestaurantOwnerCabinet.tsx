@@ -1,5 +1,6 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {api} from '../api.js';
+import {AdministratorAssistant} from '../components/AdministratorAssistant.js';
 import {ManagedPhotoPicker} from '../components/ManagedPhotoPicker.js';
 import {managedPhotoMessages,uploadManagedPhoto} from '../photos/managedPhoto.js';
 import type {Language} from '../types.js';
@@ -140,6 +141,7 @@ export function RestaurantOwnerCabinet({cities,lang,onBack,onLogout}:{
         </article>)}
       </section>
       <RestaurantOwnerTop15 lang={lang} cityId={venue.cityId} active={venue.status==='ACTIVE'}/>
+      <AdministratorAssistant lang={lang} restaurantOwner/>
     </>}
   </section>;
 }

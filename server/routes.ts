@@ -3421,6 +3421,33 @@ apiRouter.put('/admin/agent/rules/:role', requireSuperAdmin, async (req,res)=>{
   catch {res.status(503).json({code:'AGENT_STORAGE_UNAVAILABLE'});}
 });
 
+// Private restaurant assistant: existing session authentication and server-owned
+// role scope, independent of public chat and craftsman support storage.
+apiRouter.post('/restaurants/me/assistant/chat',restaurantGate,requireRestaurantOwner(requireAuth),async(req:AuthRequest,res)=>{
+  res.locals.runtimeSnapshotHandled=true;
+  res.set('Cache-Control','no-store');
+  const user={...req.user!,roles:['RESTAURANT_OWNER' as const]};
+  const message=req.body?.message;
+  if(typeof message!=='string'||!message.trim()||message.length>4000)return res.status(400).json({code:'INVALID_AGENT_MESSAGE'});
+  if(!rateLimit('restaurant-assistant:'+user.id,20,10*60*1000))return res.status(429).json({code:'AGENT_RATE_LIMITED'});
+  if(agentChatsInProgress.has(user.id))return res.status(409).json({code:'AGENT_REQUEST_IN_PROGRESS'});
+  if(!db.providerConfig.ai.configured)return res.status(503).json({code:'AI_PROVIDER_NOT_CONFIGURED'});
+  agentChatsInProgress.add(user.id);
+  try {
+    const settings=await storage.loadSuperAdminAgentSettings();
+    if(!settings.enabled)return res.status(409).json({code:'AGENT_DISABLED'});
+    const rules=await storage.loadAgentRoleRules();
+    const guide=await registrationGuidance(getLang(req),user,message);
+    const snapshot=buildAgentContext(user,message);
+    const raw=await generateAIText(JSON.stringify({message:redactAgentText(message,agentSecrets()),snapshot,registrationGuidance:guide}),
+      agentInstructions('RESTAURANT_OWNER',getLang(req),filterAgentReply(rules.RESTAURANT_OWNER,user)),true,{reliableChat:true});
+    res.json({message:filterAgentReply(getPlainAgentReply(raw,parseAgentPlan(raw),getLang(req)),user).slice(0,4000),role:'RESTAURANT_OWNER'});
+  }catch(error){
+    const failure=error instanceof AIProviderError?error.failure:null;
+    res.status(failure?aiProviderFailureStatus(failure):503).json({code:failure?aiProviderFailureCode(failure):'AGENT_REQUEST_FAILED'});
+  }finally{agentChatsInProgress.delete(user.id);}
+});
+
 // A private administrative assistant, separate from the shared staff room.
 apiRouter.post('/admin/assistant/chat', requireStaffAdmin, async (req:AuthRequest,res)=>{
   res.locals.runtimeSnapshotHandled=true;
@@ -3440,7 +3467,7 @@ apiRouter.post('/admin/assistant/chat', requireStaffAdmin, async (req:AuthReques
     const secrets=agentSecrets();
     const aliases=(await storage.agentAdministratorAliases()).filter(x=>x.userId===user.id);
     const snapshot=buildAgentContext(user,message,aliases);
-    const raw=await generateAIText(JSON.stringify({message:redactAgentText(message,secrets),snapshot,registrationGuidance:await registrationGuidance(getLang(req))}),
+    const raw=await generateAIText(JSON.stringify({message:redactAgentText(message,secrets),snapshot,registrationGuidance:await registrationGuidance(getLang(req),user,message)}),
       agentInstructions('ADMIN',getLang(req),filterAgentReply(rules.ADMIN,user)),true,{reliableChat:true});
     res.json({message:(publicCraftsmanSearchReply(raw,getLang(req))??filterAgentReply(getPlainAgentReply(raw,parseAgentPlan(raw),getLang(req)),user)).slice(0,4000),role:'ADMIN'});
   }catch(error){
@@ -3538,7 +3565,7 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     const aliases = await storage.agentAdministratorAliases();
     const records = buildAgentContext(req.user!,message,aliases,staffCabinetPresence.onlineUsers(db.sessions,SESSION_TTL_MS));
     const instructions = agentInstructions('SUPER_ADMIN',isReportRequest?'ka':responseLanguage,redactAgentText(roleRules.SUPER_ADMIN,secrets));
-    const input = JSON.stringify({recentConversation:conversation,currentAdminSnapshot: snapshot,records,registrationGuidance:await registrationGuidance(responseLanguage)});
+    const input = JSON.stringify({recentConversation:conversation,currentAdminSnapshot: snapshot,records,registrationGuidance:await registrationGuidance(responseLanguage,req.user!,message)});
     const raw = await generateAIText(input,instructions,true,{reliableChat:true});
     const finalMessage = publicCraftsmanSearchReply(raw,responseLanguage)??getPlainAgentReply(raw,parseAgentPlan(raw),responseLanguage,isReportRequest);
     const safeFinalMessage = redactAgentText(finalMessage,secrets).slice(0,4000);

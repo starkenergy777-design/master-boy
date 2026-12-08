@@ -32,7 +32,7 @@ export function filterAgentReply(text: string, user: User): string {
   const allowed=new Set<string>([user.phone.replace(/\D/g,'')]);
   const allowedBanks=new Set<string>();
   for(const c of db.craftsmen.values()) {
-    if(role==='ADMIN'||c.userId===user.id)allowed.add(c.phone.replace(/\D/g,''));
+    if(role==='ADMIN'||role==='CRAFTSMAN'&&c.userId===user.id)allowed.add(c.phone.replace(/\D/g,''));
     if(role==='CRAFTSMAN'&&c.userId===user.id&&c.bankAccount)allowedBanks.add(c.bankAccount.replace(/\s|-/g,'').toUpperCase());
   }
   const privatePhones=new Set([...db.users.values()].map(x=>x.phone.replace(/\D/g,'')));
@@ -49,8 +49,8 @@ export function buildAgentContext(user: User, request: string, aliases: Array<{u
   const role = agentRole(user);
   if (!role) throw new Error('AGENT_ACCESS_DENIED');
   const superadmin = role === 'SUPER_ADMIN';
-  const ownOnly = role === 'CRAFTSMAN';
-  const allCraftsmen = [...db.craftsmen.values()].filter(c => c.status !== 'DELETED' && (!ownOnly || c.userId === user.id));
+  const ownOnly = role === 'CRAFTSMAN' || role === 'RESTAURANT_OWNER';
+  const allCraftsmen = [...db.craftsmen.values()].filter(c => role !== 'RESTAURANT_OWNER' && c.status !== 'DELETED' && (!ownOnly || c.userId === user.id));
   const needle = request.replace(/[^\d]/g,'');
   const phones=(request.match(/(?:\+?995[\s-]?)?5\d{2}(?:[\s-]?\d{2}){3}\b/g)||[]).map(value=>value.replace(/\D/g,'').slice(-9));
   const words=new Set(request.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(value=>value.length>=3));
