@@ -14,6 +14,7 @@ import { seoRouter } from './server/seo.js';
 import { reconcilePendingBogOrders } from './server/bog-checkout-flow.js';
 import { durableApiResponses, installGracefulShutdown } from './server/deployment-lifecycle.js';
 import { isDeploymentHandoff } from './server/deployment-safety.js';
+import { accessBlockGuard,accessBlockIndex,accessBlocksEnabled,pruneCraftsmanAccess } from './server/craftsman-access-blocks.js';
 import { startStaffChatRetention } from './server/staff-chat-retention.js';
 
 dotenv.config();
@@ -39,6 +40,7 @@ async function startServer() {
 
   // Body parsing middleware
   app.disable('x-powered-by');
+  app.use(accessBlockGuard());
   app.use('/api/v1/payments/bog/callback', express.raw({ type: 'application/json', limit: '128kb', inflate: false }));
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
@@ -150,10 +152,18 @@ async function startServer() {
 
   let server!: Server;
   await db.init(async () => {
+    if(accessBlocksEnabled()) await accessBlockIndex.load(storage.extensionDatabase());
     server = app.listen(PORT, HOST);
     await once(server, 'listening');
   });
   starting = false;
+  if(accessBlocksEnabled()) {
+    const prune=()=>void pruneCraftsmanAccess(storage.extensionDatabase()).catch(()=>{
+      console.warn('[MASTER_BOY] Access observation cleanup unavailable.');
+    });
+    prune();
+    setInterval(prune,6*60*60*1000).unref();
+  }
   console.log(`[MASTER_BOY] Server running on http://${HOST}:${PORT} in ${isProd ? 'production' : 'development'} mode`);
   console.log(`[MASTER_BOY] API v1 base: http://${HOST}:${PORT}/api/v1`);
   // Covers lost redirects and missed notifications without requiring a separate worker service.

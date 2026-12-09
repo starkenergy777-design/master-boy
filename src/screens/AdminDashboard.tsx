@@ -1,3 +1,4 @@
+import {CraftsmanBlockRecord} from '../components/CraftsmanBlockRecord.js';
 import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { FinancialCasesAdmin } from './FinancialCasesAdmin.js';
@@ -260,6 +261,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Modals (replaces window.prompt/confirm)
   const [craftsmanConfirmation, setCraftsmanConfirmation] = useState<{ id: string; name: string; action: 'delete' | 'block' } | null>(null);
   const [confirmationInput, setConfirmationInput] = useState('');
+  const [blockRecordId,setBlockRecordId]=useState<string|null>(null);
+  const [strictAccessBlocks,setStrictAccessBlocks]=useState(false);
   const confirmationDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = confirmationDialog.current;
@@ -283,6 +286,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const loadAllCraftsmen = async () => {
     const firstPage = await api.getAdminCraftsmen('', '', 1, 50);
+    setStrictAccessBlocks(firstPage.strictAccessBlocks===true);
     const allCraftsmen = [...(firstPage.content || [])];
     const totalPages = Number(firstPage.totalPages) || 1;
     for (let page = 2; page <= totalPages; page += 4) {
@@ -890,6 +894,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                       </div>
                       <SuperAdminCraftsmanContact lang={lang} isSuperAdmin={isSuperAdmin} phone={c.phone} bankAccount={c.bankAccount} />
+                      {isBlocked&&c.hasAccessBlock&&<button type="button" onClick={()=>setBlockRecordId(c.id)}
+                        className="mt-2 max-w-full rounded-lg border border-slate-600 px-2 py-1.5 text-xs text-slate-100">
+                        {lang==='ka'?'დაბლოკვის ჩანაწერი':lang==='ru'?'Запись о блокировке':'Block record'}
+                      </button>}
                     </div>
 
                     {renderCraftsmanActions(c.id, c.name, c.phone, isBlocked)}
@@ -1084,6 +1092,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
+      {activeTab==='craftsmen'&&blockRecordId&&<CraftsmanBlockRecord id={blockRecordId} lang={lang} onClose={()=>setBlockRecordId(null)}/>}
+
       {/* Confirm destructive craftsman actions before sending a request. */}
       {craftsmanConfirmation && (
         <dialog
@@ -1108,6 +1118,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   : lang === 'ka' ? 'ხელოსნის დაბლოკვა' : lang === 'ru' ? 'Заблокировать мастера' : 'Block craftsman'}
               </h3>
               <p className="text-xs text-slate-300 break-words">{craftsmanConfirmation.name}</p>
+              {strictAccessBlocks&&craftsmanConfirmation.action==='block'&&<p className="mt-2 text-xs text-amber-200">
+                {lang==='ka'?'დაიბლოკება ანგარიში, ნომერი, მითითებული IBAN და დაფიქსირებული IP და ბრაუზერი. იმავე IP-ზე სხვა მომხმარებლებიც შეიზღუდებიან.':
+                  lang==='ru'?'Будут заблокированы аккаунт, телефон, указанный IBAN, зарегистрированные IP и браузер. Другие пользователи с тем же IP тоже потеряют доступ.':
+                  'This blocks the account, phone, recorded IBAN, IP and browser. Other visitors sharing that IP will also be blocked.'}
+              </p>}
+
             </div>
             <div className="space-y-2 text-left">
               <label htmlFor="crm-confirm-word" className="block text-sm text-slate-200">
