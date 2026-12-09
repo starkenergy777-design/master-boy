@@ -135,6 +135,19 @@ try{
   assert.doesNotMatch(outside.body,/სატესტო ხელოსანი|TOP 15 სპეციალისტი|555222112/);
   const screenshot=await post(people[0].id,'ჯარვის ვინ არის როპ 15 ის გარეთ ხელოსანი?');
   assert.equal((await bot(screenshot.requestId)).body,outside.body);
+  // Actual follow-up from production; verify both roles through the chat API.
+  for(const [person, role] of [[people[0],'SUPER_ADMIN'],[people[1],'ADMIN']]){
+    for(const question of [
+      'ჯარვის მომაწოდე ვინ არის ტოპ 15 ის გარეთ ხელოსნები',
+      'ჯარვის, მომაწოდე ინფორმაცია, რომელი ხელოსნები არიან ტოპ 15-ის გარეთ?',
+      'ჯარვის, გვაჩვენე ტოპ 15-ის გარეთ მყოფი ხელოსნების სია',
+    ]){
+      const sent=await post(person.id,question);
+      assert.equal(sent.status,201);
+      assert.equal((await bot(jarvisReplyKey(invocation(person.id,sent,role)))).body,outside.body,question);
+    }
+  }
+
   const ordinary=await post(people[1].id,'ჯარვის, რომელი აქტიური ხელოსანი არ არის ტოპ 15-ში?');
   const active=await bot(jarvisReplyKey(invocation(people[1].id,ordinary)));
   assert.match(active.body,/ხელოსნები TOP 15-ის გარეშე \(აქტიური\): 1/);
