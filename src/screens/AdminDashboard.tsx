@@ -403,7 +403,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const renderCraftsmanActions = (craftsmanId: string, name: string, phone: string | undefined, isBlocked: boolean) => (
+  const renderCraftsmanActions = (craftsmanId: string, name: string, phone: string | undefined, isBlocked: boolean, hasFullUnblockButton = false) => (
     <div className="flex items-center gap-1.5 shrink-0">
       {phone && (
         <a
@@ -414,7 +414,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <PhoneCall className="w-3.5 h-3.5" />
         </a>
       )}
-      <button
+      {!hasFullUnblockButton && <button
         onClick={() => isBlocked ? void handleBlockUser(craftsmanId, true) : openCraftsmanConfirmation(craftsmanId, name, 'block')}
         title={isBlocked ? 'Unblock' : 'Block'}
         aria-label={isBlocked ? 'Unblock craftsman' : 'Block craftsman'}
@@ -426,7 +426,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         }`}
       >
         <Ban className="w-3.5 h-3.5" />
-      </button>
+      </button>}
       <button
         onClick={() => openCraftsmanConfirmation(craftsmanId, name, 'delete')}
         title="Delete"
@@ -887,6 +887,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               })
               .map((c) => {
                 const isBlocked = c.status === 'BLOCKED';
+                const hasFullUnblockButton = isBlocked && c.hasAccessBlock === true;
                 const sharedIp=!isBlocked&&ipWarningIds.has(c.id);
                 const top15Timer = remainingCrmTime(c.top15ExpiresAt, crmNow, crmLabels.days);
                 const listingTimer = c.listing?.status === 'ACTIVE'
@@ -932,13 +933,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           'Observed IP matches a blocked account. This does not establish identity.'}
                       </p>}
                       <SuperAdminCraftsmanContact lang={lang} isSuperAdmin={isSuperAdmin} phone={c.phone} bankAccount={c.bankAccount} />
-                      {isBlocked&&c.hasAccessBlock&&<button type="button" onClick={()=>setBlockRecordId(c.id)}
-                        className="mt-2 max-w-full rounded-lg border border-slate-600 px-2 py-1.5 text-xs text-slate-100">
-                        {lang==='ka'?'დაბლოკვის ჩანაწერი':lang==='ru'?'Запись о блокировке':'Block record'}
-                      </button>}
+                      {hasFullUnblockButton && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          <button type="button" onClick={() => setBlockRecordId(c.id)}
+                            className="max-w-full rounded-lg border border-slate-600 px-2 py-1.5 text-xs text-slate-100">
+                            {lang === 'ka' ? 'დაბლოკვის ჩანაწერი' : lang === 'ru' ? 'Запись о блокировке' : 'Block record'}
+                          </button>
+                          <button type="button" onClick={() => void handleBlockUser(c.id, true)}
+                            disabled={craftsmanActionsInProgress.has(c.id)}
+                            aria-busy={craftsmanActionsInProgress.has(c.id)}
+                            className="min-h-9 max-w-full whitespace-normal rounded-lg border border-emerald-700 bg-emerald-950/80 px-2 py-1.5 text-left text-xs font-semibold text-emerald-200 hover:bg-emerald-900 disabled:opacity-50">
+                            {lang === 'ka' ? 'ბლოკის სრულად მოხსნა' : lang === 'ru' ? 'Полностью снять блокировку' : 'Remove block completely'}
+                          </button>
+                        </div>
+                      )}
                     </div>
 
-                    {renderCraftsmanActions(c.id, c.name, c.phone, isBlocked)}
+                    {renderCraftsmanActions(c.id, c.name, c.phone, isBlocked, hasFullUnblockButton)}
                   </div>
                 );
               })}
