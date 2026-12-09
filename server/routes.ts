@@ -21,6 +21,7 @@ import { platformInformationHandler } from './platformInformation.js';
 import { storage } from './storage.js';
 import { StaffChatAccessError, StaffChatConflictError } from './staff-chat.js';
 import {invokesJarvis,staffJarvis} from './staff-jarvis.js';
+import {markStaffRead, notifyStaffChat, parseStaffPushEndpoint, parseStaffPushSubscription, registerStaffPush, staffPushKey, staffUnread} from './staff-push.js';
 import { StaffCabinetPresence } from './staff-chat-presence.js';
 import { SitePresence } from './site-presence.js';
 import { BankApiError, verifyBogCallback, verifyBogCredentials } from './bank-gateway.js';
@@ -3381,6 +3382,43 @@ apiRouter.post('/admin/staff-chat/presence', (_req, res, next) => {
   }
   res.json({ ok: true });
 });
+apiRouter.get('/admin/staff-chat/push', requireAdmin, async (req: AuthRequest,res)=>{
+  res.set('Cache-Control','no-store');
+  if(!rateLimit(`staff-push-status:${req.user!.id}`,90,60000))return res.sendStatus(429);
+  try {
+    const pool=storage.extensionDatabase();
+    const unread=await staffUnread(pool,req.user!.id);
+    if(unread===null)return res.sendStatus(403);
+    res.json({unread});
+  } catch {res.status(503).json({code:'STAFF_PUSH_UNAVAILABLE'});}
+});
+apiRouter.post('/admin/staff-chat/push/:action', requireAdmin, async (req: AuthRequest,res)=>{
+  res.locals.runtimeSnapshotHandled=true;
+  res.set('Cache-Control','no-store');
+  const action=req.params.action;
+  if(!['key','subscribe','unsubscribe','read'].includes(action))return res.sendStatus(404);
+  if(!rateLimit(`staff-push:${action}:${req.user!.id}`,action==='read'?90:12,60000))return res.sendStatus(429);
+  try{
+    const userId=req.user!.id,pool=storage.extensionDatabase();
+    if(await staffUnread(pool,userId)===null)return res.sendStatus(403);
+    if(action==='key')return res.json({key:(await staffPushKey(pool)).public_key});
+    if(action==='subscribe'){
+      const subscription=parseStaffPushSubscription(req.body?.subscription);
+      if(!subscription)return res.status(400).json({code:'INVALID_PUSH_SUBSCRIPTION'});
+      if(!await registerStaffPush(pool,userId,subscription,getLang(req)))return res.sendStatus(403);
+    }else if(action==='unsubscribe'){
+      const endpoint=parseStaffPushEndpoint(req.body?.endpoint);
+      if(!endpoint)return res.status(400).json({code:'INVALID_PUSH_SUBSCRIPTION'});
+      await pool.query('DELETE FROM masterboy_staff.push_subscriptions WHERE endpoint=$1 AND user_id=$2',[endpoint,userId]);
+    }else{
+      const id=req.body?.id;
+      if(typeof id!=='string'||!/^[1-9][0-9]{0,17}$/.test(id))return res.status(400).json({code:'INVALID_CHAT_CURSOR'});
+      await markStaffRead(pool,userId,id);
+      return res.json({unread:await staffUnread(pool,userId)});
+    }
+    res.json({ok:true});
+  }catch{res.status(503).json({code:'STAFF_PUSH_UNAVAILABLE'});}
+});
 apiRouter.get('/admin/staff-chat', requireAdmin, async (req: AuthRequest, res) => {
   res.set('Cache-Control', 'no-store');
   const { after, before } = req.query;
@@ -3402,8 +3440,12 @@ apiRouter.post('/admin/staff-chat', requireAdmin, async (req: AuthRequest, res) 
   }
   if (!rateLimit(`staff-chat:${req.user!.id}`, 30, 60 * 1000)) return res.status(429).json({ code: 'STAFF_CHAT_RATE_LIMIT' });
   try {
-    const saved=await storage.writeStaffChat(req.user!.id,body.trim(),requestId);
+    const {createdNew,...saved}=await storage.writeStaffChat(req.user!.id,body.trim(),requestId);
     res.status(201).json(saved);
+    if(createdNew) {
+      void Promise.resolve().then(()=>notifyStaffChat(storage.extensionDatabase(),req.user!.id,saved.id))
+        .catch(()=>console.warn('[MASTER_BOY] Staff chat push unavailable.'));
+    }
     if(invokesJarvis(saved.body)) {
       // The stored sender was assigned from the persisted account, not the request body.
       const actorRole=saved.senderName==='Master boy'?'SUPER_ADMIN':'ADMIN';

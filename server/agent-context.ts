@@ -45,17 +45,20 @@ export function filterAgentReply(text: string, user: User): string {
     .replace(/\b(?!GE)[A-Z]{2}\d{2}(?:[\s-]?[A-Z0-9]){11,30}\b/gi,'[hidden]');
 }
 
-export function buildAgentContext(user: User, request: string, aliases: Array<{userId:string;code:string}> = [], onlineUsers: ReadonlySet<string> = new Set(), now=Date.now()) {
+export function buildAgentContext(user: User, request: string, aliases: Array<{userId:string;code:string}> = [], onlineUsers: ReadonlySet<string> = new Set(), now=Date.now(), craftsmanView?: {
+  include: (craftsman: import('./types.js').Craftsman) => boolean;
+  ignoreNameWords: ReadonlySet<string>;
+}) {
   const role = agentRole(user);
   if (!role) throw new Error('AGENT_ACCESS_DENIED');
   const superadmin = role === 'SUPER_ADMIN';
   const ownOnly = role === 'CRAFTSMAN' || role === 'RESTAURANT_OWNER';
-  const allCraftsmen = [...db.craftsmen.values()].filter(c => role !== 'RESTAURANT_OWNER' && c.status !== 'DELETED' && (!ownOnly || c.userId === user.id));
+  const allCraftsmen = [...db.craftsmen.values()].filter(c => role !== 'RESTAURANT_OWNER' && c.status !== 'DELETED' && (!ownOnly || c.userId === user.id) && (!craftsmanView || craftsmanView.include(c)));
   const needle = request.replace(/[^\d]/g,'');
   const phones=(request.match(/(?:\+?995[\s-]?)?5\d{2}(?:[\s-]?\d{2}){3}\b/g)||[]).map(value=>value.replace(/\D/g,'').slice(-9));
   const words=new Set(request.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(value=>value.length>=3));
   const matches = allCraftsmen.filter(c => (needle.length >= 6 && c.phone.replace(/\D/g,'').includes(needle)) || phones.includes(c.phone.replace(/\D/g,'').slice(-9)) ||
-    c.name.trim().toLocaleLowerCase().split(/\s+/).some(word=>word.length>=3&&words.has(word)) || request.includes(c.id));
+    c.name.trim().toLocaleLowerCase().split(/\s+/).some(word=>word.length>=3&&words.has(word)&&!craftsmanView?.ignoreNameWords.has(word)) || request.includes(c.id));
   const selected = matches.length ? matches : allCraftsmen;
   const ids = new Set(selected.map(c => c.id));
   const page = Math.min(10000,Math.max(1,Number(request.match(/(?:page|გვერდი|страниц[аыу]?)\s*[:#]?\s*(\d+)/i)?.[1] || 1)));

@@ -1,3 +1,4 @@
+import {disableStaffPush, staffChatOpenedFromPush} from './staffChatPush.js';
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { AndroidFrame } from './components/AndroidFrame.js';
 import { TopAppBar } from './components/TopAppBar.js';
@@ -231,6 +232,24 @@ export default function App() {
     checkSession();
   }, []);
 
+  useEffect(() => {
+    const openStaffChat=()=>{
+      if(!currentUser || !currentUser.roles.some(role=>role==='ADMIN'||role==='SUPER_ADMIN'))return;
+      setActiveScreen(currentUser.roles.includes('SUPER_ADMIN')?'superadmin':'admin');
+      setCurrentTab('craftsman');
+      window.dispatchEvent(new Event('masterboy-open-staff-chat'));
+    };
+    const onPushClick=(event: MessageEvent)=>{
+      if(event.data?.type!=='masterboy-open-staff-chat')return;
+      const url=new URL(location.href);url.searchParams.set('open','staff-chat');
+      window.history.replaceState(window.history.state,'',url);
+      openStaffChat();
+    };
+    if(staffChatOpenedFromPush())openStaffChat();
+    navigator.serviceWorker?.addEventListener('message',onPushClick);
+    return ()=>navigator.serviceWorker?.removeEventListener('message',onPushClick);
+  }, [currentUser]);
+
   const handleLanguageChange = (newLang: Language) => {
     setLang(newLang);
     api.setLanguage(newLang);
@@ -311,6 +330,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    if(currentUser?.roles.some(role=>role==='ADMIN'||role==='SUPER_ADMIN'))await disableStaffPush().catch(()=>{});
     try {
       await api.logout();
     } catch (e) {

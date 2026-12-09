@@ -94,7 +94,7 @@ export async function recordStaffCabinetVisit(database: Pool, userId: string): P
        WHERE activity.last_seen_at < EXCLUDED.last_seen_at - interval '10 seconds'`, [userId]);
 }
 
-export async function writeStaffChat(database: Pool, userId: string, body: string, requestId: string): Promise<StaffChatMessage & StaffChatWindow> {
+export async function writeStaffChat(database: Pool, userId: string, body: string, requestId: string): Promise<StaffChatMessage & StaffChatWindow & {createdNew:boolean}> {
   const client = await database.connect();
   try {
     await client.query('BEGIN');
@@ -109,7 +109,7 @@ export async function writeStaffChat(database: Pool, userId: string, body: strin
       [senderName, requestId])).rows[0];
     if (!row || row.body !== body) throw new StaffChatConflictError();
     await client.query('COMMIT');
-    return { ...message(row), ...window };
+    return { ...message(row), ...window, createdNew: !!inserted.rows[0] };
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }
