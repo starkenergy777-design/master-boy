@@ -13,6 +13,10 @@ const craftsman={id:'private-craftsman',userId:'CRAFTSMAN',name:'Private contact
 db.craftsmen.set(craftsman.id,craftsman);
 db.craftsmanListings.set(craftsman.id,{id:'listing',craftsmanId:craftsman.id,cityId:craftsman.cityId,professionId:craftsman.professionId,status:'ACTIVE',startsAt:now,expiresAt:new Date(Date.now()+180*86400000).toISOString(),createdAt:now,updatedAt:now});
 db.top15Memberships.set('membership',{id:'membership',craftsmanId:craftsman.id,cityId:craftsman.cityId,professionId:craftsman.professionId,status:'ACTIVE',startsAt:now,expiresAt:new Date(Date.now()+30*86400000).toISOString()});
+const standard={...craftsman,id:'standard-fixture',name:'Standard listing fixture',phone:'+995555000029'};
+db.craftsmen.set(standard.id,standard);
+db.craftsmanListings.set(standard.id,{...db.craftsmanListings.get(craftsman.id),id:'standard-listing',craftsmanId:standard.id});
+db.top15Memberships.set('expired-fixture',{...db.top15Memberships.get('membership'),id:'expired-fixture',craftsmanId:standard.id,expiresAt:new Date(Date.now()-1000).toISOString()});
 const app=express();app.use(express.json());app.use('/api/v1',apiRouter);
 const server=app.listen(0,'127.0.0.1');await once(server,'listening');
 const origin=`http://127.0.0.1:${server.address().port}/api/v1`;
@@ -27,13 +31,22 @@ try{
     const record=path.endsWith('members')?superadmin.data[0]:superadmin.data.content[0];
     assert.equal(record.phone,phone);assert.equal(record.bankAccount,bank);
     if(!path.endsWith('members'))assert.equal(superadmin.data.data[0].bankAccount,bank);
+    else assert.deepEqual(superadmin.data.map(member=>member.craftsmanId),[craftsman.id]);
     const staff=await request(path,'ADMIN','GET',{'X-Role':'SUPER_ADMIN'});assert.equal(staff.status,200);
     assert.ok(!JSON.stringify(staff.data).includes(bank));
     const staffRecord=path.endsWith('members')?staff.data[0]:staff.data.content[0];
     assert.equal('bankAccount' in staffRecord,false);
     if(path.endsWith('members'))assert.equal('phone' in staffRecord,false);
+    else for(const {data} of [superadmin,staff]){
+      const featured=data.content.find(row=>row.id===craftsman.id);
+      const ordinary=data.content.find(row=>row.id===standard.id);
+      assert.equal(featured.top15ExpiresAt,db.top15Memberships.get('membership').expiresAt);
+      assert.equal(ordinary.top15ExpiresAt,null);
+      assert.equal(ordinary.listing.expiresAt,db.craftsmanListings.get(standard.id).expiresAt);
+    }
     for(const role of [undefined,'CRAFTSMAN','AD_PARTNER'])assert.equal((await request(path,role)).status,role?403:401);
   }
+  db.craftsmen.delete(standard.id);db.craftsmanListings.delete(standard.id);db.top15Memberships.delete('expired-fixture');
   for(const role of ['SUPER_ADMIN','ADMIN']){
     for(const action of ['block','block','unblock','unblock']){
       const result=await request('/admin/craftsmen/'+craftsman.id+'/'+action,role,'PUT');assert.equal(result.status,200);
