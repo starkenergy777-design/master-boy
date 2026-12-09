@@ -651,6 +651,25 @@ export class StorageService {
     return next;
   }
 
+  async moderateCraftsmanAccess(
+    userId:string, craftsmanIds:string[], status:'BLOCKED'|'ACTIVE', audit:AdminAuditLog,
+    writeCase:(client:PoolClient)=>Promise<void>, onSaved:()=>void,
+  ):Promise<void> {
+    if(!this.pool)throw new Error('Database is required for access moderation.');
+    return this.commitCraftsmanAction(async client=>{
+      const user=await client.query(`UPDATE public.users SET status=$2::public.user_status,updated_at=now()
+        WHERE id=$1 AND status<>'DELETED' AND 'CRAFTSMAN'=ANY(roles)
+          AND NOT(roles && ARRAY['ADMIN','SUPER_ADMIN']::public.user_role[]) RETURNING id`,[userId,status]);
+      if(user.rowCount!==1)throw new Error('Craftsman account no longer eligible for access moderation.');
+      await client.query(`UPDATE public.craftsmen SET status=$3::public.craftsman_status
+        WHERE user_id=$1 AND id=ANY($2::text[]) AND status NOT IN ('DELETED','PURGED')`,[userId,craftsmanIds,status]);
+      await writeCase(client);
+      await client.query(`INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,created_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7)`,[audit.id,audit.actorType,audit.actorId,audit.action,audit.targetType,audit.targetId,audit.createdAt]);
+    },onSaved);
+  }
+
+
   async readTop15OfferData<T>(read: (sql: Pool) => Promise<T>, unavailable: T): Promise<T> {
     if (!this.pool && process.env.NODE_ENV !== 'production') return unavailable;
     return read(this.db());

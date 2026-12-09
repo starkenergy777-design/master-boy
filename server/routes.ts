@@ -1,4 +1,5 @@
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
+import {accessBlocksEnabled,accessBlockIndex,activeSharedIpProfiles,denyBlockedAccess,getBlockReport,isWatchedCraftsmanConnection,observeWatchedCraftsmanAccess,recordCraftsmanAccess,releaseBlockCase,saveBlockCase,type AccessBlockMode} from './craftsman-access-blocks.js';
 import {canonicalRestaurantPhone,restaurantOwnerRouter,restaurantGate,requireRestaurantOwner} from './restaurants/http.js';
 import {getOwnedRestaurant} from './restaurants/owner.js';
 import {mountRestaurantTop15OwnerRoutes} from './restaurants/top15-routes.js';
@@ -279,8 +280,21 @@ function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
   if (user.status === 'BLOCKED') {
     return res.status(403).json({ code: 'USER_BLOCKED', message: 'Account blocked by administrator' });
   }
+  if(linkedCraftsmanBlocked(user))return denyBlockedAccess(res);
   req.user = user;
   req.sessionToken = token;
+  if(accessBlocksEnabled()&&accessBlockIndex.hasCases()&&user.roles.includes('CRAFTSMAN')&&
+    !user.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN')&&isWatchedCraftsmanConnection(req)) {
+    void Promise.resolve().then(()=>observeWatchedCraftsmanAccess(storage.extensionDatabase(),req,res,user.id))
+      .catch(()=>{console.warn('[MASTER_BOY] Shared-IP observation unavailable.');})
+      .then(()=>{
+        if(db.sessions.get(token)?.userId!==user.id||user.status!=='ACTIVE'||linkedCraftsmanBlocked(user)) {
+          denyBlockedAccess(res);return;
+        }
+        next();
+      });
+    return;
+  }
   next();
 }
 
@@ -735,6 +749,18 @@ async function buildSuperAdminAgentAuditSnapshot() {
   };
 }
 
+function linkedCraftsmanBlocked(user:User):boolean {
+  return accessBlocksEnabled() && accessBlockIndex.hasCases() && user.roles.includes('CRAFTSMAN') && !user.roles.some(role=>role==='ADMIN'||role==='SUPER_ADMIN')
+    && (accessBlockIndex.matchesPhone(user.phone) || [...db.craftsmen.values()].some(c=>c.userId===user.id
+      && c.status!=='DELETED' && c.status!=='PURGED' && (accessBlockIndex.matchesPhone(c.phone)||accessBlockIndex.matchesBank(c.bankAccount))));
+}
+
+async function observeVerifiedCraftsman(req:Request,res:Response,user:User) {
+  if(!accessBlocksEnabled()||!user.roles.includes('CRAFTSMAN')||user.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN'))return;
+  try{await recordCraftsmanAccess(storage.extensionDatabase(),req,res,user.id);}
+  catch{console.warn('[MASTER_BOY] Verified access observation unavailable.');}
+}
+
 function requireCraftsman(req: AuthRequest, res: Response, next: NextFunction) {
   requireAuth(req, res, () => {
     if (!req.user?.roles.includes('CRAFTSMAN')) {
@@ -1115,7 +1141,7 @@ apiRouter.post('/auth/otp/request', (req, res) => {
 });
 
 // POST /auth/otp/verify
-apiRouter.post('/auth/otp/verify', (req, res) => {
+apiRouter.post('/auth/otp/verify', async (req, res) => {
   // OTP challenges and sessions are transient; this route never creates users.
   res.locals.runtimeSnapshotHandled = true;
   const { challengeId, code } = req.body;
@@ -1152,11 +1178,13 @@ apiRouter.post('/auth/otp/verify', (req, res) => {
     });
   }
 
-  if (user.status !== 'ACTIVE') {
+  if (user.status !== 'ACTIVE' || linkedCraftsmanBlocked(user)) {
     return res.status(403).json({ code: 'ACCOUNT_NOT_ACTIVE', message: 'Account is not active' });
   }
 
   const sessionToken = `mb_sess_${crypto.randomBytes(24).toString('hex')}`;
+  await observeVerifiedCraftsman(req,res,user);
+  if(user.status!=='ACTIVE'||linkedCraftsmanBlocked(user))return denyBlockedAccess(res);
   db.sessions.set(sessionToken, { userId: user.id, createdAt: Date.now() });
 
   res.json({
@@ -1171,7 +1199,7 @@ apiRouter.post('/auth/otp/verify', (req, res) => {
 });
 
 // POST /auth/password/login (§16.1 bootstrap & Craftsman/Admin Phone+Password, also /auth/login and /auth/phone/login)
-apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], (req, res) => {
+apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], async (req, res) => {
   // Sessions and login rate limits are in-memory state, outside runtime snapshots.
   // Bootstrap below creates an account/audit record and still requires a save.
   res.locals.runtimeSnapshotHandled = true;
@@ -1250,12 +1278,14 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], (re
   // Verify against a dummy hash for unknown, blocked, and deleted accounts too,
   // so the public login endpoint does not reveal which phone numbers exist.
   const isPasswordValid = verifyPassword(password, foundUser?.password || DUMMY_LOGIN_PASSWORD_HASH);
-  if (!foundUser || foundUser.status !== 'ACTIVE' || !isPasswordValid) {
+  if (!foundUser || foundUser.status !== 'ACTIVE' || !isPasswordValid || linkedCraftsmanBlocked(foundUser)) {
     return res.status(401).json(INVALID_LOGIN_RESPONSE);
   }
 
   {
       const sessionToken = `mb_sess_${crypto.randomBytes(24).toString('hex')}`;
+      await observeVerifiedCraftsman(req,res,foundUser);
+      if(foundUser.status!=='ACTIVE'||linkedCraftsmanBlocked(foundUser))return res.status(401).json(INVALID_LOGIN_RESPONSE);
       db.sessions.set(sessionToken, { userId: foundUser.id, createdAt: Date.now() });
       recordAgentSession(foundUser, 'STAFF_LOGIN');
 
@@ -1334,6 +1364,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
   }
 
   const normalizedBankAccount = typeof bankAccount === 'string' ? bankAccount.trim() : '';
+  if(accessBlocksEnabled()&&(accessBlockIndex.matchesPhone(normalizedPhone)||accessBlockIndex.matchesBank(normalizedBankAccount)))return denyBlockedAccess(res);
   if (normalizedBankAccount.length > 64) {
     return res.status(422).json({ code: 'INVALID_BANK_ACCOUNT', message: 'საბანკო ანგარიშის ნომერი ზედმეტად გრძელია.' });
   }
@@ -1524,6 +1555,8 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
 
   // Issue session token
   const sessionToken = `mb_sess_${crypto.randomBytes(24).toString('hex')}`;
+  await observeVerifiedCraftsman(req,res,user);
+  if(user.status!=='ACTIVE'||linkedCraftsmanBlocked(user))return denyBlockedAccess(res);
   db.sessions.set(sessionToken, { userId: user.id, createdAt: Date.now() });
 
   res.status(201).json({
@@ -1648,6 +1681,7 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
   }
 
   const bankAccount = typeof data.bankAccount === 'string' ? data.bankAccount.trim() : '';
+  if(accessBlocksEnabled()&&accessBlockIndex.matchesBank(bankAccount))return denyBlockedAccess(res);
 
   const incomingPhotos = data.photos === undefined ? (data.photoUrl ? [data.photoUrl] : []) : data.photos;
   if (!Array.isArray(incomingPhotos)) {
@@ -1833,6 +1867,7 @@ apiRouter.put(['/craftsmen/me', '/craftsman/profile', '/craftsman/phone-visibili
   }
 
   const { name, description, workingHours, phoneVisible, isPhoneHidden, bankAccount } = req.body;
+  if(accessBlocksEnabled()&&accessBlockIndex.matchesBank(bankAccount))return denyBlockedAccess(res);
 
   const patch = {
     ...(name !== undefined ? { name } : {}),
@@ -2326,6 +2361,7 @@ apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res)
     const bankAccount = typeof req.body.bankAccount === 'string'
       ? req.body.bankAccount.toUpperCase().replace(/\s/g, '')
       : '';
+    if(accessBlocksEnabled()&&accessBlockIndex.matchesBank(bankAccount))return denyBlockedAccess(res);
     if (!bankAccount || bankAccount.length > 64) {
       return res.status(422).json({ code: 'BANK_ACCOUNT_REQUIRED', message: 'ფასიანი Top 15-ისთვის მიუთითეთ საბანკო ანგარიშის ნომერი (IBAN).' });
     }
@@ -2882,6 +2918,15 @@ apiRouter.post(['/support/messages', '/support/chat'], requireCraftsman, async (
 // 6.4 & 6.5 ADMIN+ ENDPOINTS
 // ==========================================
 
+// Website access is not changed by this warning; the CRM receives IDs only.
+apiRouter.get('/admin/craftsmen/access-block-warnings',requireAdmin,async(req:AuthRequest,res)=>{
+  res.set('Cache-Control','private, no-store').set('X-Robots-Tag','noindex');
+  if(!accessBlocksEnabled())return res.status(404).json({code:'NOT_FOUND'});
+  if(!rateLimit('craftsman-block-warnings:'+req.user!.id,20,60_000))return res.status(429).json({code:'TOO_MANY_ATTEMPTS'});
+  try{return res.json({profileIds:await activeSharedIpProfiles(storage.extensionDatabase())});}
+  catch{return res.status(503).json({code:'BLOCK_WARNINGS_UNAVAILABLE'});}
+});
+
 // GET /admin/craftsmen?query=&status=&page= (§6.5)
 apiRouter.get('/admin/craftsmen', requireAdmin, (req: AuthRequest, res) => {
   db.runListingWorkers();
@@ -2923,6 +2968,7 @@ apiRouter.get('/admin/craftsmen', requireAdmin, (req: AuthRequest, res) => {
   const paginatedCraftsmen = list.slice(offset, offset + size).map(craftsman => ({
     ...safeAdminCraftsman(craftsman, req.user),
     top15ExpiresAt: top15ExpiresByCraftsman.get(craftsman.id) ?? null,
+    ...(accessBlocksEnabled()&&accessBlockIndex.containsUser(craftsman.userId)?{hasAccessBlock:true}:{}),
   }));
   res.json({
     content: paginatedCraftsmen,
@@ -2930,6 +2976,7 @@ apiRouter.get('/admin/craftsmen', requireAdmin, (req: AuthRequest, res) => {
     page,
     size,
     totalElements: list.length,
+    ...(accessBlocksEnabled()?{strictAccessBlocks:true}:{}),
     totalPages: Math.ceil(list.length / size),
   });
 });
@@ -3039,8 +3086,24 @@ apiRouter.get('/admin/users', requireAdmin, (req, res) => {
   });
 });
 
+// All moderation endpoints for the same account are serialized so a second
+// administrator cannot release or delete the case while its block is committing.
+const accountModeration=new Map<string,Promise<void>>();
+function serializedAccountAction(handler:(req:AuthRequest,res:Response)=>Promise<unknown>) {
+  return async(req:AuthRequest,res:Response)=>{
+    const id=db.craftsmen.get(req.params.id)?.userId??req.params.id;
+    const previous=accountModeration.get(id)??Promise.resolve();
+    let release!:()=>void;
+    const current=new Promise<void>(resolve=>{release=resolve;});
+    accountModeration.set(id,current);
+    await previous;
+    try{return await handler(req,res);}
+    finally{release();if(accountModeration.get(id)===current)accountModeration.delete(id);}
+  };
+}
+
 // PUT /admin/users/:id/block & /admin/craftsmen/:id/block
-apiRouter.put(['/admin/users/:id/block', '/admin/craftsmen/:id/block'], requireAdmin, async (req: AuthRequest, res) => {
+apiRouter.put(['/admin/users/:id/block', '/admin/craftsmen/:id/block'], requireAdmin, serializedAccountAction(async (req, res) => {
   let user = db.users.get(req.params.id);
   let craftsman = db.craftsmen.get(req.params.id);
 
@@ -3062,12 +3125,6 @@ apiRouter.put(['/admin/users/:id/block', '/admin/craftsmen/:id/block'], requireA
     return res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman, req.user) });
   }
 
-  const previousUserStatus = user?.status;
-  const previousCraftsmanStatuses = relatedCraftsmen.map(item => ({ item, status: item.status }));
-  if (user) user.status = 'BLOCKED';
-  for (const item of relatedCraftsmen) item.status = 'BLOCKED';
-  if (user) revokeUserSessions(user.id);
-
   const auditEntry = {
     id: `audit-${crypto.randomUUID()}`,
     actorType: 'USER' as const,
@@ -3077,6 +3134,36 @@ apiRouter.put(['/admin/users/:id/block', '/admin/craftsmen/:id/block'], requireA
     targetId: user ? user.id : craftsman!.id,
     createdAt: new Date().toISOString(),
   };
+
+  const target=accessBlocksEnabled()&&user?.roles.includes('CRAFTSMAN')&&!user.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN')?user:null;
+  if(target){
+    res.locals.runtimeSnapshotHandled=true;
+    const rawMode:unknown=req.body?.mode;
+    if(rawMode!==undefined&&rawMode!=='partial'&&rawMode!=='full')return res.status(422).json({code:'INVALID_ACCESS_BLOCK_MODE'});
+    const mode:AccessBlockMode=rawMode==='full'?'full':'partial';
+    try {
+      let accessCase:Awaited<ReturnType<typeof saveBlockCase>>;
+      await storage.moderateCraftsmanAccess(target.id,relatedCraftsmen.map(c=>c.id),'BLOCKED',auditEntry,async sql=>{
+        accessCase=await saveBlockCase(sql,{
+          userId:target.id,mode,blockedBy:req.user!.id,blockedAt:auditEntry.createdAt,
+          phones:[target.phone,...relatedCraftsmen.map(c=>c.phone)],bankAccounts:relatedCraftsmen.map(c=>c.bankAccount||''),
+          profiles:relatedCraftsmen.map(c=>({id:c.id,name:c.name,cityId:c.cityId,professionId:c.professionId})),
+        });
+      },()=>{
+        target.status='BLOCKED';
+        for(const item of relatedCraftsmen)item.status='BLOCKED';
+        db.auditLog.unshift(auditEntry);revokeUserSessions(target.id);
+        accessBlockIndex.set(accessCase);
+      });
+    } catch { return res.status(503).json({code:'ADMIN_MUTATION_NOT_PERSISTED'}); }
+    return res.json({success:true,user:safeUser(target),craftsman:safeAdminCraftsman(craftsman,req.user)});
+  }
+
+  const previousUserStatus = user?.status;
+  const previousCraftsmanStatuses = relatedCraftsmen.map(item => ({ item, status: item.status }));
+  if (user) user.status = 'BLOCKED';
+  for (const item of relatedCraftsmen) item.status = 'BLOCKED';
+  if (user) revokeUserSessions(user.id);
   db.auditLog.unshift(auditEntry);
   if (!await persistAdminMutation(res, () => {
     if (user && previousUserStatus) user.status = previousUserStatus;
@@ -3086,10 +3173,10 @@ apiRouter.put(['/admin/users/:id/block', '/admin/craftsmen/:id/block'], requireA
   })) return;
 
   res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman, req.user) });
-});
+}));
 
 // PUT /admin/users/:id/unblock & /admin/craftsmen/:id/unblock
-apiRouter.put(['/admin/users/:id/unblock', '/admin/craftsmen/:id/unblock'], requireAdmin, async (req: AuthRequest, res) => {
+apiRouter.put(['/admin/users/:id/unblock', '/admin/craftsmen/:id/unblock'], requireAdmin, serializedAccountAction(async (req, res) => {
   let user = db.users.get(req.params.id);
   let craftsman = db.craftsmen.get(req.params.id);
 
@@ -3112,11 +3199,6 @@ apiRouter.put(['/admin/users/:id/unblock', '/admin/craftsmen/:id/unblock'], requ
     return res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman, req.user) });
   }
 
-  const previousUserStatus = user?.status;
-  const previousCraftsmanStatuses = relatedCraftsmen.map(item => ({ item, status: item.status }));
-  if (user) user.status = 'ACTIVE';
-  for (const item of relatedCraftsmen) item.status = 'ACTIVE';
-
   const auditEntry = {
     id: `audit-${crypto.randomUUID()}`,
     actorType: 'USER' as const,
@@ -3126,6 +3208,26 @@ apiRouter.put(['/admin/users/:id/unblock', '/admin/craftsmen/:id/unblock'], requ
     targetId: user ? user.id : craftsman!.id,
     createdAt: new Date().toISOString(),
   };
+
+  const target=user&&accessBlocksEnabled()&&accessBlockIndex.containsUser(user.id)?user:null;
+  if(target){
+    res.locals.runtimeSnapshotHandled=true;
+    try {
+      await storage.moderateCraftsmanAccess(target.id,relatedCraftsmen.map(c=>c.id),'ACTIVE',auditEntry,
+        sql=>releaseBlockCase(sql,target.id),()=>{
+          target.status='ACTIVE';
+          for(const item of relatedCraftsmen)item.status='ACTIVE';
+          db.auditLog.unshift(auditEntry);
+          accessBlockIndex.remove(target.id);
+        });
+    } catch { return res.status(503).json({code:'ADMIN_MUTATION_NOT_PERSISTED'}); }
+    return res.json({success:true,user:safeUser(target),craftsman:safeAdminCraftsman(craftsman,req.user)});
+  }
+
+  const previousUserStatus = user?.status;
+  const previousCraftsmanStatuses = relatedCraftsmen.map(item => ({ item, status: item.status }));
+  if (user) user.status = 'ACTIVE';
+  for (const item of relatedCraftsmen) item.status = 'ACTIVE';
   db.auditLog.unshift(auditEntry);
   if (!await persistAdminMutation(res, () => {
     if (user && previousUserStatus) user.status = previousUserStatus;
@@ -3135,6 +3237,20 @@ apiRouter.put(['/admin/users/:id/unblock', '/admin/craftsmen/:id/unblock'], requ
   })) return;
 
   res.json({ success: true, user: user ? safeUser(user) : null, craftsman: safeAdminCraftsman(craftsman, req.user) });
+}));
+
+apiRouter.post('/admin/craftsmen/:id/access-block/:action',requireAdmin,async(req:AuthRequest,res)=>{
+  res.locals.runtimeSnapshotHandled=true;
+  res.set('Cache-Control','private, no-store').set('X-Robots-Tag','noindex');
+  const action=req.params.action==='view'?'VIEW':req.params.action==='export'?'EXPORT':null;
+  if(!accessBlocksEnabled()||!action)return res.status(404).json({code:'NOT_FOUND'});
+  if(!rateLimit('craftsman-block-report:'+req.user!.id,30,60_000))return res.status(429).json({code:'TOO_MANY_ATTEMPTS'});
+  try {
+    const report=await getBlockReport(storage.extensionDatabase(),req.params.id,req.user!.id,action);
+    if(!report)return res.status(404).json({code:'BLOCK_RECORD_NOT_FOUND'});
+    if(action==='EXPORT')res.attachment('master-boy-block-'+report.caseId+'.json');
+    return res.json(report);
+  } catch { return res.status(503).json({code:'BLOCK_RECORD_UNAVAILABLE'}); }
 });
 
 // DELETE /admin/craftsmen/:id & /admin/users/:id
@@ -3188,6 +3304,7 @@ async function deleteManagedAccount(req: AuthRequest, res: Response) {
       await storage.deleteCraftsmanAccount([...craftsmanIds], [...userIds], auditEntry, hasPendingPayment, () => {
         // Publish only after commit, inside the same queue as runtime snapshots.
         db.forgetDeletedAccount(craftsmanIds, userIds);
+        for(const id of userIds)accessBlockIndex.remove(id);
         db.auditLog.unshift(auditEntry);
       });
     } catch (error: any) {
@@ -3210,7 +3327,7 @@ async function deleteManagedAccount(req: AuthRequest, res: Response) {
 
   res.json({ success: true, deletedFromDatabase: isCraftsmanAccount || isAdminAccount });
 }
-apiRouter.delete(['/admin/craftsmen/:id', '/admin/users/:id'], requireAdmin, deleteManagedAccount);
+apiRouter.delete(['/admin/craftsmen/:id', '/admin/users/:id'], requireAdmin, serializedAccountAction(deleteManagedAccount));
 
 // GET /admin/top15/prices & /admin/prices
 apiRouter.get('/admin/top15/offers', requireSuperAdmin, async (_req, res) => {
