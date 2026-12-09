@@ -297,7 +297,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     dialog.showModal();
     return () => dialog.close();
   }, [craftsmanConfirmation]);
-  const confirmationWord = craftsmanConfirmation?.action === 'block' ? 'დაბლოკვა' : 'წაშლა';
+  const deleteConfirmationWord = 'წაშლა';
+  const requiresTypedConfirmation = craftsmanConfirmation?.action === 'delete';
+  const confirmationInputInvalid = requiresTypedConfirmation && confirmationInput.trim() !== deleteConfirmationWord;
   const confirmationBusy = deletingCraftsman || (craftsmanConfirmation !== null && craftsmanActionsInProgress.has(craftsmanConfirmation.id));
   const openCraftsmanConfirmation = (id: string, name: string, action: 'delete' | 'block') => {
     setConfirmationInput('');
@@ -379,7 +381,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const confirmCraftsmanAction = async () => {
-    if (!craftsmanConfirmation || confirmationBusy || confirmationInput.trim() !== confirmationWord) return;
+    if (!craftsmanConfirmation || confirmationBusy || confirmationInputInvalid) return;
     const { id, action } = craftsmanConfirmation;
     if (action === 'block') {
       setCraftsmanConfirmation(null);
@@ -1169,13 +1171,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <p className="text-xs text-slate-300 break-words">{craftsmanConfirmation.name}</p>
             </div>
             {strictAccessBlocks&&craftsmanConfirmation.action==='block'&&
-              <CraftsmanBlockModeOptions lang={lang} mode={blockMode} onChange={mode=>{
-                if(mode!==blockMode){setBlockMode(mode);setConfirmationInput('');}
-              }} disabled={confirmationBusy}/>}
-            <div className="space-y-2 text-left">
+              <CraftsmanBlockModeOptions lang={lang} mode={blockMode} onChange={setBlockMode} disabled={confirmationBusy}/>}
+            {requiresTypedConfirmation && <div className="space-y-2 text-left">
               <label htmlFor="crm-confirm-word" className="block text-sm text-slate-200">
                 {lang === 'ka' ? 'დასადასტურებლად ჩაწერეთ:' : lang === 'ru' ? 'Для подтверждения введите:' : 'To confirm, type:'}
-                {' '}<strong lang="ka">{confirmationWord}</strong>
+                {' '}<strong lang="ka">{deleteConfirmationWord}</strong>
               </label>
               <input
                 id="crm-confirm-word"
@@ -1189,14 +1189,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onChange={event => setConfirmationInput(event.target.value)}
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white"
               />
-            </div>
+            </div>}
             <div className="pt-2 flex gap-2">
               <button type="button" onClick={() => setCraftsmanConfirmation(null)} disabled={confirmationBusy}
                 className="flex-1 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-50">
                 {lang === 'ka' ? 'გაუქმება' : lang === 'ru' ? 'Отмена' : 'Cancel'}
               </button>
               <button type="button" onClick={confirmCraftsmanAction}
-                disabled={confirmationBusy || confirmationInput.trim() !== confirmationWord}
+                disabled={confirmationBusy || confirmationInputInvalid}
                 className="flex-1 py-2.5 rounded-xl text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">
                 {confirmationBusy ? '…' : lang === 'ka' ? 'დადასტურება' : lang === 'ru' ? 'Подтвердить' : 'Confirm'}
               </button>
