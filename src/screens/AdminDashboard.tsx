@@ -1,5 +1,5 @@
 import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i18n.js';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FinancialCasesAdmin } from './FinancialCasesAdmin.js';
 import { SuperAdminCraftsmanContact } from '../components/SuperAdminCraftsmanContact.js';
 import {AdministratorAssistant} from '../components/AdministratorAssistant.js';
@@ -245,9 +245,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // CRM Filters
   const [crmSearch, setCrmSearch] = useState('');
-  const [crmStatusFilter, setCrmStatusFilter] = useState<'ALL' | 'ACTIVE' | 'UNPAID_DRAFT' | 'BLOCKED'>('ALL');
+  const [crmStatusFilter, setCrmStatusFilter] = useState<'ALL' | 'ACTIVE' | 'UNPAID_DRAFT' | 'BLOCKED' | 'OUTSIDE_TOP15'>('ALL');
 
-  const [crmWithoutTop15, setCrmWithoutTop15] = useState(false);
   const [crmNow, setCrmNow] = useState(Date.now);
   const crmLabels = crmPlacementText[lang];
   useEffect(() => {
@@ -259,7 +258,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, [activeTab]);
 
   // Modals (replaces window.prompt/confirm)
-  const [deleteConfirmCraftsmanId, setDeleteConfirmCraftsmanId] = useState<string | null>(null);
+  const [craftsmanConfirmation, setCraftsmanConfirmation] = useState<{ id: string; name: string; action: 'delete' | 'block' } | null>(null);
+  const [confirmationInput, setConfirmationInput] = useState('');
+  const confirmationDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = confirmationDialog.current;
+    if (!craftsmanConfirmation || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [craftsmanConfirmation]);
+  const confirmationWord = craftsmanConfirmation?.action === 'block' ? 'დაბლოკვა' : 'წაშლა';
+  const confirmationBusy = deletingCraftsman || (craftsmanConfirmation !== null && craftsmanActionsInProgress.has(craftsmanConfirmation.id));
+  const openCraftsmanConfirmation = (id: string, name: string, action: 'delete' | 'block') => {
+    setConfirmationInput('');
+    setCraftsmanConfirmation({ id, name, action });
+  };
   const [editingPrice, setEditingPrice] = useState<{
     cityId: string;
     professionId: string;
@@ -332,17 +345,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const confirmDeleteCraftsman = async () => {
-    if (!deleteConfirmCraftsmanId || deletingCraftsman) return;
+  const confirmCraftsmanAction = async () => {
+    if (!craftsmanConfirmation || confirmationBusy || confirmationInput.trim() !== confirmationWord) return;
+    const { id, action } = craftsmanConfirmation;
+    if (action === 'block') {
+      setCraftsmanConfirmation(null);
+      await handleBlockUser(id, false);
+      return;
+    }
     setErrorMsg('');
     setSuccessMsg('');
     setDeletingCraftsman(true);
     try {
-      await api.deleteCraftsman(deleteConfirmCraftsmanId);
-      setCraftsmen(current => current.filter(item => item.id !== deleteConfirmCraftsmanId));
-      setTop15Members(current => current.filter(item => item.craftsmanId !== deleteConfirmCraftsmanId));
+      await api.deleteCraftsman(id);
+      setCraftsmen(current => current.filter(item => item.id !== id));
+      setTop15Members(current => current.filter(item => item.craftsmanId !== id));
       setSuccessMsg(lang === 'ka' ? 'ხელოსანი სიიდან წაიშალა' : lang === 'ru' ? 'Мастер удалён из списка' : 'Craftsman removed from the list');
-      setDeleteConfirmCraftsmanId(null);
+      setCraftsmanConfirmation(null);
       void loadData();
     } catch (err: any) {
       setErrorMsg(err.message || (lang === 'ka' ? 'წაშლა ვერ შესრულდა' : 'Delete failed'));
@@ -351,7 +370,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const renderCraftsmanActions = (craftsmanId: string, phone: string | undefined, isBlocked: boolean) => (
+  const renderCraftsmanActions = (craftsmanId: string, name: string, phone: string | undefined, isBlocked: boolean) => (
     <div className="flex items-center gap-1.5 shrink-0">
       {phone && (
         <a
@@ -363,7 +382,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </a>
       )}
       <button
-        onClick={() => handleBlockUser(craftsmanId, isBlocked)}
+        onClick={() => isBlocked ? void handleBlockUser(craftsmanId, true) : openCraftsmanConfirmation(craftsmanId, name, 'block')}
         title={isBlocked ? 'Unblock' : 'Block'}
         aria-label={isBlocked ? 'Unblock craftsman' : 'Block craftsman'}
         disabled={craftsmanActionsInProgress.has(craftsmanId)}
@@ -376,7 +395,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <Ban className="w-3.5 h-3.5" />
       </button>
       <button
-        onClick={() => setDeleteConfirmCraftsmanId(craftsmanId)}
+        onClick={() => openCraftsmanConfirmation(craftsmanId, name, 'delete')}
         title="Delete"
         aria-label="Delete craftsman"
         disabled={deletingCraftsman || craftsmanActionsInProgress.has(craftsmanId)}
@@ -727,7 +746,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       {lang === 'ka' ? 'იწურება:' : lang === 'ru' ? 'Истекает:' : 'Expires:'} {formatLocalizedDateTime(lang, member.expiresAt)}
                     </p>
                     </div>
-                    {isSuperAdmin && renderCraftsmanActions(member.craftsmanId, member.phone, false)}
+                    {isSuperAdmin && renderCraftsmanActions(member.craftsmanId, member.craftsmanName, member.phone, false)}
                   </article>
                 ))}
               </div>
@@ -792,30 +811,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none text-[10px]">
-              <button
-                type="button"
-                aria-pressed={crmWithoutTop15}
-                onClick={() => setCrmWithoutTop15(current => !current)}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-all whitespace-nowrap ${
-                  crmWithoutTop15
-                    ? 'bg-amber-500 text-slate-950'
-                    : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                {crmLabels.outside}
-              </button>
-              {(['ALL', 'ACTIVE', 'UNPAID_DRAFT', 'BLOCKED'] as const).map((st) => (
+              {(['ALL', 'OUTSIDE_TOP15', 'ACTIVE', 'UNPAID_DRAFT', 'BLOCKED'] as const).map((st) => (
                 <button
                   key={st}
+                  type="button"
+                  data-cabinet-tab="true"
+                  aria-pressed={crmStatusFilter === st}
                   onClick={() => setCrmStatusFilter(st)}
-                  className={`px-2.5 py-1 rounded-lg font-bold transition-all whitespace-nowrap ${
-                    crmStatusFilter === st
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
-                  }`}
+                  className="px-2.5 py-1 rounded-lg font-bold transition-all whitespace-nowrap"
                 >
                   {st === 'ALL'
                     ? t.allStatuses
+                    : st === 'OUTSIDE_TOP15'
+                    ? crmLabels.outside
                     : st === 'ACTIVE'
                     ? 'აქტიური'
                     : st === 'UNPAID_DRAFT'
@@ -836,10 +844,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   c.phone?.includes(q) ||
                   c.cityId?.toLowerCase().includes(q) ||
                   c.professionId?.toLowerCase().includes(q);
-                const matchesStatus =
-                  crmStatusFilter === 'ALL' || c.status === crmStatusFilter;
-                return matchesSearch && matchesStatus
-                  && (!crmWithoutTop15 || !(Date.parse(c.top15ExpiresAt ?? '') > crmNow));
+                const matchesStatus = crmStatusFilter === 'OUTSIDE_TOP15'
+                  ? !(Date.parse(c.top15ExpiresAt ?? '') > crmNow)
+                  : crmStatusFilter === 'ALL' || c.status === crmStatusFilter;
+                return matchesSearch && matchesStatus;
               })
               .map((c) => {
                 const isBlocked = c.status === 'BLOCKED';
@@ -884,7 +892,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <SuperAdminCraftsmanContact lang={lang} isSuperAdmin={isSuperAdmin} phone={c.phone} bankAccount={c.bankAccount} />
                     </div>
 
-                    {renderCraftsmanActions(c.id, c.phone, isBlocked)}
+                    {renderCraftsmanActions(c.id, c.name, c.phone, isBlocked)}
                   </div>
                 );
               })}
@@ -1076,47 +1084,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* Delete Craftsman Confirmation Modal (Replaces window.confirm) */}
-      {deleteConfirmCraftsmanId && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="admin-console-modal bg-slate-900 border border-slate-800 rounded-3xl p-5 max-w-xs w-full space-y-4 shadow-2xl animate-scale-up text-center">
+      {/* Confirm destructive craftsman actions before sending a request. */}
+      {craftsmanConfirmation && (
+        <dialog
+          ref={confirmationDialog}
+          aria-labelledby="crm-confirm-title"
+          onCancel={event => {
+            event.preventDefault();
+            if (!confirmationBusy) setCraftsmanConfirmation(null);
+          }}
+          className="fixed inset-0 m-0 h-full w-full max-h-none max-w-none bg-black/80 backdrop-blur-sm open:flex items-center justify-center p-4"
+        >
+          <section
+            className="admin-console-modal bg-slate-900 border border-slate-800 rounded-3xl p-5 max-w-xs w-full max-h-[90dvh] overflow-y-auto space-y-4 shadow-2xl animate-scale-up text-center"
+          >
             <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-400 border border-rose-500/30 flex items-center justify-center mx-auto">
-              <Trash2 className="w-6 h-6" />
+              {craftsmanConfirmation.action === 'delete' ? <Trash2 className="w-6 h-6" /> : <Ban className="w-6 h-6" />}
             </div>
-
             <div>
-              <h3 className="text-sm font-bold text-white mb-1">
-                {lang === 'ka' ? 'ხელოსნის წაშლა' : lang === 'ru' ? 'Удалить мастера' : 'Remove craftsman'}
+              <h3 id="crm-confirm-title" className="text-sm font-bold text-white mb-1">
+                {craftsmanConfirmation.action === 'delete'
+                  ? lang === 'ka' ? 'ხელოსნის წაშლა' : lang === 'ru' ? 'Удалить мастера' : 'Remove craftsman'
+                  : lang === 'ka' ? 'ხელოსნის დაბლოკვა' : lang === 'ru' ? 'Заблокировать мастера' : 'Block craftsman'}
               </h3>
-              <p className="text-xs text-slate-400">
-                {lang === 'ka'
-                  ? 'ხელოსნის პროფილი სიიდან დაიმალება და ანგარიშზე წვდომა გაითიშება.'
-                  : lang === 'ru'
-                    ? 'Анкета мастера будет скрыта из списка, доступ к аккаунту будет отключён.'
-                    : 'The craftsman profile will be hidden from the list and account access will be disabled.'}
-              </p>
+              <p className="text-xs text-slate-300 break-words">{craftsmanConfirmation.name}</p>
             </div>
-
+            <div className="space-y-2 text-left">
+              <label htmlFor="crm-confirm-word" className="block text-sm text-slate-200">
+                {lang === 'ka' ? 'დასადასტურებლად ჩაწერეთ:' : lang === 'ru' ? 'Для подтверждения введите:' : 'To confirm, type:'}
+                {' '}<strong lang="ka">{confirmationWord}</strong>
+              </label>
+              <input
+                id="crm-confirm-word"
+                type="text"
+                autoFocus
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                value={confirmationInput}
+                disabled={confirmationBusy}
+                onChange={event => setConfirmationInput(event.target.value)}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-base text-white"
+              />
+            </div>
             <div className="pt-2 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteConfirmCraftsmanId(null)}
-                disabled={deletingCraftsman}
-                className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold disabled:opacity-50"
-              >
+              <button type="button" onClick={() => setCraftsmanConfirmation(null)} disabled={confirmationBusy}
+                className="flex-1 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-50">
                 {lang === 'ka' ? 'გაუქმება' : lang === 'ru' ? 'Отмена' : 'Cancel'}
               </button>
-              <button
-                type="button"
-                onClick={confirmDeleteCraftsman}
-                disabled={deletingCraftsman}
-                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold disabled:opacity-50 disabled:cursor-wait"
-              >
-                {deletingCraftsman ? '...' : lang === 'ka' ? 'წაშლა' : lang === 'ru' ? 'Удалить' : 'Remove'}
+              <button type="button" onClick={confirmCraftsmanAction}
+                disabled={confirmationBusy || confirmationInput.trim() !== confirmationWord}
+                className="flex-1 py-2.5 rounded-xl text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">
+                {confirmationBusy ? '…' : lang === 'ka' ? 'დადასტურება' : lang === 'ru' ? 'Подтвердить' : 'Confirm'}
               </button>
             </div>
-          </div>
-        </div>
+          </section>
+        </dialog>
       )}
     </div>
   ));
