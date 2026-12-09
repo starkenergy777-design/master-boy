@@ -1,6 +1,7 @@
 import { buildAgentContext, filterAgentReply } from './agent-context.js';
 import { registrationHelpInstructions } from './agent-help-policy.js';
 import type { Language, User } from './types.js';
+import {staffCraftsmanView} from './staff-craftsmen.js';
 
 export const adminAccessDenied = {
   ka: 'ეს მოთხოვნა ადმინისტრატორის დაშვების დონეს სცდება.',
@@ -32,7 +33,7 @@ const sharedAdmin:User={id:'jarvis-shared-audience',phone:'',roles:['ADMIN'],sta
 // Explicit field allowlist for the shared ADMIN tier. The full private
 // administrator context (including own account) must never be sent here.
 export function adminDiscussionRecords(question: string) {
-  const scoped=buildAgentContext(sharedAdmin,question);
+  const scoped=buildAgentContext(sharedAdmin,question,[],new Set(),Date.now(),staffCraftsmanView);
   return {
     capturedAt: scoped.capturedAt,
     craftsmen: { ...scoped.craftsmen, items: scoped.craftsmen.items.map(
