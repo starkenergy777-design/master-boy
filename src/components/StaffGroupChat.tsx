@@ -3,6 +3,7 @@ import { ChevronDown, MessageCircle, Send } from 'lucide-react';
 import { api } from '../api.js';
 import { Language } from '../types.js';
 import { acceptStaffChatWindow, StaffChatDeadline, StaffChatWindow } from '../staffChatRetention.js';
+import { clearStaffChatLink, currentStaffPush, disableStaffPush, enableStaffPush, readStaffPushThrough, reflectStaffBadge, staffChatOpenedFromPush, staffPushStatus, supportsStaffPush } from '../staffChatPush.js';
 import { useStaffCabinetPresence } from '../staffCabinetPresence.js';
 import { StaffChatAdministrator, StaffChatAdministratorContact, StaffChatAdministrators } from './StaffChatAdministrators.js';
 
@@ -29,7 +30,7 @@ const mergeMessages = (previous: Message[], incoming: Message[]) => {
   return [...byId.values()].sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1);
 };
 
-function StaffChatRoom({ lang }: { lang: Language }) {
+function StaffChatRoom({ lang, onRead }: { lang: Language; onRead: (id:string) => void }) {
   const t = copy[lang];
   const [messages, setMessages] = useState<Message[]>([]);
   const [selfName, setSelfName] = useState('');
@@ -85,6 +86,7 @@ function StaffChatRoom({ lang }: { lang: Language }) {
         if (!after) setHasOlder(page.hasMore);
         if (page.messages.length) {
           cursor.current = page.messages[page.messages.length - 1].id;
+          if(document.visibilityState==='visible')onRead(cursor.current);
           setMessages(previous => mergeMessages(previous, page.messages));
         }
         setError(false); setLoading(false);
@@ -187,14 +189,68 @@ function StaffChatRoom({ lang }: { lang: Language }) {
   </div>;
 }
 
+const pushText = {
+  ka:{enable:'პუშ შეტყობინებების ჩართვა',disable:'პუშ შეტყობინებების გამორთვა',unread:'ახალი შეტყობინება',denied:'შეტყობინებები ბრაუზერის ან ტელეფონის პარამეტრებში დაუშვით.',error:'შეტყობინებების პარამეტრი ვერ შეიცვალა. სცადეთ ხელახლა.'},
+  ru:{enable:'Включить пуш-уведомления',disable:'Выключить пуш-уведомления',unread:'Новое сообщение',denied:'Разрешите уведомления в настройках браузера или телефона.',error:'Не удалось изменить настройки уведомлений. Повторите попытку.'},
+  en:{enable:'Enable push notifications',disable:'Disable push notifications',unread:'New message',denied:'Allow notifications in your browser or phone settings.',error:'Could not change notification settings. Try again.'},
+};
 export function StaffGroupChat({ lang }: { lang: Language }) {
   useStaffCabinetPresence();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(staffChatOpenedFromPush);
+  const [unread,setUnread]=useState(false);
+  const [enabled,setEnabled]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [pushError,setPushError]=useState('');
+  const supported=supportsStaffPush(),t=pushText[lang];
+  const seenRequest=useRef(0);
+  const updateUnread=(value:boolean)=>{setUnread(value);void reflectStaffBadge(value);};
+  const markSeen=(id:string)=>{
+    const request=++seenRequest.current;
+    void readStaffPushThrough(id).then(result=>{if(request===seenRequest.current)updateUnread(result.unread===true);}).catch(()=>{});
+  };
+  useEffect(()=>{
+    if(staffChatOpenedFromPush())clearStaffChatLink();
+    if(supported)void currentStaffPush().then(setEnabled).catch(()=>{});
+    let live=true,inFlight=false;
+    const refresh=async()=>{
+      if(!live||inFlight||document.visibilityState==='hidden')return;
+      inFlight=true;
+      const request=seenRequest.current;
+      try{
+        const result=await staffPushStatus();
+        if(live&&request===seenRequest.current)updateUnread(result.unread===true);
+      }catch{/* a transient push error does not interrupt chat */}
+      finally{inFlight=false;}
+    };
+    const openChat=()=>{setOpen(true);clearStaffChatLink();};
+    const signal=(event:MessageEvent)=>{
+      if(event.data?.type==='masterboy-open-staff-chat')openChat();
+      if(event.data?.type==='masterboy-staff-chat-unread')void refresh();
+    };
+    void refresh();
+    const timer=setInterval(refresh,15000);
+    document.addEventListener('visibilitychange',refresh);
+    window.addEventListener('masterboy-open-staff-chat',openChat);
+    navigator.serviceWorker?.addEventListener('message',signal);
+    return ()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('masterboy-open-staff-chat',openChat);navigator.serviceWorker?.removeEventListener('message',signal);};
+  }, []);
+  const togglePush=async()=>{
+    setBusy(true);setPushError('');
+    try{if(enabled)await disableStaffPush();else await enableStaffPush();setEnabled(!enabled);}
+    catch(err){setPushError(err instanceof Error&&err.message==='DENIED'?t.denied:t.error);}
+    finally{setBusy(false);}
+  };
   return <section className="min-w-0 rounded-2xl border border-emerald-400/30 bg-slate-900 text-slate-100">
     <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="staff-group-chat-panel" data-cabinet-tab="true" aria-pressed={open}
       className="flex min-h-16 w-full items-center gap-3 rounded-2xl px-5 py-4 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-emerald-300">
-      <MessageCircle aria-hidden="true" className="h-5 w-5 shrink-0" /><span className="min-w-0 flex-1 break-words">{copy[lang].title}</span><ChevronDown aria-hidden="true" className={`h-5 w-5 shrink-0 ${open ? 'rotate-180' : ''}`} />
+      <MessageCircle aria-hidden="true" className="h-5 w-5 shrink-0" /><span className="min-w-0 flex-1 break-words">{copy[lang].title}</span>
+      {unread&&<span role="img" aria-label={t.unread} className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600" />}
+      <ChevronDown aria-hidden="true" className={`h-5 w-5 shrink-0 ${open ? 'rotate-180' : ''}`} />
     </button>
-    <div id="staff-group-chat-panel" hidden={!open}>{open && <StaffChatRoom lang={lang} />}</div>
+    <div id="staff-group-chat-panel" hidden={!open}>{open && <>
+      {supported&&<div className="px-4 pt-3"><button type="button" className="px-3 py-2 text-xs" disabled={busy} aria-pressed={enabled} onClick={()=>void togglePush()}>{enabled?t.disable:t.enable}</button>
+      {pushError&&<p role="alert" className="mt-2 text-xs text-rose-200">{pushError}</p>}</div>}
+      <StaffChatRoom lang={lang} onRead={markSeen} />
+    </>}</div>
   </section>;
 }
