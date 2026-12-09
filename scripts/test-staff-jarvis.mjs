@@ -106,6 +106,36 @@ try{
   assert.equal((await post(people[1].id,'Normal discussion still works')).status,201);
   assert.equal((await storage.loadSuperAdminAgentSettings()).messages.length,0,'group history must never be copied to the private seven-day agent chat');
   console.log('PASS: every alias invokes the selected AI; provider failure does not fail ordinary chat and no group transcript is stored in private AI history');
+  const cityId='city-jarvis-fixture',professionId='profession-jarvis-fixture';
+  await pool.query("INSERT INTO cities(id,name_ka,name_ru,name_en,lat,lng) VALUES($1,'Fixture','Fixture','Fixture',0,0)",[cityId]);
+  await pool.query("INSERT INTO professions(id,name_ka,name_ru,name_en) VALUES($1,'Fixture','Fixture','Fixture')",[professionId]);
+  const testId='cm-1795714249340-33ec7511', genuineId='fresh-craftsman', recentId='recent-top15';
+  async function addProfile(id,name,phone){
+    const userId=id+'-account';
+    await pool.query("INSERT INTO users(id,phone,password_hash,roles) VALUES($1,$2,'fixture-hash',ARRAY['CRAFTSMAN']::user_role[])",[userId,phone]);
+    await pool.query("INSERT INTO craftsmen(id,user_id,name,phone,city_id,profession_id,status) VALUES($1,$2,$3,$4,$5,$6,'ACTIVE')",[id,userId,name,phone,cityId,professionId]);
+  }
+  await addProfile(testId,'საიტის სატესტო ხელოსანი','+995555222111');
+  await addProfile(genuineId,'მიმდინარე სპეციალისტი','+995555222112');
+  await addProfile(recentId,'TOP 15 სპეციალისტი','+995555222113');
+  await pool.query("INSERT INTO top15_memberships(id,city_id,profession_id,craftsman_id,status,expires_at) VALUES('current-fixture',$1,$2,$3,'ACTIVE',now()+interval '1 day')",[cityId,professionId,recentId]);
+  db.craftsmen.set(testId,{id:testId,userId:testId+'-account',name:'საიტის სატესტო ხელოსანი',phone:'+995555222111',status:'ACTIVE',cityId,professionId});
+  const originalInvocations=received.length;
+  const fresh=await post(people[0].id,'ჯარვის რომელი ხელოსანი არ ზის ტოპ 15 ში, განაახლე ბაზა და მიპასუხე');
+  const outside=await bot(fresh.requestId);
+  assert.match(outside.body,/აქტიური ხელოსნები TOP 15-ის გარეშე: 1/);
+  assert.match(outside.body,/მიმდინარე სპეციალისტი/);
+  assert.doesNotMatch(outside.body,/სატესტო ხელოსანი|TOP 15 სპეციალისტი|555222112/);
+  assert.equal(received.length,originalInvocations,'Current database list must not come from model history');
+  const broad=await post(people[0].id,'ჯარვის, რამდენი ხელოსანი არის რეგისტრირებული?');
+  await bot(broad.requestId);
+  const view=JSON.parse(received.at(-1).input).sharedApplicationRecords.craftsmen;
+  assert.equal(view.total,1);
+  assert.equal(view.items[0].id,'jarvis-craft-profile','a generic word must not select the internal test profile');
+  assert.doesNotMatch(JSON.stringify(view),/საიტის სატესტო ხელოსანი|555222111/);
+  for(const id of [testId,genuineId,recentId])await pool.query("DELETE FROM users WHERE id=$1",[id+'-account']);
+  db.craftsmen.delete(testId);
+  console.log('PASS: shared Jarvis excludes the internal test profile and answers the reported TOP 15 query from the current durable database');
   const revoked=await source('jarvis, revocation test');assert.ok(await storage.readJarvisConversation(revoked));await pool.query("UPDATE users SET status='BLOCKED' WHERE id=$1",[people[0].id]);await assert.rejects(storage.writeJarvisReply(revoked,'must not be saved'),StaffChatAccessError);await pool.query("UPDATE users SET status='ACTIVE' WHERE id=$1",[people[0].id]);
   const changed=await source('jarvis, delayed administrator request',people[2]);assert.ok(await storage.readJarvisConversation(changed));
   await pool.query("UPDATE users SET roles=ARRAY['SUPER_ADMIN']::user_role[] WHERE id=$1",[people[2].id]);

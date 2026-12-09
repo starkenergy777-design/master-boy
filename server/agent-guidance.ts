@@ -65,7 +65,7 @@ export function publicRegistrationAnswer(message:string,lang:Language,value:unkn
 
 // The model selects a catalog pair, never supplies contact information. Recheck
 // current visibility at response time; no contacts are sent to the AI provider.
-export function publicCraftsmanSearchReply(raw:string,lang:Language):string|null {
+export function publicCraftsmanSearchReply(raw:string,lang:Language,include: (craftsman: import('./types.js').Craftsman) => boolean = () => true):string|null {
   let request:any;
   try{request=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));}catch{return null;}
   if(request?.type!=='craftsman_search')return null;
@@ -78,7 +78,7 @@ export function publicCraftsmanSearchReply(raw:string,lang:Language):string|null
   const ids=new Set<string>(),contacts:string[]=[],secrets=agentSecrets();
   for(const membership of memberships){
     const c=db.craftsmen.get(membership.craftsmanId),listing=c&&db.getCraftsmanListing(c.id);
-    if(!c||ids.has(c.id)||c.status!=='ACTIVE'||db.users.get(c.userId)?.status!=='ACTIVE'||!listing||listing.status!=='ACTIVE'||!listing.expiresAt||Date.parse(listing.expiresAt)<=Date.now()||!c.phoneVisible)continue;
+    if(!c||!include(c)||ids.has(c.id)||c.status!=='ACTIVE'||db.users.get(c.userId)?.status!=='ACTIVE'||!listing||listing.status!=='ACTIVE'||!listing.expiresAt||Date.parse(listing.expiresAt)<=Date.now()||!c.phoneVisible)continue;
     const pub=db.toPublicCraftsman(c,lang);
     if(!pub.phone||!/^\+?[0-9 ()-]{8,24}$/.test(pub.phone))continue;
     const name=redactAgentText(pub.name,secrets).replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,120);
