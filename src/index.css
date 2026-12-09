@@ -629,6 +629,8 @@
     width: max-content;
     max-width: calc(100vw - 24px);
   }
+  .mb-home:not(.mb-home-account-open) .mb-home-intro { display: flex; flex-direction: column; }
+  .mb-home:not(.mb-home-account-open) .mb-home-intro > .mb-home-share { order: -1; margin-block: 0 10px; }
   .mb-home:not(.mb-home-account-open) .mb-home-intro h1 { font-size: 27px; line-height: 1.2; }
 
   .mb-home:not(.mb-home-account-open) :is(.mb-home-share, .mb-home-account-actions) {
