@@ -1,5 +1,5 @@
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
-import {accessBlocksEnabled,accessBlockIndex,denyBlockedAccess,getBlockReport,recordCraftsmanAccess,releaseBlockCase,saveBlockCase} from './craftsman-access-blocks.js';
+import {accessBlocksEnabled,accessBlockIndex,activeSharedIpProfiles,denyBlockedAccess,getBlockReport,isWatchedCraftsmanConnection,observeWatchedCraftsmanAccess,recordCraftsmanAccess,releaseBlockCase,saveBlockCase,type AccessBlockMode} from './craftsman-access-blocks.js';
 import {canonicalRestaurantPhone,restaurantOwnerRouter,restaurantGate,requireRestaurantOwner} from './restaurants/http.js';
 import {getOwnedRestaurant} from './restaurants/owner.js';
 import {mountRestaurantTop15OwnerRoutes} from './restaurants/top15-routes.js';
@@ -283,6 +283,18 @@ function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
   if(linkedCraftsmanBlocked(user))return denyBlockedAccess(res);
   req.user = user;
   req.sessionToken = token;
+  if(accessBlocksEnabled()&&accessBlockIndex.hasCases()&&user.roles.includes('CRAFTSMAN')&&
+    !user.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN')&&isWatchedCraftsmanConnection(req)) {
+    void Promise.resolve().then(()=>observeWatchedCraftsmanAccess(storage.extensionDatabase(),req,res,user.id))
+      .catch(()=>{console.warn('[MASTER_BOY] Shared-IP observation unavailable.');})
+      .then(()=>{
+        if(db.sessions.get(token)?.userId!==user.id||user.status!=='ACTIVE'||linkedCraftsmanBlocked(user)) {
+          denyBlockedAccess(res);return;
+        }
+        next();
+      });
+    return;
+  }
   next();
 }
 
@@ -2906,6 +2918,15 @@ apiRouter.post(['/support/messages', '/support/chat'], requireCraftsman, async (
 // 6.4 & 6.5 ADMIN+ ENDPOINTS
 // ==========================================
 
+// Website access is not changed by this warning; the CRM receives IDs only.
+apiRouter.get('/admin/craftsmen/access-block-warnings',requireAdmin,async(req:AuthRequest,res)=>{
+  res.set('Cache-Control','private, no-store').set('X-Robots-Tag','noindex');
+  if(!accessBlocksEnabled())return res.status(404).json({code:'NOT_FOUND'});
+  if(!rateLimit('craftsman-block-warnings:'+req.user!.id,20,60_000))return res.status(429).json({code:'TOO_MANY_ATTEMPTS'});
+  try{return res.json({profileIds:await activeSharedIpProfiles(storage.extensionDatabase())});}
+  catch{return res.status(503).json({code:'BLOCK_WARNINGS_UNAVAILABLE'});}
+});
+
 // GET /admin/craftsmen?query=&status=&page= (§6.5)
 apiRouter.get('/admin/craftsmen', requireAdmin, (req: AuthRequest, res) => {
   db.runListingWorkers();
@@ -3117,11 +3138,14 @@ apiRouter.put(['/admin/users/:id/block', '/admin/craftsmen/:id/block'], requireA
   const target=accessBlocksEnabled()&&user?.roles.includes('CRAFTSMAN')&&!user.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN')?user:null;
   if(target){
     res.locals.runtimeSnapshotHandled=true;
+    const rawMode:unknown=req.body?.mode;
+    if(rawMode!==undefined&&rawMode!=='partial'&&rawMode!=='full')return res.status(422).json({code:'INVALID_ACCESS_BLOCK_MODE'});
+    const mode:AccessBlockMode=rawMode==='full'?'full':'partial';
     try {
       let accessCase:Awaited<ReturnType<typeof saveBlockCase>>;
       await storage.moderateCraftsmanAccess(target.id,relatedCraftsmen.map(c=>c.id),'BLOCKED',auditEntry,async sql=>{
         accessCase=await saveBlockCase(sql,{
-          userId:target.id,blockedBy:req.user!.id,blockedAt:auditEntry.createdAt,
+          userId:target.id,mode,blockedBy:req.user!.id,blockedAt:auditEntry.createdAt,
           phones:[target.phone,...relatedCraftsmen.map(c=>c.phone)],bankAccounts:relatedCraftsmen.map(c=>c.bankAccount||''),
           profiles:relatedCraftsmen.map(c=>({id:c.id,name:c.name,cityId:c.cityId,professionId:c.professionId})),
         });

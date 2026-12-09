@@ -35,18 +35,22 @@ function accessToken(req:Request):string|null {
 
 type Observation={ip:string|null; browserId:string; firstSeen:string; lastSeen:string};
 type Profile={id:string;name:string;cityId:string;professionId:string};
-export type BlockCaseInput={userId:string;profiles:Profile[];phones:string[];bankAccounts:string[];blockedBy:string;blockedAt:string};
+export type AccessBlockMode='partial'|'full';
+export type BlockCaseInput={userId:string;mode:AccessBlockMode;profiles:Profile[];phones:string[];bankAccounts:string[];blockedBy:string;blockedAt:string};
 type BlockCaseRow={user_id:string;case_id:string;blocked_at:Date|string|null;blocked_by:string|null;
-  phones:string[];bank_accounts:string[];profiles:Profile[];observed:Observation[]};
-const evidenceColumns='user_id,case_id,blocked_at,blocked_by,phones,bank_accounts,profiles,observed';
+  mode:AccessBlockMode;phones:string[];bank_accounts:string[];profiles:Profile[];observed:Observation[]};
+const evidenceColumns='user_id,case_id,blocked_at,blocked_by,mode,phones,bank_accounts,profiles,observed';
 
 export class AccessBlockIndex {
   private cases=new Map<string,BlockCaseRow>();
   private phones=new Map<string,Set<string>>();
   private bankAccounts=new Map<string,Set<string>>();
-  private ips=new Map<string,Set<string>>();
+  private watchIps=new Map<string,Set<string>>();
+  private blockedIps=new Map<string,Set<string>>();
   private browsers=new Map<string,Set<string>>();
   ready=false;
+  watchIpAddresses() {return Array.from(this.watchIps.keys());}
+  isWatchIp(ip:string|null) {return ip!==null&&this.watchIps.has(ip);}
 
   private change(row:BlockCaseRow, add:boolean) {
     const edit=(index:Map<string,Set<string>>,keys:(string|null)[])=>{
@@ -58,7 +62,9 @@ export class AccessBlockIndex {
     };
     edit(this.phones,row.phones);
     edit(this.bankAccounts,row.bank_accounts);
-    edit(this.ips,row.observed.map(o=>canonicalAccessIp(o.ip??undefined)));
+    const ips=row.observed.map(o=>canonicalAccessIp(o.ip??undefined));
+    edit(this.watchIps,ips);
+    if(row.mode==='full')edit(this.blockedIps,ips);
     edit(this.browsers,row.observed.map(o=>o.browserId));
   }
 
@@ -77,7 +83,7 @@ export class AccessBlockIndex {
   matchesBank(value:unknown){return this.bankAccounts.has(blockBankAccount(value));}
   matchesConnection(req:Request) {
     const ip=verifiedAccessIp(req), token=accessToken(req);
-    return Boolean(ip&&this.ips.has(ip)||token&&this.browsers.has(fingerprint(token)));
+    return Boolean(ip&&this.blockedIps.has(ip)||token&&this.browsers.has(fingerprint(token)));
   }
 }
 export const accessBlockIndex=new AccessBlockIndex();
@@ -115,6 +121,40 @@ export async function recordCraftsmanAccess(db:Sql, req:Request, res:Response, u
     ))`,[userId]);
   res.cookie(cookieName(),token,{path:'/',httpOnly:true,secure:production(),sameSite:'lax',maxAge:90*days});
 }
+// Observe already-authenticated craftsmen who move onto a watched connection.
+// Anonymous requests and ordinary cabinet calls on unlisted IPs do not write.
+const watchedObservations=new Map<string,number>();
+export function isWatchedCraftsmanConnection(req:Request) {
+  return accessBlockIndex.isWatchIp(verifiedAccessIp(req)) && accessToken(req)!==null;
+}
+export async function observeWatchedCraftsmanAccess(db:Sql,req:Request,res:Response,userId:string) {
+  const ip=verifiedAccessIp(req),token=accessToken(req);
+  if(!token||!accessBlockIndex.isWatchIp(ip))return;
+  const now=Date.now(),key=userId+':'+ip+':'+fingerprint(token);
+  if((watchedObservations.get(key)??0)>now)return;
+  if(watchedObservations.size>=4096){
+    for(const [k,until] of watchedObservations)if(until<=now)watchedObservations.delete(k);
+    if(watchedObservations.size>=4096)watchedObservations.delete(watchedObservations.keys().next().value!);
+  }
+  watchedObservations.set(key,now+15*60*1000);
+  try{await recordCraftsmanAccess(db,req,res,userId);}
+  catch(error){watchedObservations.delete(key);throw error;}
+}
+
+export async function activeSharedIpProfiles(db:Sql,index=accessBlockIndex) {
+  const ips=index.watchIpAddresses();
+  if(!ips.length)return [];
+  const {rows}=await db.query<{id:string}>(`
+    SELECT DISTINCT c.id
+    FROM masterboy_block.observed_access a
+    JOIN public.users u ON u.id=a.user_id
+    JOIN public.craftsmen c ON c.user_id=u.id
+    WHERE a.ip_key<>'' AND a.ip_key=ANY($1::text[]) AND a.last_seen>=now()-interval '30 days'
+      AND u.status='ACTIVE' AND 'CRAFTSMAN'=ANY(u.roles) AND c.status NOT IN ('BLOCKED','DELETED','PURGED')
+    ORDER BY c.id`,[ips]);
+  return rows.map(row=>row.id);
+}
+
 export async function pruneCraftsmanAccess(db:Sql) {
   await db.query("DELETE FROM masterboy_block.observed_access WHERE last_seen < now()-interval '30 days'");
 }
@@ -123,8 +163,8 @@ export async function saveBlockCase(sql:PoolClient,input:BlockCaseInput):Promise
   const phones=[...new Set(input.phones.map(blockPhone).filter(Boolean))];
   const bank=[...new Set(input.bankAccounts.map(blockBankAccount).filter(Boolean))];
   const {rows}=await sql.query<BlockCaseRow>(`
-    INSERT INTO masterboy_block.cases(user_id,case_id,blocked_at,blocked_by,phones,bank_accounts,profiles,observed)
-    VALUES ($1::varchar(64),$2,$3,$4,$5,$6,$7::jsonb,COALESCE((
+    INSERT INTO masterboy_block.cases(user_id,case_id,blocked_at,blocked_by,mode,phones,bank_accounts,profiles,observed)
+    VALUES ($1::varchar(64),$2,$3,$4,$5,$6,$7,$8::jsonb,COALESCE((
       SELECT jsonb_agg(jsonb_build_object('ip',host(ip),'browserId',browser_id,'firstSeen',first_seen,'lastSeen',last_seen)
         ORDER BY last_seen DESC,browser_id,ip_key)
       FROM (SELECT * FROM masterboy_block.observed_access
@@ -132,10 +172,10 @@ export async function saveBlockCase(sql:PoolClient,input:BlockCaseInput):Promise
         ORDER BY last_seen DESC,browser_id,ip_key LIMIT 8) verified
     ),'[]'::jsonb))
     ON CONFLICT(user_id) DO UPDATE SET case_id=EXCLUDED.case_id,blocked_at=EXCLUDED.blocked_at,
-      blocked_by=EXCLUDED.blocked_by,phones=EXCLUDED.phones,bank_accounts=EXCLUDED.bank_accounts,
+      blocked_by=EXCLUDED.blocked_by,mode=EXCLUDED.mode,phones=EXCLUDED.phones,bank_accounts=EXCLUDED.bank_accounts,
       profiles=EXCLUDED.profiles,observed=EXCLUDED.observed,released_at=NULL
     WHERE masterboy_block.cases.released_at IS NOT NULL
-    RETURNING ${evidenceColumns}`,[input.userId,randomUUID(),input.blockedAt,input.blockedBy,phones,bank,JSON.stringify(input.profiles)]);
+    RETURNING ${evidenceColumns}`,[input.userId,randomUUID(),input.blockedAt,input.blockedBy,input.mode,phones,bank,JSON.stringify(input.profiles)]);
   if(rows[0])return rows[0];
   const current=await sql.query<BlockCaseRow>(`SELECT ${evidenceColumns} FROM masterboy_block.cases WHERE user_id=$1 AND released_at IS NULL`,[input.userId]);
   if(!current.rows[0])throw new Error('Active block case could not be saved');
@@ -165,7 +205,7 @@ export async function getBlockReport(db:Sql,profileId:string,actorId:string,acti
     SELECT selected.*,audit.accessed_at FROM selected JOIN audit USING(case_id)`,[profileId,actorId,reportId,action]);
   const row=rows[0];
   if(!row)return null;
-  const report={schemaVersion:1,caseId:row.case_id,accountId:row.user_id,blockedAt:row.blocked_at,blockedBy:row.blocked_by,
+  const report={schemaVersion:1,caseId:row.case_id,accountId:row.user_id,blockedAt:row.blocked_at,blockedBy:row.blocked_by,mode:row.mode,
     profiles:row.profiles,phones:row.phones,bankAccounts:row.bank_accounts,
     // This non-authenticating reference is not the browser cookie, hash or session token.
     observations:row.observed.map(({browserId,...other})=>({...other,browserReference:fingerprint('report:'+browserId).slice(0,24)})),

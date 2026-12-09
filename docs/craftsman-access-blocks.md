@@ -7,20 +7,29 @@ The migration is not an instruction to change a live database or its deployment.
 - Confirmed craftsman sign-ins create an HttpOnly, same-origin browser token;
   SQL stores only its digest. In production, connection IPs come only from
   the Render edge's verified client-IP header, not the application proxy address.
-  Successful sign-ins and registrations are the sources of observations.
+  Successful sign-ins, registrations and verified craftsman sessions on an
+  already-watched IP are the sources of observations. Anonymous visitors
+  are not attributed to an account.
   The eight most recent distinct browser/IP pairs from the preceding 30 days
   are included in a new block case. Unused observations are pruned.
-- The existing typed block confirmation still applies. The account, stored
-  phone/IBAN and linked recent IP/browser identifiers are restricted. A network
-  or browser match returns 403 before the website and API; health and verified
-  bank callbacks are not affected. Account state, private case and moderation
-  audit commit together. No change is made to bank orders already underway.
-- A shared IP can also block other visitors and staff. Keep a separate trusted
-  staff connection available. This is not a device fingerprint, an identity
-  assessment or a permanent means of recognizing a person on different
-  identifiers. Existing blocks get only the phone and IBAN already present;
-  no historical connection is inferred. A previously cached offline screen
-  cannot be taken back; online app APIs enforce the block.
+- The typed confirmation still applies. **Partial** is the default and blocks
+  the account, phone, stored IBAN and recorded browser without blocking an IP.
+  **Full** explicitly also denies the recorded IP, with a collateral-access
+  warning before confirmation. Only full cases can deny access by IP.
+  Browser and full IP restrictions return 403 before the website and API;
+  health and verified bank callbacks are unaffected. Account state, case and
+  moderation audit commit together. Bank orders already underway are unchanged.
+- Both staff roles see a red shared-IP warning on other active CRM profiles with
+  a matching verified observation. The cabinet refreshes flags every 30 seconds
+  while visible. The warnings endpoint returns profile IDs only, never network
+  details. A warning never changes account status. An anonymous visitor has no
+  CRM profile to flag, and a connection already rejected by a full block cannot
+  produce a new verified login observation.
+- A full block can restrict other visitors and staff on that IP. Keep a separate
+  trusted staff connection available. Network matches are not proof of identity;
+  this is not a hardware fingerprint, and cached offline screens cannot be
+  taken back. Existing blocks start with partial mode and only known phone/IBAN
+  data; no historic IP or browser is inferred.
 - Both ADMIN and SUPER_ADMIN can view the blocked craftsman's record in the CRM
   and download its JSON. The staff-only endpoint verifies the current role,
   records each view and download, and prohibits caching. It returns only block
@@ -44,7 +53,7 @@ The migration is not an instruction to change a live database or its deployment.
    revision from the existing Render source branch. Avoid moderation changes
    during cutover. Do not rename, delete or deploy other branches/services.
 3. Verify health, public browsing, both staff roles, scoped export, and
-   allow/block/unblock from different controlled connections. Check database
+   partial warning/full denial/unblock from different controlled connections. Check database
    grants and RLS for the three new tables.
 4. To roll back rapidly, disable the environment flag and redeploy. Existing
    accounting, staff roles, and account-level blocks remain unchanged. The

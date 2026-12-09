@@ -4,8 +4,9 @@ import { localizeApiError } from './i18n.js';
 import type { PlatformInformation } from './platformInformation.js';
 import { FINANCIAL_TERMS_VERSION } from './financialTerms.js';
 
+export type AccessBlockMode = 'partial' | 'full';
 export type CraftsmanBlockReport = {
-  schemaVersion:1;caseId:string;accountId:string;blockedAt:string|null;blockedBy:string|null;
+  schemaVersion:1;caseId:string;accountId:string;blockedAt:string|null;blockedBy:string|null;mode:AccessBlockMode;
   profiles:{id:string;name:string;cityId:string;professionId:string}[];
   phones:string[];bankAccounts:string[];
   observations:{ip:string|null;browserReference:string;firstSeen:string;lastSeen:string}[];
@@ -400,8 +401,12 @@ class ApiClient {
     return this.request(`/admin/users?query=${query}&page=${page}`);
   }
 
-  blockUser(id: string) {
-    return this.request(`/admin/users/${id}/block`, { method: 'PUT' });
+  getCraftsmanAccessBlockWarnings(signal?:AbortSignal) {
+    return this.request<{profileIds:string[]}>('/admin/craftsmen/access-block-warnings',{cache:'no-store',signal});
+  }
+
+  blockUser(id: string, mode?:AccessBlockMode) {
+    return this.request(`/admin/users/${id}/block`, { method: 'PUT', ...(mode?{body:JSON.stringify({mode})}:{}) });
   }
 
   unblockUser(id: string) {

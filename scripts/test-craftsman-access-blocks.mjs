@@ -47,6 +47,7 @@ async function go(url,{method='GET',actor,ip='203.0.113.1',cookie,body}={}) {
   return {status:r.status,data:await r.json(),headers:r.headers};
 }
 const api='/api/v1';
+const warnings=api+'/admin/craftsmen/access-block-warnings';
 const block=id=>api+'/admin/craftsmen/profile-'+id+'/block';
 const unblock=id=>api+'/admin/craftsmen/profile-'+id+'/unblock';
 const report=(id,kind)=>api+'/admin/craftsmen/profile-'+id+'/access-block/'+kind;
@@ -85,7 +86,10 @@ try {
   assert.match(login.headers.get('set-cookie'),/HttpOnly/i);
   const cookie=login.headers.get('set-cookie').split(';')[0];
   assert.equal((await go('/',{ip,cookie})).status,200);
-  assert.equal((await go(api+'/auth/login',{ip,method:'POST',body:{phone:other.phone,password}})).status,200);
+  const otherLogin=await go(api+'/auth/login',{ip:differentIp,method:'POST',body:{phone:other.phone,password}});
+  assert.equal(otherLogin.status,200);
+  const otherCookie=otherLogin.headers.get('set-cookie').split(';')[0];
+  assert.equal((await go(block('target'),{method:'PUT',actor:'admin',body:{mode:'foo'}})).status,422);
   assert.equal((await go(block('target'),{method:'PUT',actor:'other'})).status,403);
   failCase=true;
   assert.equal((await go(block('target'),{method:'PUT',actor:'admin'})).status,503);
@@ -95,7 +99,22 @@ try {
   failCase=false;
   assert.equal((await go(block('target'),{method:'PUT',actor:'admin'})).status,200);
   assert.equal(db.sessions.has('fixture-target'),false);
-  assert.equal((await go('/',{ip:'2001:0db8::0042'})).status,403);
+  assert.equal((await go('/',{ip:'2001:0db8::0042'})).status,200,'Default partial mode must not block a shared network');
+  assert.equal((await pg.query("SELECT count(*)::int AS n FROM masterboy_block.observed_access WHERE user_id='other' AND ip_key=$1",[ip])).rows[0].n,0,
+    'Anonymous page access is not attributed to another user');
+  for(const actor of ['admin','super'])assert.deepEqual((await go(warnings,{actor})).data,{profileIds:[]});
+  assert.equal((await go(api+'/auth/me',{ip,cookie:otherCookie,actor:'other'})).status,200);
+  assert.equal((await go('/',{ip,cookie:otherCookie})).status,200,'The warning must not block the other browser');
+  assert.equal((await pg.query("SELECT status FROM public.users WHERE id='other'")).rows[0].status,'ACTIVE');
+  for(const actor of ['admin','super']){
+    const warning=await go(warnings,{actor});
+    assert.equal(warning.status,200);
+    assert.match(warning.headers.get('cache-control'),/no-store/);
+    assert.deepEqual(warning.data,{profileIds:['profile-other']});
+    assert.ok(!JSON.stringify(warning.data).includes(ip));
+  }
+  assert.equal((await go(warnings)).status,401);
+  assert.equal((await go(warnings,{actor:'other'})).status,403);
   assert.equal((await go('/',{ip:differentIp,cookie})).status,403);
   assert.equal((await go('/',{ip:differentIp})).status,200);
   assert.equal((await go('/health',{ip,cookie})).status,200);
@@ -116,6 +135,7 @@ try {
   for(const staff of ['admin','super']){
     const viewed=await go(report('target','view'),{method:'POST',actor:staff});
     assert.equal(viewed.status,200);assert.match(viewed.headers.get('cache-control'),/no-store/);
+    assert.equal(viewed.data.mode,'partial');
     assert.deepEqual(viewed.data.bankAccounts,[iban]);assert.deepEqual(viewed.data.phones,[target.phone.slice(1)]);
     assert.equal(viewed.data.observations[0].ip,ip);assert.match(viewed.data.observations[0].browserReference,/^[a-f\d]{24}$/);
     const exported=await go(report('target','export'),{method:'POST',actor:staff});
@@ -128,21 +148,29 @@ try {
     }
   }
   const legacyReport=await go(report('legacy','view'),{method:'POST',actor:'admin'});
-  assert.equal(legacyReport.status,200);assert.deepEqual(legacyReport.data.observations,[]);
+  assert.equal(legacyReport.status,200);assert.equal(legacyReport.data.mode,'partial');assert.deepEqual(legacyReport.data.observations,[]);
   assert.equal((await pg.query("SELECT count(*)::int AS n FROM masterboy_block.report_access WHERE user_id=$1",[target.id])).rows[0].n,4);
   await accessBlockIndex.load(pool);
   assert.equal((await go('/',{ip:differentIp,cookie})).status,403);
-  assert.equal((await go(block('other'),{method:'PUT',actor:'admin'})).status,200);
+  assert.equal((await go(block('other'),{method:'PUT',actor:'admin',body:{mode:'full'}})).status,200);
+  assert.equal((await go('/',{ip,cookie:otherCookie})).status,403);
+  assert.equal((await go('/',{ip:'2001:0db8::0042'})).status,403);
+  assert.equal((await go(report('other','view'),{method:'POST',actor:'super'})).data.mode,'full');
+  await accessBlockIndex.load(pool);
+  assert.equal((await go('/',{ip})).status,403,'The full IP restriction survives a restart');
+  assert.equal((await go('/',{ip:'203.0.113.2'})).status,200);
   assert.equal((await go(unblock('target'),{method:'PUT',actor:'super'})).status,200);
   assert.equal((await go('/',{ip,cookie})).status,403, 'A separate case still blocks the shared IP');
-  assert.equal((await go('/',{ip:differentIp,cookie})).status,200, 'Unblocking clears only the released case browser');
+  assert.equal((await go('/',{ip:'203.0.113.2',cookie})).status,200, 'Unblocking clears only the released case browser');
   assert.equal((await go(unblock('other'),{method:'PUT',actor:'admin'})).status,200);
   assert.equal((await go('/',{ip,cookie})).status,200);
   assert.equal(accessBlockIndex.matchesBank(iban),false);
+  assert.deepEqual((await go(warnings,{actor:'admin'})).data,{profileIds:[]});
   assert.equal((await go(report('target','view'),{method:'POST',actor:'admin'})).status,404);
   assert.equal((await pg.query("SELECT status FROM users WHERE id=$1",[target.id])).rows[0].status,'ACTIVE');
   assert.equal((await go(api+'/auth/login',{ip,method:'POST',body:{phone:target.phone,password},cookie})).status,200);
-  assert.equal((await go(block('target'),{method:'PUT',actor:'super'})).status,200);
+  assert.equal((await go(block('target'),{method:'PUT',actor:'super',body:{mode:'partial'}})).status,200);
+  assert.equal((await go('/',{ip})).status,200);
   process.env.CRAFTSMAN_ACCESS_BLOCKS_ENABLED='false';
   assert.equal((await go('/',{ip,cookie})).status,200);
   assert.equal((await go(report('target','view'),{method:'POST',actor:'super'})).status,404);
@@ -150,7 +178,7 @@ try {
   assert.equal((await go(api+'/admin/craftsmen/profile-target',{method:'DELETE',actor:'super'})).status,200);
   assert.equal((await go('/',{ip,cookie})).status,200);
   assert.equal((await pg.query("SELECT count(*)::int AS n FROM masterboy_block.cases WHERE user_id=$1",[target.id])).rows[0].n,0);
-  console.log('PASS: isolated migration/role grants, verified IP+browser, normalized phone+IBAN, atomic rollback, audited exports for both roles, reload, unblock and hard-delete cleanup');
+  console.log('PASS: partial mode warns without blocking shared IP; explicit full mode blocks shared IP; both staff roles see only warning IDs. Verified migration/role grants, normalized phone+IBAN, atomic rollback, audited exports for both roles, reload, unblock and hard-delete cleanup');
 } finally {
   if(server)await new Promise(resolve=>server.close(resolve));await pg.close();
 }

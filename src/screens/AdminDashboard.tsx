@@ -1,3 +1,4 @@
+import {CraftsmanBlockModeOptions} from '../components/CraftsmanBlockModeOptions.js';
 import {CraftsmanBlockRecord} from '../components/CraftsmanBlockRecord.js';
 import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect, useRef } from 'react';
@@ -8,7 +9,7 @@ import { StaffGroupChat } from '../components/StaffGroupChat.js';
 import { Shield, Users, DollarSign, BarChart3, FileText, AlertOctagon, Lock, Unlock, Trash2, Ban, CheckCircle, RefreshCw, X, PhoneCall, Search } from 'lucide-react';
 import { translations } from '../i18n.js';
 import { Language, User, Analytics, AiReport, AdminTop15Member } from '../types.js';
-import { api } from '../api.js';
+import { api, type AccessBlockMode } from '../api.js';
 
 const crmPlacementText = {
   ka: { outside: 'TOP 15-ის გარეშე', active: 'TOP 15 აქტიურია', listing: 'ჩვეულებრივი განთავსება', days: 'დღე', none: 'აქტიური ვადა არ არის' },
@@ -263,6 +264,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [confirmationInput, setConfirmationInput] = useState('');
   const [blockRecordId,setBlockRecordId]=useState<string|null>(null);
   const [strictAccessBlocks,setStrictAccessBlocks]=useState(false);
+  const [blockMode,setBlockMode]=useState<AccessBlockMode>('partial');
+  const [ipWarningIds,setIpWarningIds]=useState<Set<string>>(()=>new Set());
+  const [ipWarningsUnavailable,setIpWarningsUnavailable]=useState(false);
+  const [ipWarningVersion,refreshIpWarnings]=useState(0);
+  useEffect(()=>{
+    if(activeTab!=='craftsmen'||!strictAccessBlocks){
+      setIpWarningIds(new Set());setIpWarningsUnavailable(false);return;
+    }
+    const controller=new AbortController();
+    let busy=false;
+    async function update(){
+      if(busy||document.visibilityState==='hidden')return;
+      busy=true;
+      try{
+        const result=await api.getCraftsmanAccessBlockWarnings(controller.signal);
+        if(!controller.signal.aborted){setIpWarningIds(new Set(result.profileIds));setIpWarningsUnavailable(false);}
+      }catch{
+        if(!controller.signal.aborted){setIpWarningIds(new Set());setIpWarningsUnavailable(true);}
+      }finally{busy=false;}
+    }
+    void update();
+    const poll=window.setInterval(()=>void update(),30_000);
+    const onVisible=()=>void update();
+    document.addEventListener('visibilitychange',onVisible);
+    return()=>{controller.abort();window.clearInterval(poll);document.removeEventListener('visibilitychange',onVisible);};
+  },[activeTab,strictAccessBlocks,ipWarningVersion]);
   const confirmationDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = confirmationDialog.current;
@@ -274,6 +301,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const confirmationBusy = deletingCraftsman || (craftsmanConfirmation !== null && craftsmanActionsInProgress.has(craftsmanConfirmation.id));
   const openCraftsmanConfirmation = (id: string, name: string, action: 'delete' | 'block') => {
     setConfirmationInput('');
+    setBlockMode('partial');
     setCraftsmanConfirmation({ id, name, action });
   };
   const [editingPrice, setEditingPrice] = useState<{
@@ -324,7 +352,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     loadData();
   }, []);
 
-  const handleBlockUser = async (craftsmanId: string, isBlocked: boolean) => {
+  const handleBlockUser = async (craftsmanId: string, isBlocked: boolean, mode?:AccessBlockMode) => {
     if (!craftsmanId || craftsmanActionsInProgress.has(craftsmanId)) return;
     setErrorMsg('');
     setSuccessMsg('');
@@ -334,9 +362,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         await api.unblockUser(craftsmanId);
         setSuccessMsg(lang === 'ka' ? 'ხელოსანი განიბლოკა' : lang === 'ru' ? 'Мастер разблокирован' : 'Craftsman unblocked');
       } else {
-        await api.blockUser(craftsmanId);
+        await api.blockUser(craftsmanId,mode);
         setSuccessMsg(lang === 'ka' ? 'ხელოსანი დაიბლოკა' : lang === 'ru' ? 'Мастер заблокирован' : 'Craftsman blocked');
       }
+      refreshIpWarnings(current=>current+1);
       await loadData();
     } catch (err: any) {
       setErrorMsg(err.message || (lang === 'ka' ? 'მოქმედება ვერ შესრულდა' : 'The action failed'));
@@ -354,7 +383,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const { id, action } = craftsmanConfirmation;
     if (action === 'block') {
       setCraftsmanConfirmation(null);
-      await handleBlockUser(id, false);
+      await handleBlockUser(id, false, strictAccessBlocks?blockMode:undefined);
       return;
     }
     setErrorMsg('');
@@ -838,6 +867,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
 
+          {strictAccessBlocks&&ipWarningsUnavailable&&<p role="status" className="text-xs text-amber-200">
+            {lang==='ka'?'IP-ის დამთხვევები დროებით ვერ გადამოწმდა.':lang==='ru'?'Не удалось проверить совпадения IP.':'IP matches could not be checked.'}
+          </p>}
           <div className="space-y-2">
             {craftsmen
               .filter((c) => {
@@ -855,6 +887,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               })
               .map((c) => {
                 const isBlocked = c.status === 'BLOCKED';
+                const sharedIp=!isBlocked&&ipWarningIds.has(c.id);
                 const top15Timer = remainingCrmTime(c.top15ExpiresAt, crmNow, crmLabels.days);
                 const listingTimer = c.listing?.status === 'ACTIVE'
                   ? remainingCrmTime(c.listing.expiresAt, crmNow, crmLabels.days)
@@ -862,7 +895,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 return (
                   <div
                     key={c.id}
-                    className="admin-console-panel admin-console-row rounded-2xl p-3 sm:p-4 flex items-center justify-between text-sm transition-colors"
+                    className={`admin-console-panel admin-console-row rounded-2xl p-3 sm:p-4 flex items-center justify-between text-sm transition-colors ${sharedIp?'ring-1 ring-rose-400':''}`}
                   >
                     <div className="min-w-0 flex-1 pr-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -893,6 +926,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             : crmLabels.none}
                         </div>
                       </div>
+                      {sharedIp&&<p className="mt-2 rounded-lg bg-rose-500/15 px-2 py-1 text-xs font-semibold text-rose-200">
+                        {lang==='ka'?'დაფიქსირებული IP ემთხვევა დაბლოკილი ანგარიშის IP-ს. ეს ვინაობას არ ადასტურებს.':
+                          lang==='ru'?'Зафиксированный IP совпал с IP заблокированного аккаунта. Это не подтверждает личность.':
+                          'Observed IP matches a blocked account. This does not establish identity.'}
+                      </p>}
                       <SuperAdminCraftsmanContact lang={lang} isSuperAdmin={isSuperAdmin} phone={c.phone} bankAccount={c.bankAccount} />
                       {isBlocked&&c.hasAccessBlock&&<button type="button" onClick={()=>setBlockRecordId(c.id)}
                         className="mt-2 max-w-full rounded-lg border border-slate-600 px-2 py-1.5 text-xs text-slate-100">
@@ -1118,13 +1156,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   : lang === 'ka' ? 'ხელოსნის დაბლოკვა' : lang === 'ru' ? 'Заблокировать мастера' : 'Block craftsman'}
               </h3>
               <p className="text-xs text-slate-300 break-words">{craftsmanConfirmation.name}</p>
-              {strictAccessBlocks&&craftsmanConfirmation.action==='block'&&<p className="mt-2 text-xs text-amber-200">
-                {lang==='ka'?'დაიბლოკება ანგარიში, ნომერი, მითითებული IBAN და დაფიქსირებული IP და ბრაუზერი. იმავე IP-ზე სხვა მომხმარებლებიც შეიზღუდებიან.':
-                  lang==='ru'?'Будут заблокированы аккаунт, телефон, указанный IBAN, зарегистрированные IP и браузер. Другие пользователи с тем же IP тоже потеряют доступ.':
-                  'This blocks the account, phone, recorded IBAN, IP and browser. Other visitors sharing that IP will also be blocked.'}
-              </p>}
-
             </div>
+            {strictAccessBlocks&&craftsmanConfirmation.action==='block'&&
+              <CraftsmanBlockModeOptions lang={lang} mode={blockMode} onChange={mode=>{
+                if(mode!==blockMode){setBlockMode(mode);setConfirmationInput('');}
+              }} disabled={confirmationBusy}/>}
             <div className="space-y-2 text-left">
               <label htmlFor="crm-confirm-word" className="block text-sm text-slate-200">
                 {lang === 'ka' ? 'დასადასტურებლად ჩაწერეთ:' : lang === 'ru' ? 'Для подтверждения введите:' : 'To confirm, type:'}

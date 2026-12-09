@@ -15,11 +15,13 @@ CREATE TABLE masterboy_block.observed_access (
   PRIMARY KEY(user_id,browser_id,ip_key)
 );
 CREATE INDEX ON masterboy_block.observed_access(last_seen);
+CREATE INDEX ON masterboy_block.observed_access(ip_key,last_seen DESC) WHERE ip_key <> '';
 CREATE TABLE masterboy_block.cases (
   user_id varchar(64) PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
   case_id uuid NOT NULL UNIQUE,
   blocked_at timestamptz,
   blocked_by varchar(64),
+  mode text NOT NULL DEFAULT 'partial' CHECK (mode IN ('partial','full')),
   released_at timestamptz,
   phones text[] NOT NULL,
   bank_accounts text[] NOT NULL,
