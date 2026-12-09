@@ -2912,7 +2912,17 @@ apiRouter.get('/admin/craftsmen', requireAdmin, (req: AuthRequest, res) => {
 
   const offset = (page - 1) * size;
   if (req.user!.roles.includes('SUPER_ADMIN')) res.set('Cache-Control', 'no-store');
-  const paginatedCraftsmen = list.slice(offset, offset + size).map(craftsman => safeAdminCraftsman(craftsman, req.user));
+  const top15ExpiresByCraftsman = new Map<string, string>();
+  for (const membership of db.getActiveTop15Memberships()) {
+    const previous = top15ExpiresByCraftsman.get(membership.craftsmanId);
+    if (!previous || Date.parse(membership.expiresAt) > Date.parse(previous)) {
+      top15ExpiresByCraftsman.set(membership.craftsmanId, membership.expiresAt);
+    }
+  }
+  const paginatedCraftsmen = list.slice(offset, offset + size).map(craftsman => ({
+    ...safeAdminCraftsman(craftsman, req.user),
+    top15ExpiresAt: top15ExpiresByCraftsman.get(craftsman.id) ?? null,
+  }));
   res.json({
     content: paginatedCraftsmen,
     data: paginatedCraftsmen,

@@ -9,6 +9,22 @@ import { translations } from '../i18n.js';
 import { Language, User, Analytics, AiReport, AdminTop15Member } from '../types.js';
 import { api } from '../api.js';
 
+const crmPlacementText = {
+  ka: { outside: 'TOP 15-ის გარეშე', active: 'TOP 15 აქტიურია', listing: 'ჩვეულებრივი განთავსება', days: 'დღე', none: 'აქტიური ვადა არ არის' },
+  ru: { outside: 'Без TOP 15', active: 'TOP 15 активен', listing: 'Обычное размещение', days: 'дн.', none: 'Нет активного срока' },
+  en: { outside: 'Not in TOP 15', active: 'TOP 15 active', listing: 'Standard listing', days: 'd', none: 'No active term' },
+};
+
+function remainingCrmTime(expiresAt: string | null | undefined, now: number, daysLabel: string) {
+  const milliseconds = Date.parse(expiresAt ?? '') - now;
+  if (!Number.isFinite(milliseconds) || milliseconds <= 0) return null;
+  const seconds = Math.ceil(milliseconds / 1000);
+  const days = Math.floor(seconds / 86400);
+  const clock = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(value => String(value).padStart(2, '0')).join(':');
+  return days ? `${days} ${daysLabel} ${clock}` : clock;
+}
+
 const reportFieldLabels: Record<string, string> = {
   title: 'სათაური',
   summary: 'შეჯამება',
@@ -230,6 +246,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // CRM Filters
   const [crmSearch, setCrmSearch] = useState('');
   const [crmStatusFilter, setCrmStatusFilter] = useState<'ALL' | 'ACTIVE' | 'UNPAID_DRAFT' | 'BLOCKED'>('ALL');
+
+  const [crmWithoutTop15, setCrmWithoutTop15] = useState(false);
+  const [crmNow, setCrmNow] = useState(Date.now);
+  const crmLabels = crmPlacementText[lang];
+  useEffect(() => {
+    if (activeTab !== 'craftsmen') return;
+    const tick = () => setCrmNow(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeTab]);
 
   // Modals (replaces window.prompt/confirm)
   const [deleteConfirmCraftsmanId, setDeleteConfirmCraftsmanId] = useState<string | null>(null);
@@ -765,6 +792,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none text-[10px]">
+              <button
+                type="button"
+                aria-pressed={crmWithoutTop15}
+                onClick={() => setCrmWithoutTop15(current => !current)}
+                className={`px-2.5 py-1 rounded-lg font-bold transition-all whitespace-nowrap ${
+                  crmWithoutTop15
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                {crmLabels.outside}
+              </button>
               {(['ALL', 'ACTIVE', 'UNPAID_DRAFT', 'BLOCKED'] as const).map((st) => (
                 <button
                   key={st}
@@ -799,10 +838,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   c.professionId?.toLowerCase().includes(q);
                 const matchesStatus =
                   crmStatusFilter === 'ALL' || c.status === crmStatusFilter;
-                return matchesSearch && matchesStatus;
+                return matchesSearch && matchesStatus
+                  && (!crmWithoutTop15 || !(Date.parse(c.top15ExpiresAt ?? '') > crmNow));
               })
               .map((c) => {
                 const isBlocked = c.status === 'BLOCKED';
+                const top15Timer = remainingCrmTime(c.top15ExpiresAt, crmNow, crmLabels.days);
+                const listingTimer = c.listing?.status === 'ACTIVE'
+                  ? remainingCrmTime(c.listing.expiresAt, crmNow, crmLabels.days)
+                  : null;
                 return (
                   <div
                     key={c.id}
@@ -826,6 +870,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <p className="text-[11px] text-slate-400 font-mono mt-0.5">
                         {!isSuperAdmin && <>{c.phone} • </>}{c.cityId?.replace('city-', '').toUpperCase()}
                       </p>
+                      <div className="mt-1.5 space-y-1 text-[11px]">
+                        <div className={top15Timer ? 'font-semibold text-amber-300' : 'text-slate-300'}>
+                          {top15Timer ? crmLabels.active : crmLabels.outside}
+                          {top15Timer && <>: <time dateTime={c.top15ExpiresAt} role="timer" className="tabular-nums whitespace-nowrap">{top15Timer}</time></>}
+                        </div>
+                        <div className="text-slate-300">
+                          {crmLabels.listing}: {listingTimer
+                            ? <time dateTime={c.listing.expiresAt} role="timer" className="tabular-nums whitespace-nowrap">{listingTimer}</time>
+                            : crmLabels.none}
+                        </div>
+                      </div>
                       <SuperAdminCraftsmanContact lang={lang} isSuperAdmin={isSuperAdmin} phone={c.phone} bankAccount={c.bankAccount} />
                     </div>
 
