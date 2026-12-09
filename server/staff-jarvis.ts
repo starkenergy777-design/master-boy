@@ -6,12 +6,13 @@ import {buildAgentContext, filterAgentReply} from './agent-context.js';
 import type {JarvisInvocation, JarvisConversation} from './staff-chat.js';
 import {adminAccessDenied, adminDiscussionInstructions, adminDiscussionRecords, filterAdminDiscussion, parseAdminDiscussionReply, requestsRestrictedStaffAccess} from './staff-jarvis-admin.js';
 import type {Language, User} from './types.js';
-import {asksForCraftsmenOutsideTop15, hideStaffFixtureContact, includeStaffCraftsman, readStaffCraftsmenOutsideTop15, staffCraftsmanView} from './staff-craftsmen.js';
+import {hideStaffFixtureContact, includeStaffCraftsman, readStaffCraftsmanFacts, staffCraftsmanFactIntent, staffCraftsmanView} from './staff-craftsmen.js';
 
 export const invokesJarvis = (text:string) => /(?:^|[^\p{L}\p{N}_])(?:ჯარვის|jarvis|ჯარვი|ჯარ|jar)(?=$|[^\p{L}\p{N}_])/iu.test(text);
 const sharedAudience:User={id:'jarvis-shared-audience',phone:'',roles:['ADMIN'],status:'ACTIVE',createdAt:'1970-01-01T00:00:00.000Z'};
 const filterSharedReply = (text: string) => hideStaffFixtureContact(filterAgentReply(text,sharedAudience));
 const failure={ka:'ამჯერად პასუხი ვერ მოვამზადე. სცადეთ ახალი მიმართვა „jarvis“-ით; AI-ის პარამეტრები სუპერ ადმინისტრატორის კაბინეტშია.',ru:'Не удалось подготовить ответ. Повторите обращение с «jarvis»; настройки ИИ находятся в кабинете суперадминистратора.',en:'I could not prepare a reply. Please address jarvis again; AI settings are in the super administrator dashboard.'};
+const factsUnavailable={ka:'მონაცემთა ბაზაში მიმდინარე სტატუსი ვერ გადავამოწმე.',ru:'Не удалось проверить текущий статус в базе данных.',en:'I could not verify the current status in the database.'};
 const busy={ka:'ამჟამად სხვა დავალებას ვამუშავებ. ცოტა ხანში ისევ მომმართეთ „jarvis“-ით.',ru:'Сейчас обрабатываю другое поручение. Обратитесь к jarvis немного позже.',en:'I am processing another request. Please address jarvis again shortly.'};
 
 const instructions=(lang:Language,preferences:string)=>`You are jarvis, the AI assistant in the Master Boy administrator group chat.
@@ -56,7 +57,7 @@ export function createStaffJarvis(dependencies:{
   read:(invocation:JarvisInvocation)=>Promise<JarvisConversation|null>;
   publish:(invocation:JarvisInvocation,body:string)=>Promise<unknown>;
   guidance?:(lang:Language)=>Promise<unknown>;
-  readOutsideTop15?:(lang:Language)=>Promise<string>;
+  readCraftsmanFacts?:(question:string,lang:Language)=>Promise<string|null>;
   enabled:()=>Promise<boolean>;
   rules:()=>Promise<string>;
   generate:(input:string,instructions:string)=>Promise<string>;
@@ -75,6 +76,13 @@ export function createStaffJarvis(dependencies:{
         await dependencies.publish(invocation,adminAccessDenied[lang]);return;
       }
       if(!await dependencies.enabled()){await dependencies.publish(invocation,failure[lang]);return;}
+      // Facts about staff-visible craftsman records must not be composed by the model.
+      // Authorization/denial has already used the verified, persisted role above.
+      if(dependencies.readCraftsmanFacts && staffCraftsmanFactIntent(conversation.question)){
+        const answer=await dependencies.readCraftsmanFacts(conversation.question,lang).catch(()=>null);
+        await dependencies.publish(invocation,answer ? filterAdminDiscussion(answer) : factsUnavailable[lang]);
+        return;
+      }
       if(invocation.actorRole==='ADMIN'){
         const raw=await dependencies.generate(JSON.stringify({
           verifiedCaller:{role:'ADMIN'},
@@ -87,10 +95,6 @@ export function createStaffJarvis(dependencies:{
           :reply?.type==='craftsman_search'?publicCraftsmanSearchReply(raw,lang,includeStaffCraftsman)
           :reply?.type==='message'?filterAdminDiscussion(reply.message):null;
         await dependencies.publish(invocation,answer?.trim().slice(0,1800)||failure[lang]);
-        return;
-      }
-      if(dependencies.readOutsideTop15 && asksForCraftsmenOutsideTop15(conversation.question)){
-        await dependencies.publish(invocation,filterAdminDiscussion(await dependencies.readOutsideTop15(lang)));
         return;
       }
       const preferences=filterSharedReply(await dependencies.rules());
@@ -119,7 +123,7 @@ function allowInvocation(actorId:string):boolean {
 }
 export const staffJarvis=createStaffJarvis({
   guidance:registrationGuidance,
-  readOutsideTop15:lang=>readStaffCraftsmenOutsideTop15(storage.extensionDatabase(),lang),
+  readCraftsmanFacts:(question,lang)=>readStaffCraftsmanFacts(storage.extensionDatabase(),question,lang),
   read:invocation=>storage.readJarvisConversation(invocation),
   publish:(invocation,body)=>storage.writeJarvisReply(invocation,body),
   enabled:async()=>db.providerConfig.ai.configured&&(await storage.loadSuperAdminAgentSettings()).enabled,

@@ -122,20 +122,38 @@ try{
   await addProfile(recentId,'TOP 15 სპეციალისტი','+995555222113');
   await pool.query("INSERT INTO top15_memberships(id,city_id,profession_id,craftsman_id,status,expires_at) VALUES('current-fixture',$1,$2,$3,'ACTIVE',now()+interval '1 day')",[cityId,professionId,recentId]);
   db.craftsmen.set(testId,{id:testId,userId:testId+'-account',name:'საიტის სატესტო ხელოსანი',phone:'+995555222111',status:'ACTIVE',cityId,professionId});
+  const blockedId='blocked-craftsman';
+  await addProfile(blockedId,'ზურა ჭანტურია','+995555222114');
+  await pool.query("UPDATE craftsmen SET status='BLOCKED' WHERE id=$1",[blockedId]);
+  await pool.query("UPDATE users SET status='BLOCKED' WHERE id=$1",[blockedId+'-account']);
   const originalInvocations=received.length;
   const fresh=await post(people[0].id,'ჯარვის რომელი ხელოსანი არ ზის ტოპ 15 ში, განაახლე ბაზა და მიპასუხე');
   const outside=await bot(fresh.requestId);
-  assert.match(outside.body,/აქტიური ხელოსნები TOP 15-ის გარეშე: 1/);
+  assert.match(outside.body,/ხელოსნები TOP 15-ის გარეშე: 2/);
   assert.match(outside.body,/მიმდინარე სპეციალისტი/);
+  assert.match(outside.body,/ზურა ჭანტურია \(დაბლოკილი/);
   assert.doesNotMatch(outside.body,/სატესტო ხელოსანი|TOP 15 სპეციალისტი|555222112/);
-  assert.equal(received.length,originalInvocations,'Current database list must not come from model history');
+  const screenshot=await post(people[0].id,'ჯარვის ვინ არის როპ 15 ის გარეთ ხელოსანი?');
+  assert.equal((await bot(screenshot.requestId)).body,outside.body);
+  const ordinary=await post(people[1].id,'ჯარვის, რომელი აქტიური ხელოსანი არ არის ტოპ 15-ში?');
+  const active=await bot(jarvisReplyKey(invocation(people[1].id,ordinary)));
+  assert.match(active.body,/ხელოსნები TOP 15-ის გარეშე \(აქტიური\): 1/);
+  assert.doesNotMatch(active.body,/ზურა ჭანტურია/);
+  const named=await post(people[0].id,'ჯარვის, ზურა არის ტოპ 15-ში?');
+  assert.match((await bot(named.requestId)).body,/ზურა ჭანტურია \(დაბლოკილი; TOP 15-ის გარეთაა\)/);
   const broad=await post(people[0].id,'ჯარვის, რამდენი ხელოსანი არის რეგისტრირებული?');
-  await bot(broad.requestId);
-  const view=JSON.parse(received.at(-1).input).sharedApplicationRecords.craftsmen;
-  assert.equal(view.total,1);
-  assert.equal(view.items[0].id,'jarvis-craft-profile','a generic word must not select the internal test profile');
-  assert.doesNotMatch(JSON.stringify(view),/საიტის სატესტო ხელოსანი|555222111/);
-  for(const id of [testId,genuineId,recentId])await pool.query("DELETE FROM users WHERE id=$1",[id+'-account']);
+  assert.match((await bot(broad.requestId)).body,/რეგისტრირებული ხელოსნები: 3/);
+  assert.equal(received.length,originalInvocations,'Verified roster and membership answers must not invoke the model');
+  const unknown=await post(people[1].id,'ჯარვის, ნამდვილიარარსებულის TOP 15 სტატუსი?');
+  assert.match((await bot(jarvisReplyKey(invocation(people[1].id,unknown)))).body,/ზუსტად ვერ დავადასტურებ/);
+  assert.equal(received.length,originalInvocations);
+  let outageReply='';
+  await createStaffJarvis({read:async()=>({question:'ჯარვის ვინ არის როპ 15 ის გარეთ ხელოსანი?',messages:[]}),
+    publish:async(_inv,body)=>{outageReply=body;},enabled:async()=>true,rules:async()=>'',allowed:()=>true,
+    readCraftsmanFacts:async()=>{throw Error('fixture database outage');},
+    generate:async()=>{throw Error('forbidden fallback');}}).run(invocation(people[1].id,ordinary),'ka');
+  assert.equal(outageReply,'მონაცემთა ბაზაში მიმდინარე სტატუსი ვერ გადავამოწმე.');
+  for(const id of [testId,genuineId,recentId,blockedId])await pool.query("DELETE FROM users WHERE id=$1",[id+'-account']);
   db.craftsmen.delete(testId);
   console.log('PASS: shared Jarvis excludes the internal test profile and answers the reported TOP 15 query from the current durable database');
   const revoked=await source('jarvis, revocation test');assert.ok(await storage.readJarvisConversation(revoked));await pool.query("UPDATE users SET status='BLOCKED' WHERE id=$1",[people[0].id]);await assert.rejects(storage.writeJarvisReply(revoked,'must not be saved'),StaffChatAccessError);await pool.query("UPDATE users SET status='ACTIVE' WHERE id=$1",[people[0].id]);
