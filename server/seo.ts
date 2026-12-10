@@ -115,7 +115,7 @@ export function seoRouter(templatePath: string) {
       const professionInfo = profession && getProfessionSeo(profession.id, lang);
       const title = profile ? `${profile.name} — ${profile.professionName}, ${profile.cityName} | ${copy.brand}` : isCategory ? `${selected[0].professionName} — ${selected[0].cityName} | ${copy.brand}` : profession && professionInfo ? `${profession.name[lang]} — ${professionInfo.also} | ${copy.brand}` : 'Master Boy | მასტერ ბოი — მოძებნე ხელოსანი საქართველოში';
       const description = profile ? `${profile.name}: ${profile.professionName}, ${profile.cityName}. ${profile.description || ''}`.slice(0, 300)
-        : isCategory ? `${selected[0].professionName} — ${selected[0].cityName}. ${copy.find}`
+        : isCategory ? (lang === 'ka' ? `მოძებნეთ ხელოსანი მასტერ ბოიში რეგისტრაციის გარეშე. ქალაქი — ${selected[0].cityName}, პროფესია — ${selected[0].professionName}.` : `${selected[0].professionName} — ${selected[0].cityName}. ${copy.find}`)
         : professionInfo ? `${professionInfo.service} ${professionInfo.also}. ${copy.find}`
         : 'მასტერ ბოი (Master Boy) — მოძებნე ხელოსანი ქალაქისა და პროფესიის მიხედვით საქართველოში. ძიება რეგისტრაციის გარეშე.';
       const basePath = profile ? profilePath(profile.id) : isCategory ? categoryPath(req.params.city, req.params.profession) : profession ? professionPath(profession.id) : '/';
