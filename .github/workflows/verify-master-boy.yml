@@ -35,3 +35,7 @@ jobs:
       - run: npx tsx --test server/payment-credentials.test.ts
       - run: npx tsx --test server/bank-gateway.test.ts
       - run: npx tsx seo-test.ts
+      - name: Verify SEO modules in production container
+        run: |
+          docker build -t master-boy-seo-runtime .
+          docker run --rm -e NODE_ENV=test --entrypoint node master-boy-seo-runtime --import tsx --input-type=module -e "await import('./server/seo.ts'); console.log('SEO runtime imports resolved');"
