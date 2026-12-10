@@ -1,3 +1,4 @@
+import { localizedCraftPath } from './craftSeo.js';
 import {disableStaffPush, staffChatOpenedFromPush} from './staffChatPush.js';
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { AndroidFrame } from './components/AndroidFrame.js';
@@ -106,12 +107,13 @@ export default function App() {
   const homeAccountMode = activeScreen === 'login' ? 'login' : activeScreen === 'wizard' ? 'register' : null;
 
   useEffect(() => {
-    const publicPath = activeScreen === 'detail' && selectedCraftsman
+    const basePublicPath = activeScreen === 'detail' && selectedCraftsman
       ? `/xelosani/${encodeURIComponent(selectedCraftsman.id)}`
       : activeScreen === 'results' && selectedCityId && selectedProfessionId
         ? `/xelosnebi/${encodeURIComponent(selectedCityId)}/${encodeURIComponent(selectedProfessionId)}`
         : activeScreen === 'results' && !selectedCityId && selectedProfessionId
           ? `/profesiebi/${encodeURIComponent(selectedProfessionId)}` : activeScreen === 'tools' ? '/tools' : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : '/';
+    const publicPath = localizedCraftPath(basePublicPath, lang);
     window.history.replaceState(window.history.state, '', publicPath);
     const title = activeScreen === 'tools' ? 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy' : activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
       : activeScreen === 'financial-terms' ? `${termsFor('ka').title} | მასტერ ბოი` : activeScreen === 'detail' && selectedCraftsman
@@ -121,7 +123,7 @@ export default function App() {
     document.title = title;
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) canonical.href = new URL(publicPath, canonical.href).href;
-  }, [activeScreen, selectedCraftsman, selectedCityId, selectedProfessionId, publicPage]);
+  }, [activeScreen, selectedCraftsman, selectedCityId, selectedProfessionId, publicPage, lang]);
 
   // Push new screen to history stack
   const pushScreen = (
@@ -251,6 +253,11 @@ export default function App() {
   }, [currentUser]);
 
   const handleLanguageChange = (newLang: Language) => {
+    if (/^\/(?:en\/|ru\/)?(?:profesiebi|xelosnebi|xelosani)\//.test(window.location.pathname)) {
+      api.setLanguage(newLang);
+      window.location.assign(localizedCraftPath(window.location.pathname, newLang));
+      return;
+    }
     setLang(newLang);
     api.setLanguage(newLang);
   };
