@@ -194,7 +194,6 @@ try {
   assert.match(categoryHtml, /\/xelosani\/seo-top/);
   const professionHtml = await (await get('/profesiebi/prof-plumber')).text();
   assert.match(professionHtml, /\/xelosani\/seo-top/);
-  db.top15Memberships.get('seo-membership')!.expiresAt = past;
   for (const lang of craftSeoLanguages) {
     const profilePath = localizedCraftPath(`/xelosani/${top.id}`, lang);
     const translated = await (await get(profilePath)).text();
@@ -213,6 +212,7 @@ try {
     assert.equal(schema(category)['@graph'][1].inLanguage, lang);
     assert.equal(schema(category)['@graph'].find((v: any) => v['@type'] === 'ItemList').itemListElement[0].url, 'https://master-boy.onrender.com' + profilePath);
   }
+  db.top15Memberships.get('seo-membership')!.expiresAt = past;
   const expiredTopHtml = await (await get(`/xelosani/${top.id}`)).text();
   assert.doesNotMatch(expiredTopHtml, /<span>TOP 15<\/span>/);
   assert.match(await (await get('/sitemap.xml')).text(), /\/xelosani\/seo-top<\/loc>/);
