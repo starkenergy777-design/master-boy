@@ -19,7 +19,10 @@ class ApiClient {
 
   constructor() {
     this.token = localStorage.getItem('mb_session_token');
-    const savedLang = localStorage.getItem('mb_lang') as Language;
+    // A localized public URL determines its own language, independently of saved preferences.
+    let pageLang: Language | undefined;
+    try { pageLang = JSON.parse(document.getElementById('mb-public-page')?.textContent || '{}').language; } catch {}
+    const savedLang = (pageLang && ['ka', 'ru', 'en'].includes(pageLang) ? pageLang : localStorage.getItem('mb_lang')) as Language;
     if (savedLang && ['ka', 'ru', 'en'].includes(savedLang)) {
       this.lang = savedLang;
     }

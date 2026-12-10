@@ -1,3 +1,4 @@
+import { localizedCraftPath } from '../craftSeo.js';
 import '../restaurants/navigation.css';
 import { localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
@@ -241,7 +242,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
             <summary className="cursor-pointer text-amber-300">{lang === 'ka' ? 'ყველა პროფესიის ნახვა' : lang === 'ru' ? 'Все профессии' : 'Browse all professions'}</summary>
             <nav aria-label={lang === 'ka' ? 'ხელოსნების პროფესიები' : 'Craftsman professions'} className="mt-2 flex flex-wrap gap-x-3 gap-y-2 leading-relaxed">
               {professions.map((profession) => (
-                <a key={profession.id} href={`/profesiebi/${encodeURIComponent(profession.id)}`} className="text-slate-300 underline hover:text-amber-300">
+                <a key={profession.id} href={localizedCraftPath(`/profesiebi/${encodeURIComponent(profession.id)}`, lang)} className="text-slate-300 underline hover:text-amber-300">
                   {profession.name}
                 </a>
               ))}

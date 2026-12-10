@@ -5,7 +5,8 @@ import { translations } from '../i18n.js';
 import { Language, CraftsmanPublic, City, Profession } from '../types.js';
 import { api } from '../api.js';
 import { getProfessionDisplayNumber, ProfessionPicker } from '../components/ProfessionPicker.js';
-import { professionSeo } from '../../server/professionSeo.js';
+import { getProfessionSeo } from '../../server/professionSeoLocales.js';
+import { localizedCraftPath, craftSeoCopy, craftSeoLanguages } from '../craftSeo.js';
 
 interface SearchResultsScreenProps {
   lang: Language;
@@ -38,6 +39,8 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   const [filterError, setFilterError] = useState('');
   const searchRequestId = useRef(0);
 
+  const professionInfo = getProfessionSeo(professionId, lang);
+  const seoCopy = craftSeoCopy[lang];
   const hasBothFilters = !!(cityId && professionId);
 
   const fetchData = async (cId: string, pId: string) => {
@@ -123,7 +126,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
       }`}
     >
       <a
-        href={`/xelosani/${encodeURIComponent(c.id)}`}
+        href={localizedCraftPath(`/xelosani/${encodeURIComponent(c.id)}`, lang)}
         onClick={(event) => {
           if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
           event.preventDefault(); onSelectCraftsman(c);
@@ -183,12 +186,16 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   );
   return localizeTree(lang, (
     <div className="mb-results flex-1 min-w-0 w-full max-w-full flex flex-col p-4 pb-20 space-y-4 animate-fade-in text-slate-100">
-      {!cityId && professionId && professionSeo[professionId] && (
+      {!cityId && professionId && professionInfo && (
         <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-3 text-sm leading-relaxed text-slate-300">
           <h1 className="mb-1 text-base font-bold text-white">{professions.find(p => p.id === professionId)?.name}</h1>
-          <p>{professionSeo[professionId].service}</p>
-          <p className="mt-2">{professionSeo[professionId].ask}</p>
-          <p className="mt-2 text-xs text-slate-400">აირჩიეთ ქალაქი და შეამოწმეთ ხელმისაწვდომი ხელოსნები.</p>
+          <p>{professionInfo.service}</p>
+          <p className="mt-2">{seoCopy.synonyms}: {professionInfo.also}.</p>
+          <p className="mt-2">{professionInfo.ask}</p>
+          <p className="mt-2 text-xs text-slate-400">{seoCopy.choose}</p>
+          <nav aria-label={seoCopy.languages} className="mt-2 flex gap-3">
+            {craftSeoLanguages.map(language => <a key={language} lang={language} hrefLang={language} className="underline" href={localizedCraftPath(`/profesiebi/${encodeURIComponent(professionId)}`, language)}>{{ka:'ქართული',ru:'Русский',en:'English'}[language]}</a>)}
+          </nav>
         </section>
       )}
       {/* Top Filter Bar */}

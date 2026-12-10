@@ -34,7 +34,42 @@ try {
   const schema = (body: string) => JSON.parse(body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
   assert.equal(schema(html)['@graph'][0]['@type'], 'WebSite');
   const sitemap = await (await get('/sitemap.xml')).text();
-  assert.equal((sitemap.match(/<loc>/g) || []).length, 28);
+  assert.equal((sitemap.match(/<loc>/g) || []).length, 85);
+  assert.match(sitemap, /xmlns:xhtml="http:\/\/www.w3.org\/1999\/xhtml"/);
+  assert.match(sitemap, /<loc>https:\/\/master-boy.onrender.com\/ru\/profesiebi\/prof-plumber<\/loc>/);
+  const { craftSeoLanguages, localizedCraftPath } = await import('./src/craftSeo.js');
+  const { getProfessionSeo } = await import('./server/professionSeoLocales.js');
+  for (const profession of db.professions) {
+    for (const lang of craftSeoLanguages) {
+      const path = localizedCraftPath(`/profesiebi/${profession.id}`, lang);
+      const response = await get(path);
+      const body = await response.text();
+      assert.equal(response.status, 200, path);
+      assert.match(body, new RegExp(`<html lang="${lang}">`));
+      assert.ok(body.includes(`<link rel="canonical" href="https://master-boy.onrender.com${path}"`));
+      const info = getProfessionSeo(profession.id, lang);
+      assert.ok(info, profession.id);
+      assert.ok(body.includes(escapeHtml(info!.service)));
+      assert.ok(body.includes(escapeHtml(info!.also)));
+      assert.ok(body.includes(`"language":"${lang}"`));
+      assert.equal(schema(body)['@graph'][1].inLanguage, lang);
+      for (const alternate of craftSeoLanguages) {
+        assert.ok(body.includes(`hreflang="${alternate}" href="https://master-boy.onrender.com${localizedCraftPath(path, alternate)}"`));
+      }
+      assert.equal((body.match(/id="root"/g) || []).length, 1);
+      assert.equal((body.match(/id="mb-public-page"/g) || []).length, 1);
+      assert.doesNotMatch(body, /<li><a href="[^"]*\/xelosani\//);
+    }
+  }
+  assert.equal(localizedCraftPath('/ru/profesiebi/prof-plumber', 'en'), '/en/profesiebi/prof-plumber');
+  assert.equal(localizedCraftPath('/en/profesiebi/prof-plumber', 'ka'), '/profesiebi/prof-plumber');
+  assert.equal(localizedCraftPath('/', 'ru'), '/');
+  assert.equal(localizedCraftPath('/tools', 'ru'), '/tools');
+  assert.match(await (await get('/ru/profesiebi/prof-plumber')).text(), /Сантехник/);
+  assert.match(await (await get('/en/profesiebi/prof-electrician')).text(), /Electrician/);
+  assert.match(await (await get('/profesiebi/prof-painting')).text(), /მალიარი/);
+  assert.match(await (await get('/profesiebi/prof-plumber')).text(), /სანტექნიკი/);
+  assert.equal((await get('/ru/profesiebi/unknown')).status, 404);
   assert.match(sitemap, /https:\/\/master-boy.onrender.com\/tools/);
   const tools = await get('/tools');
   const toolsHtml = await tools.text();
@@ -159,9 +194,27 @@ try {
   assert.match(categoryHtml, /\/xelosani\/seo-top/);
   const professionHtml = await (await get('/profesiebi/prof-plumber')).text();
   assert.match(professionHtml, /\/xelosani\/seo-top/);
+  for (const lang of craftSeoLanguages) {
+    const profilePath = localizedCraftPath(`/xelosani/${top.id}`, lang);
+    const translated = await (await get(profilePath)).text();
+    assert.ok(translated.includes(`href="https://master-boy.onrender.com${profilePath}"`));
+    assert.match(translated, /&lt;script&gt;alert\(1\)&lt;\/script&gt; \$&amp;/);
+    assert.doesNotMatch(translated, /<script>alert\(1\)/);
+    assert.equal(schema(translated)['@graph'][1].inLanguage, lang);
+    const hidden = await (await get(localizedCraftPath(`/xelosani/${regular.id}`, lang))).text();
+    assert.doesNotMatch(hidden, /\+995555000001|"telephone"/);
+    for (const id of ['seo-blocked','seo-draft','seo-expired','seo-blocked-user']) {
+      const response = await get(localizedCraftPath(`/xelosani/${id}`, lang));
+      assert.equal(response.status, 404);
+      assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+    }
+    const category = await (await get(localizedCraftPath('/xelosnebi/city-tbilisi/prof-plumber', lang))).text();
+    assert.equal(schema(category)['@graph'][1].inLanguage, lang);
+    assert.equal(schema(category)['@graph'].find((v: any) => v['@type'] === 'ItemList').itemListElement[0].url, 'https://master-boy.onrender.com' + profilePath);
+  }
   db.top15Memberships.get('seo-membership')!.expiresAt = past;
   const expiredTopHtml = await (await get(`/xelosani/${top.id}`)).text();
   assert.doesNotMatch(expiredTopHtml, /<span>TOP 15<\/span>/);
   assert.match(await (await get('/sitemap.xml')).text(), /\/xelosani\/seo-top<\/loc>/);
-  console.log('SEO HTTP checks passed: home discovery, metadata, structured data, public TOP 15 profiles, membership expiry, privacy, sitemap, bootstrap, assets, verification, financial terms, 24 profession pages, 404, escaping.');
+  console.log('SEO HTTP checks passed: home discovery, metadata, structured data, public TOP 15 profiles, membership expiry, privacy, sitemap, bootstrap, assets, verification, financial terms, 27 professions in three languages, reciprocal hreflang, translated canonical URLs, 404, escaping.');
 } finally { listener.close(); }
