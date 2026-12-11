@@ -868,6 +868,77 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       </header>
       <SuperAdminLiveSessions lang={lang} />
       <StaffGroupChat lang={lang} />
+      {/* Superadmin accountant/adviser: analysis preferences and chat */}
+      <CabinetPanel lang={lang} id="adviser" title={lang==='ka'?'ჯარვის AI ასისტენტი':agentPanelTitles[lang].chat} icon={<Cpu className="h-5 w-5" />} open={openPanel==='adviser'} onToggle={()=>togglePanel('adviser')}>
+      <section className="superadmin-panel superadmin-panel-featured rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-5" aria-labelledby="superadmin-agent-title">
+        <div className="superadmin-action-row flex items-start justify-between gap-3">
+          <div>
+            <h3 id="superadmin-agent-title" className="text-sm font-bold text-white">{superAdminAgentCopy[lang].title}</h3>
+            <p className="mt-1 text-[11px] text-slate-400">{superAdminAgentCopy[lang].description}</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleAgent}
+            disabled={agentBusy}
+            aria-pressed={agentConfig.enabled}
+            className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition-colors disabled:opacity-50 ${agentConfig.enabled ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-slate-200'}`}
+          >
+            {agentConfig.enabled ? superAdminAgentCopy[lang].disable : superAdminAgentCopy[lang].enable}
+          </button>
+        </div>
+
+        <div className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold ${agentConfig.enabled ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-slate-700 bg-slate-800 text-slate-400'}`}>
+          {agentConfig.enabled ? superAdminAgentCopy[lang].on : superAdminAgentCopy[lang].off}
+        </div>
+
+        <div className="space-y-2 border-t border-slate-800 pt-4">
+          <div className="superadmin-action-row flex items-start justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-bold text-white">{agentPanelTitles[lang].chat}</h4>
+              <p className="mt-1 text-[10px] text-slate-400">{superAdminAgentCopy[lang].chatHint}</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleClearAgentChat}
+              disabled={agentBusy || agentConfig.messages.length === 0}
+              className="shrink-0 rounded-lg bg-rose-900/70 px-2.5 py-1.5 text-[10px] font-bold text-rose-100 hover:bg-rose-800 disabled:opacity-50"
+            >
+              {superAdminAgentCopy[lang].clearChat}
+            </button>
+          </div>
+          <p className="text-[10px] text-slate-500">{superAdminAgentCopy[lang].chatRetention}</p>
+          <div className="max-h-72 space-y-2 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-3" aria-live="polite">
+            {agentConfig.messages.length === 0 && <p className="text-xs text-slate-500">{superAdminAgentCopy[lang].noMessages}</p>}
+            {agentConfig.messages.map((message, index) => (
+              <div key={`${message.createdAt}-${index}`} className={`max-w-[90%] whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-xs ${message.role === 'user' ? 'ml-auto bg-indigo-600/30 text-indigo-100' : 'bg-slate-800 text-slate-200'}`}>
+                <AgentMessageContent text={message.content} />
+              </div>
+            ))}
+          </div>
+          <form onSubmit={handleAgentChat} className="flex items-end gap-2">
+            <textarea
+              value={agentInput}
+              onChange={(e) => setAgentInput(e.target.value)}
+              maxLength={4000}
+              rows={2}
+              disabled={!agentConfig.enabled || agentBusy}
+              placeholder={superAdminAgentCopy[lang].placeholder}
+              className="min-w-0 flex-1 resize-y rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none disabled:opacity-50"
+            />
+            <button
+              type="submit"
+              disabled={!agentConfig.enabled || agentBusy || !agentInput.trim()}
+              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
+            >
+              {agentBusy ? superAdminAgentCopy[lang].waiting : superAdminAgentCopy[lang].send}
+            </button>
+          </form>
+          {agentError && <p role="alert" className="text-xs text-rose-300">{agentError}</p>}
+          {agentNotice && <p role="status" className="text-xs text-emerald-300">{agentNotice}</p>}
+          <p className="text-[10px] leading-relaxed text-slate-500">{superAdminAgentCopy[lang].privacy}</p>
+        </div>
+      </section>
+      </CabinetPanel>
       <button type="button" onClick={onOpenAdminTools} style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold">
         <Settings2 className="h-5 w-5" /><span className="min-w-0 flex-1 break-words">{aiCopy.adminTools}</span>
       </button>
@@ -1145,78 +1216,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
 
       <CabinetPanel lang={lang} id="agent-rules" title={agentPanelTitles[lang].rules} icon={<ShieldAlert className="h-5 w-5" />} open={openPanel==='agent-rules'} onToggle={()=>togglePanel('agent-rules')}>
         <AgentRulesPanel lang={lang} open={openPanel==='agent-rules'} />
-      </CabinetPanel>
-
-      {/* Superadmin accountant/adviser: analysis preferences and chat */}
-      <CabinetPanel lang={lang} id="adviser" title={agentPanelTitles[lang].chat} icon={<Cpu className="h-5 w-5" />} open={openPanel==='adviser'} onToggle={()=>togglePanel('adviser')}>
-      <section className="superadmin-panel superadmin-panel-featured rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-5" aria-labelledby="superadmin-agent-title">
-        <div className="superadmin-action-row flex items-start justify-between gap-3">
-          <div>
-            <h3 id="superadmin-agent-title" className="text-sm font-bold text-white">{superAdminAgentCopy[lang].title}</h3>
-            <p className="mt-1 text-[11px] text-slate-400">{superAdminAgentCopy[lang].description}</p>
-          </div>
-          <button
-            type="button"
-            onClick={handleToggleAgent}
-            disabled={agentBusy}
-            aria-pressed={agentConfig.enabled}
-            className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition-colors disabled:opacity-50 ${agentConfig.enabled ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-slate-200'}`}
-          >
-            {agentConfig.enabled ? superAdminAgentCopy[lang].disable : superAdminAgentCopy[lang].enable}
-          </button>
-        </div>
-
-        <div className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold ${agentConfig.enabled ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-slate-700 bg-slate-800 text-slate-400'}`}>
-          {agentConfig.enabled ? superAdminAgentCopy[lang].on : superAdminAgentCopy[lang].off}
-        </div>
-
-        <div className="space-y-2 border-t border-slate-800 pt-4">
-          <div className="superadmin-action-row flex items-start justify-between gap-2">
-            <div>
-              <h4 className="text-xs font-bold text-white">{agentPanelTitles[lang].chat}</h4>
-              <p className="mt-1 text-[10px] text-slate-400">{superAdminAgentCopy[lang].chatHint}</p>
-            </div>
-            <button
-              type="button"
-              onClick={handleClearAgentChat}
-              disabled={agentBusy || agentConfig.messages.length === 0}
-              className="shrink-0 rounded-lg bg-rose-900/70 px-2.5 py-1.5 text-[10px] font-bold text-rose-100 hover:bg-rose-800 disabled:opacity-50"
-            >
-              {superAdminAgentCopy[lang].clearChat}
-            </button>
-          </div>
-          <p className="text-[10px] text-slate-500">{superAdminAgentCopy[lang].chatRetention}</p>
-          <div className="max-h-72 space-y-2 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-3" aria-live="polite">
-            {agentConfig.messages.length === 0 && <p className="text-xs text-slate-500">{superAdminAgentCopy[lang].noMessages}</p>}
-            {agentConfig.messages.map((message, index) => (
-              <div key={`${message.createdAt}-${index}`} className={`max-w-[90%] whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-xs ${message.role === 'user' ? 'ml-auto bg-indigo-600/30 text-indigo-100' : 'bg-slate-800 text-slate-200'}`}>
-                <AgentMessageContent text={message.content} />
-              </div>
-            ))}
-          </div>
-          <form onSubmit={handleAgentChat} className="flex items-end gap-2">
-            <textarea
-              value={agentInput}
-              onChange={(e) => setAgentInput(e.target.value)}
-              maxLength={4000}
-              rows={2}
-              disabled={!agentConfig.enabled || agentBusy}
-              placeholder={superAdminAgentCopy[lang].placeholder}
-              className="min-w-0 flex-1 resize-y rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none disabled:opacity-50"
-            />
-            <button
-              type="submit"
-              disabled={!agentConfig.enabled || agentBusy || !agentInput.trim()}
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
-            >
-              {agentBusy ? superAdminAgentCopy[lang].waiting : superAdminAgentCopy[lang].send}
-            </button>
-          </form>
-          {agentError && <p role="alert" className="text-xs text-rose-300">{agentError}</p>}
-          {agentNotice && <p role="status" className="text-xs text-emerald-300">{agentNotice}</p>}
-          <p className="text-[10px] leading-relaxed text-slate-500">{superAdminAgentCopy[lang].privacy}</p>
-        </div>
-      </section>
       </CabinetPanel>
 
       <div className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
