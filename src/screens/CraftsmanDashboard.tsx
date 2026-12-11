@@ -1,4 +1,4 @@
-import { formatLocalizedDate, localizeTree } from '../i18n.js';
+import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
 import { UserCheck, Star, MessageSquare, Settings, Eye, EyeOff, Plus, Clock, LogOut, CheckCircle2, AlertTriangle, ShieldAlert, CreditCard, RefreshCw, X, AlertCircle, Trash2, Camera } from 'lucide-react';
 import { translations } from '../i18n.js';
@@ -32,7 +32,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   const [memberships, setMemberships] = useState<Top15Membership[]>([]);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
-  const [activeTab, setActiveTab] = useState<'profile' | 'top15'>('profile');
+  const [top15Now, setTop15Now] = useState(() => Date.now());
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
   const [top15Price, setTop15Price] = useState<{ amountMinor: number; currency: string; specialOffer?: import('../../server/types.js').Top15OfferSnapshot|null } | null>(null);
   const [top15PriceLoading, setTop15PriceLoading] = useState(true);
@@ -147,6 +147,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         api.getPendingBogPayments().catch(() => []),
       ]);
       setCraftsman(resProfile.craftsman);
+      setTop15Now(Date.now());
       setMemberships(resMemberships);
       setPaymentProviders(Array.isArray(provList) ? provList : []);
       setPendingBankOrders(Array.isArray(pending) ? pending : []);
@@ -210,6 +211,30 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     }, 1000);
     return () => clearInterval(interval);
   }, [remainingSeconds]);
+
+  const lastTop15Expiry = memberships.reduce((latest, membership) => {
+    const expiry = Date.parse(membership.expiresAt);
+    return membership.status === 'ACTIVE' && expiry > latest ? expiry : latest;
+  }, 0);
+
+  useEffect(() => {
+    if (lastTop15Expiry <= Date.now()) return;
+    const tick = () => {
+      const now = Date.now();
+      setTop15Now(now);
+      if (now >= lastTop15Expiry) window.clearInterval(timer);
+    };
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [lastTop15Expiry]);
+
+  const activeTop15 = memberships.filter((membership) =>
+    membership.status === 'ACTIVE'
+    && Date.parse(membership.startsAt) <= top15Now
+    && Date.parse(membership.expiresAt) > top15Now,
+  );
+  const top15Label = lang === 'ka' ? 'აქტიურია TOP 15-ში' : lang === 'ru' ? 'Активен в TOP 15' : 'Active in TOP 15';
+  const top15RemainingLabel = lang === 'ka' ? 'დარჩენილი დრო' : lang === 'ru' ? 'Осталось' : 'Time remaining';
 
   const togglePhoneVisibility = async () => {
     if (!craftsman || updating) return;
@@ -341,26 +366,42 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   return localizeTree(lang, (
     <div className="craftsman-dashboard flex-1 flex flex-col p-4 pb-20 space-y-4 animate-fade-in text-slate-100">
       {/* Craftsman Header with Listing Status Badge */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex items-center justify-between shadow-sm">
-        <div className="flex items-center gap-3">
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex items-center justify-between gap-2 shadow-sm">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 font-bold text-xl shrink-0">
             {craftsman?.name?.charAt(0) || 'C'}
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-base font-bold text-white">{craftsman?.name || 'ხელოსანი'}</h2>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h2 className="break-words min-w-0 text-base font-bold text-white">{craftsman?.name || 'ხელოსანი'}</h2>
               <span
                 className={`text-[10px] px-1.5 py-0.5 rounded font-semibold border ${
-                  listing?.status === 'ACTIVE'
+                  activeTop15.length > 0 || listing?.status === 'ACTIVE'
                     ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
                     : listing?.status === 'EXPIRED'
                     ? 'bg-rose-500/20 text-rose-400 border-rose-500/30'
                     : 'bg-amber-500/20 text-amber-400 border-amber-500/30'
                 }`}
               >
-                {listing?.status || 'ACTIVE'}
+                {activeTop15.length > 0 ? top15Label : (listing?.status || 'ACTIVE')}
               </span>
             </div>
+            {activeTop15.map((membership) => {
+              const remaining = Math.ceil((Date.parse(membership.expiresAt) - top15Now) / 1000);
+              const clock = [Math.floor(remaining / 3600) % 24, Math.floor(remaining / 60) % 60, remaining % 60]
+                .map(part => String(part).padStart(2, '0')).join(':');
+              return (
+                <div key={membership.id} className="mt-1 space-y-0.5 text-xs text-slate-300">
+                  {activeTop15.length > 1 && <div>{membership.cityName} • {membership.professionName}</div>}
+                  <div>
+                    {t.top15Offer.start}: <time dateTime={membership.startsAt}>{formatLocalizedDateTime(lang, membership.startsAt, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tbilisi' })}</time>
+                  </div>
+                  <div className="tabular-nums">
+                    {top15RemainingLabel}: <span role="timer">{Math.floor(remaining / 86400)} {t.top15Offer.dayUnit} {clock}</span>
+                  </div>
+                </div>
+              );
+            })}
             <p className="text-xs text-amber-300 font-mono">{currentUser.phone}</p>
           </div>
         </div>
@@ -368,7 +409,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         <button
           onClick={onLogout}
           title={t.logout}
-          className="p-2 rounded-xl bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-rose-400 transition-colors"
+          className="shrink-0 p-2 rounded-xl bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-rose-400 transition-colors"
         >
           <LogOut className="w-4 h-4" />
         </button>
@@ -501,44 +542,19 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         </div>
       ) : null}
 
-      {/* Tabs */}
       <div className="flex rounded-2xl bg-slate-900/80 p-1 border border-slate-800 text-xs font-semibold">
         <button
           type="button"
           data-cabinet-tab="true"
-          aria-pressed={activeTab === 'profile'}
-          onClick={() => { if (activeTab === 'profile') openProfileEditor(); else setActiveTab('profile'); }}
-          className={`flex-1 py-2 rounded-xl transition-all ${
-            activeTab === 'profile'
-              ? 'bg-amber-500 text-slate-950 shadow'
-              : 'text-slate-400 hover:text-white'
-          }`}
+          aria-pressed={true}
+          onClick={openProfileEditor}
+          className="flex-1 py-2 rounded-xl transition-all bg-amber-500 text-slate-950 shadow"
         >
           {t.myProfile}
         </button>
-        <button
-          type="button"
-          data-cabinet-tab="true"
-          aria-pressed={activeTab === 'top15'}
-          onClick={() => setActiveTab('top15')}
-          className={`flex-1 py-2 rounded-xl transition-all flex items-center justify-center gap-1 ${
-            activeTab === 'top15'
-              ? 'bg-amber-500 text-slate-950 shadow'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <span>{t.myTop15}</span>
-          {memberships.length > 0 && (
-            <span className="ml-1 px-1.5 py-0.2 text-[10px] bg-slate-950 text-amber-400 rounded-full font-bold">
-              {memberships.length}
-            </span>
-          )}
-        </button>
       </div>
 
-      {/* Profile Tab */}
-      {activeTab === 'profile' && (
-        <div className="space-y-4">
+      <div className="space-y-4">
           {/* Phone Visibility Switch (§3.4) */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
             <div>
@@ -562,14 +578,14 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
               aria-pressed={Boolean(craftsman?.phoneVisible)}
               onClick={togglePhoneVisibility}
               disabled={updating}
-              className={`w-12 h-6 rounded-full transition-colors relative p-0.5 ${
-                craftsman?.phoneVisible ? 'bg-emerald-500' : 'bg-slate-700'
+              className={`relative h-6 w-12 shrink-0 bg-none! rounded-full! ${
+                craftsman?.phoneVisible ? 'bg-green-600! border-green-400!' : 'bg-black! border-slate-500!'
               }`}
             >
               <span
                 aria-hidden="true"
-                className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                  craftsman?.phoneVisible ? 'translate-x-6' : 'translate-x-0'
+                className={`absolute top-1/2 size-4 -translate-y-1/2 rounded-full bg-white ${
+                  craftsman?.phoneVisible ? 'right-1' : 'left-1'
                 }`}
               />
             </button>
@@ -672,48 +688,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
             )}
           </div>
 
-        </div>
-      )}
-
-      {/* Top 15 Tab */}
-      {activeTab === 'top15' && (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider px-1">
-              {lang === 'ka' ? 'ჩემი აქტიური TOP 15 ადგილები' : 'My Active Top 15 Slots'}
-            </h3>
-
-            {memberships.length === 0 ? (
-              <div className="p-6 text-center text-slate-500 bg-slate-900/40 rounded-2xl border border-slate-800 text-xs">
-                {lang === 'ka' ? 'აქტიური TOP 15 ადგილი არ გაქვთ' : 'No active Top 15 slots'}
-              </div>
-            ) : (
-              memberships.map((m) => (
-                <div
-                  key={m.id}
-                  className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                      <h4 className="text-xs font-bold text-white">
-                        {m.cityName} • {m.professionName}
-                      </h4>
-                    </div>
-                    <p className="text-[11px] text-slate-400">
-                      {m.specialOffer && <><span className="block">{t.top15Offer.start}: {formatLocalizedDate(lang,m.startsAt)}</span>{m.specialOffer.amountMinor===0&&<span className="block text-emerald-300">{t.top15Offer.free}</span>}</>}
-                      {t.top15Offer.end}: {formatLocalizedDate(lang, m.expiresAt)}
-                    </p>
-                  </div>
-                  <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded font-bold border border-emerald-500/30">
-                    {m.status}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
+      </div>
 
       {editingProfile && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
