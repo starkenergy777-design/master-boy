@@ -251,14 +251,42 @@ async function checkStaff(client: PoolClient, userId: string) {
   if (!result.rows.length) throw new RestaurantOwnerError(403, 'RESTAURANT_REVIEW_FORBIDDEN');
 }
 
-export function listManagedRestaurants(pool: Pool, staffId: string, offset = 0) {
-  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000) return badInput('INVALID_RESTAURANT_OFFSET');
+type ManagedRestaurantFilters = { q?: unknown; cityId?: unknown; status?: unknown; top15?: unknown };
+
+export function listManagedRestaurants(pool: Pool, staffId: string, offset = 0, filters: ManagedRestaurantFilters = {}) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 99999) return badInput('INVALID_RESTAURANT_OFFSET');
+  const { q = '', cityId = '', status = '', top15 = '' } = filters;
+  if (typeof q !== 'string' || q.length > 160 || controls.test(q) ||
+      typeof cityId !== 'string' || (cityId !== '' && !validId.test(cityId)) ||
+      typeof status !== 'string' || !['', 'ACTIVE', 'DRAFT', 'BLOCKED'].includes(status) ||
+      typeof top15 !== 'string' || !['', 'IN', 'OUT'].includes(top15)) return badInput('INVALID_RESTAURANT_FILTER');
   return transaction(pool, staffId, async client => {
     await checkStaff(client, staffId);
-    const count = await client.query('SELECT count(*)::integer AS total FROM public.restaurants');
-    const result = await client.query(`SELECT ${venueFields} FROM public.restaurants
-      ORDER BY created_at DESC, id DESC LIMIT 51 OFFSET $1`, [offset]);
-    return { restaurants: result.rows.slice(0,50).map(toRestaurant), hasMore: result.rows.length > 50, total: count.rows[0].total as number };
+    // Match the public catalog's eligibility. A blocked restaurant can still
+    // have an unexpired reservation in the billing ledger, but is not shown in TOP 15.
+    const result = await client.query(`WITH filtered AS (
+      SELECT r.*, o.starts_at AS top15_starts_at, o.ends_at AS top15_ends_at
+      FROM public.restaurants r
+      JOIN public.cities c ON c.id=r.city_id
+      LEFT JOIN public.users u ON u.id=r.owner_user_id
+      LEFT JOIN masterboy_restaurant_top15.orders o
+        ON o.restaurant_id=r.id AND o.city_id=r.city_id AND o.state='ACTIVE' AND o.ends_at>now()
+          AND r.status='ACTIVE' AND c.is_active AND u.status='ACTIVE' AND 'RESTAURANT_OWNER'=ANY(u.roles)
+      WHERE ($1='' OR strpos(lower(r.name),lower($1))>0 OR strpos(lower(r.address),lower($1))>0 OR strpos(r.phone,$1)>0)
+        AND ($2='' OR r.city_id=$2) AND ($3='' OR r.status::text=$3)
+        AND ($4='' OR ($4='IN' AND o.id IS NOT NULL) OR ($4='OUT' AND o.id IS NULL))
+    ), paged AS (
+      SELECT * FROM filtered ORDER BY created_at DESC, id DESC LIMIT 51 OFFSET $5
+    )
+    SELECT p.*, counts.total FROM (SELECT count(*)::integer AS total FROM filtered) counts
+      LEFT JOIN paged p ON true ORDER BY p.created_at DESC, p.id DESC`,
+      [q.trim(), cityId, status, top15, offset]);
+    const rows = result.rows.filter(row => row.id !== null);
+    return { restaurants: rows.slice(0,50).map(row => ({
+      ...toRestaurant(row),
+      createdAt: row.created_at,
+      top15: row.top15_ends_at ? { startsAt: row.top15_starts_at, endsAt: row.top15_ends_at } : null,
+    })), hasMore: rows.length > 50, total: result.rows[0].total as number };
   }, 'staff');
 }
 export function setManagedRestaurantStatus(pool: Pool, staffId: string, restaurantId: string, status: 'ACTIVE' | 'BLOCKED') {

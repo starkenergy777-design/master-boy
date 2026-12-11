@@ -8,11 +8,44 @@ import {gelAmount,tbilisiInputValue,tbilisiDate} from './portalMoney.js';
 
 type Campaign={id:string;limit:number;startsAt:string;endsAt:string};
 type CityStats={cityId:string;amountMinor:number;occupied:number;freeSlots:number;campaign:Campaign|null;netMinor:string};
-type VenuesPage={restaurants:Venue[];hasMore:boolean;total:number};
+type ManagedVenue=Venue & {createdAt:string;top15:{startsAt:string;endsAt:string}|null};
+type VenuesPage={restaurants:ManagedVenue[];hasMore:boolean;total:number};
+const crmCopy={
+  ka:{search:'ძიება სახელით, მისამართით ან ნომრით',allCities:'ყველა ქალაქი',allStatuses:'ყველა სტატუსი',allPlaces:'ყველა განთავსება',inTop:'TOP 15-ში',outside:'TOP 15-ის გარეშე',created:'რეგისტრაცია',started:'გააქტიურება',ends:'დასრულება',left:'დარჩენილი დრო',days:'დღე',found:'ნაპოვნი რესტორნები',confirm:(name:string,action:string)=>`${name} — დავადასტუროთ მოქმედება „${action}“?`},
+  ru:{search:'Поиск по названию, адресу или телефону',allCities:'Все города',allStatuses:'Все статусы',allPlaces:'Все размещения',inTop:'В TOP 15',outside:'Вне TOP 15',created:'Регистрация',started:'Активация',ends:'Окончание',left:'Осталось',days:'дн.',found:'Найдено ресторанов',confirm:(name:string,action:string)=>`«${name}» — подтвердить действие «${action}»?`},
+  en:{search:'Search by name, address or phone',allCities:'All cities',allStatuses:'All statuses',allPlaces:'All placements',inTop:'In TOP 15',outside:'Outside TOP 15',created:'Registered',started:'Activated',ends:'Ends',left:'Time left',days:'d',found:'Restaurants found',confirm:(name:string,action:string)=>`Confirm “${action}” for “${name}”?`},
+};
+function countdown(ms:number,days:string){
+  const seconds=Math.max(0,Math.floor(ms/1000));
+  const time=[Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60].map(value=>String(value).padStart(2,'0')).join(':');
+  return `${Math.floor(seconds/86400)} ${days} ${time}`;
+}
 
 export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:Language}){
-  const t=portalCopy[lang];
-  const [rows,setRows]=useState<Venue[]>([]),[stats,setStats]=useState<CityStats[]>([]);
+  const t=portalCopy[lang], c=crmCopy[lang];
+  const [search,setSearch]=useState(''),[query,setQuery]=useState('');
+  const [filterCity,setFilterCity]=useState(''),[status,setStatus]=useState(''),[placement,setPlacement]=useState('');
+  const [now,setNow]=useState(Date.now);
+  const [loadingRows,setLoadingRows]=useState(true),[listVersion,setListVersion]=useState(0);
+  useEffect(()=>{
+    const timeout=window.setTimeout(()=>setQuery(search.trim()),250);
+    return ()=>clearTimeout(timeout);
+  },[search]);
+  useEffect(()=>{
+    const interval=window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>clearInterval(interval);
+  },[]);
+  function listPath(offset=0){
+    const p=new URLSearchParams({offset:String(offset)});
+    if(query)p.set('q',query);
+    if(filterCity)p.set('cityId',filterCity);
+    if(status)p.set('status',status);
+    if(placement)p.set('top15',placement);
+    return '/admin/restaurants?'+p;
+  }
+  const firstPage=listPath();
+  const date=(value:string)=>tbilisiInputValue(value).replace('T',' ');
+  const [rows,setRows]=useState<ManagedVenue[]>([]),[stats,setStats]=useState<CityStats[]>([]);
   const [total,setTotal]=useState(0),[more,setMore]=useState(false),[loading,setLoading]=useState(true);
   const [listFailed,setListFailed]=useState(false),[statsFailed,setStatsFailed]=useState(false),[retry,setRetry]=useState(0);
   const [city,setCity]=useState(''),[version,setVersion]=useState(0);
@@ -20,14 +53,20 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
   const pending=useRef(false);
   useEffect(()=>{
     const controller=new AbortController();
-    setLoading(true);setListFailed(false);setStatsFailed(false);
-    const list=api.request<VenuesPage>('/admin/restaurants?offset=0',{signal:controller.signal}).then(result=>{
+    setLoadingRows(true);setListFailed(false);setRows([]);setMore(false);
+    void api.request<VenuesPage>(firstPage,{signal:controller.signal}).then(result=>{
       if(!controller.signal.aborted){setRows(result.restaurants);setTotal(result.total);setMore(result.hasMore);}
-    }).catch(()=>{if(!controller.signal.aborted)setListFailed(true);});
-    const top=api.request<CityStats[]>('/admin/restaurants/top15',{signal:controller.signal}).then(result=>{
+    }).catch(()=>{if(!controller.signal.aborted)setListFailed(true);})
+      .finally(()=>{if(!controller.signal.aborted)setLoadingRows(false);});
+    return ()=>controller.abort();
+  },[firstPage,retry,listVersion]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    setLoading(true);setStatsFailed(false);
+    void api.request<CityStats[]>('/admin/restaurants/top15',{signal:controller.signal}).then(result=>{
       if(!controller.signal.aborted){setStats(result);setVersion(x=>x+1);}
-    }).catch(()=>{if(!controller.signal.aborted)setStatsFailed(true);});
-    void Promise.all([list,top]).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+    }).catch(()=>{if(!controller.signal.aborted)setStatsFailed(true);})
+      .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
   },[retry]);
   async function action(callback:()=>Promise<void>,notice=true){
@@ -63,22 +102,53 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
     {success&&<p role="status" className="text-emerald-300">{success}</p>}
     {loading?<p role="status">{t.loading}</p>:<>
       {(listFailed||statsFailed)&&<div className={panelClass}><p role="alert">{t.genericError}</p><button type="button" className={buttonClass} onClick={()=>setRetry(n=>n+1)}>{t.reload}</button></div>}
-      {!listFailed&&<section className={panelClass}>
-        <h3 className="text-lg font-bold">{t.venueCount}: {total}</h3>
-        {!rows.length&&<p>{t.noVenues}</p>}
-        {rows.map(venue=><article key={venue.id} className="min-w-0 space-y-2 rounded-lg border border-slate-700 p-3 break-words">
-          <h4 className="text-lg font-semibold">{venue.name}</h4>
-          <p>{venue.address} · {localizedStatus(venue.status,t)}</p>
-          <div className="flex flex-wrap gap-2">
-            {venue.status!=='ACTIVE'&&<button type="button" className={primaryClass} disabled={busy} onClick={()=>moderate(venue,'ACTIVE')}>{t.activate}</button>}
-            {venue.status!=='BLOCKED'&&<button type="button" className={buttonClass} disabled={busy} onClick={()=>moderate(venue,'BLOCKED')}>{t.block}</button>}
-          </div>
-        </article>)}
-        {more&&<button type="button" className={buttonClass} disabled={busy} onClick={()=>void action(async()=>{
-          const next=await api.request<VenuesPage>('/admin/restaurants?offset='+rows.length);
+      <section className={panelClass}>
+        <h3 className="text-lg font-bold">{query||filterCity||status||placement?c.found:t.venueCount}{!loadingRows&&!listFailed?': '+total:''}</h3>
+        <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-2 min-[480px]:grid-cols-2">
+          <input type="search" value={search} maxLength={160} aria-label={c.search} placeholder={c.search} className={inputClass}
+            onChange={event=>setSearch(event.target.value)}/>
+          <select value={filterCity} aria-label={c.allCities} className={inputClass} onChange={event=>setFilterCity(event.target.value)}>
+            <option value="">{c.allCities}</option>
+            {cities.map(item=><option key={item.id} value={item.id}>{cityLabel(item,lang)}</option>)}
+          </select>
+          <select value={status} aria-label={c.allStatuses} className={inputClass} onChange={event=>setStatus(event.target.value)}>
+            <option value="">{c.allStatuses}</option>
+            {(['ACTIVE','DRAFT','BLOCKED'] as const).map(value=><option key={value} value={value}>{localizedStatus(value,t)}</option>)}
+          </select>
+          <select value={placement} aria-label={c.allPlaces} className={inputClass} onChange={event=>setPlacement(event.target.value)}>
+            <option value="">{c.allPlaces}</option><option value="IN">{c.inTop}</option><option value="OUT">{c.outside}</option>
+          </select>
+        </fieldset>
+        {loadingRows&&<p role="status">{t.loading}</p>}
+        {!loadingRows&&!listFailed&&!rows.length&&<p>{t.noVenues}</p>}
+        {!listFailed&&rows.map(venue=>{
+          const place=venue.top15;
+          const remaining=place?Date.parse(place.endsAt)-now:0;
+          const top=place&&remaining>0?place:null;
+          const municipality=cities.find(item=>item.id===venue.cityId);
+          return <article key={venue.id} className="min-w-0 space-y-2 rounded-lg border border-slate-700 p-3 break-words">
+            <h4 className="text-lg font-semibold">{venue.name}</h4>
+            <p>{municipality?cityLabel(municipality,lang)+' · ':''}{venue.address} · {localizedStatus(venue.status,t)}</p>
+            <p>{c.created}: <time dateTime={venue.createdAt}>{date(venue.createdAt)}</time></p>
+            {/^\+?[0-9]{7,15}$/.test(venue.phone)&&<p><a href={'tel:'+venue.phone} className="underline">{venue.phone}</a></p>}
+            {venue.description&&<p>{venue.description}</p>}
+            <p className={top?'font-semibold text-emerald-300':'text-slate-300'}>{top?c.inTop:c.outside}</p>
+            {top&&<dl className="space-y-1 text-sm text-emerald-200">
+              <div><dt className="inline">{c.started}: </dt><dd className="inline"><time dateTime={top.startsAt}>{date(top.startsAt)}</time></dd></div>
+              <div><dt className="inline">{c.ends}: </dt><dd className="inline"><time dateTime={top.endsAt}>{date(top.endsAt)}</time></dd></div>
+              <div><dt className="inline">{c.left}: </dt><dd className="inline font-mono">{countdown(remaining,c.days)}</dd></div>
+            </dl>}
+            <div className="flex flex-wrap gap-2">
+              {venue.status!=='ACTIVE'&&<button type="button" className={primaryClass} disabled={busy} onClick={()=>moderate(venue,'ACTIVE')}>{t.activate}</button>}
+              {venue.status!=='BLOCKED'&&<button type="button" className={buttonClass} disabled={busy} onClick={()=>moderate(venue,'BLOCKED')}>{t.block}</button>}
+            </div>
+          </article>;
+        })}
+        {more&&!listFailed&&<button type="button" className={buttonClass} disabled={busy||search.trim()!==query} onClick={()=>void action(async()=>{
+          const next=await api.request<VenuesPage>(listPath(rows.length));
           setRows(previous=>[...previous,...next.restaurants.filter(item=>!previous.some(p=>p.id===item.id))]);setTotal(next.total);setMore(next.hasMore);
         },false)}>{t.more}</button>}
-      </section>}
+      </section>
       {!statsFailed&&<section className={panelClass}>
         <h3 className="text-lg font-bold">{t.top15}</h3>
         <dl className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
@@ -105,10 +175,10 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
     </>}
   </section>;
   function moderate(venue:Venue,status:'ACTIVE'|'BLOCKED'){
-    if(!window.confirm(t.moderationConfirm))return;
+    if(!window.confirm(c.confirm(venue.name,status==='BLOCKED'?t.block:t.activate)))return;
     void action(async()=>{
-      const next=await api.request<Venue>('/admin/restaurants/'+encodeURIComponent(venue.id)+'/status',{method:'PATCH',body:JSON.stringify({status})});
-      setRows(list=>list.map(existing=>existing.id===venue.id?next:existing));
+      await api.request<Venue>('/admin/restaurants/'+encodeURIComponent(venue.id)+'/status',{method:'PATCH',body:JSON.stringify({status})});
+      setListVersion(version=>version+1);
       if(!statsFailed)setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));
     });
   }

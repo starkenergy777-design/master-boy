@@ -18,7 +18,7 @@ assert.throws(() => parseDishInput({name:'dish',priceTetri:1.1}), {code:'INVALID
 const db = new PGlite();
 const sql = file => readFile(new URL('../migrations/'+file,import.meta.url),'utf8');
 await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;');
-for (const file of ['001_initial_schema.sql','003_advertisements_schema.sql','004_runtime_storage.sql','20261207143001_restaurant_owners.sql']) {
+for (const file of ['001_initial_schema.sql','003_advertisements_schema.sql','004_runtime_storage.sql','20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql']) {
   await db.exec((await sql(file)).replace('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";',''));
 }
 await db.exec(`INSERT INTO public.users (id,phone,password_hash,roles) VALUES
