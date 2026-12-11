@@ -130,7 +130,7 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
             <h4 className="text-lg font-semibold">{venue.name}</h4>
             <p>{municipality?cityLabel(municipality,lang)+' · ':''}{venue.address} · {localizedStatus(venue.status,t)}</p>
             <p>{c.created}: <time dateTime={venue.createdAt}>{date(venue.createdAt)}</time></p>
-            <p><a href={'tel:'+venue.phone} className="underline">{venue.phone}</a></p>
+            {/^\+?[0-9]{7,15}$/.test(venue.phone)&&<p><a href={'tel:'+venue.phone} className="underline">{venue.phone}</a></p>}
             {venue.description&&<p>{venue.description}</p>}
             <p className={top?'font-semibold text-emerald-300':'text-slate-300'}>{top?c.inTop:c.outside}</p>
             {top&&<dl className="space-y-1 text-sm text-emerald-200">
