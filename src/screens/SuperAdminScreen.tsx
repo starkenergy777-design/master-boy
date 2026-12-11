@@ -1,3 +1,4 @@
+import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import { formatLocalizedDate, formatLocalizedTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
 import { Top15OfferPanel } from '../components/Top15OfferPanel.js';
@@ -176,7 +177,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
 }) => {
   const t = translations[lang] || translations.ka;
   const panelCopy = cabinetPanelCopy[lang];
-  const [openPanel,setOpenPanel] = useState<string|null>(null);
+  const [openPanel,setOpenPanel] = usePhoneView<string|null>('superadmin-panel',null,{closeAtInitial:true});
   const togglePanel = (id:string) => setOpenPanel(current=>current===id ? null : id);
   const adminCopy = ({
     ka: {
@@ -381,7 +382,11 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   const [successMsg, setSuccessMsg] = useState('');
   const [showLockConfirmModal, setShowLockConfirmModal] = useState(false);
   const [managedAdmins, setManagedAdmins] = useState<User[]>([]);
-  const [showCreateAdmin, setShowCreateAdmin] = useState(false);
+  usePhoneDismiss(showLockConfirmModal, () => setShowLockConfirmModal(false));
+  usePhoneDismiss(!!editingProvider, () => setEditingProvider(null));
+  usePhoneDismiss(showCreateAdModal, () => setShowCreateAdModal(false));
+  usePhoneDismiss(!!deleteConfirmAd, () => setDeleteConfirmAd(null));
+  const [showCreateAdmin, setShowCreateAdmin] = usePhoneView('superadmin-create-admin',false,{closeAtInitial:true});
   const [newAdminPhone, setNewAdminPhone] = useState('');
   const [newAdminPassword, setNewAdminPassword] = useState('');
   const [newAdminSharePercent, setNewAdminSharePercent] = useState('');

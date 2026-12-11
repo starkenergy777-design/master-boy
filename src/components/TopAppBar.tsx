@@ -1,3 +1,4 @@
+import { usePhoneDismiss } from '../mobileBack.js';
 import { localizeTree } from '../i18n.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Home, Wrench, Globe, Menu, X } from 'lucide-react';
@@ -34,6 +35,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   const t = translations[lang] || translations.ka;
   const isRoot = currentScreen === 'main';
   const [languageOpen, setLanguageOpen] = useState(false);
+  usePhoneDismiss(languageOpen, () => setLanguageOpen(false));
   const languageMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

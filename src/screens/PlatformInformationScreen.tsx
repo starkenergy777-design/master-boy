@@ -1,3 +1,4 @@
+import { usePhoneView } from '../mobileBack.js';
 import React, { useEffect, useState } from 'react';
 import type { Language } from '../types.js';
 import { api } from '../api.js';
@@ -11,6 +12,7 @@ export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () =>
   const terms = termsFor(lang);
   const restaurant = restaurantInformationFor(lang);
   const [openCraftsmanFromHash] = useState(() => typeof window !== 'undefined' && /^#information-[0-6]$/.test(window.location.hash));
+  const [topic, setTopic, phone] = usePhoneView<'restaurants' | 'craftsmen' | null>('platform-terms-topic', openCraftsmanFromHash ? 'craftsmen' : null, {closeAtInitial:true});
   const [data, setData] = useState<PlatformInformation | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -33,8 +35,8 @@ export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () =>
   return <main className="w-full min-w-0 p-3 sm:p-4 space-y-4 text-slate-100 break-words">
     <button type="button" onClick={onBack} className="min-h-10 text-sm text-amber-400">← {copy.back}</button>
     <h1 className="text-xl font-bold">{copy.title}</h1>
-    <details name={platformTermsGroup} className="min-w-0">
-      <summary className={platformTopicSummary}>{restaurant.restaurant}</summary>
+    <details name={platformTermsGroup} className="min-w-0" open={phone ? topic === 'restaurants' : undefined}>
+      <summary className={platformTopicSummary} onClick={phone ? event => { event.preventDefault(); setTopic(topic === 'restaurants' ? null : 'restaurants'); } : undefined}>{restaurant.restaurant}</summary>
       <div className="mt-3 space-y-3">
         {restaurant.sections.map(([heading, body], index) => <React.Fragment key={heading}>
           <section className={sectionClass}>
@@ -58,8 +60,8 @@ export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () =>
         </section>
       </div>
     </details>
-    <details name={platformTermsGroup} className="min-w-0" open={openCraftsmanFromHash ? true : undefined}>
-      <summary className={platformTopicSummary}>{restaurant.craftsman}</summary>
+    <details name={platformTermsGroup} className="min-w-0" open={phone ? topic === 'craftsmen' : openCraftsmanFromHash ? true : undefined}>
+      <summary className={platformTopicSummary} onClick={phone ? event => { event.preventDefault(); setTopic(topic === 'craftsmen' ? null : 'craftsmen'); } : undefined}>{restaurant.craftsman}</summary>
       <div className="mt-3 space-y-3">
         <nav aria-label={copy.title} className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-amber-300">
           {copy.headings.map((heading, index) => <a className="underline" href={`#information-${index}`} key={heading} onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); document.getElementById(`information-${index}`)?.scrollIntoView({ block: 'start' }); } }}>{heading}</a>)}

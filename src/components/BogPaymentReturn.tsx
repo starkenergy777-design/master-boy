@@ -1,9 +1,11 @@
+import { usePhoneDismiss } from '../mobileBack.js';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { clearBogOrder, redirectToBog, savedBogRegistrationProof } from '../bogCheckout.js';
 import type { Language } from '../types.js';
 
 export function BogPaymentReturn({ id, lang, onClose, onCabinet }: { id: string; lang: Language; onClose: () => void; onCabinet: () => void }) {
+  usePhoneDismiss(true,onClose);
   const [result, setResult] = useState<Awaited<ReturnType<typeof api.getBogPaymentStatus>> | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

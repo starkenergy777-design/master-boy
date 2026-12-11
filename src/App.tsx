@@ -23,6 +23,7 @@ import { termsFor } from './financialTerms.js';
 import { City, Language, User, CraftsmanPublic } from './types.js';
 import { api } from './api.js';
 import { useSitePresence } from './sitePresence.js';
+import { MobileBack, usePhoneBackEnabled } from './mobileBack.js';
 
 import {rememberRestaurantReturn} from './restaurants/top15Checkout.js';
 import {getRestaurantAvailability} from './restaurants/catalog.js';
@@ -69,6 +70,8 @@ type BrowserEntry = {
   trail: HistoryItem[];
   menuOpen: boolean;
   hasPrevious: boolean;
+  localViews?: Record<string, unknown>;
+  localStep?: {key: string; previous: unknown; transient?: boolean};
 };
 
 export default function App() {
@@ -84,6 +87,8 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>('search');
   const [activeScreen, setActiveScreen] = useState<ScreenName>(publicPage.screen || 'main');
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
+  const phoneBackEnabled = usePhoneBackEnabled();
+  const [localViews, setLocalViews] = useState<Record<string, unknown>>({});
   const screenViewport = useRef<HTMLDivElement>(null);
 
   const [restaurantReturn]=useState(rememberRestaurantReturn);
@@ -141,7 +146,7 @@ export default function App() {
     professionId: selectedProfessionId, craftsman: selectedCraftsman, wizardStep,
   });
 
-  const applyNavigation = ({view, trail, menuOpen}: BrowserEntry) => {
+  const applyNavigation = ({view, trail, menuOpen, localViews}: BrowserEntry) => {
     setActiveScreen(view.screen);
     setCurrentTab(view.tab);
     setSelectedCityId(view.cityId);
@@ -150,6 +155,7 @@ export default function App() {
     setWizardStep(view.wizardStep ?? 1);
     setHistory(trail);
     setHomeMenuOpen(menuOpen);
+    setLocalViews(localViews ?? {});
   };
 
   const recordBrowserEntry = (entry: BrowserEntry, replace = false) => {
@@ -167,7 +173,10 @@ export default function App() {
   const saveCurrentEntry = () => {
     const id = browserEntryId.current;
     const previous = id ? browserEntries.current.get(id) : undefined;
-    const entry = {view: currentView(), trail: history, menuOpen: homeMenuOpen, hasPrevious: previous?.hasPrevious ?? false};
+    const entry = {
+      view: currentView(), trail: history, menuOpen: homeMenuOpen, hasPrevious: previous?.hasPrevious ?? false,
+      localViews, localStep: previous?.localStep,
+    };
     if (id && window.history.state?.mbNavigationId === id) browserEntries.current.set(id, entry);
     else recordBrowserEntry(entry, true);
   };
@@ -179,6 +188,27 @@ export default function App() {
     browserBackPending.current = true;
     window.history.back();
     return true;
+  };
+
+  const changeLocalView: NonNullable<React.ContextType<typeof MobileBack>>['change'] = (key,current,next,options) => {
+    const id = browserEntryId.current;
+    const active = id ? browserEntries.current.get(id) : undefined;
+    // A picker can close in the same click that opens the results page.
+    if ((active && active.view.screen !== activeScreen) || browserBackPending.current) return;
+    const step = active?.localStep;
+    if (!options.replace && options.dismiss && step?.key === key && Object.is(step.previous, next) && requestBrowserBack()) return;
+    saveCurrentEntry();
+    const replace = !!options.replace || !!options.dismiss;
+    const entry: BrowserEntry = {
+      view: currentView(),
+      trail: history,
+      menuOpen: homeMenuOpen,
+      hasPrevious: replace ? active?.hasPrevious ?? false : true,
+      localViews: {...localViews, [key]: next},
+      localStep: replace ? step : {key, previous: current, transient: options.transient},
+    };
+    recordBrowserEntry(entry, replace);
+    setLocalViews(entry.localViews!);
   };
 
   const pushScreen = (
@@ -204,8 +234,10 @@ export default function App() {
       },
       trail: [...history, previous], menuOpen: false, hasPrevious: true,
     };
-    // Keep the menu in history so Back returns to it before the homepage.
-    recordBrowserEntry(entry);
+    // An answered picker is consumed by the new page; genuine subviews (the
+    // homepage menu, a cabinet section, a dish list) remain separate steps.
+    const id = browserEntryId.current;
+    recordBrowserEntry(entry, id ? !!browserEntries.current.get(id)?.localStep?.transient : false);
     applyNavigation(entry);
   };
 
@@ -226,6 +258,7 @@ export default function App() {
     saveCurrentEntry();
     recordBrowserEntry({view: currentView(), trail: history, menuOpen: true, hasPrevious: true});
     setHomeMenuOpen(true);
+    setLocalViews({});
   };
 
   const changeWizardStep = (nextStep: number) => {
@@ -407,6 +440,7 @@ export default function App() {
   const cabinetLoading = <p role="status" className="p-4">{lang === 'ka' ? 'იტვირთება…' : lang === 'ru' ? 'Загрузка…' : 'Loading…'}</p>;
 
   return (
+    <MobileBack.Provider value={phoneBackEnabled ? {views: localViews, change: changeLocalView} : null}>
     <AndroidFrame onAndroidBack={goBack} onAndroidHome={goHome}>
       <div className="mb-app-layout flex-1 flex flex-col justify-between overflow-hidden relative">
         {/* Universal Sticky Top App Bar with Back Button (§User Request) */}
@@ -589,6 +623,7 @@ export default function App() {
 
       </div>
     </AndroidFrame>
+    </MobileBack.Provider>
   );
 }
 

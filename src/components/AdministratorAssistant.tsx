@@ -1,3 +1,4 @@
+import { usePhoneView } from '../mobileBack.js';
 import React,{useState} from 'react';
 import {api} from '../api.js';
 import type {Language} from '../types.js';
@@ -12,7 +13,7 @@ export const AdministratorAssistant:React.FC<{lang:Language;restaurantOwner?:boo
     title:{ka:'ჩატი ჯარვისთან',ru:'Чат с Джарвисом',en:'Chat with Jarvis'}[lang],
     hint:{ka:'ჯარვისი ხედავს მხოლოდ თქვენი რესტორნის პირად მონაცემებს და საჯარო ინფორმაციას. ტექსტი და დაშვებული მონაცემები AI პროვაიდერს ეგზავნება. პაროლებს და საბარათე მონაცემებს ჩატში ნუ ჩაწერთ.',ru:'Джарвис видит только личные данные вашего ресторана и публичную информацию. Текст и разрешённые данные передаются провайдеру ИИ. Не вводите пароли и данные карт.',en:'Jarvis sees only your restaurant’s private records and public information. Text and permitted records are sent to the AI provider. Do not enter passwords or card details.'}[lang]}:copy[lang];
   const chatId=restaurantOwner?'restaurant-assistant-chat':'administrator-assistant-chat';
-  const [open,setOpen]=useState(false);
+  const [open,setOpen]=usePhoneView(chatId,false,{closeAtInitial:true});
   const [text,setText]=useState('');
   const [messages,setMessages]=useState<Array<{role:'user'|'assistant';text:string}>>([]);
   const [busy,setBusy]=useState(false);

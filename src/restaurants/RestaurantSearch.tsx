@@ -1,3 +1,4 @@
+import { usePhoneView } from '../mobileBack.js';
 import React,{useEffect,useRef,useState} from 'react';
 import type {City,Language} from '../types.js';
 import {api} from '../api.js';
@@ -22,7 +23,7 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
   const [rows,setRows]=useState<Restaurant[]>([]);
   const [more,setMore]=useState(false);
   const rankingWindow=useRef<number|undefined>(undefined);
-  const [selected,setSelected]=useState<Restaurant|null>(null);
+  const [selected,setSelected]=usePhoneView<Restaurant|null>('restaurant-dishes',null,{closeAtInitial:true});
   const [dishes,setDishes]=useState<RestaurantDish[]>([]);
   const [state,setState]=useState<'ready'|'loading'|'error'>('loading');
   const [citiesError,setCitiesError]=useState(false);

@@ -1,3 +1,4 @@
+import { usePhoneDismiss } from '../mobileBack.js';
 import React from 'react';
 import {Check, Copy, Link2, Download} from 'lucide-react';
 import {localizeTree, translations} from '../i18n.js';
@@ -13,6 +14,7 @@ export const AppSharePanel: React.FC<{lang: Language; className?: string; compac
   const [installState, setInstallState] = React.useState<PwaInstallState>(getPwaInstallState);
   const [showInstallInstructions, setShowInstallInstructions] = React.useState(false);
 
+  usePhoneDismiss(showInstallInstructions, () => setShowInstallInstructions(false));
   React.useEffect(() => subscribePwaInstallState(setInstallState), []);
 
   const handleInstallApp = async () => {
