@@ -204,8 +204,8 @@ export default function App() {
       },
       trail: [...history, previous], menuOpen: false, hasPrevious: true,
     };
-    // Selecting an option closes the menu without leaving an extra Back step.
-    recordBrowserEntry(entry, homeMenuOpen);
+    // Keep the menu in history so Back returns to it before the homepage.
+    recordBrowserEntry(entry);
     applyNavigation(entry);
   };
 
