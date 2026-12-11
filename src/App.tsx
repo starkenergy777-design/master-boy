@@ -72,6 +72,7 @@ export default function App() {
   });
   const [lang, setLang] = useState<Language>(api.getLanguage());
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [top15Focus, setTop15Focus] = useState(false);
   const [currentTab, setCurrentTab] = useState<NavTab>('search');
   const [activeScreen, setActiveScreen] = useState<ScreenName>(publicPage.screen || 'main');
 
@@ -353,6 +354,7 @@ export default function App() {
       <div className="mb-app-layout flex-1 flex flex-col justify-between overflow-hidden relative">
         {/* Universal Sticky Top App Bar with Back Button (§User Request) */}
         <TopAppBar
+          inert={activeScreen === 'dashboard' && top15Focus}
           currentScreen={isHomeSurface ? 'main' : activeScreen}
           lang={lang}
           onLanguageChange={handleLanguageChange}
@@ -446,6 +448,8 @@ export default function App() {
 
           {activeScreen === 'dashboard' && currentUser && (
             <CraftsmanDashboard
+              key={currentUser.id}
+              onTop15FocusChange={setTop15Focus}
               lang={lang}
               currentUser={currentUser}
               onBack={goBack}
@@ -508,6 +512,7 @@ export default function App() {
 
         {/* Global Bottom Navigation Bar */}
         {!isHomeSurface && <Navbar
+          inert={activeScreen === 'dashboard' && top15Focus}
           currentTab={currentTab}
           onTabChange={handleTabChange}
           lang={lang}

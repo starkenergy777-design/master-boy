@@ -1845,9 +1845,16 @@ apiRouter.get(['/craftsmen/me', '/craftsman/profile', '/craftsmen/profile'], req
   }
 
   const listing = db.getCraftsmanListing(c.id);
+  // A fixed rollout boundary keeps existing accounts outside this onboarding flow.
+  // Successful memberships are kept after expiry, so the first activation unlocks it permanently.
+  const focusFrom = Date.parse(process.env.CRAFTSMAN_TOP15_FOCUS_FROM || '');
+  const createdAt = Date.parse(c.createdAt);
+  const top15FocusRequired = Number.isFinite(focusFrom) && createdAt >= focusFrom
+    && !Array.from(db.top15Memberships.values()).some(m => m.craftsmanId === c.id);
 
   res.json({
     registered: true,
+    ...(top15FocusRequired ? { top15FocusRequired: true } : {}),
     craftsman: c,
     ...c,
     fullName: c.name,

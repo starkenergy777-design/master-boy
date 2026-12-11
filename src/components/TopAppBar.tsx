@@ -13,6 +13,7 @@ interface TopAppBarProps {
   onOpenCraftsman: () => void;
   onLanguageChange: (lang: Language) => void;
   wizardStep?: number;
+  inert?: boolean;
 }
 
 export const TopAppBar: React.FC<TopAppBarProps> = ({
@@ -24,6 +25,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   onOpenCraftsman,
   onLanguageChange,
   wizardStep,
+  inert,
 }) => {
   const t = translations[lang] || translations.ka;
   const isRoot = currentScreen === 'main';
@@ -118,7 +120,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   const { title, subtitle } = getScreenTitle();
 
   return localizeTree(lang, (
-    <div className="mb-topbar sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-3 py-2 flex items-center justify-between text-slate-100 shadow-md transition-all select-none min-h-[52px]">
+    <div inert={inert} className="mb-topbar sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-3 py-2 flex items-center justify-between text-slate-100 shadow-md transition-all select-none min-h-[52px]">
       {/* Left side: Back Button or Brand Logo */}
       <div className="flex items-center gap-2">
         {!isRoot ? (
