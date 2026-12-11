@@ -1,5 +1,5 @@
 import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i18n.js';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect } from 'react';
 import { UserCheck, Star, MessageSquare, Settings, Eye, EyeOff, Plus, Clock, LogOut, CheckCircle2, AlertTriangle, ShieldAlert, CreditCard, RefreshCw, X, AlertCircle, Trash2, Camera } from 'lucide-react';
 import { translations } from '../i18n.js';
 import { Language, User, Top15Membership, CraftsmanListingInfo } from '../types.js';
@@ -11,6 +11,7 @@ interface CraftsmanDashboardProps {
   lang: Language;
   currentUser: User;
   onOpenTop15Purchase: () => void;
+  onTop15FocusChange?: (active: boolean) => void;
   onOpenSupportChat: () => void;
   onOpenFinancialTerms: () => void;
   onLogout: () => void;
@@ -21,6 +22,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   lang,
   currentUser,
   onOpenTop15Purchase,
+  onTop15FocusChange,
   onOpenSupportChat,
   onOpenFinancialTerms,
   onLogout,
@@ -30,7 +32,9 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   const [craftsman, setCraftsman] = useState<any>(null);
   const [listing, setListing] = useState<CraftsmanListingInfo | null>(null);
   const [memberships, setMemberships] = useState<Top15Membership[]>([]);
+  const [top15FocusRequired, setTop15FocusRequired] = useState(false);
   const [loading, setLoading] = useState(true);
+  const top15Focus = !loading && top15FocusRequired && memberships.length === 0;
   const [updating, setUpdating] = useState(false);
   const [top15Now, setTop15Now] = useState(() => Date.now());
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
@@ -147,6 +151,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         api.getPendingBogPayments().catch(() => []),
       ]);
       setCraftsman(resProfile.craftsman);
+      setTop15FocusRequired(resProfile.top15FocusRequired === true);
       setTop15Now(Date.now());
       setMemberships(resMemberships);
       setPaymentProviders(Array.isArray(provList) ? provList : []);
@@ -191,6 +196,37 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     const timer=window.setInterval(()=>{if(!document.hidden)void loadPrice();},15000);
     return () => { cancelled = true;window.clearInterval(timer); };
   }, [craftsman?.cityId, craftsman?.professionId]);
+
+  useLayoutEffect(() => {
+    onTop15FocusChange?.(top15Focus);
+    return () => onTop15FocusChange?.(false);
+  }, [top15Focus, onTop15FocusChange]);
+
+  // Catch a confirmed bank callback or an activation completed on another device.
+  useEffect(() => {
+    if (!top15Focus) return;
+    let cancelled = false;
+    let checking = false;
+    const recheck = async () => {
+      if (checking || document.hidden) return;
+      checking = true;
+      try {
+        const updated = await api.getMyMemberships();
+        if (!cancelled && Array.isArray(updated) && updated.length > 0) {
+          setTop15Now(Date.now());
+          setMemberships(updated);
+        }
+      } catch { /* A failed status read does not unlock the cabinet. */ }
+      finally { checking = false; }
+    };
+    const timer = window.setInterval(recheck, 15000);
+    document.addEventListener('visibilitychange', recheck);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', recheck);
+    };
+  }, [top15Focus]);
 
   useEffect(() => {
     if (!showRenewalModal) return;
@@ -363,8 +399,146 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     ));
   }
 
+  const quoteStart = Date.now();
+  let quoteEnd = quoteStart + 30 * 86400000;
+  if (top15Focus && top15Price?.specialOffer) {
+    const offset = 4 * 3600000;
+    const civil = new Date(quoteStart + offset);
+    const day = civil.getUTCDate();
+    civil.setUTCDate(1);
+    civil.setUTCMonth(civil.getUTCMonth() + top15Price.specialOffer.durationMonths);
+    civil.setUTCDate(Math.min(day, new Date(Date.UTC(civil.getUTCFullYear(), civil.getUTCMonth() + 1, 0)).getUTCDate()));
+    quoteEnd = civil.getTime() - offset;
+  }
+  const listingNeedsRenewal = Boolean(listing && (
+    listing.status !== 'ACTIVE' || (listing.expiresAt && Date.parse(listing.expiresAt) < quoteEnd)
+  ));
+
+  const top15PurchaseCard = (
+      <div className="bg-gradient-to-br from-amber-500/20 via-slate-900 to-slate-900 border border-amber-500/40 rounded-3xl p-5 shadow-lg space-y-3">
+        <div className="flex items-center gap-2">
+          <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
+          <h3 id={top15Focus ? "craftsman-top15-focus-title" : undefined} className="text-sm font-black text-white">{t.top15Badge}</h3>
+        </div>
+        {activeTop15.length > 0 ? (
+          <p className="text-xs text-emerald-400 leading-relaxed">
+            {lang === 'ka' ? 'თქვენ რჩეული ხელოსნების სიაში ხართ' : lang === 'ru' ? 'Вы в списке избранных мастеров' : 'You are on the featured craftspeople list'}
+          </p>
+        ) : top15Price && (
+          <p className="text-xs text-red-400 leading-relaxed">
+            {top15Price.amountMinor === 0 ? (
+              lang === 'ka' ? <>იყიდე <span className="text-emerald-400">უფასოდ</span> და რჩეულ ხელოსნებში გამოჩნდები</>
+                : lang === 'ru' ? <>Получите место <span className="text-emerald-400">бесплатно</span> и появитесь в списке избранных мастеров</>
+                : <>Get a spot for <span className="text-emerald-400">free</span> and appear among the featured craftspeople</>
+            ) : (
+              lang === 'ka' ? 'იყიდე და გამოჩნდები რჩეულ ხელოსნებში' : lang === 'ru' ? 'Купите место и появитесь в списке избранных мастеров' : 'Buy a spot to appear among the featured craftspeople'
+            )}
+          </p>
+        )}
+        {top15Price?.specialOffer && (
+          <p className="text-xs text-slate-300 leading-relaxed">{t.top15Offer.offerTerms}</p>
+        )}
+        <p className="text-sm font-bold text-amber-300">
+          {top15Price && `${t.price}: `}{top15PriceLabel}{top15Price && ` / ${top15Price.specialOffer ? top15Price.specialOffer.durationMonths : 30} ${top15Price.specialOffer ? t.top15Offer.monthUnit : t.top15Offer.dayUnit}`}
+        </p>
+        <button
+          onClick={onOpenTop15Purchase}
+          className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 text-xs transition-all active:scale-95"
+        >
+          <Plus className="w-4 h-4 stroke-[3]" />
+          <span>{t.buyTop15}{top15Price && ` • ${top15PriceLabel}`}</span>
+        </button>
+        {top15Focus && listingNeedsRenewal && (
+          <button type="button" onClick={() => setShowRenewalModal(true)} className="w-full rounded-xl px-4 py-2 text-xs font-bold">
+            {lang === 'ka' ? 'TOP 15-ისთვის განაახლე განთავსება' : lang === 'ru' ? 'Продлите размещение для TOP 15' : 'Renew listing for TOP 15'}
+          </button>
+        )}
+        {top15Focus && pendingBankOrders.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {pendingBankOrders.map(order => <a key={order.id} href={`/?bog_order=${encodeURIComponent(order.id)}`} className="text-xs text-amber-400 underline">
+              {order.kind === 'TOP15' ? 'TOP 15' : lang === 'ka' ? 'პროფილის განთავსება' : lang === 'ru' ? 'Размещение профиля' : 'Profile listing'} · {lang === 'ka' ? 'გადახდის მდგომარეობა' : lang === 'ru' ? 'Статус оплаты' : 'Payment status'}
+            </a>)}
+          </div>
+        )}
+      </div>
+  );
+  const renewalModal = showRenewalModal ? (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 max-w-sm w-full space-y-4 shadow-2xl animate-fade-in">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-white">
+                {listing?.status === 'UNPAID_DRAFT'
+                  ? (lang === 'ka' ? 'გამოწერის გადახდა' : 'Pay Subscription')
+                  : (lang === 'ka' ? 'გამოწერის განახლება (+180 დღე)' : 'Renew Subscription (+180d)')}
+              </h3>
+              <button
+                onClick={() => setShowRenewalModal(false)}
+                className="text-slate-400 hover:text-white text-xs p-1"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="bg-slate-950 p-3 rounded-2xl border border-slate-800 space-y-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-400">{lang === 'ka' ? 'პროდუქტი:' : 'Product:'}</span>
+                <span className="font-semibold text-white">6-თვიანი ხილვადობა</span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-400">{lang === 'ka' ? 'ღირებულება:' : 'Amount:'}</span>
+                <span className="font-bold text-amber-400 font-mono text-sm">{listingPriceLabel}</span>
+              </div>
+            </div>
+
+            {renewalError && (
+              <div className="p-2.5 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-300">
+                {renewalError}
+              </div>
+            )}
+
+            {paymentProviders.length === 0 && (
+              <div role="status" className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs text-amber-200">
+                {paymentUnavailableMessage}
+              </div>
+            )}
+
+            <div className="space-y-2 text-xs text-slate-300">
+              <button type="button" onClick={onOpenFinancialTerms} className="text-amber-400 underline text-left">{lang === 'ka' ? 'გადახდისა და დაბრუნების წესები' : lang === 'ru' ? 'Условия оплаты и возврата' : 'Payment and refund terms'}</button>
+            </div>
+
+            <div className="pt-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRenewalModal(false)}
+                className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold"
+              >
+                {lang === 'ka' ? 'გაუქმება' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handlePayOrRenew}
+                aria-busy={paying}
+                disabled={paying || !paymentAvailable}
+                className="flex-1 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 rounded-xl text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {paying
+                  ? (lang === 'ka' ? 'გადახდის გვერდი მზადდება…' : lang === 'ru' ? 'Подготовка страницы оплаты…' : 'Preparing payment page…')
+                  : !paymentAvailable
+                    ? (lang === 'ka' ? 'გადახდა მიუწვდომელია' : lang === 'ru' ? 'Оплата недоступна' : 'Payment unavailable')
+                    : (lang === 'ka'
+                      ? `გადახდა (${listingPriceLabel})`
+                      : lang === 'ru'
+                        ? `Оплатить (${listingPriceLabel})`
+                        : `Pay (${listingPriceLabel})`)}
+              </button>
+            </div>
+          </div>
+        </div>
+  ) : null;
+
   return localizeTree(lang, (
-    <div className="craftsman-dashboard flex-1 flex flex-col p-4 pb-20 space-y-4 animate-fade-in text-slate-100">
+    <>
+    <div inert={top15Focus} className="craftsman-dashboard flex-1 flex flex-col p-4 pb-20 space-y-4 animate-fade-in text-slate-100">
       {/* Craftsman Header with Listing Status Badge */}
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex items-center justify-between gap-2 shadow-sm">
         <div className="flex min-w-0 items-center gap-3">
@@ -438,40 +612,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
 
 
 
-      <div className="bg-gradient-to-br from-amber-500/20 via-slate-900 to-slate-900 border border-amber-500/40 rounded-3xl p-5 shadow-lg space-y-3">
-        <div className="flex items-center gap-2">
-          <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
-          <h3 className="text-sm font-black text-white">{t.top15Badge}</h3>
-        </div>
-        {activeTop15.length > 0 ? (
-          <p className="text-xs text-emerald-400 leading-relaxed">
-            {lang === 'ka' ? 'თქვენ რჩეული ხელოსნების სიაში ხართ' : lang === 'ru' ? 'Вы в списке избранных мастеров' : 'You are on the featured craftspeople list'}
-          </p>
-        ) : top15Price && (
-          <p className="text-xs text-red-400 leading-relaxed">
-            {top15Price.amountMinor === 0 ? (
-              lang === 'ka' ? <>იყიდე <span className="text-emerald-400">უფასოდ</span> და რჩეულ ხელოსნებში გამოჩნდები</>
-                : lang === 'ru' ? <>Получите место <span className="text-emerald-400">бесплатно</span> и появитесь в списке избранных мастеров</>
-                : <>Get a spot for <span className="text-emerald-400">free</span> and appear among the featured craftspeople</>
-            ) : (
-              lang === 'ka' ? 'იყიდე და გამოჩნდები რჩეულ ხელოსნებში' : lang === 'ru' ? 'Купите место и появитесь в списке избранных мастеров' : 'Buy a spot to appear among the featured craftspeople'
-            )}
-          </p>
-        )}
-        {top15Price?.specialOffer && (
-          <p className="text-xs text-slate-300 leading-relaxed">{t.top15Offer.offerTerms}</p>
-        )}
-        <p className="text-sm font-bold text-amber-300">
-          {top15Price && `${t.price}: `}{top15PriceLabel}{top15Price && ` / ${top15Price.specialOffer ? top15Price.specialOffer.durationMonths : 30} ${top15Price.specialOffer ? t.top15Offer.monthUnit : t.top15Offer.dayUnit}`}
-        </p>
-        <button
-          onClick={onOpenTop15Purchase}
-          className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 text-xs transition-all active:scale-95"
-        >
-          <Plus className="w-4 h-4 stroke-[3]" />
-          <span>{t.buyTop15}{top15Price && ` • ${top15PriceLabel}`}</span>
-        </button>
-      </div>
+      {!top15Focus && top15PurchaseCard}
 
       {/* Existing listing warnings and inactive states (§4.2, §24.5). */}
       {listing?.status === 'ACTIVE' ? (
@@ -750,80 +891,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         </div>
       )}
 
-      {/* Payment / Renewal Modal (§3.11, §6.3, §24) */}
-      {showRenewalModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 max-w-sm w-full space-y-4 shadow-2xl animate-fade-in">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white">
-                {listing?.status === 'UNPAID_DRAFT'
-                  ? (lang === 'ka' ? 'გამოწერის გადახდა' : 'Pay Subscription')
-                  : (lang === 'ka' ? 'გამოწერის განახლება (+180 დღე)' : 'Renew Subscription (+180d)')}
-              </h3>
-              <button
-                onClick={() => setShowRenewalModal(false)}
-                className="text-slate-400 hover:text-white text-xs p-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="bg-slate-950 p-3 rounded-2xl border border-slate-800 space-y-1">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">{lang === 'ka' ? 'პროდუქტი:' : 'Product:'}</span>
-                <span className="font-semibold text-white">6-თვიანი ხილვადობა</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">{lang === 'ka' ? 'ღირებულება:' : 'Amount:'}</span>
-                <span className="font-bold text-amber-400 font-mono text-sm">{listingPriceLabel}</span>
-              </div>
-            </div>
-
-            {renewalError && (
-              <div className="p-2.5 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-300">
-                {renewalError}
-              </div>
-            )}
-
-            {paymentProviders.length === 0 && (
-              <div role="status" className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs text-amber-200">
-                {paymentUnavailableMessage}
-              </div>
-            )}
-
-            <div className="space-y-2 text-xs text-slate-300">
-              <button type="button" onClick={onOpenFinancialTerms} className="text-amber-400 underline text-left">{lang === 'ka' ? 'გადახდისა და დაბრუნების წესები' : lang === 'ru' ? 'Условия оплаты и возврата' : 'Payment and refund terms'}</button>
-            </div>
-
-            <div className="pt-2 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setShowRenewalModal(false)}
-                className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold"
-              >
-                {lang === 'ka' ? 'გაუქმება' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                onClick={handlePayOrRenew}
-                aria-busy={paying}
-                disabled={paying || !paymentAvailable}
-                className="flex-1 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 rounded-xl text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {paying
-                  ? (lang === 'ka' ? 'გადახდის გვერდი მზადდება…' : lang === 'ru' ? 'Подготовка страницы оплаты…' : 'Preparing payment page…')
-                  : !paymentAvailable
-                    ? (lang === 'ka' ? 'გადახდა მიუწვდომელია' : lang === 'ru' ? 'Оплата недоступна' : 'Payment unavailable')
-                    : (lang === 'ka'
-                      ? `გადახდა (${listingPriceLabel})`
-                      : lang === 'ru'
-                        ? `Оплатить (${listingPriceLabel})`
-                        : `Pay (${listingPriceLabel})`)}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {!top15Focus && renewalModal}
 
       {/* Photo Add / Change In-App Modal (Replaces window.prompt/alert) */}
       {photoModalOpen && (
@@ -942,6 +1010,14 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         </div>
       )}
     </div>
+    {top15Focus && (
+      <div className="craftsman-dashboard fixed inset-0 z-[45] flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-950/85 p-4 backdrop-blur-sm"
+        role="dialog" aria-modal="true" aria-labelledby="craftsman-top15-focus-title"
+      >
+        <div className="m-auto w-full max-w-lg">{top15PurchaseCard}</div>
+        {renewalModal}
+      </div>
+    )}
+    </>
   ));
 };
-

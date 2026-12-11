@@ -11,6 +11,7 @@ interface NavbarProps {
   onTabChange: (tab: NavTab) => void;
   lang: Language;
   currentUser: User | null;
+  inert?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -18,13 +19,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   onTabChange,
   lang,
   currentUser,
+  inert,
 }) => {
   const t = translations[lang] || translations.ka;
 
   if (!currentUser) return null;
 
   return localizeTree(lang, (
-    <nav className="mb-navbar bg-slate-950/95 backdrop-blur-md border-t border-slate-800/80 px-2 py-1.5 flex items-center justify-around z-30 select-none shrink-0">
+    <nav inert={inert} className="mb-navbar bg-slate-950/95 backdrop-blur-md border-t border-slate-800/80 px-2 py-1.5 flex items-center justify-around z-30 select-none shrink-0">
       <button
         onClick={() => onTabChange('search')}
         className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all ${
