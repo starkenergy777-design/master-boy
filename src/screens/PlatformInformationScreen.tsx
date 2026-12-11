@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneView } from '../mobileBack.js';
 import React, { useEffect, useState } from 'react';
 import type { Language } from '../types.js';
@@ -13,6 +14,7 @@ export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () =>
   const restaurant = restaurantInformationFor(lang);
   const [openCraftsmanFromHash] = useState(() => typeof window !== 'undefined' && /^#information-[0-6]$/.test(window.location.hash));
   const [topic, setTopic, phone] = usePhoneView<'restaurants' | 'craftsmen' | null>('platform-terms-topic', openCraftsmanFromHash ? 'craftsmen' : null, {closeAtInitial:true});
+  const refreshVersion = usePageRefresh();
   const [data, setData] = useState<PlatformInformation | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -23,7 +25,7 @@ export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () =>
     api.getPlatformInformation().then(result => { if (!cancelled) setData(result); })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
-  }, [lang, attempt]);
+  }, [lang, attempt, refreshVersion]);
   const paragraphs = (items: readonly string[]) => items.map(text => <p key={text} className="text-sm leading-relaxed text-slate-300">{text}</p>);
   const sectionClass = 'rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3';
   const prices = data ? [...new Set(data.top15.map(formatPublicPrice))] : [];

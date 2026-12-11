@@ -1,3 +1,4 @@
+import { useOnPageRefresh } from '../pageRefresh.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import { formatLocalizedDate, formatLocalizedTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
@@ -394,7 +395,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   const [adminError, setAdminError] = useState('');
   const [adminNotice, setAdminNotice] = useState('');
 
-  const loadAll = async () => {
+  const loadAll = async (hydrateInputs = true) => {
     try {
       setLoading(true);
       void Promise.all([api.getCities(), api.getProfessions(), api.getAdminTop15Prices()])
@@ -421,8 +422,10 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       } else {
         setAgentError(superAdminAgentCopy[lang].loadFailed);
       }
-      setSelectedAIProvider(aiStat.selectedProvider === 'openai' || aiStat.selectedProvider === 'gemini' ? aiStat.selectedProvider : '');
-      setAiModelInput(aiStat.selectedProvider === 'gemini' ? (aiStat.geminiModel || '') : (aiStat.openaiModel || ''));
+      if (hydrateInputs) {
+        setSelectedAIProvider(aiStat.selectedProvider === 'openai' || aiStat.selectedProvider === 'gemini' ? aiStat.selectedProvider : '');
+        setAiModelInput(aiStat.selectedProvider === 'gemini' ? (aiStat.geminiModel || '') : (aiStat.openaiModel || ''));
+      }
       setRecipient(recStat);
       setConfigLock(lockStat);
       setBootstrapStatus(bootStat);
@@ -430,7 +433,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       setPersistenceStatus(persistStat);
       if (listPriceStat) {
         setListingPrice(listPriceStat);
-        setNewListingPriceGEL((listPriceStat.amountMinor / 100).toString());
+        if (hydrateInputs) setNewListingPriceGEL((listPriceStat.amountMinor / 100).toString());
       }
       setPaymentProviders(provStat || []);
       setAds(adsStat || []);
@@ -451,6 +454,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   useEffect(() => {
     loadAll();
   }, []);
+  useOnPageRefresh(() => { if (!loading && !adminSaving) void loadAll(false); });
 
   useEffect(() => {
     const cleanupExpiredChatMessages = () => {

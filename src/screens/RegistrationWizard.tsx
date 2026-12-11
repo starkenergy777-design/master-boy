@@ -1,3 +1,4 @@
+import { useOnPageRefresh } from '../pageRefresh.js';
 import { localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Check, Sparkles, AlertCircle, Camera, Clock, Eye, EyeOff, ShieldCheck, Phone, Lock } from 'lucide-react';
@@ -135,6 +136,13 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
     });
     return () => { cancelled = true; };
   }, [step, registrationPrice?.amountMinor]);
+
+  useOnPageRefresh(() => {
+    if (loading || priceLoading) return;
+    void api.getCities().then(setCities).catch(() => {});
+    void api.getProfessions().then(setProfessions).catch(() => {});
+    void api.getCraftsmanRegistrationPrice().then(setRegistrationPrice).catch(() => {});
+  });
 
   // Server-side draft auto-save (§4.2 & §6.3)
   const autoSaveDraft = async (newStep: number, updatedData: any) => {

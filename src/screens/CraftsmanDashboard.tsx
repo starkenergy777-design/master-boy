@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect, useLayoutEffect } from 'react';
@@ -80,6 +81,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   const [showRenewalModal, setShowRenewalModal] = useState(false);
   const [paying, setPaying] = useState(false);
   const [renewalError, setRenewalError] = useState('');
+  const refreshVersion = usePageRefresh();
   const [financialCaseOpen, setFinancialCaseOpen] = usePhoneView('craftsman-financial-cases',false,{closeAtInitial:true});
   const [financialPayments, setFinancialPayments] = useState<Array<{id:string;amountMinor:number;currency:string;createdAt:string}>>([]);
   const [financialCases, setFinancialCases] = useState<Array<{id:string;status:string;payment_intent_id:string;created_at:string}>>([]);
@@ -103,7 +105,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
       if (current) setCaseError(error instanceof Error ? error.message : 'Could not load payment cases.');
     });
     return () => { current = false; };
-  }, [financialCaseOpen]);
+  }, [financialCaseOpen, refreshVersion]);
 
   const submitFinancialCase = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -187,7 +189,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
 
   useEffect(() => {
     loadProfile();
-  }, []);
+  }, [refreshVersion]);
 
   useEffect(() => {
     const cityId = craftsman?.cityId;
@@ -206,7 +208,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     void loadPrice();
     const timer=window.setInterval(()=>{if(!document.hidden)void loadPrice();},15000);
     return () => { cancelled = true;window.clearInterval(timer); };
-  }, [craftsman?.cityId, craftsman?.professionId]);
+  }, [craftsman?.cityId, craftsman?.professionId, refreshVersion]);
 
   useLayoutEffect(() => {
     onTop15FocusChange?.(top15Focus);

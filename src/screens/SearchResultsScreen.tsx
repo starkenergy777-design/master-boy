@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneView } from '../mobileBack.js';
 import { formatCraftsmanCount, localizeTree } from '../i18n.js';
 import React, { useState, useEffect, useRef } from 'react';
@@ -35,6 +36,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   const [cityId, setCityId] = useState(initialCityId || '');
   const [professionId, setProfessionId] = useState(initialProfessionId || '');
   const professionDisplayNumber = getProfessionDisplayNumber(professions, professionId);
+  const refreshVersion = usePageRefresh();
   const [showOtherCraftsmen, setShowOtherCraftsmen] = usePhoneView('show-other-craftsmen',false,{closeAtInitial:true});
   const [searchError, setSearchError] = useState('');
   const [filterError, setFilterError] = useState('');
@@ -97,7 +99,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   useEffect(() => {
     loadMeta();
     fetchData(cityId, professionId);
-  }, [lang]);
+  }, [lang, refreshVersion]);
 
   useEffect(() => {
     const nextCity = initialCityId || '';

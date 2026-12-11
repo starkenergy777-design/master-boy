@@ -800,3 +800,9 @@
   .mb-home[data-mobile-home-view="menu"] .mb-home-account-actions { flex-wrap: wrap; }
   .mb-home[data-mobile-home-view="menu"] .mb-home-account-trigger { flex-basis: 100%; }
 }
+
+/* The app refreshes the current view on phones instead of letting the
+   browser reload its shared document URL (which would reopen the homepage). */
+@media (hover: none) and (pointer: coarse) {
+  html, body, .mb-screen-viewport { overscroll-behavior-y: none; }
+}

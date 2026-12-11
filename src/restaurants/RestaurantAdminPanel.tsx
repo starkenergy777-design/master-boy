@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import React, {useEffect,useRef,useState} from 'react';
 import {api} from '../api.js';
 import type {Language} from '../types.js';
@@ -23,6 +24,7 @@ function countdown(ms:number,days:string){
 
 export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:Language}){
   const t=portalCopy[lang], c=crmCopy[lang];
+  const refreshVersion = usePageRefresh();
   const [search,setSearch]=useState(''),[query,setQuery]=useState('');
   const [filterCity,setFilterCity]=useState(''),[status,setStatus]=useState(''),[placement,setPlacement]=useState('');
   const [now,setNow]=useState(Date.now);
@@ -59,7 +61,7 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
     }).catch(()=>{if(!controller.signal.aborted)setListFailed(true);})
       .finally(()=>{if(!controller.signal.aborted)setLoadingRows(false);});
     return ()=>controller.abort();
-  },[firstPage,retry,listVersion]);
+  },[firstPage,retry,listVersion,refreshVersion]);
   useEffect(()=>{
     const controller=new AbortController();
     setLoading(true);setStatsFailed(false);
@@ -68,7 +70,7 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
     }).catch(()=>{if(!controller.signal.aborted)setStatsFailed(true);})
       .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
-  },[retry]);
+  },[retry,refreshVersion]);
   async function action(callback:()=>Promise<void>,notice=true){
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');setSuccess('');

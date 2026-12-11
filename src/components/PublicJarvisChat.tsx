@@ -1,3 +1,4 @@
+import { useOnPageRefresh } from '../pageRefresh.js';
 import {acceptPublicJarvisQuota,publicJarvisReplyDeadline,PUBLIC_JARVIS_MESSAGE_TTL_MS,type PublicJarvisQuota,type PublicJarvisQuotaWindow} from '../publicJarvisRetention.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -34,6 +35,7 @@ export function PublicJarvisChat({lang,open,onClose}:{lang:Language;open:boolean
     catch{if(serial===quotaRequest.current)setQuotaError(true);}
     finally{if(serial===quotaRequest.current)setQuotaLoading(false);}
   },[acceptQuota]);
+  useOnPageRefresh(()=>{if(open&&!busy)void refreshQuota();});
   const expireMessages=useCallback(()=>{
     const now=Date.now();setMessages(previous=>previous.some(turn=>turn.expiresAt<=now)?previous.filter(turn=>turn.expiresAt>now):previous);
     if(pendingDeadline.current&&pendingDeadline.current<=now)request.current?.abort();

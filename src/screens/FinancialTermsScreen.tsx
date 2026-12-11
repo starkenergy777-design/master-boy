@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import React, { useEffect, useState } from 'react';
 import type { Language } from '../types.js';
 import { FINANCIAL_TERMS_VERSION, termsFor } from '../financialTerms.js';
@@ -5,8 +6,9 @@ import { api } from '../api.js';
 
 export const FinancialTermsScreen: React.FC<{ lang: Language; onBack: () => void }> = ({ lang, onBack }) => {
   const terms = termsFor(lang);
+  const refreshVersion = usePageRefresh();
   const [disclosure, setDisclosure] = useState<any>(null);
-  useEffect(() => { api.getMerchantDisclosure().then(setDisclosure).catch(() => undefined); }, []);
+  useEffect(() => { api.getMerchantDisclosure().then(setDisclosure).catch(() => undefined); }, [refreshVersion]);
   return <main className="flex-1 p-4 pb-20 space-y-4 text-slate-100">
     <button type="button" onClick={onBack} className="text-sm text-amber-400">← {lang === 'ka' ? 'უკან' : lang === 'ru' ? 'Назад' : 'Back'}</button>
     <h1 className="text-xl font-bold">{terms.title}</h1>

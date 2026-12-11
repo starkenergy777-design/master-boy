@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneView } from '../mobileBack.js';
 import React, {useEffect, useState} from 'react';
 import {Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Sun, Wind, Droplets, RefreshCw} from 'lucide-react';
@@ -30,6 +31,7 @@ const localeFor = (lang: Language) => lang === 'ka' ? 'ka-GE' : lang === 'ru' ? 
 
 export default function PublicToolsScreen({lang}: {lang: Language}) {
   const t = publicToolsCopy[lang];
+  const refreshVersion = usePageRefresh();
   const [tab, setTab] = usePhoneView<'weather' | 'currency' | 'calculator'>('public-tools-tab', 'weather');
   const [cities, setCities] = useState<Pick<ToolCity, 'id' | 'name'>[]>([]);
   const [cityId, setCityId] = useState('city-tbilisi');
@@ -69,7 +71,7 @@ export default function PublicToolsScreen({lang}: {lang: Language}) {
       .then(data => { if (current) { setCities(data); if (!data.some(c => c.id === cityId) && data[0]) setCityId(data[0].id); } })
       .catch(() => { if (current) setCityError(true); });
     return () => { current = false; clearTimeout(timeout); controller.abort(); };
-  }, [attempt]);
+  }, [attempt, refreshVersion]);
 
   useEffect(() => {
     if (tab !== 'weather') return;
@@ -80,7 +82,7 @@ export default function PublicToolsScreen({lang}: {lang: Language}) {
     getTool<WeatherForecast>(`weather?cityId=${encodeURIComponent(cityId)}`, controller.signal)
       .then(data => { if (current) setForecast(data); }).catch(() => { if (current) setWeatherError(true); });
     return () => { current = false; clearTimeout(timeout); controller.abort(); };
-  }, [cityId, tab, attempt]);
+  }, [cityId, tab, attempt, refreshVersion]);
 
   useEffect(() => {
     if (tab !== 'currency') return;
@@ -91,7 +93,7 @@ export default function PublicToolsScreen({lang}: {lang: Language}) {
     getTool<DollarRate>('exchange-rate', controller.signal).then(data => { if (current) setRate(data); })
       .catch(() => { if (current) setRateError(true); });
     return () => { current = false; clearTimeout(timeout); controller.abort(); };
-  }, [tab, attempt]);
+  }, [tab, attempt, refreshVersion]);
 
   const retry = () => setAttempt(a => a + 1);
   const unavailable = (error: boolean) => <div className="mb-tools-state" role={error ? 'alert' : 'status'}>{error ? <><p>{t.error}</p><button type="button" onClick={retry}><RefreshCw aria-hidden="true" size={16} />{t.retry}</button></> : t.loading}</div>;

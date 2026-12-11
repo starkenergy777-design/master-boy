@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {api} from '../api.js';
 import type {Language} from '../types.js';
@@ -17,6 +18,7 @@ const copy={
 
 export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:string;active:boolean}){
   const t=portalCopy[lang],c=copy[lang];
+  const refreshVersion = usePageRefresh();
   const [quote,setQuote]=useState<Quote|null>(null),[order,setOrder]=useState<Order|null>(null);
   const [error,setError]=useState(''),[sending,setSending]=useState(false),[accepted,setAccepted]=useState(false),[reload,setReload]=useState(0);
   const pending=useRef(false),draft=useRef<{signature:string;requestKey:string}|null>(null);
@@ -32,7 +34,7 @@ export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:
       });
     }).catch(error=>{if(!controller.signal.aborted){if(error?.status===404){const id=savedRestaurantOrder();if(id)clearRestaurantOrder(id);}setError(apiError(error,t));}});
     return ()=>controller.abort();
-  },[cityId,active,reload,t]);
+  },[cityId,active,reload,t,refreshVersion]);
   useEffect(()=>{
     if(order?.state!=='PENDING')return;
     const controller=new AbortController();
