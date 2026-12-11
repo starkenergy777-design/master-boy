@@ -34,7 +34,7 @@ try {
   const schema = (body: string) => JSON.parse(body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
   assert.equal(schema(html)['@graph'][0]['@type'], 'WebSite');
   const sitemap = await (await get('/sitemap.xml')).text();
-  assert.equal((sitemap.match(/<loc>/g) || []).length, 85);
+  assert.equal((sitemap.match(/<loc>/g) || []).length, 88);
   assert.match(sitemap, /xmlns:xhtml="http:\/\/www.w3.org\/1999\/xhtml"/);
   assert.match(sitemap, /<loc>https:\/\/master-boy.onrender.com\/ru\/profesiebi\/prof-plumber<\/loc>/);
   const { craftSeoLanguages, localizedCraftPath } = await import('./src/craftSeo.js');
@@ -216,5 +216,5 @@ try {
   const expiredTopHtml = await (await get(`/xelosani/${top.id}`)).text();
   assert.doesNotMatch(expiredTopHtml, /<span>TOP 15<\/span>/);
   assert.match(await (await get('/sitemap.xml')).text(), /\/xelosani\/seo-top<\/loc>/);
-  console.log('SEO HTTP checks passed: home discovery, metadata, structured data, public TOP 15 profiles, membership expiry, privacy, sitemap, bootstrap, assets, verification, financial terms, 27 professions in three languages, reciprocal hreflang, translated canonical URLs, 404, escaping.');
+  console.log('SEO HTTP checks passed: home discovery, metadata, structured data, public TOP 15 profiles, membership expiry, privacy, sitemap, bootstrap, assets, verification, financial terms, 28 professions in three languages, reciprocal hreflang, translated canonical URLs, 404, escaping.');
 } finally { listener.close(); }

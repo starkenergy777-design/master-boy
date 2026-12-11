@@ -26,6 +26,7 @@ const PROFESSION_DISPLAY_PRIORITY = [
   'prof-day-labourer',
   'prof-tile-laying',
   'prof-painting',
+  'prof-thermal-insulation',
 ] as const;
 
 const priorityById = new Map<string, number>(PROFESSION_DISPLAY_PRIORITY.map((id, index) => [id, index]));
