@@ -138,6 +138,13 @@
   }
 }
 
+/* Let the longer Georgian homepage heading wrap without clipping in the desktop hero. */
+@media (min-width: 980px) {
+  .mb-site-frame .mb-home-search:not([hidden]):has(> .mb-home-hero > .mb-home-intro > h1[lang="ka"]) {
+    grid-template-rows: minmax(max-content, 1fr) var(--promo-h) var(--tiles-h) var(--directory-h);
+  }
+}
+
 /* The existing account forms now expand inside the home screen. */
 .mb-home-search[hidden] { display: none; }
 .mb-home-account { flex-shrink: 0; }
