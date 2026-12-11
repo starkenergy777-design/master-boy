@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneDismiss } from '../mobileBack.js';
 import React, {useEffect,useRef,useState} from 'react';
 import {api} from '../api.js';
@@ -65,21 +66,27 @@ export function RestaurantOwnerCabinet({cities,lang,onBack,onLogout}:{
   cities:CatalogCity[];lang:Language;onBack:()=>void;onLogout?:()=>void;
 }) {
   const t=portalCopy[lang];
+  const refreshVersion = usePageRefresh();
   const [venue,setVenue]=useState<Venue|null>(null),[dishes,setDishes]=useState<Dish[]>([]);
   const [loading,setLoading]=useState(true),[reload,setReload]=useState(0),[photos,setPhotos]=useState(false);
   const [editing,setEditing]=useState<Dish|'new'|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState('');
   usePhoneDismiss(!!editing, () => { if (busy) return false; setEditing(null); });
   const [venueVersion,setVenueVersion]=useState(0);
   const pending=useRef(false);
+  const seenRefresh=useRef(refreshVersion);
   useEffect(()=>{
+    const refreshing=seenRefresh.current!==refreshVersion;
+    seenRefresh.current=refreshVersion;
+    if(refreshing&&pending.current)return;
     const controller=new AbortController();
-    setLoading(true);setError('');
+    if(!refreshing)setLoading(true);
+    setError('');
     Promise.all([loadVenue(controller.signal),loadDishes(controller.signal)]).then(([v,d])=>{if(!controller.signal.aborted){setVenue(v);setDishes(d);}})
       .catch(error=>{if(!controller.signal.aborted)setError(apiError(error,t));})
       .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     void api.request<{enabled:boolean}>('/photos/availability',{signal:controller.signal}).then(x=>{if(!controller.signal.aborted)setPhotos(x.enabled===true);}).catch(()=>{});
     return ()=>controller.abort();
-  },[reload,t]);
+  },[reload,t,refreshVersion]);
   function updateDish(value:Dish){
     setDishes(list=>[...list.filter(d=>d.id!==value.id),value].sort((a,b)=>a.displayOrder-b.displayOrder));
     setEditing(prev=>prev&&prev!=='new'&&prev.id===value.id?value:prev);

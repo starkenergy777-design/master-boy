@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import {CraftsmanBlockModeOptions} from '../components/CraftsmanBlockModeOptions.js';
 import {CraftsmanBlockRecord} from '../components/CraftsmanBlockRecord.js';
@@ -131,6 +132,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const adminShareLabel = lang === 'ka' ? 'ხელფასი კომპანიის მოგებიდან,  მოიწვიე ხელოსნები, ხელფასიც გაიზრდება' : lang === 'ru' ? 'Назначенная вам доля компании' : 'Your assigned company share';
   const adminShareMissing = lang === 'ka' ? 'წილი მინიჭებული არ არის' : lang === 'ru' ? 'Доля не назначена' : 'No share assigned';
 
+  const refreshVersion = usePageRefresh();
   const [activeTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15'>('admin-tab', 'analytics');
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [craftsmen, setCraftsmen] = useState<any[]>([]);
@@ -290,7 +292,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const onVisible=()=>void update();
     document.addEventListener('visibilitychange',onVisible);
     return()=>{controller.abort();window.clearInterval(poll);document.removeEventListener('visibilitychange',onVisible);};
-  },[activeTab,strictAccessBlocks,ipWarningVersion]);
+  },[activeTab,strictAccessBlocks,ipWarningVersion,refreshVersion]);
   const confirmationDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = confirmationDialog.current;
@@ -354,7 +356,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [refreshVersion]);
 
   const handleBlockUser = async (craftsmanId: string, isBlocked: boolean, mode?:AccessBlockMode) => {
     if (!craftsmanId || craftsmanActionsInProgress.has(craftsmanId)) return;

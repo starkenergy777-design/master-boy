@@ -1,3 +1,4 @@
+import { useOnPageRefresh } from '../pageRefresh.js';
 import { formatLocalizedDate, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
 import {
@@ -42,7 +43,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
   const [imageUrl, setImageUrl] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
 
-  const loadAd = async () => {
+  const loadAd = async (hydrateInputs = true) => {
     try {
       setLoading(true);
       setErrorMsg('');
@@ -53,10 +54,12 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
       setPaymentAvailable(providers.length > 0);
       if (res?.ad) {
         setAd(res.ad);
-        setCompanyName(res.ad.company_name || '');
-        setTargetUrl(res.ad.target_url || '');
-        setImageUrl(res.ad.image_url || '');
-        setTermsAccepted(!!res.ad.terms_accepted);
+        if (hydrateInputs) {
+          setCompanyName(res.ad.company_name || '');
+          setTargetUrl(res.ad.target_url || '');
+          setImageUrl(res.ad.image_url || '');
+          setTermsAccepted(!!res.ad.terms_accepted);
+        }
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'ვერ მოხერხდა სარეკლამო პროფილის ჩატვირთვა');
@@ -68,6 +71,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
   useEffect(() => {
     loadAd();
   }, []);
+  useOnPageRefresh(() => { if (!loading && !saving && !paying) void loadAd(false); });
 
   const isPaidAndActive = Boolean(
     ad && ad.payment_status === 'paid' && new Date(ad.expires_at) > new Date()

@@ -1,3 +1,4 @@
+import { useOnPageRefresh } from '../pageRefresh.js';
 import { localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
 import { Star, Clock, ShieldCheck, CheckCircle2, AlertCircle, ChevronRight } from 'lucide-react';
@@ -96,6 +97,8 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
       checkAvailability();
     }
   }, [cityId, professionId]);
+
+  useOnPageRefresh(() => { if (!reservation && !isSuccess && !loading && paymentWait === null && cityId && professionId) void checkAvailability(); });
 
   // Keep the full-state signal fresh while this screen is open.
   useEffect(() => {

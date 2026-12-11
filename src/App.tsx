@@ -24,6 +24,8 @@ import { City, Language, User, CraftsmanPublic } from './types.js';
 import { api } from './api.js';
 import { useSitePresence } from './sitePresence.js';
 import { MobileBack, usePhoneBackEnabled } from './mobileBack.js';
+import { PageRefresh } from './pageRefresh.js';
+import { usePullToRefresh } from './pullToRefresh.js';
 
 import {rememberRestaurantReturn} from './restaurants/top15Checkout.js';
 import {getRestaurantAvailability} from './restaurants/catalog.js';
@@ -90,6 +92,13 @@ export default function App() {
   const phoneBackEnabled = usePhoneBackEnabled();
   const [localViews, setLocalViews] = useState<Record<string, unknown>>({});
   const screenViewport = useRef<HTMLDivElement>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [refreshNotice, setRefreshNotice] = useState(false);
+  useEffect(() => {
+    if (!refreshNotice) return;
+    const timer = window.setTimeout(() => setRefreshNotice(false), 750);
+    return () => window.clearTimeout(timer);
+  }, [refreshNotice, refreshVersion]);
 
   const [restaurantReturn]=useState(rememberRestaurantReturn);
   const restaurantReturnHandled=useRef(false);
@@ -103,7 +112,7 @@ export default function App() {
       if(!controller.signal.aborted){setRestaurantCities(cities.filter(c=>c.isActive));setRestaurantsEnabled(true);}
     }).catch(()=>{});
     return ()=>controller.abort();
-  },[lang]);
+  },[lang,refreshVersion]);
 
   // Navigation History Stack (§Universal Back Navigation)
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -140,6 +149,17 @@ export default function App() {
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) canonical.href = new URL(publicPath, canonical.href).href;
   }, [activeScreen, selectedCraftsman, selectedCityId, selectedProfessionId, publicPage, lang]);
+
+  usePullToRefresh(screenViewport, [activeScreen, homeMenuOpen, wizardStep, selectedCraftsman?.id, browserEntryId.current].join(':'), () => {
+    setRefreshVersion(version => version + 1);
+    setRefreshNotice(true);
+    if (activeScreen === 'detail' && selectedCraftsman) {
+      const id = selectedCraftsman.id;
+      void api.getCraftsman(id).then((craftsman: CraftsmanPublic) => {
+        if (craftsman?.id === id) setSelectedCraftsman(old => old?.id === id ? craftsman : old);
+      }).catch(() => {/* Keep the current profile visible on a transient refresh failure. */});
+    }
+  });
 
   const currentView = (): HistoryItem => ({
     screen: activeScreen, tab: currentTab, cityId: selectedCityId,
@@ -440,6 +460,7 @@ export default function App() {
   const cabinetLoading = <p role="status" className="p-4">{lang === 'ka' ? 'იტვირთება…' : lang === 'ru' ? 'Загрузка…' : 'Loading…'}</p>;
 
   return (
+    <PageRefresh.Provider value={refreshVersion}>
     <MobileBack.Provider value={phoneBackEnabled ? {views: localViews, change: changeLocalView} : null}>
     <AndroidFrame onAndroidBack={goBack} onAndroidHome={goHome}>
       <div className="mb-app-layout flex-1 flex flex-col justify-between overflow-hidden relative">
@@ -471,6 +492,12 @@ export default function App() {
             }
           }}
         />
+
+        {refreshNotice && <div role="status" className="pointer-events-none absolute inset-x-0 top-16 z-[115] flex justify-center">
+          <span className="rounded-full border border-slate-700 bg-slate-950 px-3 py-1 text-xs font-semibold text-slate-100 shadow-md">
+            {lang === 'ka' ? 'განახლება…' : lang === 'ru' ? 'Обновление…' : 'Refreshing…'}
+          </span>
+        </div>}
 
         {/* Dynamic Screen Viewport Container */}
         <div ref={screenViewport} data-screen={isHomeSurface ? 'main' : activeScreen} data-home-account={homeAccountMode || undefined} className="mb-screen-viewport flex-1 flex flex-col overflow-y-auto scrollbar-thin">
@@ -624,6 +651,7 @@ export default function App() {
       </div>
     </AndroidFrame>
     </MobileBack.Provider>
+    </PageRefresh.Provider>
   );
 }
 

@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneView } from '../mobileBack.js';
 import React,{useEffect,useRef,useState} from 'react';
 import type {City,Language} from '../types.js';
@@ -17,6 +18,7 @@ function managedDishPhoto(value:string|null):string|undefined {
 
 export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Language;onBack:()=>void;onRegister?:()=>void;onCabinet?:()=>void}) {
   const t=labels[lang];
+  const refreshVersion = usePageRefresh();
   const [cities,setCities]=useState<City[]>([]);
   const [city,setCity]=useState('');
   const [offset,setOffset]=useState(0);
@@ -39,7 +41,7 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
     return ()=>abort.abort();
     // City labels come from the existing catalog, localized on the server.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[lang,cityRetry]);
+  },[lang,cityRetry,refreshVersion]);
 
   useEffect(()=>{
     if (!city || selected) return;
@@ -57,7 +59,7 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
       }else setState('error');
     });
     return ()=>abort.abort();
-  },[city,offset,selected,retry]);
+  },[city,offset,selected,retry,refreshVersion]);
 
   useEffect(()=>{
     if(!selected)return;
@@ -65,7 +67,7 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
     void getRestaurantDishes(selected.id,abort.signal).then(data=>{if(!abort.signal.aborted){setDishes(data);setState('ready');}})
       .catch(()=>{if(!abort.signal.aborted)setState('error');});
     return ()=>abort.abort();
-  },[selected,retry]);
+  },[selected,retry,refreshVersion]);
 
   return <section className="w-full min-w-0 space-y-4 p-3 text-base text-slate-100 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center justify-between gap-3">

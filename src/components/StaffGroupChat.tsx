@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, MessageCircle, Send } from 'lucide-react';
@@ -47,6 +48,7 @@ function StaffChatRoom({ lang, onRead }: { lang: Language; onRead: (id:string) =
   const [reload, setReload] = useState(0);
   const alive = useRef(true);
   const sendingRef = useRef(false);
+  const refreshVersion = usePageRefresh();
   const cursor = useRef('');
   const scroll = useRef<HTMLDivElement>(null);
   const pending = useRef<{ body: string; requestId: string } | null>(null);
@@ -102,7 +104,7 @@ function StaffChatRoom({ lang, onRead }: { lang: Language; onRead: (id:string) =
     };
     void refresh();
     return () => { stopped = true; clearTimeout(timer); controller.abort(); };
-  }, [reload]);
+  }, [reload, refreshVersion]);
   useEffect(() => {
     if (stickToBottom.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [messages]);

@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneView } from '../mobileBack.js';
 import { localizedCraftPath } from '../craftSeo.js';
 import '../restaurants/navigation.css';
@@ -46,6 +47,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   onOpenPromotion,
 }) => {
   const t = translations[lang] || translations.ka;
+  const refreshVersion = usePageRefresh();
   const [cities, setCities] = useState<City[]>([]);
   const [professions, setProfessions] = useState<Profession[]>([]);
   const [selectedCityId, setSelectedCityId] = useState<string | null>(null);
@@ -80,7 +82,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
 
   useEffect(() => {
     loadData();
-  }, [lang]);
+  }, [lang, refreshVersion]);
 
   const handleCityChange = (cityId: string) => {
     setSelectedCityId(cityId);

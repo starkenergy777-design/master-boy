@@ -1,3 +1,4 @@
+import { usePageRefresh } from '../pageRefresh.js';
 import { formatLocalizedTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { Send, Sparkles, AlertTriangle, ShieldCheck, RefreshCw, Bot, User } from 'lucide-react';
@@ -27,6 +28,7 @@ export const SupportChatScreen: React.FC<SupportChatScreenProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const refreshVersion = usePageRefresh();
   const loadMessages = async () => {
     try {
       const res = await api.getSupportMessages();
@@ -49,7 +51,7 @@ export const SupportChatScreen: React.FC<SupportChatScreenProps> = ({
     loadMessages();
     const interval = setInterval(loadMessages, 8000); // Polling per §3.7
     return () => clearInterval(interval);
-  }, []);
+  }, [refreshVersion]);
 
   useEffect(() => {
     scrollToBottom();
