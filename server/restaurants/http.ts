@@ -90,7 +90,9 @@ export function restaurantOwnerRouter(auth:RequestHandler,superadmin:RequestHand
   router.get('/admin/restaurants',restaurantGate,superadmin,(req:AuthRequest,res)=>{
     const offset=req.query.offset??'0';
     if(typeof offset!=='string'||!/^\d{1,5}$/.test(offset))return res.sendStatus(400);
-    return respond(res,()=>listManagedRestaurants(storage.extensionDatabase(),req.user!.id,Number(offset)));
+    return respond(res,()=>listManagedRestaurants(storage.extensionDatabase(),req.user!.id,Number(offset),{
+      q:req.query.q,cityId:req.query.cityId,status:req.query.status,top15:req.query.top15,
+    }));
   });
   router.patch('/admin/restaurants/:id/status',restaurantGate,superadmin,moderatorWrite,(req:AuthRequest,res)=>{
     const status=req.body?.status;

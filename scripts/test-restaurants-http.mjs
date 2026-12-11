@@ -194,8 +194,28 @@ try{
   assert.equal(start.state,'ACTIVE');assert.equal(start.amountMinor,0);
   assert.equal((await req('/restaurants?cityId='+catalog)).restaurants[0].isTop15,true);
   assert.equal((await req('/admin/restaurants/top15',{token:'super'}))[0].occupied,1);
+  const crmPath='/admin/restaurants?cityId='+catalog;
+  const crmIn=await req(crmPath+'&top15=IN&status=ACTIVE',{token:'super'});
+  assert.equal(crmIn.total,1);
+  assert.equal(crmIn.restaurants[0].id,one.restaurant.id);
+  assert.ok(crmIn.restaurants[0].createdAt);
+  assert.equal(crmIn.restaurants[0].top15.endsAt,start.endsAt);
+  assert.equal((await req(crmPath+'&q='+encodeURIComponent(one.restaurant.name)+'&status=ACTIVE',{token:'super'})).total,1);
+  assert.equal((await req(crmPath+'&q=unmatched-restaurant-name',{token:'super'})).total,0);
+  assert.equal((await req(crmPath+'&q=%25',{token:'super'})).total,0);
+  assert.equal((await req(crmPath+'&offset=50',{token:'super'})).restaurants.length,0);
+  assert.equal((await req(crmPath+'&offset=50',{token:'super'})).total,2);
+  assert.deepEqual((await req(crmPath+'&top15=OUT&status=DRAFT',{token:'super'})).restaurants.map(r=>r.id),[two.restaurant.id]);
+  await req(crmPath+'&top15=NOT_A_FILTER',{token:'super',status:400});
+  await req(crmPath+'&status[]=ACTIVE',{token:'super',status:400});
+  await req(crmPath+'&top15=IN',{status:401});
+  await req(crmPath+'&top15=IN',{token:'admin',status:403});
   await req('/admin/restaurants/'+one.restaurant.id+'/status',{method:'PATCH',token:'super',json:{status:'BLOCKED'}});
   assert.equal((await req('/restaurants?cityId='+catalog)).restaurants.length,0);
+  assert.equal((await req(crmPath+'&top15=IN',{token:'super'})).total,0);
+  const blocked=await req(crmPath+'&status=BLOCKED&top15=OUT',{token:'super'});
+  assert.equal(blocked.restaurants[0].id,one.restaurant.id);
+  assert.equal(blocked.restaurants[0].top15,null);
   await req('/photos/'+grant.uploadId,{status:404});
 
   // Restaurant work does not introduce any new craftsman upload routes.
