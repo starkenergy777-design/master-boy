@@ -1,3 +1,4 @@
+import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect, useLayoutEffect } from 'react';
 import { UserCheck, Star, MessageSquare, Settings, Eye, EyeOff, Plus, Clock, LogOut, CheckCircle2, AlertTriangle, ShieldAlert, CreditCard, RefreshCw, X, AlertCircle, Trash2, Camera } from 'lucide-react';
@@ -79,7 +80,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   const [showRenewalModal, setShowRenewalModal] = useState(false);
   const [paying, setPaying] = useState(false);
   const [renewalError, setRenewalError] = useState('');
-  const [financialCaseOpen, setFinancialCaseOpen] = useState(false);
+  const [financialCaseOpen, setFinancialCaseOpen] = usePhoneView('craftsman-financial-cases',false,{closeAtInitial:true});
   const [financialPayments, setFinancialPayments] = useState<Array<{id:string;amountMinor:number;currency:string;createdAt:string}>>([]);
   const [financialCases, setFinancialCases] = useState<Array<{id:string;status:string;payment_intent_id:string;created_at:string}>>([]);
   const [casePaymentId, setCasePaymentId] = useState('');
@@ -88,16 +89,21 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   const [caseBusy, setCaseBusy] = useState(false);
   const [caseError, setCaseError] = useState('');
 
-  const openFinancialCases = async () => {
-    setFinancialCaseOpen(true);
+  const openFinancialCases = () => setFinancialCaseOpen(true);
+  useEffect(() => {
+    if (!financialCaseOpen) return;
+    let current = true;
     setCaseError('');
-    try {
-      const [payments, cases] = await Promise.all([api.getMyFinancialPayments(), api.getMyFinancialCases()]);
+    void Promise.all([api.getMyFinancialPayments(), api.getMyFinancialCases()]).then(([payments, cases]) => {
+      if (!current) return;
       setFinancialPayments(payments);
       setFinancialCases(cases);
       setCasePaymentId(payments[0]?.id || '');
-    } catch (error: any) { setCaseError(error.message || 'Could not load payment cases.'); }
-  };
+    }).catch((error: unknown) => {
+      if (current) setCaseError(error instanceof Error ? error.message : 'Could not load payment cases.');
+    });
+    return () => { current = false; };
+  }, [financialCaseOpen]);
 
   const submitFinancialCase = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -117,6 +123,11 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   const [photoSaving, setPhotoSaving] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const [showDeletePhotoConfirm, setShowDeletePhotoConfirm] = useState(false);
+
+  usePhoneDismiss(editingProfile, () => { if (profileSaving) return false; setEditingProfile(false); });
+  usePhoneDismiss(showRenewalModal, () => { if (paying) return false; setShowRenewalModal(false); });
+  usePhoneDismiss(photoModalOpen, () => { if (photoSaving) return false; setPhotoModalOpen(false); });
+  usePhoneDismiss(showDeletePhotoConfirm, () => { if (photoSaving) return false; setShowDeletePhotoConfirm(false); });
 
   const [paymentProviders, setPaymentProviders] = useState<{ id: string; name: string }[]>([]);
   const [pendingBankOrders, setPendingBankOrders] = useState<Awaited<ReturnType<typeof api.getPendingBogPayments>>>([]);

@@ -1,3 +1,4 @@
+import { usePhoneView } from '../mobileBack.js';
 import { formatCraftsmanCount, localizeTree } from '../i18n.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { Star, Phone, EyeOff, Search, Clock, Users, ChevronDown, ChevronUp } from 'lucide-react';
@@ -34,7 +35,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   const [cityId, setCityId] = useState(initialCityId || '');
   const [professionId, setProfessionId] = useState(initialProfessionId || '');
   const professionDisplayNumber = getProfessionDisplayNumber(professions, professionId);
-  const [showOtherCraftsmen, setShowOtherCraftsmen] = useState(false);
+  const [showOtherCraftsmen, setShowOtherCraftsmen] = usePhoneView('show-other-craftsmen',false,{closeAtInitial:true});
   const [searchError, setSearchError] = useState('');
   const [filterError, setFilterError] = useState('');
   const searchRequestId = useRef(0);
@@ -104,7 +105,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
     if (nextCity !== cityId || nextProf !== professionId) {
       setCityId(nextCity);
       setProfessionId(nextProf);
-      setShowOtherCraftsmen(false);
+      setShowOtherCraftsmen(false, true);
       fetchData(nextCity, nextProf);
     }
   }, [initialCityId, initialProfessionId]);

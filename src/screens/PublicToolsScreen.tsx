@@ -1,3 +1,4 @@
+import { usePhoneView } from '../mobileBack.js';
 import React, {useEffect, useState} from 'react';
 import {Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Sun, Wind, Droplets, RefreshCw} from 'lucide-react';
 import type {Language} from '../types.js';
@@ -29,7 +30,7 @@ const localeFor = (lang: Language) => lang === 'ka' ? 'ka-GE' : lang === 'ru' ? 
 
 export default function PublicToolsScreen({lang}: {lang: Language}) {
   const t = publicToolsCopy[lang];
-  const [tab, setTab] = useState<'weather' | 'currency' | 'calculator'>('weather');
+  const [tab, setTab] = usePhoneView<'weather' | 'currency' | 'calculator'>('public-tools-tab', 'weather');
   const [cities, setCities] = useState<Pick<ToolCity, 'id' | 'name'>[]>([]);
   const [cityId, setCityId] = useState('city-tbilisi');
   const [forecast, setForecast] = useState<WeatherForecast | null>(null);

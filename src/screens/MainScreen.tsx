@@ -1,3 +1,4 @@
+import { usePhoneView } from '../mobileBack.js';
 import { localizedCraftPath } from '../craftSeo.js';
 import '../restaurants/navigation.css';
 import { localizeTree } from '../i18n.js';
@@ -48,8 +49,9 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   const [cities, setCities] = useState<City[]>([]);
   const [professions, setProfessions] = useState<Profession[]>([]);
   const [selectedCityId, setSelectedCityId] = useState<string | null>(null);
-  const [cityPickerOpen, setCityPickerOpen] = useState(false);
+  const [cityPickerOpen, setCityPickerOpen] = usePhoneView('home-city-picker', false, {closeAtInitial: true, transient: true});
   const [selectedProfessionId, setSelectedProfessionId] = useState<string | null>(null);
+  const [directoryOpen, setDirectoryOpen, phone] = usePhoneView('home-profession-directory',false,{closeAtInitial:true});
   const [loading, setLoading] = useState(true);
   const [publicChatOpen,setPublicChatOpen]=useState(false);
   const [loadError, setLoadError] = useState('');
@@ -82,10 +84,9 @@ export const MainScreen: React.FC<MainScreenProps> = ({
 
   const handleCityChange = (cityId: string) => {
     setSelectedCityId(cityId);
-    setCityPickerOpen(false);
     if (selectedProfessionId !== null) {
       onSearch(cityId || undefined, selectedProfessionId || undefined);
-    }
+    } else setCityPickerOpen(false);
   };
 
   const handleProfessionChange = (professionId: string) => {
@@ -240,8 +241,8 @@ export const MainScreen: React.FC<MainScreenProps> = ({
         )}
 
         {professions.length > 0 && (
-          <details className="px-3 pb-2 text-xs text-slate-400">
-            <summary className="cursor-pointer text-amber-300">{lang === 'ka' ? 'ყველა პროფესიის ნახვა' : lang === 'ru' ? 'Все профессии' : 'Browse all professions'}</summary>
+          <details className="px-3 pb-2 text-xs text-slate-400" open={phone ? directoryOpen : undefined}>
+            <summary className="cursor-pointer text-amber-300" onClick={phone ? event => { event.preventDefault(); setDirectoryOpen(!directoryOpen); } : undefined}>{lang === 'ka' ? 'ყველა პროფესიის ნახვა' : lang === 'ru' ? 'Все профессии' : 'Browse all professions'}</summary>
             <nav aria-label={lang === 'ka' ? 'ხელოსნების პროფესიები' : 'Craftsman professions'} className="mt-2 flex flex-wrap gap-x-3 gap-y-2 leading-relaxed">
               {professions.map((profession) => (
                 <a key={profession.id} href={localizedCraftPath(`/profesiebi/${encodeURIComponent(profession.id)}`, lang)} className="text-slate-300 underline hover:text-amber-300">

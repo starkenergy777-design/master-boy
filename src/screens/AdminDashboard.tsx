@@ -1,3 +1,4 @@
+import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import {CraftsmanBlockModeOptions} from '../components/CraftsmanBlockModeOptions.js';
 import {CraftsmanBlockRecord} from '../components/CraftsmanBlockRecord.js';
 import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i18n.js';
@@ -130,7 +131,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const adminShareLabel = lang === 'ka' ? 'ხელფასი კომპანიის მოგებიდან,  მოიწვიე ხელოსნები, ხელფასიც გაიზრდება' : lang === 'ru' ? 'Назначенная вам доля компании' : 'Your assigned company share';
   const adminShareMissing = lang === 'ka' ? 'წილი მინიჭებული არ არის' : lang === 'ru' ? 'Доля не назначена' : 'No share assigned';
 
-  const [activeTab, setActiveTab] = useState<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15'>('analytics');
+  const [activeTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15'>('admin-tab', 'analytics');
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [craftsmen, setCraftsmen] = useState<any[]>([]);
   const [prices, setPrices] = useState<any[]>([]);
@@ -311,6 +312,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     professionId: string;
     currentGEL: string;
   } | null>(null);
+  usePhoneDismiss(!!editingPrice, () => setEditingPrice(null));
   const [newPriceInput, setNewPriceInput] = useState('');
   const [priceUpdating, setPriceUpdating] = useState(false);
 

@@ -1,3 +1,4 @@
+import { usePhoneDismiss } from '../mobileBack.js';
 import React, {useEffect,useRef,useState} from 'react';
 import {api} from '../api.js';
 import {AdministratorAssistant} from '../components/AdministratorAssistant.js';
@@ -67,6 +68,7 @@ export function RestaurantOwnerCabinet({cities,lang,onBack,onLogout}:{
   const [venue,setVenue]=useState<Venue|null>(null),[dishes,setDishes]=useState<Dish[]>([]);
   const [loading,setLoading]=useState(true),[reload,setReload]=useState(0),[photos,setPhotos]=useState(false);
   const [editing,setEditing]=useState<Dish|'new'|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState('');
+  usePhoneDismiss(!!editing, () => { if (busy) return false; setEditing(null); });
   const [venueVersion,setVenueVersion]=useState(0);
   const pending=useRef(false);
   useEffect(()=>{

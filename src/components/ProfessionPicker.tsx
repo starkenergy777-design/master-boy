@@ -1,3 +1,4 @@
+import { usePhoneView } from '../mobileBack.js';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AirVent,
@@ -177,10 +178,10 @@ export const ProfessionPicker: React.FC<ProfessionPickerProps> = ({
   buttonClassName = '',
   buttonStyle,
 }) => {
-  const [open, setOpen] = useState(false);
+  const pickerId = useId().replace(/:/g, '');
+  const [open, setOpen] = usePhoneView(`profession-picker-${pickerId}`, false, {closeAtInitial: true, transient: true});
   const [query, setQuery] = useState('');
   const [isMobile, setIsMobile] = useState(false);
-  const pickerId = useId().replace(/:/g, '');
   const triggerId = `profession-trigger-${pickerId}`;
   const optionsId = `profession-options-${pickerId}`;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -219,7 +220,9 @@ export const ProfessionPicker: React.FC<ProfessionPickerProps> = ({
     };
     document.addEventListener('pointerdown', closeOnOutsidePointer);
     return () => document.removeEventListener('pointerdown', closeOnOutsidePointer);
-  }, [open]);
+  }, [open, setOpen]);
+
+  useEffect(() => { if (!open) setQuery(''); }, [open]);
 
   const close = () => {
     setOpen(false);

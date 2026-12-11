@@ -1,3 +1,4 @@
+import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, MessageCircle, Send } from 'lucide-react';
 import { api } from '../api.js';
@@ -196,7 +197,11 @@ const pushText = {
 };
 export function StaffGroupChat({ lang }: { lang: Language }) {
   useStaffCabinetPresence();
-  const [open, setOpen] = useState(staffChatOpenedFromPush);
+  const [openedFromPush] = useState(staffChatOpenedFromPush);
+  const [open, setOpen, , tracked] = usePhoneView('staff-shared-chat',openedFromPush,{dismissValue:false});
+  usePhoneDismiss(openedFromPush && open && !tracked, () => setOpen(false));
+  const latestSetOpen=useRef(setOpen);
+  latestSetOpen.current=setOpen;
   const [unread,setUnread]=useState(false);
   const [enabled,setEnabled]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -222,7 +227,7 @@ export function StaffGroupChat({ lang }: { lang: Language }) {
       }catch{/* a transient push error does not interrupt chat */}
       finally{inFlight=false;}
     };
-    const openChat=()=>{setOpen(true);clearStaffChatLink();};
+    const openChat=()=>{latestSetOpen.current(true);clearStaffChatLink();};
     const signal=(event:MessageEvent)=>{
       if(event.data?.type==='masterboy-open-staff-chat')openChat();
       if(event.data?.type==='masterboy-staff-chat-unread')void refresh();
