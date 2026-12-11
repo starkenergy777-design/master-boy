@@ -728,3 +728,75 @@
     }
   }
 }
+
+/* The phone homepage menu reveals existing controls; desktop and account forms
+   continue to use their original layout. */
+.mb-mobile-menu-button { display: none; }
+
+@media (max-width: 979px) and (hover: none) and (pointer: coarse) {
+  .mb-topbar[data-mobile-home-menu]:has(+ .mb-screen-viewport[data-screen="main"]) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .mb-topbar[data-mobile-home-menu]:has(+ .mb-screen-viewport[data-screen="main"]) > div:last-child { grid-column: auto; }
+  .mb-topbar[data-mobile-home-menu] .mb-home-portal-shortcut { display: none; }
+  .mb-topbar[data-mobile-home-menu] .mb-mobile-menu-button { display: flex; }
+  .mb-mobile-menu-button[aria-expanded="true"] { background: #422006; }
+
+  .mb-home[data-mobile-home-view="search"] :is(.mb-home-share, .mb-home-intro > p, .mb-home-payment-disclosure,
+      .mb-home-account, .mb-home-details-container, .mb-home-search > :is(p, details),
+      .mb-home-information > :is(a, .mb-home-terms), .mb-restaurant-tools-group > .mb-tools-link) {
+    display: none;
+  }
+  .mb-home[data-mobile-home-view="search"] .mb-home-information {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+  }
+  .mb-home[data-mobile-home-view="search"] .mb-home-information > .mb-jarvis-mobile-launcher {
+    order: 0;
+    flex: none;
+  }
+  .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group { flex: none; }
+  .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group > .mb-restaurant-link {
+    min-height: 56px;
+    padding: 10px 12px;
+    background: #064e3b;
+    color: #ecfdf5;
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.25;
+  }
+
+  .mb-home[data-mobile-home-view="menu"] .mb-home-account { order: -1; }
+  .mb-home[data-mobile-home-view="menu"] .mb-home-hero {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .mb-home[data-mobile-home-view="menu"] .mb-home-intro > :not(.mb-home-share),
+  .mb-home[data-mobile-home-view="menu"] .mb-home-controls > :not(.mb-home-payment-disclosure),
+  .mb-home[data-mobile-home-view="menu"] .mb-home-information .mb-restaurant-link,
+  .mb-home[data-mobile-home-view="menu"] .mb-home-information > .mb-jarvis-mobile-launcher {
+    display: none;
+  }
+  .mb-home[data-mobile-home-view="menu"] .mb-home-intro > .mb-home-share { margin: 0; }
+  .mb-home[data-mobile-home-view="menu"] .mb-home-controls { display: block; }
+  .mb-home[data-mobile-home-view="menu"] .mb-home-information {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+    padding: 0;
+  }
+  .mb-home[data-mobile-home-view="menu"] .mb-home-information > .mb-restaurant-tools-group > .mb-tools-link {
+    min-height: 46px;
+    padding: 8px;
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  .mb-home[data-mobile-home-view="menu"] .mb-home-account-actions { flex-wrap: wrap; }
+  .mb-home[data-mobile-home-view="menu"] .mb-home-account-trigger { flex-basis: 100%; }
+}

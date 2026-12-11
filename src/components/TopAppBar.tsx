@@ -1,6 +1,6 @@
 import { localizeTree } from '../i18n.js';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Home, Wrench, Globe } from 'lucide-react';
+import { ArrowLeft, Home, Wrench, Globe, Menu, X } from 'lucide-react';
 import { translations } from '../i18n.js';
 import { Language, User } from '../types.js';
 
@@ -11,6 +11,8 @@ interface TopAppBarProps {
   onHome: () => void;
   currentUser: User | null;
   onOpenCraftsman: () => void;
+  homeMenuOpen?: boolean;
+  onToggleHomeMenu?: () => void;
   onLanguageChange: (lang: Language) => void;
   wizardStep?: number;
   inert?: boolean;
@@ -23,6 +25,8 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   onHome,
   currentUser,
   onOpenCraftsman,
+  homeMenuOpen = false,
+  onToggleHomeMenu,
   onLanguageChange,
   wizardStep,
   inert,
@@ -120,7 +124,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   const { title, subtitle } = getScreenTitle();
 
   return localizeTree(lang, (
-    <div inert={inert} className="mb-topbar sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-3 py-2 flex items-center justify-between text-slate-100 shadow-md transition-all select-none min-h-[52px]">
+    <div inert={inert} data-mobile-home-menu={onToggleHomeMenu ? true : undefined} className="mb-topbar sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-3 py-2 flex items-center justify-between text-slate-100 shadow-md transition-all select-none min-h-[52px]">
       {/* Left side: Back Button or Brand Logo */}
       <div className="flex items-center gap-2">
         {!isRoot ? (
@@ -212,10 +216,22 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
         {isRoot && (
           <button
             onClick={onOpenCraftsman}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-amber-500/40 hover:border-amber-400 text-amber-400 hover:text-white transition-all text-[11px] font-bold max-[350px]:gap-0.5 max-[350px]:px-1 max-[350px]:text-[9px]"
+            className="mb-home-portal-shortcut flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-amber-500/40 hover:border-amber-400 text-amber-400 hover:text-white transition-all text-[11px] font-bold max-[350px]:gap-0.5 max-[350px]:px-1 max-[350px]:text-[9px]"
           >
             <Wrench className="w-3 h-3" />
             <span>{currentUser ? t.dashboard : t.craftsmanLogin}</span>
+          </button>
+        )}
+        {isRoot && onToggleHomeMenu && (
+          <button
+            type="button"
+            aria-expanded={homeMenuOpen}
+            aria-controls="mb-home-content"
+            onClick={() => { setLanguageOpen(false); onToggleHomeMenu(); }}
+            className="mb-mobile-menu-button items-center justify-center gap-1.5 rounded-xl border border-amber-500/50 bg-slate-900 px-3 font-bold text-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+          >
+            {homeMenuOpen ? <X aria-hidden="true" className="h-4 w-4" /> : <Menu aria-hidden="true" className="h-4 w-4" />}
+            <span>{lang === 'ka' ? 'მენიუ' : lang === 'ru' ? 'Меню' : 'Menu'}</span>
           </button>
         )}
       </div>

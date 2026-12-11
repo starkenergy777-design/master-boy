@@ -75,6 +75,12 @@ export default function App() {
   const [top15Focus, setTop15Focus] = useState(false);
   const [currentTab, setCurrentTab] = useState<NavTab>('search');
   const [activeScreen, setActiveScreen] = useState<ScreenName>(publicPage.screen || 'main');
+  const [homeMenuOpen, setHomeMenuOpen] = useState(false);
+  const screenViewport = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (activeScreen !== 'main') setHomeMenuOpen(false);
+  }, [activeScreen]);
 
   const [restaurantReturn]=useState(rememberRestaurantReturn);
   const restaurantReturnHandled=useRef(false);
@@ -200,6 +206,7 @@ export default function App() {
 
   // Direct return to home root
   const goHome = () => {
+    setHomeMenuOpen(false);
     setHistory([]);
     setActiveScreen('main');
     setCurrentTab('search');
@@ -356,6 +363,11 @@ export default function App() {
         <TopAppBar
           inert={activeScreen === 'dashboard' && top15Focus}
           currentScreen={isHomeSurface ? 'main' : activeScreen}
+          homeMenuOpen={homeMenuOpen}
+          onToggleHomeMenu={activeScreen === 'main' ? () => {
+            if (screenViewport.current) screenViewport.current.scrollTop = 0;
+            setHomeMenuOpen(open => !open);
+          } : undefined}
           lang={lang}
           onLanguageChange={handleLanguageChange}
           onBack={goBack}
@@ -380,7 +392,7 @@ export default function App() {
         />
 
         {/* Dynamic Screen Viewport Container */}
-        <div data-screen={isHomeSurface ? 'main' : activeScreen} data-home-account={homeAccountMode || undefined} className="mb-screen-viewport flex-1 flex flex-col overflow-y-auto scrollbar-thin">
+        <div ref={screenViewport} data-screen={isHomeSurface ? 'main' : activeScreen} data-home-account={homeAccountMode || undefined} className="mb-screen-viewport flex-1 flex flex-col overflow-y-auto scrollbar-thin">
           {isHomeSurface && (
             <MainScreen
               lang={lang}
@@ -391,6 +403,7 @@ export default function App() {
               onSelectCraftsman={handleSelectCraftsman}
               onOpenPromotion={() => currentUser ? handleTabChange('craftsman') : pushScreen('wizard', 'craftsman')}
               accountOpen={homeAccountMode !== null}
+              homeMenuOpen={homeMenuOpen}
               onOpenFinancialTerms={() => pushScreen('financial-terms', 'search')}
               informationPanel={<HomeInformationPanel lang={lang} />}
               accountPanel={
