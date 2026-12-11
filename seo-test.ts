@@ -85,6 +85,14 @@ try {
   assert.equal(information.status, 200);
   assert.match(informationHtml, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/platform-info"/);
   assert.match(informationHtml, /"screen":"platform-info"/);
+  const topics = [...informationHtml.matchAll(/<details name="platform-information-terms"><summary[^>]*>([^<]+)<\/summary>([\s\S]*?)<\/details>(?=<details name="platform-information-terms"|<\/main>)/g)];
+  assert.deepEqual(topics.map(topic => topic[1]), ['რესტორნების შესახებ', 'ხელოსნების შესახებ']);
+  assert.match(topics[0][2], /restaurant-top15-2026-12-07/);
+  assert.match(topics[0][2], /50 კერძს/);
+  assert.doesNotMatch(topics[0][2], /2026-11-23-unipay-v2|href="\/financial-terms"/);
+  assert.match(topics[1][2], /2026-11-23-unipay-v2/);
+  assert.doesNotMatch(topics[1][2], /restaurant-top15-2026-12-07/);
+  for (const topic of topics) assert.match(topic[2], /საკონტაქტო ინფორმაცია/);
   for (let i = 0; i < 7; i++) assert.match(informationHtml, new RegExp(`id="information-${i}"`));
   assert.match(informationHtml, /2026-11-23-unipay-v2/);
   const dataResponse = await get('/api/v1/platform-information');

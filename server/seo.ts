@@ -7,7 +7,8 @@ import { getProfessionSeo } from './professionSeoLocales.js';
 import type { Language } from '../src/types.js';
 import { localizedCraftPath, craftSeoLanguages, craftSeoCopy } from '../src/craftSeo.js';
 import { getPlatformInformation } from './platformInformation.js';
-import { informationFor, formatPublicPrice } from '../src/platformInformation.js';
+import { informationFor, formatPublicPrice, platformTopicSummary, platformTermsGroup, restaurantInformationFor } from '../src/platformInformation.js';
+import { restaurantTop15Terms, RESTAURANT_TOP15_TERMS_VERSION } from './restaurants/terms.js';
 
 export const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
@@ -75,7 +76,13 @@ export function seoRouter(templatePath: string) {
     const priceTable = info.top15.length ? `<details><summary>${escapeHtml(copy.allPrices)}</summary><table><thead><tr><th>${escapeHtml(copy.category)}</th><th>${escapeHtml(copy.price)}</th></tr></thead><tbody>${info.top15.map(row => `<tr><td>${escapeHtml(row.city)} / ${escapeHtml(row.profession)}</td><td>${escapeHtml(formatPublicPrice(row))}</td></tr>`).join('')}</tbody></table></details>` : '';
     const prices = [...new Set(info.top15.map(formatPublicPrice))];
     const financial = `<h3>${escapeHtml(copy.financial)}</h3><small>${FINANCIAL_TERMS_VERSION}</small>${paragraphs([terms.introduction])}${terms.sections.map(([heading, body]) => `<h4>${escapeHtml(heading)}</h4>${paragraphs([body])}`).join('')}<a href="/financial-terms">${escapeHtml(terms.title)}</a>`;
-    const content = `<main style="max-width:720px;margin:auto;padding:16px;overflow-wrap:anywhere"><a href="/">Master Boy</a><h1>${escapeHtml(copy.title)}</h1>${section(0, paragraphs(copy.about))}${section(1, contacts)}${section(2, paragraphs(copy.services))}${section(3, paragraphs([`${copy.listing}: ${formatPublicPrice(info.listing)}`, `${copy.top15}: ${prices.join(' / ') || copy.unavailable}`, copy.pricing]) + priceTable)}${section(4, paragraphs(copy.delivery) + financial)}${section(5, paragraphs(copy.privacy))}${section(6, paragraphs(copy.usage))}</main>`;
+    const restaurant = restaurantInformationFor('ka');
+    const restaurantBody = restaurant.sections.map(([heading, body], index) =>
+      `<section><h2>${escapeHtml(heading)}</h2>${paragraphs(body)}${index === restaurant.sections.length - 1 ? paragraphs(copy.privacy.slice(6)) : ''}${index === 2 ? `<h3>${escapeHtml(restaurant.checkout)}</h3><small>${RESTAURANT_TOP15_TERMS_VERSION}</small>${paragraphs([restaurantTop15Terms.ka])}` : ''}</section>${index === 0 ? `<section><h2>${escapeHtml(copy.headings[1])}</h2>${contacts}</section>` : ''}`).join('');
+    const sharedUsage = `<section><h2>${escapeHtml(copy.headings[6])}</h2>${paragraphs([copy.usage[0], copy.usage[2]])}</section>`;
+    const craftsmenBody = `${section(0, paragraphs(copy.about))}${section(1, contacts)}${section(2, paragraphs(copy.services))}${section(3, paragraphs([`${copy.listing}: ${formatPublicPrice(info.listing)}`, `${copy.top15}: ${prices.join(' / ') || copy.unavailable}`, copy.pricing]) + priceTable)}${section(4, paragraphs(copy.delivery) + financial)}${section(5, paragraphs(copy.privacy))}${section(6, paragraphs(copy.usage))}`;
+    const topic = (label: string, body: string) => `<details name="${platformTermsGroup}"><summary class="${platformTopicSummary}">${escapeHtml(label)}</summary>${body}</details>`;
+    const content = `<main style="max-width:720px;margin:auto;padding:16px;overflow-wrap:anywhere"><a href="/">Master Boy</a><h1>${escapeHtml(copy.title)}</h1>${topic(restaurant.restaurant, restaurantBody + sharedUsage)}${topic(restaurant.craftsman, craftsmenBody)}</main>`;
     const title = `${copy.title} | Master Boy`;
     const description = copy.about[0];
     const canonical = `${origin}/platform-info`;

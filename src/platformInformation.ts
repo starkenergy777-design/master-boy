@@ -63,3 +63,97 @@ export const platformCopy = {
 
 export const informationFor = (lang: Language) => platformCopy[lang] || platformCopy.ka;
 export const formatPublicPrice = (price: { amountMinor: number; currency: string }) => `${(price.amountMinor / 100).toFixed(2)} ${price.currency}`;
+
+// Public descriptions of the existing restaurant directory and advertising service.
+// The versioned consent used at checkout remains in server/restaurants/terms.ts.
+export const platformTopicSummary = 'cursor-pointer rounded-xl border border-amber-400 bg-slate-900 px-4 py-4 text-xl font-bold leading-snug text-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 sm:text-2xl';
+export const platformTermsGroup = 'platform-information-terms';
+
+const restaurantInformation = {
+  ka: {
+    restaurant: 'რესტორნების შესახებ', craftsman: 'ხელოსნების შესახებ',
+    checkout: 'რესტორნის TOP 15-ის გადახდისას მისაღები პირობები',
+    sections: [
+      ['პლატფორმის როლი', [
+        '„მასტერ ბოიზე“ რესტორნებისა და კაფეების ძიება ქალაქის მიხედვით უფასოა და რეგისტრაციას არ საჭიროებს. აქტიურ ბარათზე ჩანს ობიექტის დასახელება, მისამართი, საკონტაქტო ნომერი, მდებარეობა და ხელმისაწვდომი კერძების მენიუ. მარშრუტი იხსნება Google Maps-ში.',
+        'კერძის შეძენას, მაგიდის დაჯავშნასა და მომსახურების პირობებს მომხმარებელი უშუალოდ რესტორანთან ათანხმებს. „მასტერ ბოი“ არ იღებს კერძის შეკვეთებს ან საფასურს და არ ახორციელებს მიწოდებას.',
+      ]],
+      ['რეგისტრაცია, გამოქვეყნება და მენიუ', [
+        'ობიექტის წარმომადგენელი რეგისტრირდება ანგარიშის ტელეფონის ნომრითა და პაროლით და უთითებს ობიექტის დასახელებას, ქალაქს, მისამართს, საჯარო საკონტაქტო ნომერსა და მდებარეობას. აღწერის დამატება შესაძლებელია სურვილისამებრ. ობიექტი კატალოგში გამოჩნდება შემოწმებისა და გააქტიურების შემდეგ.',
+        'მფლობელი კაბინეტიდან მართავს თავისი ობიექტის მონაცემებსა და მენიუს: მაქსიმუმ 50 კერძს, თითო კერძზე ერთი ფოტოთი. ფასები მიეთითება ლარში. მენიუში მომხმარებელს მხოლოდ ხელმისაწვდომად მონიშნული კერძები უჩანს. აქტიური ობიექტის ქალაქის შეცვლისთვის დაუკავშირდით პლატფორმას.',
+        'საჯარო ინფორმაცია, მდებარეობა, მენიუ, ფასები და ფოტოები ზუსტი და განახლებული უნდა იყოს. ატვირთეთ მხოლოდ ის მასალა, რომლის გამოქვეყნების უფლებაც გაქვთ. დაბლოკილი ობიექტი საჯარო ძიებაში არ ჩანს.',
+      ]],
+      ['TOP 15-ის განთავსება, ფასი და ვადა', [
+        'TOP 15 არჩევითი სარეკლამო მომსახურებაა მხოლოდ აქტიური ობიექტისთვის. თითო ქალაქში მაქსიმუმ 15 პრიორიტეტული ადგილია, ფასიანი და უფასო აქციით დაკავებული ადგილების ჩათვლით. ადგილების რიგითობა ყოველ 30 წუთში ახლიდან განისაზღვრება; ფიქსირებული პოზიცია, ზარების რაოდენობა ან გაყიდვები გარანტირებული არ არის. ფასიანი განთავსება მონიშნულია, ხოლო სხვა აქტიური ობიექტები TOP 15-ის ქვემოთ ჩანს.',
+        'სრული ფასი ლარში (GEL) მფლობელის კაბინეტში დასტურამდე ჩანს. ფასი ქალაქის მიხედვით განისაზღვრება. მოქმედი უფასო აქცია, პირობებისა და თავისუფალი ადგილის არსებობისას, კაბინეტში 0 ლარად გამოჩნდება და საბანკო გადახდა არ დასჭირდება.',
+        'ფასიან განთავსებას საქართველოს ბანკის გადახდის გვერდიდან ყიდულობთ. ვადა 30 დღეა და იწყება სისტემის მიერ სრული გადახდის დადასტურებისა და ადგილის გააქტიურების შემდეგ. უფასო აქციის ვადა აქტივაციისას იწყება. გადახდა ერთჯერადია; ავტომატური ჩამოჭრა ან განახლება არ ხდება. მიმდინარე სტატუსი და ვადა კაბინეტში ჩანს.',
+      ]],
+      ['გადახდის შემოწმება, დაბრუნება და საჩივარი', [
+        'გადახდის დასრულებამდე შეგიძლიათ დახუროთ ბანკის გვერდი. თუ შეკვეთა მოლოდინშია ან თანხა ჩამოიჭრა და ადგილი არ გააქტიურდა, კაბინეტში გამოიყენეთ „გადახდის შემოწმება“. გადამოწმების დასრულებამდე ნუ გაიმეორებთ გადახდას.',
+        'თანხის დაბრუნების ან საჩივრისთვის მოგვწერეთ საკონტაქტო ელფოსტაზე. მიუთითეთ რესტორნის დასახელება, ქალაქი, შეკვეთის ნომერი (თუ გაქვთ), გადახდის თარიღი, თანხა და მიზეზი. არ გამოგვიგზავნოთ პაროლი, ბარათის სრული ნომერი ან CVV. დადასტურებული სრული დაბრუნება TOP 15-ის ადგილს აუქმებს; ნაწილობრივი დაბრუნება უკვე აქტიურ ვადას არ ამოკლებს. მოთხოვნის განხილვა არ ზღუდავს კანონით მინიჭებულ უფლებებს.',
+      ]],
+      ['მონაცემები და კონფიდენციალურობა', [
+        'მონაცემთა დამუშავებაზე პასუხისმგებელია საკონტაქტო განყოფილებაში მითითებული ოპერატორი. ანგარიშისა და მომსახურების მართვისთვის გამოიყენება ანგარიშის ტელეფონი და ავტორიზაციის მონაცემები, რესტორნისა და მენიუს ინფორმაცია, გადახდის სტატუსი და თანხა, მხარდაჭერის მიმოწერა და უსაფრთხოებისათვის საჭირო ტექნიკური ჩანაწერები. საბარათე მონაცემები შეიყვანება ბანკის გვერდზე.',
+        'გამოქვეყნებამდე გაითვალისწინეთ, რომ აქტიური ობიექტის საკონტაქტო ნომერი, მისამართი, მდებარეობა, აღწერა და ხელმისაწვდომი მენიუ საჯაროა. პაროლი და გადახდის ჩანაწერები საჯარო ბარათზე არ ჩანს. მონაცემებზე ინფორმაციის, გასწორების ან წაშლის მოთხოვნისათვის მოგვწერეთ საკონტაქტო ელფოსტაზე.',
+      ]],
+    ],
+  },
+  ru: {
+    restaurant: 'О ресторанах', craftsman: 'О мастерах',
+    checkout: 'Условия, принимаемые при оплате TOP 15 для ресторана',
+    sections: [
+      ['Роль платформы', [
+        'Поиск ресторанов и кафе по городу на Master Boy бесплатен и не требует регистрации. На активной странице указаны название, адрес, контактный телефон, расположение и меню доступных блюд. Маршрут открывается в Google Maps.',
+        'Покупку еды, бронирование стола и условия обслуживания посетитель согласует напрямую с рестораном. Master Boy не принимает заказы или оплату за еду и не осуществляет доставку.',
+      ]],
+      ['Регистрация, публикация и меню', [
+        'Представитель заведения регистрируется с телефоном аккаунта и паролем, указывает название, город, адрес, публичный контактный телефон и расположение. Описание необязательно. Заведение появится в каталоге после проверки и активации.',
+        'Владелец управляет данными своего заведения и меню: до 50 блюд, по одной фотографии на блюдо. Цены указываются в лари. Посетителям видны только блюда, отмеченные как доступные. Для смены города активного заведения обратитесь к платформе.',
+        'Публичные сведения, расположение, меню, цены и фотографии должны быть точными и актуальными. Размещайте только материалы, на публикацию которых у вас есть право. Заблокированные заведения не отображаются в публичном поиске.',
+      ]],
+      ['Размещение в TOP 15: цена и срок', [
+        'TOP 15 — дополнительная рекламная услуга для активных заведений. В каждом городе не более 15 приоритетных мест, включая платные и акционные. Порядок определяется заново каждые 30 минут; фиксированное место, звонки и продажи не гарантируются. Платное размещение отмечается, остальные активные заведения идут ниже TOP 15.',
+        'Полная цена в грузинских лари (GEL) отображается в кабинете до подтверждения и зависит от города. Доступная акция при соблюдении её условий и наличии мест отображается как 0 лари и не требует оплаты через банк.',
+        'Оплата проходит на странице Bank of Georgia. 30 дней отсчитываются после подтверждения полной оплаты системой и активации места. Бесплатный срок начинается с активации. Платёж разовый, без автоматического списания или продления. Статус и срок видны в кабинете.',
+      ]],
+      ['Проверка платежа, возврат и жалобы', [
+        'До завершения платежа можно закрыть страницу банка. Если заказ ожидает подтверждения или деньги списаны без активации, воспользуйтесь проверкой платежа в кабинете. Не повторяйте платёж до завершения проверки.',
+        'Для возврата или жалобы напишите на контактную почту. Укажите заведение, город, номер заказа при наличии, дату, сумму и причину. Не отправляйте пароль, полный номер карты или CVV. Подтверждённый полный возврат отменяет место, частичный не сокращает уже активный срок. Законные права сохраняются.',
+      ]],
+      ['Данные и конфиденциальность', [
+        'Ответственный за обработку указан в разделе контактов. Для управления аккаунтом и услугой используются телефон аккаунта и данные авторизации, данные заведения и меню, статус и сумма оплаты, переписка с поддержкой и технические записи безопасности. Реквизиты карты вводятся на странице банка.',
+        'Публичны контактный телефон активного заведения, адрес, расположение, описание и доступное меню. Пароль и платёжные записи в карточке не отображаются. За информацией о данных, исправлением или удалением обращайтесь по контактной почте.',
+      ]],
+    ],
+  },
+  en: {
+    restaurant: 'About restaurants', craftsman: 'About craftsmen',
+    checkout: 'Terms accepted at restaurant TOP 15 checkout',
+    sections: [
+      ['What Master Boy does', [
+        'Searching for restaurants and cafés by city on Master Boy is free and requires no account. An active listing shows the venue name, address, contact phone, location and available menu items. Directions open in Google Maps.',
+        'Visitors arrange food purchases, table reservations and service directly with the venue. Master Boy does not accept food orders or food payments and does not provide delivery.',
+      ]],
+      ['Registration, publication and menus', [
+        'A venue representative registers using an account phone number and password and provides the venue name, city, address, public contact number and location. A description is optional. The listing appears after review and activation.',
+        'Owners manage their own venue details and menus: up to 50 dishes with one photo per dish. Prices are shown in Georgian lari. Visitors see only dishes marked available. Contact Master Boy to change the city of an active listing.',
+        'Keep public details, location, menu, prices and photos accurate and up to date. Only publish material you have permission to use. Blocked venues do not appear in public search.',
+      ]],
+      ['TOP 15 placement, pricing and duration', [
+        'TOP 15 is optional advertising for active venues. Each city has at most 15 priority places, including paid and promotional placements. Their order is recalculated every 30 minutes. A fixed rank, calls and sales are not guaranteed. Paid placements are labelled; other active venues appear below TOP 15.',
+        'The total in Georgian lari (GEL) is shown in the owner dashboard before confirmation. Pricing is set by city. If an eligible free promotion and a place are available, the dashboard shows GEL 0 and no bank payment is required.',
+        'Paid placement uses Bank of Georgia checkout. The 30-day term starts after the system confirms full payment and activates the place. A free promotion begins at activation. Payment is one-time, with no automatic charge or renewal. The dashboard shows the current status and term.',
+      ]],
+      ['Payment checks, refunds and complaints', [
+        'You may close the bank page before completing payment. If the order is pending or you were charged but placement did not activate, use the payment check in the dashboard. Do not repeat the payment while it is being checked.',
+        'For a refund or complaint, email the address listed in Contact information. Include the venue, city, order number if available, payment date, amount and reason. Do not send your password, full card number or CVV. A confirmed full refund cancels the TOP 15 placement; a partial refund does not shorten an already active term. Statutory rights are unaffected.',
+      ]],
+      ['Data and privacy', [
+        'The operator named in Contact information is responsible for data processing. Account and service administration uses the account phone and login data, venue and menu information, payment status and amount, support correspondence and technical security records. Card details are entered on the bank page.',
+        'An active venue’s contact number, address, location, description and available menu are public. Passwords and payment records do not appear on the public page. Contact the listed email address for data access, correction or deletion requests.',
+      ]],
+    ],
+  },
+} as const;
+
+export const restaurantInformationFor = (lang: Language) => restaurantInformation[lang] || restaurantInformation.ka;
