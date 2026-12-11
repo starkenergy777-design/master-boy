@@ -443,9 +443,24 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
           <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
           <h3 className="text-sm font-black text-white">{t.top15Badge}</h3>
         </div>
-        <p className="text-xs text-slate-300 leading-relaxed">
-          {top15Price?.specialOffer ? t.top15Offer.offerTerms : t.top15Desc}
-        </p>
+        {activeTop15.length > 0 ? (
+          <p className="text-xs text-emerald-400 leading-relaxed">
+            {lang === 'ka' ? 'თქვენ რჩეული ხელოსნების სიაში ხართ' : lang === 'ru' ? 'Вы в списке избранных мастеров' : 'You are on the featured craftspeople list'}
+          </p>
+        ) : top15Price && (
+          <p className="text-xs text-red-400 leading-relaxed">
+            {top15Price.amountMinor === 0 ? (
+              lang === 'ka' ? <>იყიდე <span className="text-emerald-400">უფასოდ</span> და რჩეულ ხელოსნებში გამოჩნდები</>
+                : lang === 'ru' ? <>Получите место <span className="text-emerald-400">бесплатно</span> и появитесь в списке избранных мастеров</>
+                : <>Get a spot for <span className="text-emerald-400">free</span> and appear among the featured craftspeople</>
+            ) : (
+              lang === 'ka' ? 'იყიდე და გამოჩნდები რჩეულ ხელოსნებში' : lang === 'ru' ? 'Купите место и появитесь в списке избранных мастеров' : 'Buy a spot to appear among the featured craftspeople'
+            )}
+          </p>
+        )}
+        {top15Price?.specialOffer && (
+          <p className="text-xs text-slate-300 leading-relaxed">{t.top15Offer.offerTerms}</p>
+        )}
         <p className="text-sm font-bold text-amber-300">
           {top15Price && `${t.price}: `}{top15PriceLabel}{top15Price && ` / ${top15Price.specialOffer ? top15Price.specialOffer.durationMonths : 30} ${top15Price.specialOffer ? t.top15Offer.monthUnit : t.top15Offer.dayUnit}`}
         </p>
