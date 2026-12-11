@@ -10,11 +10,8 @@ import { SearchResultsScreen } from './screens/SearchResultsScreen.js';
 import { CraftsmanDetailScreen } from './screens/CraftsmanDetailScreen.js';
 import { LoginScreen } from './screens/LoginScreen.js';
 import { RegistrationWizard } from './screens/RegistrationWizard.js';
-import { CraftsmanDashboard } from './screens/CraftsmanDashboard.js';
 import { Top15Screen } from './screens/Top15Screen.js';
 import { SupportChatScreen } from './screens/SupportChatScreen.js';
-import { AdminDashboard } from './screens/AdminDashboard.js';
-import { SuperAdminScreen } from './screens/SuperAdminScreen.js';
 import { HomeInformationPanel } from './components/HomeInformationPanel.js';
 import { AdPartnerScreen } from './screens/AdPartnerScreen.js';
 import { FinancialTermsScreen } from './screens/FinancialTermsScreen.js';
@@ -33,6 +30,9 @@ const RestaurantSearch=lazy(()=>import('./restaurants/RestaurantSearch.js').then
 const RestaurantOwnerRegistration=lazy(()=>import('./restaurants/RestaurantOwnerRegistration.js').then(m=>({default:m.RestaurantOwnerRegistration})));
 const RestaurantOwnerCabinet=lazy(()=>import('./restaurants/RestaurantOwnerCabinet.js').then(m=>({default:m.RestaurantOwnerCabinet})));
 const RestaurantAdminPanel=lazy(()=>import('./restaurants/RestaurantAdminPanel.js').then(m=>({default:m.RestaurantAdminPanel})));
+const CraftsmanDashboard = lazy(() => import('./screens/CraftsmanDashboard.js').then(module => ({default: module.CraftsmanDashboard})));
+const AdminDashboard = lazy(() => import('./screens/AdminDashboard.js').then(module => ({default: module.AdminDashboard})));
+const SuperAdminScreen = lazy(() => import('./screens/SuperAdminScreen.js').then(module => ({default: module.SuperAdminScreen})));
 const PublicToolsScreen = lazy(() => import('./screens/PublicToolsScreen.js'));
 
 type ScreenName =
@@ -61,7 +61,15 @@ interface HistoryItem {
   cityId?: string;
   professionId?: string;
   craftsman?: CraftsmanPublic | null;
+  wizardStep?: number;
 }
+
+type BrowserEntry = {
+  view: HistoryItem;
+  trail: HistoryItem[];
+  menuOpen: boolean;
+  hasPrevious: boolean;
+};
 
 export default function App() {
   useSitePresence();
@@ -78,10 +86,6 @@ export default function App() {
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
   const screenViewport = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (activeScreen !== 'main') setHomeMenuOpen(false);
-  }, [activeScreen]);
-
   const [restaurantReturn]=useState(rememberRestaurantReturn);
   const restaurantReturnHandled=useRef(false);
   const [restaurantsEnabled,setRestaurantsEnabled]=useState(false);
@@ -96,14 +100,12 @@ export default function App() {
     return ()=>controller.abort();
   },[lang]);
 
-  useEffect(()=>{
-    if(restaurantReturn&&!restaurantReturnHandled.current&&restaurantsEnabled&&currentUser?.roles.includes('RESTAURANT_OWNER')){
-      restaurantReturnHandled.current=true;setActiveScreen('restaurant-cabinet');setCurrentTab('craftsman');
-    }
-  },[restaurantReturn,restaurantsEnabled,currentUser]);
   // Navigation History Stack (§Universal Back Navigation)
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const browserEntryId = useRef<string | null>(null);
+  // Browser entries carry only an opaque ID, not account or profile data.
+  const browserEntries = useRef(new Map<string, BrowserEntry>());
+  const browserBackPending = useRef(false);
   const [wizardStep, setWizardStep] = useState<number>(1);
 
   // Contextual Data
@@ -121,7 +123,9 @@ export default function App() {
         : activeScreen === 'results' && !selectedCityId && selectedProfessionId
           ? `/profesiebi/${encodeURIComponent(selectedProfessionId)}` : activeScreen === 'tools' ? '/tools' : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : '/';
     const publicPath = localizedCraftPath(basePublicPath, lang);
-    window.history.replaceState(window.history.state, '', publicPath);
+    // The staff chat consumes its notification link after its cabinet has loaded.
+    const navigationUrl = staffChatOpenedFromPush() ? `${publicPath}?open=staff-chat` : publicPath;
+    window.history.replaceState(window.history.state, '', navigationUrl);
     const title = activeScreen === 'tools' ? 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy' : activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
       : activeScreen === 'financial-terms' ? `${termsFor('ka').title} | მასტერ ბოი` : activeScreen === 'detail' && selectedCraftsman
       ? `${selectedCraftsman.name} — ${selectedCraftsman.professionName}, ${selectedCraftsman.cityName} | მასტერ ბოი`
@@ -132,99 +136,137 @@ export default function App() {
     if (canonical) canonical.href = new URL(publicPath, canonical.href).href;
   }, [activeScreen, selectedCraftsman, selectedCityId, selectedProfessionId, publicPage, lang]);
 
-  // Push new screen to history stack
+  const currentView = (): HistoryItem => ({
+    screen: activeScreen, tab: currentTab, cityId: selectedCityId,
+    professionId: selectedProfessionId, craftsman: selectedCraftsman, wizardStep,
+  });
+
+  const applyNavigation = ({view, trail, menuOpen}: BrowserEntry) => {
+    setActiveScreen(view.screen);
+    setCurrentTab(view.tab);
+    setSelectedCityId(view.cityId);
+    setSelectedProfessionId(view.professionId);
+    setSelectedCraftsman(view.craftsman ?? null);
+    setWizardStep(view.wizardStep ?? 1);
+    setHistory(trail);
+    setHomeMenuOpen(menuOpen);
+  };
+
+  const recordBrowserEntry = (entry: BrowserEntry, replace = false) => {
+    try {
+      const entryId = crypto.randomUUID();
+      const state = {screen: entry.view.screen, mbNavigationId: entryId};
+      if (replace) window.history.replaceState(state, '');
+      else window.history.pushState(state, '');
+      browserEntryId.current = entryId;
+      browserEntries.current.set(entryId, entry);
+      return true;
+    } catch { return false; }
+  };
+
+  const saveCurrentEntry = () => {
+    const id = browserEntryId.current;
+    const previous = id ? browserEntries.current.get(id) : undefined;
+    const entry = {view: currentView(), trail: history, menuOpen: homeMenuOpen, hasPrevious: previous?.hasPrevious ?? false};
+    if (id && window.history.state?.mbNavigationId === id) browserEntries.current.set(id, entry);
+    else recordBrowserEntry(entry, true);
+  };
+
+  const requestBrowserBack = () => {
+    if (browserBackPending.current) return true;
+    const id = browserEntryId.current;
+    if (!id || window.history.state?.mbNavigationId !== id || !browserEntries.current.get(id)?.hasPrevious) return false;
+    browserBackPending.current = true;
+    window.history.back();
+    return true;
+  };
+
   const pushScreen = (
     nextScreen: ScreenName,
     nextTab?: NavTab,
-    params?: {
-      cityId?: string;
-      professionId?: string;
-      craftsman?: CraftsmanPublic | null;
-    }
+    params?: Pick<HistoryItem, 'cityId' | 'professionId' | 'craftsman'>,
   ) => {
-    // Avoid duplicate consecutive history pushes
-    if (
-      activeScreen === nextScreen &&
-      (!nextTab || currentTab === nextTab) &&
-      (!params?.craftsman || selectedCraftsman?.id === params.craftsman.id) &&
-      (nextScreen !== 'results' || (selectedCityId === params?.cityId && selectedProfessionId === params?.professionId))
-    ) {
-      return;
-    }
-
-    if (nextScreen === 'wizard') {
-      setWizardStep(1);
-    }
-
-    setHistory((prev) => [
-      ...prev,
-      {
-        screen: activeScreen,
-        tab: currentTab,
-        cityId: selectedCityId,
-        professionId: selectedProfessionId,
-        craftsman: selectedCraftsman,
+    if (activeScreen === nextScreen &&
+        (!nextTab || currentTab === nextTab) &&
+        (!params?.craftsman || selectedCraftsman?.id === params.craftsman.id) &&
+        (nextScreen !== 'results' || (selectedCityId === params?.cityId && selectedProfessionId === params?.professionId))) return;
+    saveCurrentEntry();
+    const previous = currentView();
+    const entry: BrowserEntry = {
+      view: {
+        ...previous,
+        screen: nextScreen,
+        tab: nextTab ?? currentTab,
+        cityId: nextScreen === 'results' ? params?.cityId : selectedCityId,
+        professionId: nextScreen === 'results' ? params?.professionId : selectedProfessionId,
+        craftsman: params?.craftsman === undefined ? selectedCraftsman : params.craftsman,
+        wizardStep: nextScreen === 'wizard' ? 1 : wizardStep,
       },
-    ]);
-
-    setActiveScreen(nextScreen);
-    if (nextTab) setCurrentTab(nextTab);
-    if (nextScreen === 'results') {
-      setSelectedCityId(params?.cityId);
-      setSelectedProfessionId(params?.professionId);
-    }
-    if (params?.craftsman !== undefined) setSelectedCraftsman(params.craftsman);
-
-    try {
-      const entryId = crypto.randomUUID();
-      window.history.pushState({ screen: nextScreen, mbNavigationId: entryId }, '');
-      browserEntryId.current = entryId;
-    } catch {}
+      trail: [...history, previous], menuOpen: false, hasPrevious: true,
+    };
+    // Selecting an option closes the menu without leaving an extra Back step.
+    recordBrowserEntry(entry, homeMenuOpen);
+    applyNavigation(entry);
   };
 
-  // Pop previous screen from history stack
   const goBack = () => {
-    // If inside multi-step registration wizard, step back gracefully
-    if (activeScreen === 'wizard' && wizardStep > 1) {
-      setWizardStep((s) => s - 1);
+    if (requestBrowserBack()) return;
+    if (homeMenuOpen) { setHomeMenuOpen(false); return; }
+    if (activeScreen === 'wizard' && wizardStep > 1) { setWizardStep(step => step - 1); return; }
+    const previous = history[history.length - 1];
+    applyNavigation({
+      view: previous ?? {screen: 'main', tab: 'search'},
+      trail: history.slice(0, -1), menuOpen: false, hasPrevious: history.length > 1,
+    });
+  };
+
+  const toggleHomeMenu = () => {
+    if (screenViewport.current) screenViewport.current.scrollTop = 0;
+    if (homeMenuOpen) { goBack(); return; }
+    saveCurrentEntry();
+    recordBrowserEntry({view: currentView(), trail: history, menuOpen: true, hasPrevious: true});
+    setHomeMenuOpen(true);
+  };
+
+  const changeWizardStep = (nextStep: number) => {
+    if (nextStep === wizardStep) return;
+    if (nextStep === wizardStep - 1 && requestBrowserBack()) return;
+    saveCurrentEntry();
+    for (let step = wizardStep + 1; step <= nextStep; step++) {
+      recordBrowserEntry({view: {...currentView(), wizardStep: step}, trail: history, menuOpen: false, hasPrevious: true});
+    }
+    setWizardStep(nextStep);
+  };
+
+  const goHome = () => {
+    if (activeScreen === 'main') {
+      if (homeMenuOpen) goBack();
       return;
     }
-
-    if (history.length > 0) {
-      const prev = history[history.length - 1];
-      setHistory((old) => old.slice(0, -1));
-      setActiveScreen(prev.screen);
-      setCurrentTab(prev.tab);
-      setSelectedCityId(prev.cityId);
-      setSelectedProfessionId(prev.professionId);
-      setSelectedCraftsman(prev.craftsman || null);
-    } else {
-      setActiveScreen('main');
-      setCurrentTab('search');
-    }
+    pushScreen('main', 'search', {craftsman: null});
   };
 
-  // Direct return to home root
-  const goHome = () => {
-    setHomeMenuOpen(false);
-    setHistory([]);
-    setActiveScreen('main');
-    setCurrentTab('search');
-    setSelectedCraftsman(null);
-  };
-
-  // Sync with browser / mobile hardware back button
+  // Back in the app and Back on the phone now restore the same saved view.
   useEffect(() => {
-    const onPopState = () => {
-      const entryId = window.history.state?.mbNavigationId ?? null;
-      // Ignore delayed/repeated events that did not leave the login history entry.
-      if (activeScreen === 'login' && entryId !== null && entryId === browserEntryId.current) return;
-      browserEntryId.current = entryId;
-      goBack();
+    const onPopState = (event: PopStateEvent) => {
+      browserBackPending.current = false;
+      const id = event.state?.mbNavigationId;
+      if (id === browserEntryId.current) return;
+      const entry = typeof id === 'string' ? browserEntries.current.get(id) : undefined;
+      if (!entry) return;
+      browserEntryId.current = id;
+      applyNavigation(entry);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [history, activeScreen]);
+  }, []);
+
+  useEffect(()=>{
+    if(restaurantReturn&&!restaurantReturnHandled.current&&restaurantsEnabled&&currentUser?.roles.includes('RESTAURANT_OWNER')){
+      restaurantReturnHandled.current=true;
+      pushScreen('restaurant-cabinet','craftsman');
+    }
+  },[restaurantReturn,restaurantsEnabled,currentUser]);
 
   // Check existing session
   useEffect(() => {
@@ -242,11 +284,12 @@ export default function App() {
     checkSession();
   }, []);
 
+  const staffNavigation = useRef(pushScreen);
+  staffNavigation.current = pushScreen;
   useEffect(() => {
     const openStaffChat=()=>{
       if(!currentUser || !currentUser.roles.some(role=>role==='ADMIN'||role==='SUPER_ADMIN'))return;
-      setActiveScreen(currentUser.roles.includes('SUPER_ADMIN')?'superadmin':'admin');
-      setCurrentTab('craftsman');
+      staffNavigation.current(currentUser.roles.includes('SUPER_ADMIN')?'superadmin':'admin','craftsman');
       window.dispatchEvent(new Event('masterboy-open-staff-chat'));
     };
     const onPushClick=(event: MessageEvent)=>{
@@ -353,8 +396,15 @@ export default function App() {
     }
     api.setToken(null);
     setCurrentUser(null);
-    goHome();
+    // Never restore a previous private view after signing out.
+    browserEntries.current.clear();
+    browserBackPending.current = false;
+    const home: BrowserEntry = {view: {screen: 'main', tab: 'search'}, trail: [], menuOpen: false, hasPrevious: false};
+    recordBrowserEntry(home, true);
+    applyNavigation(home);
   };
+
+  const cabinetLoading = <p role="status" className="p-4">{lang === 'ka' ? 'იტვირთება…' : lang === 'ru' ? 'Загрузка…' : 'Loading…'}</p>;
 
   return (
     <AndroidFrame onAndroidBack={goBack} onAndroidHome={goHome}>
@@ -364,10 +414,7 @@ export default function App() {
           inert={activeScreen === 'dashboard' && top15Focus}
           currentScreen={isHomeSurface ? 'main' : activeScreen}
           homeMenuOpen={homeMenuOpen}
-          onToggleHomeMenu={activeScreen === 'main' ? () => {
-            if (screenViewport.current) screenViewport.current.scrollTop = 0;
-            setHomeMenuOpen(open => !open);
-          } : undefined}
+          onToggleHomeMenu={activeScreen === 'main' ? toggleHomeMenu : undefined}
           lang={lang}
           onLanguageChange={handleLanguageChange}
           onBack={goBack}
@@ -423,7 +470,7 @@ export default function App() {
                       lang={lang}
                       onOpenFinancialTerms={() => pushScreen('financial-terms', 'craftsman')}
                       step={wizardStep}
-                      onStepChange={setWizardStep}
+                      onStepChange={changeWizardStep}
                       onCancel={goBack}
                       onComplete={async () => { const user = await api.getMe(); setCurrentUser(user); pushScreen('dashboard', 'craftsman'); }}
                     />
@@ -460,17 +507,19 @@ export default function App() {
           )}
 
           {activeScreen === 'dashboard' && currentUser && (
-            <CraftsmanDashboard
-              key={currentUser.id}
-              onTop15FocusChange={setTop15Focus}
-              lang={lang}
-              currentUser={currentUser}
-              onBack={goBack}
-              onOpenTop15Purchase={() => pushScreen('top15', 'craftsman')}
-              onOpenSupportChat={() => pushScreen('chat', 'craftsman')}
-              onOpenFinancialTerms={() => pushScreen('financial-terms', 'craftsman')}
-              onLogout={handleLogout}
-            />
+            <Suspense fallback={cabinetLoading}>
+              <CraftsmanDashboard
+                key={currentUser.id}
+                onTop15FocusChange={setTop15Focus}
+                lang={lang}
+                currentUser={currentUser}
+                onBack={goBack}
+                onOpenTop15Purchase={() => pushScreen('top15', 'craftsman')}
+                onOpenSupportChat={() => pushScreen('chat', 'craftsman')}
+                onOpenFinancialTerms={() => pushScreen('financial-terms', 'craftsman')}
+                onLogout={handleLogout}
+              />
+            </Suspense>
           )}
 
           {activeScreen === 'top15' && (
@@ -490,23 +539,27 @@ export default function App() {
           )}
 
           {activeScreen === 'admin' && currentUser && (
-            <AdminDashboard
-              lang={lang}
-              currentUser={currentUser}
-              onBack={goBack}
-              onOpenSuperAdmin={() => pushScreen('superadmin', 'craftsman')}
-              onUserUpdated={setCurrentUser}
-            />
+            <Suspense fallback={cabinetLoading}>
+              <AdminDashboard
+                lang={lang}
+                currentUser={currentUser}
+                onBack={goBack}
+                onOpenSuperAdmin={() => pushScreen('superadmin', 'craftsman')}
+                onUserUpdated={setCurrentUser}
+              />
+            </Suspense>
           )}
 
           {activeScreen === 'superadmin' && currentUser && (
-            <SuperAdminScreen
-              lang={lang}
-              currentUser={currentUser}
-              onBack={goBack}
-              onOpenAdminTools={() => pushScreen('admin', 'craftsman')}
-              restaurantPanel={restaurantsEnabled?<Suspense fallback={<p role="status">Loading…</p>}><RestaurantAdminPanel lang={lang} cities={restaurantCities}/></Suspense>:undefined}
-            />
+            <Suspense fallback={cabinetLoading}>
+              <SuperAdminScreen
+                lang={lang}
+                currentUser={currentUser}
+                onBack={goBack}
+                onOpenAdminTools={() => pushScreen('admin', 'craftsman')}
+                restaurantPanel={restaurantsEnabled?<Suspense fallback={<p role="status">Loading…</p>}><RestaurantAdminPanel lang={lang} cities={restaurantCities}/></Suspense>:undefined}
+              />
+            </Suspense>
           )}
 
           {activeScreen === 'adpartner' && currentUser && (
