@@ -9,7 +9,7 @@ export const translations = {
     appName: 'MASTER_BOY',
     databaseConnected: 'Supabase-ის ბაზასთან კავშირი აქტიურია',
     databaseDisconnected: 'Supabase-ის ბაზასთან კავშირი მიუწვდომელია',
-    tagline: 'მოძებნე ხელოსანი',
+    tagline: 'მოძებე ხელოსანი ან რესტორანი',
     selectCity: 'აირჩიეთ ქალაქი',
     selectProfession: 'აირჩიეთ პროფესია',
     allCities: 'ყველა ქალაქი',
