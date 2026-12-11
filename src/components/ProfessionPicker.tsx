@@ -16,6 +16,7 @@ import {
   HardHat,
   HousePlus,
   KeyRound,
+  Layers,
   LampCeiling,
   PaintRoller,
   PanelsTopLeft,
@@ -50,6 +51,7 @@ const professionIcons: Record<string, LucideIcon> = {
   'prof-day-labourer': HardHat,
   'prof-tile-laying': Grid2X2,
   'prof-painting': PaintRoller,
+  'prof-thermal-insulation': Layers,
 };
 
 interface CustomProfessionGlyphProps {

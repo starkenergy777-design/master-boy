@@ -273,6 +273,16 @@ const localized: Record<string, { ru: [string, string]; en: [string, string] }> 
       "Painter, painting services, decorating",
       "Preparation and painting of walls, ceilings and other agreed surfaces."
     ]
+  },
+  "prof-thermal-insulation": {
+    "ru": [
+      "Теплоизоляция, утепление фасада, утепление крыши",
+      "Утепление стен, фасадов, крыш и полов."
+    ],
+    "en": [
+      "Thermal insulation, insulation installer, roof and wall insulation",
+      "Thermal insulation for walls, façades, roofs and floors."
+    ]
   }
 };
 

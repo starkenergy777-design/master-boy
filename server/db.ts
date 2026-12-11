@@ -85,6 +85,7 @@ class Database {
     { id: 'prof-day-labourer', name: { ka: 'დღიური მუშა', ru: 'Разнорабочий с подённой оплатой', en: 'Day labourer' } },
     { id: 'prof-tile-laying', name: { ka: 'ფილების დაგება', ru: 'Укладка плитки', en: 'Tile laying' } },
     { id: 'prof-painting', name: { ka: 'მალიარი', ru: 'Маляр', en: 'Painter' } },
+    { id: 'prof-thermal-insulation', name: { ka: 'თბოიზოლაცია', ru: 'Теплоизоляция', en: 'Thermal insulation' } },
   ];
 
   users: Map<string, User> = new Map();
