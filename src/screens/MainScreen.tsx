@@ -27,6 +27,7 @@ interface MainScreenProps {
   informationPanel?: React.ReactNode;
   onOpenFinancialTerms: () => void;
   accountOpen?: boolean;
+  homeMenuOpen?: boolean;
   onOpenPromotion: () => void;
 }
 
@@ -40,6 +41,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   informationPanel,
   onOpenFinancialTerms,
   accountOpen = false,
+  homeMenuOpen = false,
   onOpenPromotion,
 }) => {
   const t = translations[lang] || translations.ka;
@@ -94,7 +96,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   };
 
   return localizeTree(lang, (
-    <div className={`mb-home ${accountOpen ? 'mb-home-account-open' : ''} flex-1 flex flex-col p-3 sm:p-4 pb-0 animate-fade-in text-slate-100 min-h-0`}>
+    <div id="mb-home-content" data-mobile-home-view={accountOpen ? undefined : homeMenuOpen ? 'menu' : 'search'} className={`mb-home ${accountOpen ? 'mb-home-account-open' : ''} flex-1 flex flex-col p-3 sm:p-4 pb-0 animate-fade-in text-slate-100 min-h-0`}>
       {/* Top Banner & Search Controls grouped */}
       <div hidden={accountOpen} className="mb-home-search space-y-3 [@media(max-height:640px)]:space-y-1 shrink-0">
         {/* Unified welcome and search panel */}
@@ -184,7 +186,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
             buttonStyle={{ backgroundColor: '#15803d', color: '#ffffff' }}
           />
 
-          <div className="pt-1 grid grid-cols-1 gap-1.5">
+          <div className="mb-home-payment-disclosure pt-1 grid grid-cols-1 gap-1.5">
             <div className="mb-bank-banner grid h-10 min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-1.5 rounded-lg border border-orange-500 bg-white px-1.5 text-slate-950" aria-label="Bank of Georgia">
               <div className="flex h-8 min-w-0 items-center border-r border-slate-300 pr-1.5">
                 <img src="/payment-logos/Bog-logo.png" alt="საქართველოს ბანკი / Bank of Georgia" width={1200} height={417} className="h-full w-full object-cover" />
