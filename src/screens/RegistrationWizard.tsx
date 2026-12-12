@@ -154,7 +154,8 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
   const autoSaveDraft = async (newStep: number, updatedData: any) => {
     if (!api.getToken()) return;
     try {
-      await api.saveDraft(newStep, updatedData);
+      const {password: _password, ...draftFields} = updatedData;
+      await api.saveDraft(newStep, draftFields);
     } catch (err) {
       console.warn('Draft auto-save warning:', err);
     }
@@ -224,9 +225,8 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
       } else {
         const res = await api.directRegisterCraftsman(payload);
         if (redirectToBog(res)) return;
-        if (res.sessionToken) {
-          api.setToken(res.sessionToken);
-        }
+        if (res.sessionEstablished !== true) throw new Error('Sign-in was not confirmed. Please refresh and sign in.');
+        api.setBrowserSession(true);
       }
       onComplete();
     } catch (err: any) {

@@ -1,4 +1,5 @@
 import {retryTransientChat} from './ai-chat-retry.js';
+import {providerInput,providerText} from './agent-provider-privacy.js';
 import { GoogleGenAI, ThinkingLevel, HarmCategory, HarmBlockThreshold } from '@google/genai';
 import { db } from './db.js';
 import { Language } from './types.js';
@@ -200,6 +201,15 @@ export async function testOpenAIKey(apiKey: string, model: string): Promise<AIPr
 }
 
 export async function generateAIText(input:string,instructions='',jsonOutput=false,options:{publicChat?:boolean;reliableChat?:boolean}={}):Promise<string> {
+  // Sanitize what leaves Master Boy once, before any provider or retry.
+  const secrets=[
+    ...agentSecrets(),
+    ...[...db.users.values()].map(user=>user.phone),
+    ...[...db.craftsmen.values()].flatMap(profile=>[profile.phone,profile.bankAccount ?? '']),
+    db.recipientAccount.iban,
+  ];
+  input=providerInput(input,secrets);
+  instructions=providerText(instructions,secrets);
   if(options.publicChat||options.reliableChat)return retryTransientChat(remainingMs=>generateAITextOnce(input,instructions,jsonOutput,{...options,timeoutMs:remainingMs}));
   return generateAITextOnce(input,instructions,jsonOutput,options);
 }

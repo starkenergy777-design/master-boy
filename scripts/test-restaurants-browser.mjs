@@ -35,7 +35,8 @@ try{
  const labels={ka:{nav:'რესტორნები',register:'რესტორნის რეგისტრაცია',menu:'ჩვენი კერძები'},ru:{nav:'Рестораны',register:'Регистрация ресторана',menu:'Наши блюда'},en:{nav:'Restaurants',register:'Register a restaurant',menu:'Our dishes'}};
  for(const [width,height]of [[390,844],[320,568],[1440,900]])for(const lang of ['ka','ru','en']){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});
-  await evaluate(`localStorage.setItem('mb_lang',${JSON.stringify(lang)});localStorage.removeItem('mb_session_token');`);
+  await cdp('Network.clearBrowserCookies');
+  await evaluate(`localStorage.setItem('mb_lang',${JSON.stringify(lang)});localStorage.removeItem('mb_browser_session');`);
   await fetch(origin+'/__restaurant-flag',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:false})});
   await cdp('Page.navigate',{url:origin});await wait('document.querySelector(".mb-home-search")');await evaluate('document.fonts.ready.then(()=>true)');await delay(200);
   const baseline=await evaluate('(()=>{const e=document.querySelector(".mb-screen-viewport");return {height:e.clientHeight,scrollHeight:e.scrollHeight};})()');

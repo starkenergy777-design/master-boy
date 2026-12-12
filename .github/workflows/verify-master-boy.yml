@@ -6,24 +6,31 @@ on:
     branches:
       - codex/master-boy-supabase-render
       - fix/verified-issues-ai-model-selection-20261022
+permissions:
+  contents: read
 jobs:
   verify:
+    name: Verify Master Boy
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm run build
       - run: npx tsx --test server/public-tools.test.ts
       - run: node --test scripts/test-desktop-mode.mjs
-      - run: node --import tsx --test server/registration-sms.test.ts server/sms-budget.test.ts
+      - run: node --import tsx --test server/registration-sms.test.ts server/sms-budget.test.ts server/security-hardening.test.ts server/ai-credentials.test.ts
       - run: npm run audit
       - run: npm run test:restaurants
+      - run: node --import tsx scripts/test-browser-session.mjs
       - run: node scripts/test-agent-access.mjs
       - run: node scripts/test-agent-guidance.mjs
       - run: node scripts/test-public-chat-policy.mjs

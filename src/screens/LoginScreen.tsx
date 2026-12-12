@@ -51,7 +51,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     try {
       setLoading(true);
       const res = await api.loginWithPassword(phone.trim(), password);
-      api.setToken(res.sessionToken);
+      if (res.sessionEstablished !== true) throw new Error('Sign-in was not confirmed. Please refresh and try again.');
+      api.setBrowserSession(true);
       onLoginSuccess(res.user, res.isNewUser || false);
     } catch (err: any) {
       if (err.code === 'INVALID_CREDENTIALS') {

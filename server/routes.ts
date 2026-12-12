@@ -7,10 +7,15 @@ import {mountRestaurantTop15OwnerRoutes} from './restaurants/top15-routes.js';
 import {listRankedRestaurants,restaurantTop15AdminSummary,setRestaurantTop15CityConfig,RestaurantTop15Error} from './restaurants/top15.js';
 import {managedPhotoRouter,retireManagedDishPhoto} from './photos/http.js';
 import { Router, Request, Response, NextFunction } from 'express';
+import { SESSION_TTL_MS, clearBrowserSession, issueSession, sessionCredential, validateBrowserSessionRequest } from './browser-session.js';
+import { LOGIN_WINDOW_MS, reserveDurableLoginAttempt } from './login-limit.js';
 import {publicToolsRouter} from './public-tools.js';
 import crypto from 'crypto';
 import {AGENT_RULE_ROLES, agentRole, agentInstructions, redactAgentText} from './agent-rules.js';
 import {agentSecrets, buildAgentContext, filterAgentReply} from './agent-context.js';
+import {publicDraftFields} from './private-craftsman-draft.js';
+import {providerText} from './agent-provider-privacy.js';
+import {localCraftsmanContactReply} from './local-agent-contact.js';
 import type {AgentRuleRole} from './agent-rules.js';
 import {registrationGuidance,registrationHelpInstructions,publicCraftsmanSearchReply,publicRegistrationAnswer} from './agent-guidance.js';
 import {publicChatPolicy} from './public-chat-policy.js';
@@ -54,6 +59,7 @@ import {
 } from './types.js';
 
 export const apiRouter = Router();
+apiRouter.use(validateBrowserSessionRequest);
 
 const TOP15_PAYMENT_ARBITRATION_MS = 10_000;
 type Top15PaymentAttempt = { reservationId: string; requestedAt: number; order: number };
@@ -61,7 +67,6 @@ type Top15PaymentWindow = { closesAt: number; attempts: Top15PaymentAttempt[]; w
 const top15PaymentWindows = new Map<string, Top15PaymentWindow>();
 let top15PaymentAttemptOrder = 0;
 
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const OTP_TTL_MS = 5 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 const MAX_RATE_BUCKETS = 10_000;
@@ -258,11 +263,11 @@ interface AuthRequest extends Request {
 }
 
 function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
-  const authHeader = req.header('Authorization');
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  res.set('Cache-Control', 'no-store');
+  const token = sessionCredential(req);
+  if (!token) {
     return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Authentication required' });
   }
-  const token = authHeader.replace('Bearer ', '').trim();
   const session = db.sessions.get(token);
   if (session && Date.now() - session.createdAt > SESSION_TTL_MS) {
     db.sessions.delete(token);
@@ -300,7 +305,7 @@ function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
 }
 
 function optionalTop15User(req: Request): string | undefined {
-  const token=req.header('Authorization')?.replace(/^Bearer\s+/,'').trim();
+  const token=sessionCredential(req);
   const session=token && db.sessions.get(token);
   if (!session || Date.now()-session.createdAt>SESSION_TTL_MS) return undefined;
   return db.users.get(session.userId)?.status==='ACTIVE' ? session.userId : undefined;
@@ -1222,8 +1227,7 @@ apiRouter.post('/auth/otp/verify', async (req, res) => {
   db.sessions.set(sessionToken, { userId: user.id, createdAt: Date.now() });
 
   res.json({
-    sessionToken,
-    token: sessionToken,
+    ...issueSession(req, res, sessionToken),
     user: {
       id: user.id,
       phone: user.phone,
@@ -1234,19 +1238,30 @@ apiRouter.post('/auth/otp/verify', async (req, res) => {
 
 // POST /auth/password/login (§16.1 bootstrap & Craftsman/Admin Phone+Password, also /auth/login and /auth/phone/login)
 apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], async (req, res) => {
-  // Sessions and login rate limits are in-memory state, outside runtime snapshots.
+  // Session issuance and the private login budget never rewrite business tables.
   // Bootstrap below creates an account/audit record and still requires a save.
   res.locals.runtimeSnapshotHandled = true;
   const rawPhone = req.body?.phone;
   const password = req.body?.password;
   const normalizedPhone = typeof rawPhone === 'string' && rawPhone.length <= 64 ? rawPhone.trim() : '';
-  const loginKey = `login:${getClientIp(req)}:${normalizedPhone}`;
-  if (!rateLimit(loginKey, 10, 15 * 60 * 1000) ||
-      (normalizedPhone && !rateLimit(`login-phone:${normalizedPhone}`, 20, 15 * 60 * 1000))) {
-    return res.status(429).json({ code: 'TOO_MANY_ATTEMPTS', message: 'Too many login attempts. Try again later.' });
-  }
-  if (!normalizedPhone || typeof password !== 'string' || password.length < 1 || password.length > 1024) {
+  const clientIp = getClientIp(req);
+  const phoneKey = normalizedPhone ? georgianSmsPhone(normalizedPhone) || normalizedPhone : '';
+  const limited = (seconds: number) => res.set('Retry-After', String(seconds)).status(429)
+    .json({ code: 'TOO_MANY_ATTEMPTS', message: 'Too many login attempts. Try again later.' });
+  // Cheap per-IP backpressure even when the database is slow or unavailable.
+  if (!rateLimit(`login-ip:${clientIp}`, 60, LOGIN_WINDOW_MS)) return limited(LOGIN_WINDOW_MS / 1000);
+  if (!phoneKey || typeof password !== 'string' || password.length < 1 || password.length > 1024) {
     return res.status(401).json(INVALID_LOGIN_RESPONSE);
+  }
+  if (!rateLimit(`login:${clientIp}:${phoneKey}`, 10, LOGIN_WINDOW_MS) ||
+      !rateLimit(`login-phone:${phoneKey}`, 20, LOGIN_WINDOW_MS)) return limited(LOGIN_WINDOW_MS / 1000);
+  if (process.env.NODE_ENV === 'production') {
+    try {
+      const seconds = await reserveDurableLoginAttempt(storage.extensionDatabase(), phoneKey, clientIp);
+      if (seconds) return limited(seconds);
+    } catch {
+      return res.status(503).json({ code: 'LOGIN_TEMPORARILY_UNAVAILABLE', message: 'Sign-in is temporarily unavailable. Try again shortly.' });
+    }
   }
 
   // 1. Check Super Admin Bootstrap credentials (§16.1)
@@ -1287,8 +1302,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], asy
     });
 
     return res.json({
-      sessionToken,
-      token: sessionToken,
+      ...issueSession(req, res, sessionToken),
       user: {
         id: superAdminUser.id,
         phone: superAdminUser.phone,
@@ -1333,8 +1347,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], asy
       }
 
       return res.json({
-        sessionToken,
-        token: sessionToken,
+        ...issueSession(req, res, sessionToken),
         user: {
           id: foundUser.id,
           phone: foundUser.phone,
@@ -1601,8 +1614,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
   db.sessions.set(sessionToken, { userId: user.id, createdAt: Date.now() });
 
   res.status(201).json({
-    sessionToken,
-    token: sessionToken,
+    ...issueSession(req, res, sessionToken),
     user: {
       id: user.id,
       phone: user.phone,
@@ -1614,8 +1626,9 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
 });
 
 // POST /auth/logout
-apiRouter.post('/auth/logout', (_req, res, next) => {
+apiRouter.post('/auth/logout', (req, res, next) => {
   res.locals.runtimeSnapshotHandled = true;
+  clearBrowserSession(req, res);
   next();
 }, requireAuth, (req: AuthRequest, res) => {
   if (req.sessionToken) {
@@ -1690,13 +1703,13 @@ apiRouter.post('/craftsmen/me/financial-terms/accept', requireCraftsman, async (
 apiRouter.put('/craftsmen/me/draft', requireCraftsman, async (req: AuthRequest, res) => {
   res.locals.runtimeSnapshotHandled = true;
   const { step, data } = req.body;
-  if (typeof step !== 'number' || !data) {
+  if (!Number.isInteger(step) || step < 1 || step > 3 || !data || typeof data !== 'object' || Array.isArray(data)) {
     return res.status(400).json({ code: 'INVALID_DRAFT', message: 'Valid step number and data required' });
   }
 
   const draft = {
     step,
-    data,
+    data: publicDraftFields(data),
     updatedAt: new Date().toISOString(),
   };
   try {
@@ -1881,7 +1894,8 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
 // GET /craftsmen/me (also /craftsman/profile and /craftsmen/profile)
 apiRouter.get(['/craftsmen/me', '/craftsman/profile', '/craftsmen/profile'], requireCraftsman, (req: AuthRequest, res) => {
   const c = getMyCraftsman(req.user!.id);
-  const draft = db.craftsmanDrafts.get(req.user!.id);
+  const savedDraft = db.craftsmanDrafts.get(req.user!.id);
+  const draft = savedDraft ? {...savedDraft,data:publicDraftFields(savedDraft.data)} : null;
 
   if (!c) {
     return res.json({
@@ -3771,14 +3785,14 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
   if (!settings.enabled) {
     return res.status(409).json({ code: 'AGENT_DISABLED', message: 'Enable the agent before starting a chat.' });
   }
-  if (!db.providerConfig.ai.configured) {
-    return res.status(503).json({ code: 'AI_PROVIDER_NOT_CONFIGURED', message: 'Choose and verify an AI provider first.' });
-  }
-
   agentChatsInProgress.add(userId);
   let responseLanguage:Language = 'ka';
   let failedTranscript: Array<{ role: 'user' | 'assistant'; content: string; createdAt: string }> = [];
   try {
+    const directReply = localCraftsmanContactReply(req.user!, message, getLang(req));
+    if (directReply === null && !db.providerConfig.ai.configured) {
+      return res.status(503).json({ code: 'AI_PROVIDER_NOT_CONFIGURED', message: 'Choose and verify an AI provider first.' });
+    }
     const secrets = agentSecrets();
     const roleRules = await storage.loadAgentRoleRules();
     const requestLanguage = getLang(req);
@@ -3786,6 +3800,12 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     const userMessage = {role:'user' as const,content:redactAgentText(message,secrets),createdAt:new Date().toISOString()};
     const conversation = [...settings.messages.slice(-10).map(item=>({...item,content:redactAgentText(item.content,secrets)})),userMessage];
     failedTranscript = conversation;
+    if (directReply !== null) {
+      const updated = await storage.patchSuperAdminAgentSettings({
+        messages: [...conversation, {role:'assistant' as const,content:directReply,createdAt:new Date().toISOString()}].slice(-50),
+      });
+      return res.json(updated);
+    }
     const isReportRequest = /(?:ანგარიშ|აუდიტ|შეჯამ|report|audit|summary|summar|отч[её]т|аудит|сводк)/i.test(message);
     const snapshot = await buildSuperAdminAgentAuditSnapshot();
     const aliases = await storage.agentAdministratorAliases();
@@ -3793,8 +3813,8 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     const instructions = agentInstructions('SUPER_ADMIN',isReportRequest?'ka':responseLanguage,redactAgentText(roleRules.SUPER_ADMIN,secrets));
     const input = JSON.stringify({recentConversation:conversation,currentAdminSnapshot: snapshot,records,registrationGuidance:await registrationGuidance(responseLanguage,req.user!,message)});
     const raw = await generateAIText(input,instructions,true,{reliableChat:true});
-    const finalMessage = publicCraftsmanSearchReply(raw,responseLanguage)??getPlainAgentReply(raw,parseAgentPlan(raw),responseLanguage,isReportRequest);
-    const safeFinalMessage = redactAgentText(finalMessage,secrets).slice(0,4000);
+    const directoryReply = publicCraftsmanSearchReply(raw,responseLanguage);
+    const safeFinalMessage = (directoryReply??providerText(getPlainAgentReply(raw,parseAgentPlan(raw),responseLanguage,isReportRequest),secrets)).slice(0,4000);
     const assistantMessage = { role: 'assistant' as const, content: safeFinalMessage, createdAt: new Date().toISOString() };
     const updated = await storage.patchSuperAdminAgentSettings({
       messages: [...conversation, assistantMessage].slice(-50),

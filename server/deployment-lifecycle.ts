@@ -30,6 +30,8 @@ export function durableApiResponses(lifecycle: PersistenceLifecycle): RequestHan
       res.statusCode = 503;
       res.removeHeader('Content-Length');
       res.removeHeader('ETag');
+      // Do not issue a login cookie on a response whose persistence failed.
+      res.removeHeader('Set-Cookie');
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Retry-After', '3');
       end.apply(res, [JSON.stringify({

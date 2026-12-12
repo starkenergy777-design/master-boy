@@ -1,6 +1,7 @@
 import {Router,type Request,type Response,type RequestHandler} from 'express';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {db,hashPassword} from '../db.js';
+import {issueSession} from '../browser-session.js';
 import {storage} from '../storage.js';
 import type {User} from '../types.js';
 import {
@@ -73,7 +74,7 @@ export function restaurantOwnerRouter(auth:RequestHandler,superadmin:RequestHand
         db.users.set(user.id,user);
         const sessionToken='mb_sess_'+randomBytes(24).toString('hex');
         db.sessions.set(sessionToken,{userId:user.id,createdAt:Date.now()});
-        return {sessionToken,token:sessionToken,user:{id:user.id,phone:user.phone,roles:user.roles,status:user.status},restaurant};
+        return {...issueSession(req,res,sessionToken),user:{id:user.id,phone:user.phone,roles:user.roles,status:user.status},restaurant};
       });
     },201);
   });

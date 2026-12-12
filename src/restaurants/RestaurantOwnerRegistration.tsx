@@ -65,9 +65,9 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
     busy.current=true;setPending(true);setError('');
     try {
       if(sms.proof)sms.submitted();
-      const {user,sessionToken}=await registerOwner({...venue,...(sms.proof?{registrationSmsProof:sms.proof}:{}),accountPhone:String(form.get('accountPhone')??'').trim(),password:String(form.get('password')??'')});
-      if(!sessionToken||!user)throw new Error('RESTAURANT_SIGN_IN_NOT_CONFIRMED');
-      api.setToken(sessionToken);onRegistered(user);
+      const {user,sessionEstablished}=await registerOwner({...venue,...(sms.proof?{registrationSmsProof:sms.proof}:{}),accountPhone:String(form.get('accountPhone')??'').trim(),password:String(form.get('password')??'')});
+      if(sessionEstablished!==true||!user)throw new Error('RESTAURANT_SIGN_IN_NOT_CONFIRMED');
+      api.setBrowserSession(true);onRegistered(user);
     } catch(error) {sms.handleError(error);setError(registrationSmsError(lang,error)??apiError(error,t));}
     finally {busy.current=false;setPending(false);}
   }

@@ -444,8 +444,13 @@ export default function App() {
     if(currentUser?.roles.some(role=>role==='ADMIN'||role==='SUPER_ADMIN'))await disableStaffPush().catch(()=>{});
     try {
       await api.logout();
-    } catch (e) {
-      // ignore
+    } catch (error: any) {
+      // Keep the signed-in view on a transport failure; the HttpOnly cookie
+      // may still be valid until the server confirms revocation.
+      if (error?.status !== 401 && error?.status !== 403) {
+        window.alert(lang === 'ka' ? 'გასვლა ვერ მოხერხდა. სცადეთ ხელახლა.' : lang === 'ru' ? 'Выйти не удалось. Попробуйте ещё раз.' : 'Could not sign out. Please try again.');
+        return;
+      }
     }
     api.setToken(null);
     setCurrentUser(null);
