@@ -1,3 +1,4 @@
+import {reserveSmsBudget,type SmsSpend} from './sms-budget.js';
 import type { SmsSettings } from './registration-sms.js';
 import {listRestaurantDishes} from './restaurants/catalog.js';
 import {MemoryPublicChatDeviceStore,SqlPublicChatDeviceStore} from './public-chat-policy.js';
@@ -304,6 +305,44 @@ export class StorageService {
       bootstrap:{ phone:env.BOOTSTRAP_PHONE || '', password:'', enabled:Boolean(env.BOOTSTRAP_PASSWORD), invalidated:false, completedAt:null },
       backendConfig: persistedSettings.backendConfig || { baseUrl:env.APP_URL || '', issuedAt:date(r.updated_at), signature:'' }, version:1, lastPersistedAt:date(r.updated_at),
     };
+  }
+
+  private registrationSmsBudget: SmsSpend[] = [];
+
+  async reserveRegistrationSms(phone:string,ip:string):Promise<number> {
+    if (!this.pool && process.env.NODE_ENV !== 'production') {
+      const next=reserveSmsBudget(this.registrationSmsBudget,phone,ip,Date.now());
+      this.registrationSmsBudget=next.history;
+      return next.retryAfterSeconds;
+    }
+    // The existing private settings row coordinates all app processes. No schema or grant changes.
+    const client=await this.db().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("INSERT INTO public.server_secrets(secret_name,secret_value) VALUES('provider_config','{}'::jsonb) ON CONFLICT DO NOTHING");
+      const result=await client.query("SELECT secret_value->'registrationSmsBudget' AS budget FROM public.server_secrets WHERE secret_name='provider_config' FOR UPDATE");
+      const previous:SmsSpend[]=result.rows[0]?.budget??[];
+      const next=reserveSmsBudget(previous,phone,ip,Date.now());
+      if (!next.retryAfterSeconds) {
+        await client.query(`UPDATE public.server_secrets SET
+          secret_value=jsonb_set(COALESCE(secret_value,'{}'::jsonb),'{registrationSmsBudget}',$1::jsonb)
+          WHERE secret_name='provider_config'`,[JSON.stringify(next.history)]);
+      }
+      await client.query('COMMIT');
+      return next.retryAfterSeconds;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async saveRecoveredPassword(user:User, nextHash:string):Promise<boolean> {
+    if (!this.pool && process.env.NODE_ENV !== 'production') return true;
+    const result=await this.db().query(`UPDATE public.users SET password_hash=$4, updated_at=NOW()
+      WHERE id=$1 AND phone=$2 AND password_hash IS NOT DISTINCT FROM $3 AND status='ACTIVE'
+      AND cardinality(roles)>0 AND NOT ('SUPER_ADMIN'::user_role=ANY(roles))`,
+      [user.id,user.phone,user.password??null,nextHash]);
+    return result.rowCount===1;
   }
 
   private registrationSmsSettings: SmsSettings = {enabled:false};

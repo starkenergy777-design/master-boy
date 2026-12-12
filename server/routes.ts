@@ -1,4 +1,4 @@
-import {createRegistrationSms,registrationSmsRouter,RegistrationSmsError} from './registration-sms.js';
+import {createRegistrationSms,georgianSmsPhone,registrationSmsRouter,RegistrationSmsError} from './registration-sms.js';
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
 import {accessBlocksEnabled,accessBlockIndex,activeSharedIpProfiles,denyBlockedAccess,getBlockReport,isWatchedCraftsmanConnection,observeWatchedCraftsmanAccess,recordCraftsmanAccess,releaseBlockCase,saveBlockCase,type AccessBlockMode} from './craftsman-access-blocks.js';
 import {canonicalRestaurantPhone,restaurantOwnerRouter,restaurantGate,requireRestaurantOwner} from './restaurants/http.js';
@@ -878,16 +878,40 @@ apiRouter.get('/health', async (req, res) => {
 
 // GET /cities
 // Owner routes precede the public /restaurants/:id/dishes pattern.
+function recoveryAccount(phone:string):User|undefined {
+  const wanted=georgianSmsPhone(phone);
+  if (!wanted || [db.bootstrap.phone,process.env.BOOTSTRAP_PHONE].some(p=>georgianSmsPhone(p)===wanted) ||
+      (accessBlocksEnabled()&&accessBlockIndex.matchesPhone(phone))) return;
+  const matches=Array.from(db.users.values()).filter(u=>georgianSmsPhone(u.phone)===wanted);
+  if(matches.length!==1)return;
+  const user=matches[0];
+  if(user.status!=='ACTIVE'||!user.roles.length||user.roles.includes('SUPER_ADMIN')||linkedCraftsmanBlocked(user))return;
+  return user;
+}
 const registrationSms = createRegistrationSms({
   load: () => storage.loadRegistrationSmsSettings(),
   save: (settings, revision) => storage.saveRegistrationSmsSettings(settings, revision),
   limit: rateLimit,
+  reserve: (phone,ip) => storage.reserveRegistrationSms(phone,ip),
+  recoveryAccount:phone=>{
+    const user=recoveryAccount(phone);
+    if(user)return {id:user.id,password:user.password};
+  },
+  recoverPassword:(phone,target,newPassword)=>storage.withRuntimeWriteLock(async()=>{
+    const user=recoveryAccount(phone);
+    if(!user||user.id!==target.id||user.password!==target.password)return false;
+    const replacement=hashPassword(newPassword);
+    if(!await storage.saveRecoveredPassword(user,replacement))return false;
+    user.password=replacement;
+    revokeUserSessions(user.id);
+    return true;
+  }),
   maySend: (phone, purpose) => !(accessBlocksEnabled() && accessBlockIndex.matchesPhone(phone)) &&
     (purpose !== 'restaurant' || process.env.RESTAURANTS_ENABLED === 'true'),
 });
 apiRouter.use(registrationSmsRouter(registrationSms,requireSuperAdmin,getClientIp, (req,res,next) => req.body?.enabled===false && req.body?.apiKey===undefined ? next() : checkConfigLock(req,res,next),rateLimit));
 apiRouter.use(restaurantOwnerRouter(requireAuth,requireSuperAdmin,rateLimit,retireManagedDishPhoto,getClientIp,
-  (phone, proof) => registrationSms.requireProof(phone,'restaurant',proof)));
+  async (phone, proof) => { await registrationSms.requireProof(phone,'restaurant',proof); }));
 apiRouter.use(managedPhotoRouter(requireAuth,rateLimit,getClientIp));
 mountRestaurantTop15OwnerRoutes(apiRouter,{
   enabled:restaurantGate,requireOwner:requireRestaurantOwner(requireAuth),
@@ -1287,6 +1311,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], asy
 
   // Verify against a dummy hash for unknown, blocked, and deleted accounts too,
   // so the public login endpoint does not reveal which phone numbers exist.
+  const checkedPasswordHash=foundUser?.password;
   const isPasswordValid = verifyPassword(password, foundUser?.password || DUMMY_LOGIN_PASSWORD_HASH);
   if (!foundUser || foundUser.status !== 'ACTIVE' || !isPasswordValid || linkedCraftsmanBlocked(foundUser)) {
     return res.status(401).json(INVALID_LOGIN_RESPONSE);
@@ -1295,7 +1320,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], asy
   {
       const sessionToken = `mb_sess_${crypto.randomBytes(24).toString('hex')}`;
       await observeVerifiedCraftsman(req,res,foundUser);
-      if(foundUser.status!=='ACTIVE'||linkedCraftsmanBlocked(foundUser))return res.status(401).json(INVALID_LOGIN_RESPONSE);
+      if(foundUser.status!=='ACTIVE'||linkedCraftsmanBlocked(foundUser)||foundUser.password!==checkedPasswordHash)return res.status(401).json(INVALID_LOGIN_RESPONSE);
       db.sessions.set(sessionToken, { userId: foundUser.id, createdAt: Date.now() });
       recordAgentSession(foundUser, 'STAFF_LOGIN');
 

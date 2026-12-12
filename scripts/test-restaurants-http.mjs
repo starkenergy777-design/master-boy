@@ -40,7 +40,8 @@ const originalFetch=fetch;
 let assistantInput;
 let fixtureAI=false;
 const otpFixtureKey='fixture-registration-key-not-for-production';
-let smsRequests=0;
+let smsRequests=0, smsBalance=25;
+const sentNumbers=[];
 globalThis.fetch=async(url,options={})=>{
   const target=new URL(url);
   if(target.origin==='https://api.gosms.ge'){
@@ -48,8 +49,8 @@ globalThis.fetch=async(url,options={})=>{
     assert.equal(target.search,'');
     const body=JSON.parse(String(options.body));
     assert.equal(body.api_key,otpFixtureKey);
-    if(target.pathname.endsWith('/sms-balance'))return Response.json({success:true,balance:25});
-    if(target.pathname.endsWith('/otp/send'))return Response.json({success:true,to:body.phone,hash:'test-hash-'+body.phone});
+    if(target.pathname.endsWith('/sms-balance'))return Response.json({success:true,balance:smsBalance});
+    if(target.pathname.endsWith('/otp/send')){sentNumbers.push(body.phone);return Response.json({success:true,to:body.phone,hash:'test-hash-'+body.phone});}
     assert.equal(body.hash,'test-hash-'+body.phone);
     return Response.json({success:true,verify:body.code==='123456'});
   }
@@ -305,13 +306,51 @@ try{
   assert.ok(registeredCraft.sessionToken);
   assert.equal((await req('/auth/me',{token:registeredCraft.sessionToken})).phone,newCraft.phone);
   await req('/craftsmen/register',{method:'POST',token:'existing-craft',json:newCraft,status:428});
+  const before=sentNumbers.length;
+  assert.equal((await req(smsPath+'/send',{method:'POST',json:{phone:newCraft.phone,purpose:'restaurant'},status:429})).retryAfterSeconds,600);
+  assert.equal(sentNumbers.length,before);
+  smsBalance=5;
+  assert.equal((await req(smsPath+'/send',{method:'POST',json:{phone:'555010779',purpose:'craftsman'},status:503})).code,'REGISTRATION_SMS_LOW_BALANCE');
+  assert.equal(sentNumbers.length,before);
+  smsBalance=25;
+
+  const recovery='/auth/password/recovery';
+  assert.deepEqual(await req(recovery),{enabled:true});
+  const blockedRecovery=await req(recovery+'/send',{method:'POST',json:{phone:'+995555399999'}});
+  const unknown=await req(recovery+'/send',{method:'POST',json:{phone:'+995555398111'}});
+  assert.deepEqual(Object.keys(blockedRecovery),Object.keys(unknown));
+  assert.equal((await req(recovery+'/verify',{method:'POST',json:{...blockedRecovery,code:'123456'},status:422})).code,'REGISTRATION_SMS_INVALID_CODE');
+  assert.equal((await req(recovery+'/finish',{method:'POST',json:{phone:'+995555399999',proof:blockedRecovery.challengeId,password:'new-super-fixture'},status:428})).code,'REGISTRATION_SMS_REQUIRED');
+  assert.equal(sentNumbers.includes('995555399999'),false);
+  assert.equal(sentNumbers.includes('995555398111'),false);
+  const pass='new-admin-fixture-long';
+  const adminPhone='+995555399998';
+  const adminChallenge=await req(recovery+'/send',{method:'POST',json:{phone:adminPhone}});
+  for(let i=0;i<30&&!sentNumbers.includes('995555399998');i++)await new Promise(r=>setTimeout(r,30));
+  assert.equal(sentNumbers.includes('995555399998'),true);
+  await req(smsPath+'/verify',{method:'POST',json:{...adminChallenge,code:'123456'},status:422});
+  const reset=await req(recovery+'/verify',{method:'POST',json:{...adminChallenge,code:'123456'}});
+  await req('/auth/restaurant/register',{method:'POST',json:{...newRestaurant,accountPhone:'555399998',registrationSmsProof:reset.proof},status:428});
+  assert.deepEqual(await req(recovery+'/finish',{method:'POST',json:{phone:adminPhone,password:pass,proof:reset.proof}}),{success:true});
+  await req(recovery+'/finish',{method:'POST',json:{phone:adminPhone,password:'second-admin-fixture',proof:reset.proof},status:428});
+  await req('/auth/me',{token:'admin',status:401});
+  const adminLogin=await req('/auth/login',{method:'POST',json:{phone:adminPhone,password:pass}});
+  assert.deepEqual(adminLogin.user.roles,['ADMIN']);
+  const savedAdmin=(await pg.query("SELECT password_hash FROM users WHERE id='admin'")).rows[0].password_hash;
+  assert.ok(savedAdmin.startsWith('scrypt$'));
+  assert.notEqual(savedAdmin,pass);
+  assert.equal((await pg.query("SELECT password_hash FROM users WHERE id='super'")).rows[0].password_hash,'fixture');
+
   db.configLock.locked=true;db.configLock.lockedUntil=new Date(Date.now()+60_000).toISOString();
   await req(adminSms,{method:'PUT',token:'super',json:{enabled:false}});
   await req(adminSms,{method:'PUT',token:'super',json:{enabled:true},status:423});
   db.configLock.locked=false;db.configLock.lockedUntil=null;
   assert.deepEqual(await req(smsPath),{enabled:false});
   await req('/auth/restaurant/register',{method:'POST',json:{...newRestaurant,accountPhone:'555010329'},status:201});
-  assert.equal(smsRequests,7);
+  assert.equal(smsRequests,13);
+  assert.deepEqual(await req(recovery),{enabled:false});
+  await req(recovery+'/send',{method:'POST',json:{phone:'+995555399998'},status:409});
+  console.log('PASS: durable combined budget, GoSMS low balance, protected recovery, role preservation, session revocation and new password');
   console.log('PASS: GoSMS mocked HTTP, encrypted persistence, Super Admin authorization, disabled compatibility, real registration gates and emergency off');
   if(process.env.RESTAURANT_PREVIEW==='true'){
     await req('/admin/restaurants/'+one.restaurant.id+'/status',{method:'PATCH',token:'super',json:{status:'ACTIVE'}});
