@@ -1,16 +1,13 @@
-// MASTER_BOY Service Worker v2.1.0
-const CACHE_NAME = 'master-boy-v4';
+// MASTER_BOY Service Worker v2.1.1
+const CACHE_NAME = 'master-boy-v5';
 
+// Cache one app shell and the two default icon sizes. Maskable and legacy
+// icons retain their original URLs and are cached if the browser asks for them.
 const STATIC_ASSETS = [
   '/',
-  '/index.html',
   '/manifest.json',
-  '/icons/icon-192.jpg',
-  '/icons/icon-512.jpg',
-  '/icons/icon-maskable.jpg',
   '/icons/pwa-192.png',
-  '/icons/pwa-512.png',
-  '/icons/pwa-maskable-512.png'
+  '/icons/pwa-512.png'
 ];
 
 self.addEventListener('install', (event) => {

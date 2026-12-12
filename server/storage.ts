@@ -6,6 +6,7 @@ import { Pool, PoolClient } from 'pg';
 import { Advertisement, AdminAuditLog, AiReport, ChatMessage, City, Craftsman, CraftsmanDraft, CraftsmanListing, ListingPrice, Profession, ProviderConfig, RecipientAccount, MerchantDisclosure, ConfigLock, Top15Membership, Top15Price, Top15Reservation, User } from './types.js';
 import { sortProfessionsByDemand } from './professionOrder.js';
 import { decryptPaymentCredentials, encryptPaymentCredentials, PaymentCredentialKeyError, separatePaymentCredentials } from './payment-credentials.js';
+import { AI_CREDENTIAL_FIELDS, sealAiCredential, upgradeAiCredentialRow } from './ai-credentials.js';
 import type { PaymentIntent } from './types.js';
 import {AGENT_RULE_ROLES, DEFAULT_AGENT_RULES, normalizeAgentRoleRules} from './agent-rules.js';
 import type {AgentRuleRole, AgentRoleRules} from './agent-rules.js';
@@ -381,14 +382,36 @@ export class StorageService {
         openaiModel: process.env.OPENAI_MODEL || '',
       };
     }
-    const result = await this.db().query(
-      "SELECT secret_value FROM public.server_secrets WHERE secret_name='ai_provider' LIMIT 1"
-    );
-    const value = result.rows[0]?.secret_value || {};
+    // The deployment writer's startup transaction encloses this savepoint in
+    // production. Both legacy fields are removed atomically with the handoff.
+    const client = await this.db().connect();
+    let value: Record<string, unknown>;
+    let keys: Record<AiProvider, string | null>;
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        "SELECT secret_value FROM public.server_secrets WHERE secret_name='ai_provider' FOR UPDATE"
+      );
+      value = result.rows[0]?.secret_value || {};
+      const upgrade = upgradeAiCredentialRow(value);
+      keys = upgrade.keys;
+      if (upgrade.migrated) {
+        await client.query(
+          "UPDATE public.server_secrets SET secret_value=$1::jsonb,updated_at=NOW() WHERE secret_name='ai_provider'",
+          [JSON.stringify(upgrade.next)]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
     return {
       selectedProvider: value.selectedProvider === 'openai' ? 'openai' : value.selectedProvider === 'gemini' ? 'gemini' : envProvider,
-      geminiApiKey: (typeof value.geminiApiKey === 'string' && value.geminiApiKey) || process.env.GEMINI_API_KEY || null,
-      openAiApiKey: (typeof value.openAiApiKey === 'string' && value.openAiApiKey) || process.env.OPENAI_API_KEY || null,
+      geminiApiKey: keys.gemini || process.env.GEMINI_API_KEY || null,
+      openAiApiKey: keys.openai || process.env.OPENAI_API_KEY || null,
       verifiedAt: typeof value.verifiedAt === 'string' ? value.verifiedAt : null,
       geminiModel: typeof value.geminiModel === 'string' ? value.geminiModel : (process.env.GEMINI_MODEL || ''),
       openaiModel: typeof value.openaiModel === 'string' ? value.openaiModel : (process.env.OPENAI_MODEL || ''),
@@ -402,21 +425,26 @@ export class StorageService {
        VALUES ('ai_provider', $1::jsonb, NOW())
        ON CONFLICT (secret_name) DO UPDATE
        SET secret_value=EXCLUDED.secret_value, updated_at=NOW()`,
-      [JSON.stringify(settings)]
+      [JSON.stringify({
+        selectedProvider: settings.selectedProvider, verifiedAt: settings.verifiedAt,
+        geminiModel: settings.geminiModel, openaiModel: settings.openaiModel,
+        ...(settings.geminiApiKey ? { geminiCredential: sealAiCredential('gemini', settings.geminiApiKey) } : {}),
+        ...(settings.openAiApiKey ? { openaiCredential: sealAiCredential('openai', settings.openAiApiKey) } : {}),
+      })]
     );
     this.connected = true;
   }
 
   async saveAiProviderKey(provider: AiProvider, apiKey: string): Promise<void> {
     if (!this.pool && process.env.NODE_ENV !== 'production') return;
-    const keyField = provider === 'gemini' ? 'geminiApiKey' : 'openAiApiKey';
+    const fields = AI_CREDENTIAL_FIELDS[provider];
     await this.db().query(
       `INSERT INTO public.server_secrets AS existing (secret_name, secret_value, updated_at)
        VALUES ('ai_provider', $1::jsonb, NOW())
        ON CONFLICT (secret_name) DO UPDATE
-       SET secret_value=COALESCE(existing.secret_value, '{}'::jsonb) || EXCLUDED.secret_value,
+       SET secret_value=(COALESCE(existing.secret_value, '{}'::jsonb) - $2::text) || EXCLUDED.secret_value,
            updated_at=NOW()`,
-      [JSON.stringify({ [keyField]: apiKey })]
+      [JSON.stringify({ [fields.encrypted]: sealAiCredential(provider, apiKey) }), fields.legacy]
     );
     this.connected = true;
   }

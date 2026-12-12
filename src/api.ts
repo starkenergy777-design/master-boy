@@ -14,11 +14,15 @@ export type CraftsmanBlockReport = {
 };
 class ApiClient {
   private baseUrl = '/api/v1';
+  // Legacy in-memory bearer support for API-only consumers; the PWA uses the cookie.
   private token: string | null = null;
+  private browserSession = false;
   private lang: Language = 'ka';
 
   constructor() {
-    this.token = localStorage.getItem('mb_session_token');
+    // Discard the older PWA's durable credential. One sign-in upgrades old sessions.
+    localStorage.removeItem('mb_session_token');
+    this.browserSession = localStorage.getItem('mb_browser_session') === '1';
     // A localized public URL determines its own language, independently of saved preferences.
     let pageLang: Language | undefined;
     try { pageLang = JSON.parse(document.getElementById('mb-public-page')?.textContent || '{}').language; } catch {}
@@ -38,16 +42,20 @@ class ApiClient {
   }
 
   setToken(token: string | null) {
+    this.setBrowserSession(false);
     this.token = token;
-    if (token) {
-      localStorage.setItem('mb_session_token', token);
-    } else {
-      localStorage.removeItem('mb_session_token');
-    }
+  }
+
+  setBrowserSession(authenticated: boolean) {
+    this.token = null;
+    this.browserSession = authenticated;
+    if (authenticated) localStorage.setItem('mb_browser_session', '1');
+    else localStorage.removeItem('mb_browser_session');
   }
 
   getToken(): string | null {
-    return this.token;
+    // This marker is only used to choose an in-app view; it is not a credential.
+    return this.token || (this.browserSession ? 'browser-session' : null);
   }
 
   async request<T = any>(
@@ -61,6 +69,8 @@ class ApiClient {
 
     if (this.token) {
       headers['Authorization'] = `Bearer ${this.token}`;
+    } else {
+      headers['X-Master-Boy-Browser'] = 'session-v1';
     }
 
     if (options.idempotencyKey) {
@@ -79,6 +89,7 @@ class ApiClient {
       try {
         const response = await fetch(`${this.baseUrl}${path}`, {
           ...options,
+          credentials: 'same-origin',
           headers,
         });
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 const root = process.cwd();
 const read = (path) => readFileSync(join(root, path));
@@ -25,9 +26,30 @@ for (const icon of manifest.icons) {
   assert.equal(icon.sizes, width + 'x' + height);
   assert.equal(width, height);
   assert.ok(width === 192 || width === 512);
-  assert.ok(worker.includes(icon.src), 'Service Worker must cache ' + icon.src);
 }
-assert.ok(manifest.icons.some((icon) => icon.purpose === 'maskable'));
+assert.ok(manifest.icons.some((icon) => icon.purpose.split(/\s+/).includes('maskable')));
+assert.ok(manifest.icons.some((icon) => icon.purpose.split(/\s+/).includes('any')));
+
+const workerHandlers = new Map();
+let precached;
+let installation;
+runInNewContext(worker, {
+  self: { addEventListener: (type, fn) => workerHandlers.set(type, fn), skipWaiting() {} },
+  caches: { async open() { return { async addAll(paths) { precached = [...paths]; } }; } },
+  console,
+}, { timeout: 2000 });
+workerHandlers.get('install')({ waitUntil(work) { installation = work; } });
+await installation;
+const manifestIconPaths = [...new Set(manifest.icons
+  .filter(({ purpose }) => purpose.split(/\s+/).includes('any'))
+  .map(({ src }) => src))];
+assert.deepEqual(precached, ['/', '/manifest.json', ...manifestIconPaths]);
+const iconBytes = manifestIconPaths.reduce((total, src) => total + read('public' + src).length, 0);
+assert.ok(iconBytes <= 500_000, 'Precached manifest icons must stay under 500 kB total');
+workerHandlers.get('fetch')({
+  request: { url: 'https://master-boy.example/api/v1/health' },
+  respondWith() { assert.fail('API requests must bypass the PWA cache'); },
+});
 assert.match(bootstrap, /serviceWorker\.register\('\/sw\.js'\)/);
 assert.match(bootstrap, /beforeinstallprompt/);
 assert.match(bootstrap, /appinstalled/);
