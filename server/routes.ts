@@ -1,3 +1,4 @@
+import {createRegistrationSms,registrationSmsRouter,RegistrationSmsError} from './registration-sms.js';
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
 import {accessBlocksEnabled,accessBlockIndex,activeSharedIpProfiles,denyBlockedAccess,getBlockReport,isWatchedCraftsmanConnection,observeWatchedCraftsmanAccess,recordCraftsmanAccess,releaseBlockCase,saveBlockCase,type AccessBlockMode} from './craftsman-access-blocks.js';
 import {canonicalRestaurantPhone,restaurantOwnerRouter,restaurantGate,requireRestaurantOwner} from './restaurants/http.js';
@@ -877,7 +878,16 @@ apiRouter.get('/health', async (req, res) => {
 
 // GET /cities
 // Owner routes precede the public /restaurants/:id/dishes pattern.
-apiRouter.use(restaurantOwnerRouter(requireAuth,requireSuperAdmin,rateLimit,retireManagedDishPhoto,getClientIp));
+const registrationSms = createRegistrationSms({
+  load: () => storage.loadRegistrationSmsSettings(),
+  save: (settings, revision) => storage.saveRegistrationSmsSettings(settings, revision),
+  limit: rateLimit,
+  maySend: (phone, purpose) => !(accessBlocksEnabled() && accessBlockIndex.matchesPhone(phone)) &&
+    (purpose !== 'restaurant' || process.env.RESTAURANTS_ENABLED === 'true'),
+});
+apiRouter.use(registrationSmsRouter(registrationSms,requireSuperAdmin,getClientIp, (req,res,next) => req.body?.enabled===false && req.body?.apiKey===undefined ? next() : checkConfigLock(req,res,next),rateLimit));
+apiRouter.use(restaurantOwnerRouter(requireAuth,requireSuperAdmin,rateLimit,retireManagedDishPhoto,getClientIp,
+  (phone, proof) => registrationSms.requireProof(phone,'restaurant',proof)));
 apiRouter.use(managedPhotoRouter(requireAuth,rateLimit,getClientIp));
 mountRestaurantTop15OwnerRoutes(apiRouter,{
   enabled:restaurantGate,requireOwner:requireRestaurantOwner(requireAuth),
@@ -1420,6 +1430,12 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
     }
   }
 
+  try { await registrationSms.requireProof(normalizedPhone,'craftsman',body.registrationSmsProof); }
+  catch (error) {
+    if (error instanceof RegistrationSmsError) return res.status(error.status).json({code:error.code});
+    return res.status(503).json({code:'REGISTRATION_SMS_UNAVAILABLE'});
+  }
+
   // Check if phone already registered with a craftsman profile
   let user: User | undefined;
   for (const u of db.users.values()) {
@@ -1724,6 +1740,12 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
     if (!provider || !provider.isActive) {
       return res.status(422).json({ code: 'PAYMENT_PROVIDER_UNAVAILABLE', message: 'Selected payment provider is not available.' });
     }
+  }
+
+  try { await registrationSms.requireProof(req.user!.phone,'craftsman',incoming.registrationSmsProof); }
+  catch (error) {
+    if (error instanceof RegistrationSmsError) return res.status(error.status).json({code:error.code});
+    return res.status(503).json({code:'REGISTRATION_SMS_UNAVAILABLE'});
   }
 
   const registrationUser = { ...req.user! };

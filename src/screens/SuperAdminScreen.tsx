@@ -1,4 +1,5 @@
 import { useOnPageRefresh } from '../pageRefresh.js';
+import {RegistrationSmsAdmin,registrationSmsTitle} from '../components/RegistrationSms.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import { formatLocalizedDate, formatLocalizedTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
@@ -1136,6 +1137,9 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       </CabinetPanel>
 
       {/* 2. AI provider setup: Gemini and OpenAI */}
+      <CabinetPanel lang={lang} id="registration-sms" title={registrationSmsTitle[lang]} icon={<Key className="h-5 w-5" />} open={openPanel==='registration-sms'} onToggle={()=>togglePanel('registration-sms')}>
+        {openPanel==='registration-sms'&&<RegistrationSmsAdmin lang={lang}/>}
+      </CabinetPanel>
       <CabinetPanel lang={lang} id="ai" title={agentPanelTitles[lang].api} icon={<Cpu className="h-5 w-5" />} open={openPanel==='ai'} onToggle={()=>togglePanel('ai')}>
       <div className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
         <div className="superadmin-action-row flex items-center justify-between gap-2">

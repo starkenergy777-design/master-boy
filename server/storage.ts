@@ -1,3 +1,4 @@
+import type { SmsSettings } from './registration-sms.js';
 import {listRestaurantDishes} from './restaurants/catalog.js';
 import {MemoryPublicChatDeviceStore,SqlPublicChatDeviceStore} from './public-chat-policy.js';
 import { Pool, PoolClient } from 'pg';
@@ -303,6 +304,30 @@ export class StorageService {
       bootstrap:{ phone:env.BOOTSTRAP_PHONE || '', password:'', enabled:Boolean(env.BOOTSTRAP_PASSWORD), invalidated:false, completedAt:null },
       backendConfig: persistedSettings.backendConfig || { baseUrl:env.APP_URL || '', issuedAt:date(r.updated_at), signature:'' }, version:1, lastPersistedAt:date(r.updated_at),
     };
+  }
+
+  private registrationSmsSettings: SmsSettings = {enabled:false};
+
+  async loadRegistrationSmsSettings(): Promise<SmsSettings> {
+    if (!this.pool && process.env.NODE_ENV !== 'production') return {...this.registrationSmsSettings};
+    const result = await this.db().query("SELECT secret_value->'registrationSms' AS settings FROM public.server_secrets WHERE secret_name='provider_config'");
+    const value = result.rows[0]?.settings;
+    return {enabled:value?.enabled === true, ciphertext:value?.ciphertext, revision:value?.revision};
+  }
+
+  async saveRegistrationSmsSettings(settings: SmsSettings, expectedRevision?: string): Promise<SmsSettings|null> {
+    if (!this.pool && process.env.NODE_ENV !== 'production') {
+      if (this.registrationSmsSettings.revision !== expectedRevision) return null;
+      this.registrationSmsSettings = {...settings};
+      return {...settings};
+    }
+    const result=await this.db().query(`INSERT INTO public.server_secrets AS config(secret_name,secret_value,updated_at)
+      VALUES ('provider_config',jsonb_build_object('registrationSms',$1::jsonb),NOW())
+      ON CONFLICT(secret_name) DO UPDATE
+      SET secret_value=COALESCE(config.secret_value,'{}'::jsonb) || EXCLUDED.secret_value, updated_at=NOW()
+      WHERE (config.secret_value->'registrationSms'->>'revision') IS NOT DISTINCT FROM $2::text`,
+      [JSON.stringify(settings),expectedRevision??null]);
+    return result.rowCount===1 ? settings : null;
   }
 
   async loadAiProviderSettings(): Promise<AiProviderSettings> {

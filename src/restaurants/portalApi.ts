@@ -13,7 +13,7 @@ export type Dish = {
 export type DishInput = Omit<Dish, 'id' | 'photoObjectKey'>;
 export type UploadGrant = {uploadId: string; uploadUrl: string; expiresAt: string};
 
-export const registerOwner = (form: VenueInput & {accountPhone: string; password: string}) =>
+export const registerOwner = (form: VenueInput & {accountPhone: string; password: string; registrationSmsProof?: string}) =>
   api.request<{sessionToken: string; user: User}>('/auth/restaurant/register', {method:'POST', body:JSON.stringify(form)});
 export const loadVenue = (signal?: AbortSignal) => api.request<Venue>('/restaurants/me', {signal});
 export const saveVenue = (form: VenueInput) => api.request<Venue>('/restaurants/me', {method:'PUT', body:JSON.stringify(form)});

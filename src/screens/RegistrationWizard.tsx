@@ -1,3 +1,4 @@
+import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from '../components/RegistrationSms.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
 import { localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
@@ -76,6 +77,10 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
     },
   });
 
+  const [accountPhone,setAccountPhone]=useState('');
+  const smsPhone=accountPhone||formData.phone;
+  const sms=useRegistrationSms(smsPhone);
+
   useEffect(() => {
     async function init() {
       try {
@@ -96,6 +101,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
           try {
             const me = await api.getMe();
             if (me?.phone) {
+              setAccountPhone(me.phone);
               setFormData((prev) => ({ ...prev, phone: me.phone }));
             }
           } catch {}
@@ -183,6 +189,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
   const handleSubmit = async () => {
     if (loading) return;
     setErrorMsg('');
+    if (sms.enabled && !sms.proof) return;
     if (!registrationPrice) {
       setErrorMsg(priceError || (lang === 'ka' ? 'რეგისტრაციის ტარიფი ჯერ არ ჩაიტვირთა' : lang === 'ru' ? 'Тариф регистрации ещё не загружен' : 'Registration price has not loaded yet'));
       return;
@@ -204,11 +211,13 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
       }
       const payload = {
         ...formData,
+        ...(sms.proof?{registrationSmsProof:sms.proof}:{}),
         paid: !isFreeRegistration,
         ...(isFreeRegistration ? {} : { providerId, checkoutProof: getBogRegistrationProof(), financialTermsAccepted, financialTermsVersion: FINANCIAL_TERMS_VERSION }),
         photos: formData.photoUrl.trim() ? [{ url: formData.photoUrl.trim() }] : [],
       };
 
+      if (sms.proof) sms.submitted();
       if (api.getToken()) {
         const res = await api.registerCraftsman(payload);
         if (redirectToBog(res)) return;
@@ -221,7 +230,8 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
       }
       onComplete();
     } catch (err: any) {
-      setErrorMsg(err.code === 'BOG_ORDER_REJECTED'
+      sms.handleError(err);
+      setErrorMsg(registrationSmsError(lang,err) ?? (err.code === 'BOG_ORDER_REJECTED'
         ? (lang === 'ka' ? 'გადახდა ვერ შესრულდა. სცადეთ ხელახლა ან დაუკავშირდით მხარდაჭერას.' : lang === 'ru' ? 'Не удалось выполнить оплату. Повторите попытку или обратитесь в поддержку.' : 'Payment could not be completed. Retry or contact support.')
         : err.code === 'PAYMENT_PROVIDER_NOT_READY' || err.code === 'PAYMENT_PROVIDER_UNAVAILABLE'
         ? (lang === 'ka'
@@ -229,7 +239,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
           : lang === 'ru'
             ? 'Онлайн-оплата сейчас недоступна. Аккаунт не создан; попробуйте позже.'
             : 'Online payment is currently unavailable. No account was created; please try again later.')
-        : (err.message || 'Registration failed'));
+        : (err.message || 'Registration failed')));
     } finally {
       setLoading(false);
     }
@@ -541,10 +551,11 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
           </button>
         ) : (
           <div className="space-y-2">
+            {sms.enabled&&<RegistrationSmsControl key={smsPhone} lang={lang} phone={smsPhone} purpose="craftsman" proof={sms.proof} onProof={sms.setProof} disabled={loading}/>}
             <button
               type="button"
               onClick={handleSubmit}
-            disabled={loading || priceLoading || !registrationPrice || (!isFreeRegistration && (!paymentAvailable || !financialTermsAccepted))}
+            disabled={(sms.enabled&&!sms.proof) || loading || priceLoading || !registrationPrice || (!isFreeRegistration && (!paymentAvailable || !financialTermsAccepted))}
               className="w-full bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 text-slate-950 font-bold py-3.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 text-sm transition-all active:scale-[0.98] disabled:opacity-50"
             >
               {loading ? (
