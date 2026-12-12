@@ -3490,6 +3490,7 @@ apiRouter.put(['/admin/top15/prices', '/admin/prices'], requireAdmin, checkConfi
 apiRouter.get('/admin/analytics', requireAdmin, (req, res) => {
   const registeredCraftsmen = Array.from(db.craftsmen.values()).filter(c => c.status !== 'DELETED');
   const totalCraftsmen = registeredCraftsmen.length;
+  const blockedCraftsmen = registeredCraftsmen.filter(c => c.status === 'BLOCKED').length;
   const deletedCraftsmen = db.craftsmen.size - totalCraftsmen;
   const activeCraftsmen = registeredCraftsmen.filter(c => c.status === 'ACTIVE').length;
   const activeMemberships = db.getActiveTop15Memberships().length;
@@ -3500,6 +3501,8 @@ apiRouter.get('/admin/analytics', requireAdmin, (req, res) => {
   res.json({
     totalCraftsmen,
     registeredCraftsmen: totalCraftsmen,
+    unblockedCraftsmen: totalCraftsmen - blockedCraftsmen,
+    blockedCraftsmen,
     deletedCraftsmen,
     activeCraftsmen,
     activeTop15Slots: activeMemberships,

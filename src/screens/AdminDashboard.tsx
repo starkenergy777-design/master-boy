@@ -797,7 +797,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* Analytics Tab */}
       {activeTab === 'analytics' && analytics && (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-5">
             <div className="admin-console-panel rounded-2xl p-4 sm:p-5 space-y-2">
               <span className="text-[10px] text-slate-400 uppercase font-bold">Revenue (Top 15)</span>
               <p className="text-xl font-black text-amber-400 font-mono">
@@ -813,9 +813,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="admin-console-panel rounded-2xl p-4 sm:p-5 space-y-2">
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Total Craftsmen</span>
+              <span className="text-[10px] text-slate-400 uppercase font-bold">{lang === 'ka' ? 'ხელოსნები სულ (დაბლოკილების გარეშე)' : lang === 'ru' ? 'Всего мастеров (без заблокированных)' : 'Total craftsmen (excluding blocked)'}</span>
               <p className="text-xl font-black text-white font-mono">
-                {analytics.totalCraftsmen}
+                {analytics.unblockedCraftsmen}
               </p>
             </div>
 
@@ -823,6 +823,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <span className="text-[10px] text-slate-400 uppercase font-bold">Disputes Flagged</span>
               <p className="text-xl font-black text-rose-400 font-mono">
                 {analytics.totalDisputes}
+              </p>
+            </div>
+
+            <div className="admin-console-panel rounded-2xl p-4 sm:p-5 space-y-2">
+              <span className="text-[10px] text-slate-400 uppercase font-bold">{lang === 'ka' ? 'დაბლოკილი ხელოსნები' : lang === 'ru' ? 'Заблокированные мастера' : 'Blocked craftsmen'}</span>
+              <p className="text-xl font-black text-rose-400 font-mono">
+                {analytics.blockedCraftsmen}
               </p>
             </div>
           </div>

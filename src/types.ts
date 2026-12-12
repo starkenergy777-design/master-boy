@@ -183,6 +183,8 @@ export interface AdminAuditLog {
 
 export interface Analytics {
   totalCraftsmen: number;
+  unblockedCraftsmen: number;
+  blockedCraftsmen: number;
   activeCraftsmen: number;
   activeTop15Slots: number;
   totalRevenueGEL: number;

@@ -299,6 +299,21 @@ try {
     }
   }
 
+  // Both staff views preserve the existing analytics contract and get separate counts.
+  const countFixtures = ['ACTIVE','BLOCKED','DELETED','UNPAID_DRAFT'].map(status => [`audit-analytics-${status}`, { status }]);
+  for (const role of ['ADMIN','SUPER_ADMIN']) {
+    const before = await request('/admin/analytics', { token: roles[role].token });
+    for (const [id, fixture] of countFixtures) db.craftsmen.set(id, fixture);
+    try {
+      const after = await request('/admin/analytics', { token: roles[role].token });
+      check(`${role} analytics splits blocked and excludes deleted`, after.status === 200 &&
+        after.body.unblockedCraftsmen === before.body.unblockedCraftsmen + 2 &&
+        after.body.blockedCraftsmen === before.body.blockedCraftsmen + 1 &&
+        after.body.totalCraftsmen === before.body.totalCraftsmen + 3 &&
+        after.body.activeTop15Slots === before.body.activeTop15Slots);
+    } finally { for (const [id] of countFixtures) db.craftsmen.delete(id); }
+  }
+
   // Financial cases use disposable in-memory persistence; no live database or bank is touched.
   const financialPaymentId = 'audit-financial-payment';
   const financialPayment = { id: financialPaymentId, craftsmanId: auditCraftsmanId, amountMinor: 10000,
