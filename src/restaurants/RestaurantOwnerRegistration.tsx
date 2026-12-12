@@ -1,3 +1,4 @@
+import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from '../components/RegistrationSms.js';
 import React, {useRef, useState} from 'react';
 import { api } from '../api.js';
 import type {Language, User} from '../types.js';
@@ -52,19 +53,22 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
   const t=portalCopy[lang];
   const [pending,setPending]=useState(false),[error,setError]=useState('');
   const busy=useRef(false);
+  const [accountPhone,setAccountPhone]=useState('');
+  const sms=useRegistrationSms(accountPhone);
   const signedIn=Boolean(api.getToken());
   async function submit(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(busy.current||api.getToken())return;
+    if(busy.current||api.getToken()||(sms.enabled&&!sms.proof))return;
     const form=new FormData(event.currentTarget);
     let venue:VenueInput;
     try {venue=venueFromForm(form,t);} catch {setError(t.invalidLocation);return;}
     busy.current=true;setPending(true);setError('');
     try {
-      const {user,sessionToken}=await registerOwner({...venue,accountPhone:String(form.get('accountPhone')??'').trim(),password:String(form.get('password')??'')});
+      if(sms.proof)sms.submitted();
+      const {user,sessionToken}=await registerOwner({...venue,...(sms.proof?{registrationSmsProof:sms.proof}:{}),accountPhone:String(form.get('accountPhone')??'').trim(),password:String(form.get('password')??'')});
       if(!sessionToken||!user)throw new Error('RESTAURANT_SIGN_IN_NOT_CONFIRMED');
       api.setToken(sessionToken);onRegistered(user);
-    } catch(error) {setError(apiError(error,t));}
+    } catch(error) {sms.handleError(error);setError(registrationSmsError(lang,error)??apiError(error,t));}
     finally {busy.current=false;setPending(false);}
   }
   return <section className="w-full min-w-0 space-y-4 px-3 py-4 text-base text-slate-100" aria-labelledby="restaurant-reg-heading">
@@ -72,12 +76,13 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
     <h1 className="text-2xl font-bold" id="restaurant-reg-heading">{t.ownerRegistration}</h1>
     <p className="text-slate-300">{t.review}</p>
     {signedIn ? <p role="status">{t.signOutToRegister}</p> : <form className={panelClass} onSubmit={submit}>
-      <label className="block">{t.accountPhone}<input required name="accountPhone" type="tel" autoComplete="username" maxLength={32} className={inputClass} disabled={pending} /></label>
+      <label className="block">{t.accountPhone}<input required name="accountPhone" type="tel" value={accountPhone} onChange={e=>setAccountPhone(e.target.value)} autoComplete="username" maxLength={32} className={inputClass} disabled={pending} /></label>
       <label className="block">{t.password}<input required name="password" type="text" autoComplete="new-password" minLength={12} maxLength={128} aria-describedby="restaurant-password-help" className={inputClass} disabled={pending} />
         <span id="restaurant-password-help" className="text-slate-300">{t.passwordHelp}</span></label>
       <RestaurantFields cities={cities} lang={lang} disabled={pending} />
+      {sms.enabled&&<RegistrationSmsControl key={accountPhone} lang={lang} phone={accountPhone} purpose="restaurant" proof={sms.proof} onProof={sms.setProof} disabled={pending}/>}
       {error&&<p role="alert" className="text-rose-300">{error}</p>}
-      <button type="submit" className={primaryClass} disabled={pending}>{pending?t.loading:t.register}</button>
+      <button type="submit" className={primaryClass} disabled={pending||(sms.enabled&&!sms.proof)}>{pending?t.loading:t.register}</button>
     </form>}
     {onLogin&&!signedIn&&<button type="button" className={buttonClass} onClick={onLogin}>{t.login}</button>}
   </section>;

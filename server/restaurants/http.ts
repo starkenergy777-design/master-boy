@@ -9,6 +9,7 @@ import {
   listManagedRestaurants,setManagedRestaurantStatus,
 } from './owner.js';
 import type {PoolClient} from 'pg';
+import {RegistrationSmsError} from '../registration-sms.js';
 
 type AuthRequest = Request & {user?:User};
 type RateLimit = (key:string,limit:number,windowMs:number)=>boolean;
@@ -44,7 +45,7 @@ export const requireRestaurantOwner=(auth:RequestHandler):RequestHandler=> (req:
   });
 };
 
-export function restaurantOwnerRouter(auth:RequestHandler,superadmin:RequestHandler,limit:RateLimit,retirePhoto:RetirePhoto,clientIp:(req:Request)=>string) {
+export function restaurantOwnerRouter(auth:RequestHandler,superadmin:RequestHandler,limit:RateLimit,retirePhoto:RetirePhoto,clientIp:(req:Request)=>string, requireSmsProof?:(phone:string,proof:unknown)=>Promise<void>) {
   const router=Router();
   const owner=requireRestaurantOwner(auth);
   const memberWrite:RequestHandler=(req:AuthRequest,res,next)=>limit('restaurant-owner-write:'+req.user!.id,45,60_000)?next():res.sendStatus(429);
@@ -58,6 +59,11 @@ export function restaurantOwnerRouter(auth:RequestHandler,superadmin:RequestHand
     if(!limit('restaurant-registration-phone:'+phone,4,60*60_000))return res.sendStatus(429);
     await respond(res,async()=>{
       const input=parseRestaurantInput(req.body);
+      try { await requireSmsProof?.(phone,req.body?.registrationSmsProof); }
+      catch (error) {
+        if (error instanceof RegistrationSmsError) throw new RestaurantOwnerError(error.status,error.code);
+        throw error;
+      }
       return storage.withRuntimeWriteLock(async()=>{
         if(canonicalRestaurantPhone(db.bootstrap.phone)===phone||Array.from(db.users.values()).some(u=>canonicalRestaurantPhone(u.phone)===phone))
           throw new RestaurantOwnerError(409,'PHONE_ALREADY_USED');

@@ -39,8 +39,20 @@ const bucket='masterboy-managed-photos';
 const originalFetch=fetch;
 let assistantInput;
 let fixtureAI=false;
+const otpFixtureKey='fixture-registration-key-not-for-production';
+let smsRequests=0;
 globalThis.fetch=async(url,options={})=>{
   const target=new URL(url);
+  if(target.origin==='https://api.gosms.ge'){
+    smsRequests++;
+    assert.equal(target.search,'');
+    const body=JSON.parse(String(options.body));
+    assert.equal(body.api_key,otpFixtureKey);
+    if(target.pathname.endsWith('/sms-balance'))return Response.json({success:true,balance:25});
+    if(target.pathname.endsWith('/otp/send'))return Response.json({success:true,to:body.phone,hash:'test-hash-'+body.phone});
+    assert.equal(body.hash,'test-hash-'+body.phone);
+    return Response.json({success:true,verify:body.code==='123456'});
+  }
   if(fixtureAI&&target.hostname==='api.openai.com'){
     assistantInput=JSON.parse(String(options.body));
     return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify({type:'message',message:'jarvis restaurant reply'})}]}]});
@@ -260,6 +272,47 @@ try{
   const fences=await pg.query("SELECT count(*)::int AS n FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace ns ON ns.oid=c.relnamespace WHERE t.tgname='deployment_writer_fence' AND ((ns.nspname='public' AND c.relname IN ('restaurants','restaurant_dishes')) OR ns.nspname IN ('masterboy_photos','masterboy_restaurant_top15'))");
   assert.equal(fences.rows[0].n,5);
   console.log('PASS: full current schema, existing auth/persistence, restaurant ACL/menu/private photos, 15-slot free/paid checkout, idempotency, owner-only status, signature/mismatch rejection, fixed term, partial/full refunds, disabled-provider/feature-off reconciliation and five deployment fences; synthetic bank only');
+  const smsPath='/auth/registration-sms', adminSms='/admin/registration-sms';
+  assert.deepEqual(await req(smsPath),{enabled:false});
+  await req(adminSms,{token:'admin',status:403});
+  await req(adminSms,{method:'PUT',token:one.sessionToken,json:{enabled:true},status:403});
+  await req(adminSms,{status:401});
+  await req(adminSms,{method:'PUT',token:'super',json:{enabled:true},status:422});
+  process.env.REGISTRATION_SMS_ENCRYPTION_KEY=Buffer.alloc(32,7).toString('base64');
+  assert.deepEqual(await req(adminSms,{method:'PUT',token:'super',json:{enabled:false,apiKey:otpFixtureKey}}),
+    {enabled:false,keyConfigured:true});
+  assert.equal(smsRequests,1);
+  const secret=(await pg.query("SELECT secret_value->'registrationSms' AS sms FROM server_secrets WHERE secret_name='provider_config'")).rows[0].sms;
+  assert.match(secret.ciphertext,/^v1\./);assert.ok(!JSON.stringify(secret).includes(otpFixtureKey));
+  assert.deepEqual(await req(adminSms,{token:'super'}),{enabled:false,keyConfigured:true});
+  await req(adminSms,{method:'PUT',token:'super',json:{enabled:true}});
+  assert.deepEqual(await req(smsPath),{enabled:true});
+  const completeSms=async(phone,purpose)=>{
+    const {challengeId}=await req(smsPath+'/send',{method:'POST',json:{phone,purpose}});
+    await req(smsPath+'/verify',{method:'POST',json:{challengeId,code:'111111'},status:422});
+    return (await req(smsPath+'/verify',{method:'POST',json:{challengeId,code:'123456'}})).proof;
+  };
+  const newRestaurant={...venue,accountPhone:'555010324',password:'restaurant-fixture-strong'};
+  assert.equal((await req('/auth/restaurant/register',{method:'POST',json:newRestaurant,status:428})).code,'REGISTRATION_SMS_REQUIRED');
+  const venueProof=await completeSms(newRestaurant.accountPhone,'restaurant');
+  const approvedRestaurant=await req('/auth/restaurant/register',{method:'POST',json:{...newRestaurant,registrationSmsProof:venueProof},status:201});
+  assert.equal(approvedRestaurant.user.phone,'+995555010324');
+  assert.ok(!JSON.stringify(approvedRestaurant).includes(venueProof));
+  const newCraft={name:'Fixture',cityId:catalog,professionId:trade,phone:'+995555010327',password:'very-long-craft-password'};
+  assert.equal((await req('/auth/register',{method:'POST',json:newCraft,status:428})).code,'REGISTRATION_SMS_REQUIRED');
+  const craftProof=await completeSms(newCraft.phone,'craftsman');
+  const registeredCraft=await req('/auth/craftsman/register',{method:'POST',json:{...newCraft,registrationSmsProof:craftProof},status:201});
+  assert.ok(registeredCraft.sessionToken);
+  assert.equal((await req('/auth/me',{token:registeredCraft.sessionToken})).phone,newCraft.phone);
+  await req('/craftsmen/register',{method:'POST',token:'existing-craft',json:newCraft,status:428});
+  db.configLock.locked=true;db.configLock.lockedUntil=new Date(Date.now()+60_000).toISOString();
+  await req(adminSms,{method:'PUT',token:'super',json:{enabled:false}});
+  await req(adminSms,{method:'PUT',token:'super',json:{enabled:true},status:423});
+  db.configLock.locked=false;db.configLock.lockedUntil=null;
+  assert.deepEqual(await req(smsPath),{enabled:false});
+  await req('/auth/restaurant/register',{method:'POST',json:{...newRestaurant,accountPhone:'555010329'},status:201});
+  assert.equal(smsRequests,7);
+  console.log('PASS: GoSMS mocked HTTP, encrypted persistence, Super Admin authorization, disabled compatibility, real registration gates and emergency off');
   if(process.env.RESTAURANT_PREVIEW==='true'){
     await req('/admin/restaurants/'+one.restaurant.id+'/status',{method:'PATCH',token:'super',json:{status:'ACTIVE'}});
     app.post('/__restaurant-flag',(req,res)=>{process.env.RESTAURANTS_ENABLED=req.body.enabled===true?'true':'false';res.json({enabled:process.env.RESTAURANTS_ENABLED==='true'});});
