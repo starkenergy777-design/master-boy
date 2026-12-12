@@ -1,3 +1,5 @@
+import {PasswordRecovery,forgotPasswordTitle,passwordRecoveryDone} from '../components/PasswordRecovery.js';
+import {usePhoneView} from '../mobileBack.js';
 import { localizeTree } from '../i18n.js';
 import React, { useState } from 'react';
 import { Phone, Lock, Eye, EyeOff, UserPlus, AlertCircle } from 'lucide-react';
@@ -28,6 +30,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [showPassword, setShowPassword] = useState(false);
 
   const [errorMsg, setErrorMsg] = useState('');
+  const [showRecovery,setShowRecovery]=usePhoneView('password-recovery',false,{closeAtInitial:true});
+  const [recovered,setRecovered]=useState(false);
   const [loading, setLoading] = useState(false);
 
   // 1. Password Login (Craftsman & Admin Phone + Password)
@@ -90,7 +94,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           )}
 
           {/* MAIN FORM: PHONE NUMBER + PASSWORD */}
-          <form onSubmit={handlePasswordLogin} className="space-y-4">
+          {showRecovery ? <PasswordRecovery lang={lang} initialPhone={phone}
+            onBack={()=>setShowRecovery(false)}
+            onDone={()=>{setRecovered(true);setPassword('');setShowRecovery(false);}}/> : <form onSubmit={handlePasswordLogin} className="space-y-4">
+              {recovered&&<p role="status" className="text-emerald-300">{passwordRecoveryDone(lang)}</p>}
               {/* Phone input */}
               <div className="space-y-1.5">
                 <label className="text-[11px] font-medium text-slate-400 px-1">
@@ -155,6 +162,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 )}
               </button>
 
+              <button type="button" className="w-full text-center text-base text-amber-300 underline" disabled={loading}
+                onClick={()=>{setRecovered(false);setErrorMsg('');setShowRecovery(true);}}>{forgotPasswordTitle(lang)}</button>
+
               {/* NOT REGISTERED? PROMINENT REGISTRATION BUTTON (§User Requirement) */}
               {onOpenRegister && (
                 <div className="pt-2 text-center border-t border-slate-800/80 space-y-2">
@@ -172,7 +182,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 </div>
               )}
 
-            </form>
+            </form>}
           <p role="note" className="text-center text-[11px] text-slate-500">
             {lang === 'ka'
               ? 'SMS-ით შესვლა დროებით მიუწვდომელია. გამოიყენეთ ტელეფონის ნომერი და პაროლი.'

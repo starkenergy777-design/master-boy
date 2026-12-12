@@ -1,16 +1,18 @@
 import { createHmac, randomBytes } from 'node:crypto';
+import {smsBucket,SMS_MIN_BALANCE} from './sms-budget.js';
 import type { Request, RequestHandler } from 'express';
 import { Router } from 'express';
 import { decryptPaymentCredentials, encryptPaymentCredentials } from './payment-credentials.js';
 
 export type SmsSettings = { enabled: boolean; ciphertext?: string; revision?: string };
-type Purpose = 'craftsman' | 'restaurant';
-type Challenge = { phone: string; purpose: Purpose; hash: string; revision?: string; expires: number; attempts: number; busy: boolean; verified: boolean };
+type Purpose = 'craftsman' | 'restaurant' | 'recovery';
+type Recovery = { id:string; password?:string };
+type Challenge = { phone: string; purpose: Purpose; hash: string; revision?: string; expires: number; attempts: number; busy: boolean; verified: boolean; recovery?:Recovery };
 const ttl = 5 * 60_000;
 const idPattern = /^[a-z0-9_-]{43}$/i;
 const freshId = () => randomBytes(32).toString('base64url');
 export class RegistrationSmsError extends Error {
-  constructor(readonly status: number, readonly code: string) { super(code); }
+  constructor(readonly status: number, readonly code: string, readonly retryAfterSeconds?:number) { super(code); }
 }
 const fail = (status: number, code: string): never => { throw new RegistrationSmsError(status, code); };
 const unavailable = () => fail(503, 'REGISTRATION_SMS_UNAVAILABLE');
@@ -31,6 +33,9 @@ export function createRegistrationSms(deps: {
   save: (settings: SmsSettings, expectedRevision?: string) => Promise<SmsSettings | null>;
   limit: (key: string, limit: number, ms: number) => boolean;
   maySend: (phone: string, purpose: Purpose) => boolean;
+  reserve?: (phoneHash:string,ipHash:string)=>Promise<number>;
+  recoveryAccount?: (phone:string)=>Recovery|undefined;
+  recoverPassword?: (phone:string,account:Recovery,newPassword:string)=>Promise<boolean>;
   request?: typeof fetch;
   clock?: () => number;
 }) {
@@ -84,32 +89,88 @@ export function createRegistrationSms(deps: {
     if (!saved) return fail(409, 'REGISTRATION_SMS_SETTINGS_CHANGED');
     return status(saved);
   }
+  let dispatchChain: Promise<unknown> = Promise.resolve();
+  let queued = 0;
+  async function dispatch(phone:string,ip:string,settings:SmsSettings, guard?:()=>boolean) {
+    if (queued >= 12) return fail(429,'REGISTRATION_SMS_RATE_LIMIT');
+    queued++;
+    const task=dispatchChain.then(async()=>{
+      const current=await load();
+      if(!current.enabled||current.revision!==settings.revision)return fail(409,'REGISTRATION_SMS_DISABLED');
+      const credential=key(current);
+      if (deps.reserve) {
+        const namespace=encryptionKey();
+        const seconds=await deps.reserve(smsBucket(namespace,'phone',phone),smsBucket(namespace,'ip',ip));
+        if (seconds>0) throw new RegistrationSmsError(429,'REGISTRATION_SMS_RATE_LIMIT',seconds);
+        // Serialize the balance check and send. A failed/uncertain send still consumes its local allowance.
+        const balance=await post('sms-balance',credential,{});
+        if (!balance.ok||balance.body?.success!==true||!Number.isFinite(balance.body?.balance))return unavailable();
+        if (balance.body.balance<=SMS_MIN_BALANCE) return fail(503,'REGISTRATION_SMS_LOW_BALANCE');
+      }
+      const latest=await load();
+      if(!latest.enabled||latest.revision!==settings.revision||(guard&&!guard()))return fail(409,'REGISTRATION_SMS_DISABLED');
+      const result=await post('otp/send',credential,{phone});
+      if (!result.ok || result.body?.success !== true || typeof result.body.hash !== 'string' ||
+          !result.body.hash || result.body.hash.length > 512 || georgianSmsPhone(result.body.to) !== phone) return unavailable();
+      return result.body.hash as string;
+    });
+    dispatchChain=task.catch(()=>{});
+    try{return await task;}finally{queued--;}
+  }
+  function prune() {
+    for (const [id, entry] of pending) if (entry.expires <= now()) pending.delete(id);
+    if (pending.size >= 1024) return fail(429,'REGISTRATION_SMS_RATE_LIMIT');
+  }
   async function send(input: any, ip: string) {
     const phone = georgianSmsPhone(input?.phone);
     const purpose = input?.purpose;
     if (!phone || (purpose !== 'craftsman' && purpose !== 'restaurant')) return fail(400, 'REGISTRATION_SMS_INVALID_PHONE');
-    if (!deps.limit('reg-sms-ip:' + ip, 8, 15 * 60_000) ||
-        !deps.limit('reg-sms-resend:' + phone, 1, 45_000) ||
-        !deps.limit('reg-sms-phone:' + phone, 3, 30 * 60_000)) return fail(429, 'REGISTRATION_SMS_RATE_LIMIT');
+    if (!deps.limit('reg-sms-ip:' + ip,8,15*60_000))return fail(429,'REGISTRATION_SMS_RATE_LIMIT');
     const settings = await load();
     if (!settings.enabled) return fail(409, 'REGISTRATION_SMS_DISABLED');
     if (!deps.maySend('+' + phone, purpose)) return fail(422, 'REGISTRATION_SMS_CANNOT_SEND');
-    if (!deps.limit('reg-sms-total-hour', 40, 60 * 60_000) ||
-        !deps.limit('reg-sms-total-day', 120, 24 * 60 * 60_000)) return fail(429, 'REGISTRATION_SMS_RATE_LIMIT');
-    for (const [id, entry] of pending) if (entry.expires <= now()) pending.delete(id);
-    const result = await post('otp/send', key(settings), { phone });
-    if (!result.ok || result.body?.success !== true || typeof result.body.hash !== 'string' ||
-        !result.body.hash || result.body.hash.length > 512 || georgianSmsPhone(result.body.to) !== phone) return unavailable();
+    prune();
+    const hash=await dispatch(phone,ip,settings);
     const challengeId = freshId();
-    pending.set(challengeId, { phone, purpose, hash: result.body.hash, revision: settings.revision,
+    pending.set(challengeId, { phone, purpose, hash, revision: settings.revision,
       expires: now() + ttl, attempts: 0, busy: false, verified: false });
     return { challengeId };
   }
-  async function verify(input: any, ip: string) {
+  async function startRecovery(input:any,ip:string) {
+    const phone=georgianSmsPhone(input?.phone);
+    if (!phone) return fail(400,'REGISTRATION_SMS_INVALID_PHONE');
+    if (!deps.limit('reg-sms-recovery-ip:'+ip,8,15*60_000)) return fail(429,'REGISTRATION_SMS_RATE_LIMIT');
+    const settings=await load();
+    if (!settings.enabled||!settings.ciphertext) return fail(409,'REGISTRATION_SMS_DISABLED');
+    prune();
+    const challengeId=freshId();
+    const recovery=deps.recoveryAccount?.('+'+phone);
+    // Every valid number receives the same response. Eligible accounts are dispatched after the response,
+    // so provider timing, quota, or delivery failures don't disclose account existence or role.
+    const challenge:Challenge={phone,purpose:'recovery',hash:'',revision:settings.revision,expires:now()+ttl,
+      attempts:0,busy:false,verified:false,recovery};
+    pending.set(challengeId,challenge);
+    if(recovery)setImmediate(()=>{
+      void dispatch(phone,ip,settings,()=>{
+        const account=deps.recoveryAccount?.('+'+phone);
+        return pending.get(challengeId)===challenge&&challenge.expires>now()&&account?.id===recovery.id&&account.password===recovery.password;
+      }).then(hash=>{
+        if (pending.get(challengeId)===challenge&&!challenge.verified) {
+          challenge.hash=hash;
+          challenge.expires=now()+ttl;
+        }
+      }).catch(()=>{});
+    });
+    return {challengeId};
+  }
+  function recoveryStatus() {
+    return load().then(s=>({enabled:s.enabled&&Boolean(s.ciphertext)}));
+  }
+  async function verify(input: any, ip: string, recovery=false) {
     if (!deps.limit('reg-sms-verify:' + ip, 35, 15 * 60_000)) return fail(429, 'REGISTRATION_SMS_RATE_LIMIT');
     const rawId = input?.challengeId, code = input?.code;
     const entry = typeof rawId === 'string' && idPattern.test(rawId) ? pending.get(rawId) : undefined;
-    if (!entry || entry.expires <= now() || entry.verified) return fail(422, 'REGISTRATION_SMS_EXPIRED');
+    if (!entry || entry.expires <= now() || entry.verified || (entry.purpose==='recovery')!==recovery) return fail(422, 'REGISTRATION_SMS_EXPIRED');
     if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return fail(422, 'REGISTRATION_SMS_INVALID_CODE');
     if (entry.busy) return fail(429, 'REGISTRATION_SMS_RATE_LIMIT');
     entry.busy = true;
@@ -117,6 +178,10 @@ export function createRegistrationSms(deps: {
       const settings = await load();
       if (!settings.enabled || settings.revision !== entry.revision) return fail(422, 'REGISTRATION_SMS_EXPIRED');
       entry.attempts++;
+      if (!entry.hash) {
+        if (entry.attempts>=5) { pending.delete(rawId); return fail(422,'REGISTRATION_SMS_EXPIRED'); }
+        return fail(422,'REGISTRATION_SMS_INVALID_CODE');
+      }
       const result = await post('otp/verify', key(settings), { phone: entry.phone, hash: entry.hash, code });
       if (!result.ok || result.body?.success !== true || result.body?.verify !== true) {
         if (entry.attempts >= 5) { pending.delete(rawId); return fail(422, 'REGISTRATION_SMS_EXPIRED'); }
@@ -134,14 +199,27 @@ export function createRegistrationSms(deps: {
   }
   async function requireProof(phone: string, purpose: Purpose, proof: unknown) {
     const settings = await load();
-    if (!settings.enabled) return;
+    if (!settings.enabled && purpose!=='recovery') return;
     const entry = typeof proof === 'string' && idPattern.test(proof) ? pending.get(proof) : undefined;
-    if (!entry || !entry.verified || entry.phone !== georgianSmsPhone(phone) || entry.purpose !== purpose ||
+    if (!settings.enabled || !entry || !entry.verified || entry.phone !== georgianSmsPhone(phone) || entry.purpose !== purpose ||
         entry.revision !== settings.revision || entry.expires <= now()) return fail(428, 'REGISTRATION_SMS_REQUIRED');
     // Check and remove without awaiting so a second registration cannot replay a proof.
     pending.delete(proof as string);
+    return entry;
   }
-  return { getStatus: async () => status(await load()), send, verify, requireProof, update };
+  async function finishRecovery(input:any,ip:string) {
+    const phone=georgianSmsPhone(input?.phone), newPassword=input?.password;
+    if (!deps.limit('reg-sms-recovery-finish:'+ip,20,15*60_000)) return fail(429,'REGISTRATION_SMS_RATE_LIMIT');
+    if (!phone || typeof newPassword!=='string' || newPassword.length<12 || newPassword.length>128){
+      return fail(422,'SMS_RECOVERY_INVALID_PASSWORD');
+    }
+    const verified=await requireProof('+'+phone,'recovery',input?.proof);
+    if (!verified?.recovery || !await deps.recoverPassword?.('+'+phone,verified.recovery,newPassword)) {
+      return fail(422,'REGISTRATION_SMS_EXPIRED');
+    }
+    return {success:true};
+  }
+  return { getStatus: async () => status(await load()), send, verify, requireProof, update, startRecovery, finishRecovery, recoveryStatus };
 }
 
 export function registrationSmsRouter(service: ReturnType<typeof createRegistrationSms>, admin: RequestHandler,
@@ -152,13 +230,23 @@ export function registrationSmsRouter(service: ReturnType<typeof createRegistrat
     res.set('Cache-Control', 'no-store');
     try { res.json(await action(req)); }
     catch (error) {
-      if (error instanceof RegistrationSmsError) { res.status(error.status).json({ code: error.code }); return; }
+      if (error instanceof RegistrationSmsError) { if(error.retryAfterSeconds)res.set('Retry-After',String(error.retryAfterSeconds));
+        res.status(error.status).json({ code: error.code, ...(error.retryAfterSeconds?{retryAfterSeconds:error.retryAfterSeconds}:{}) }); return; }
       res.status(503).json({ code: 'REGISTRATION_SMS_UNAVAILABLE' });
     }
   };
   router.get('/auth/registration-sms', wrap(async () => ({ enabled: (await service.getStatus()).enabled })));
   router.post('/auth/registration-sms/send', wrap(req => service.send(req.body, clientIp(req))));
   router.post('/auth/registration-sms/verify', wrap(req => service.verify(req.body, clientIp(req))));
+  router.get('/auth/password/recovery',wrap(()=>service.recoveryStatus()));
+  router.post('/auth/password/recovery/send',wrap(req=>service.startRecovery(req.body,clientIp(req))));
+  router.post('/auth/password/recovery/verify',wrap(async req=>{
+    // Don't let a quick local rejection stand out from an ordinary provider rejection.
+    const minimum=new Promise(resolve=>setTimeout(resolve,1_500));
+    try {return await service.verify(req.body,clientIp(req),true);}
+    finally {await minimum;}
+  }));
+  router.post('/auth/password/recovery/finish',wrap(req=>service.finishRecovery(req.body,clientIp(req))));
   router.get('/admin/registration-sms', admin, wrap(() => service.getStatus()));
   router.put('/admin/registration-sms', admin, canEdit, wrap(req => {
     if (!limit('reg-sms-settings:' + clientIp(req), 10, 15 * 60_000)) return fail(429, 'REGISTRATION_SMS_RATE_LIMIT');

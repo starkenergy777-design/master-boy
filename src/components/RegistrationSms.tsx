@@ -5,9 +5,9 @@ import type { Language } from '../types.js';
 
 export const registrationSmsTitle = { ka:'SMS ვერიფიკაცია', ru:'Проверка по SMS', en:'SMS verification' };
 const copy = {
-  ka:{send:'SMS კოდის გაგზავნა',resend:'კოდის ხელახლა გაგზავნა',code:'SMS-ის 6-ციფრიანი კოდი',verify:'კოდის შემოწმება',verified:'ტელეფონის ნომერი დადასტურებულია',required:'რეგისტრაციამდე დაადასტურე ნომერი SMS კოდით.',unavailable:'SMS ვერიფიკაცია დროებით მიუწვდომელია. სცადე მოგვიანებით.',invalidPhone:'მიუთითე ქართული მობილურის ნომერი.',invalidCode:'კოდი არასწორია.',expired:'ვადა ამოიწურა ან მცდელობები ამოიწურა. მოითხოვე ახალი კოდი.',rate:'ზედმეტად ბევრი მოთხოვნა. ცოტა ხანში სცადე.',key:'GoSMS-ის API გასაღები',keySet:'გასაღები შენახულია',noKey:'გასაღები არ არის შენახული',save:'გასაღების შენახვა',enabled:'ჩართულია',disabled:'გამორთულია',toggleOn:'ჩართვა',toggleOff:'გამორთვა',saved:'შენახულია.',badKey:'GoSMS-მა გასაღები არ მიიღო. შეამოწმე გასაღები.',needKey:'ჯერ შეინახე GoSMS-ის გასაღები.',description:'ვრცელდება ახალი ხელოსნისა და რესტორნის რეგისტრაციაზე. შესვლა უცვლელია.'},
-  ru:{send:'Отправить SMS-код',resend:'Отправить код ещё раз',code:'6-значный код из SMS',verify:'Проверить код',verified:'Номер подтверждён',required:'Подтвердите номер по SMS перед регистрацией.',unavailable:'Проверка по SMS временно недоступна. Попробуйте позже.',invalidPhone:'Укажите грузинский мобильный номер.',invalidCode:'Неверный код.',expired:'Код истёк или попытки закончились. Запросите новый код.',rate:'Слишком много запросов. Попробуйте чуть позже.',key:'API-ключ GoSMS',keySet:'Ключ сохранён',noKey:'Ключ не сохранён',save:'Сохранить ключ',enabled:'Включено',disabled:'Выключено',toggleOn:'Включить',toggleOff:'Выключить',saved:'Сохранено.',badKey:'GoSMS отклонил ключ. Проверьте ключ.',needKey:'Сначала сохраните ключ GoSMS.',description:'Для регистрации новых мастеров и ресторанов. Вход без изменений.'},
-  en:{send:'Send SMS code',resend:'Send code again',code:'6-digit SMS code',verify:'Verify code',verified:'Phone number verified',required:'Verify your phone by SMS before registering.',unavailable:'SMS verification is temporarily unavailable. Try again later.',invalidPhone:'Enter a Georgian mobile number.',invalidCode:'The code is incorrect.',expired:'The code expired or you ran out of attempts. Request a new code.',rate:'Too many requests. Try again shortly.',key:'GoSMS API key',keySet:'Key saved',noKey:'No key saved',save:'Save key',enabled:'On',disabled:'Off',toggleOn:'Enable',toggleOff:'Disable',saved:'Saved.',badKey:'GoSMS rejected the key. Check the key.',needKey:'Save the GoSMS key first.',description:'For new craftsman and restaurant registrations. Sign-in is unchanged.'},
+  ka:{send:'SMS კოდის გაგზავნა',resend:'კოდის ხელახლა გაგზავნა',code:'SMS-ის 6-ციფრიანი კოდი',verify:'კოდის შემოწმება',verified:'ტელეფონის ნომერი დადასტურებულია',required:'რეგისტრაციამდე დაადასტურე ნომერი SMS კოდით.',unavailable:'SMS ვერიფიკაცია დროებით მიუწვდომელია. სცადე მოგვიანებით.',invalidPhone:'მიუთითე ქართული მობილურის ნომერი.',invalidCode:'კოდი არასწორია.',expired:'ვადა ამოიწურა ან მცდელობები ამოიწურა. მოითხოვე ახალი კოდი.',rate:'ზედმეტად ბევრი მოთხოვნა. ცოტა ხანში სცადე.',key:'GoSMS-ის API გასაღები',keySet:'გასაღები შენახულია',noKey:'გასაღები არ არის შენახული',save:'გასაღების შენახვა',enabled:'ჩართულია',disabled:'გამორთულია',toggleOn:'ჩართვა',toggleOff:'გამორთვა',saved:'შენახულია.',badKey:'GoSMS-მა გასაღები არ მიიღო. შეამოწმე გასაღები.',needKey:'ჯერ შეინახე GoSMS-ის გასაღები.',description:'ვრცელდება ახალი ხელოსნისა და რესტორნის რეგისტრაციაზე. შესვლა უცვლელია. გამორთვა SMS-ით პაროლის აღდგენასაც აჩერებს.'},
+  ru:{send:'Отправить SMS-код',resend:'Отправить код ещё раз',code:'6-значный код из SMS',verify:'Проверить код',verified:'Номер подтверждён',required:'Подтвердите номер по SMS перед регистрацией.',unavailable:'Проверка по SMS временно недоступна. Попробуйте позже.',invalidPhone:'Укажите грузинский мобильный номер.',invalidCode:'Неверный код.',expired:'Код истёк или попытки закончились. Запросите новый код.',rate:'Слишком много запросов. Попробуйте чуть позже.',key:'API-ключ GoSMS',keySet:'Ключ сохранён',noKey:'Ключ не сохранён',save:'Сохранить ключ',enabled:'Включено',disabled:'Выключено',toggleOn:'Включить',toggleOff:'Выключить',saved:'Сохранено.',badKey:'GoSMS отклонил ключ. Проверьте ключ.',needKey:'Сначала сохраните ключ GoSMS.',description:'Для регистрации новых мастеров и ресторанов. Вход без изменений. Выключение также останавливает SMS-восстановление.'},
+  en:{send:'Send SMS code',resend:'Send code again',code:'6-digit SMS code',verify:'Verify code',verified:'Phone number verified',required:'Verify your phone by SMS before registering.',unavailable:'SMS verification is temporarily unavailable. Try again later.',invalidPhone:'Enter a Georgian mobile number.',invalidCode:'The code is incorrect.',expired:'The code expired or you ran out of attempts. Request a new code.',rate:'Too many requests. Try again shortly.',key:'GoSMS API key',keySet:'Key saved',noKey:'No key saved',save:'Save key',enabled:'On',disabled:'Off',toggleOn:'Enable',toggleOff:'Disable',saved:'Saved.',badKey:'GoSMS rejected the key. Check the key.',needKey:'Save the GoSMS key first.',description:'For new craftsman and restaurant registrations. Sign-in is unchanged. Turning this off also stops SMS recovery.'},
 };
 export function registrationSmsError(lang: Language, error: unknown): string | undefined {
   const c = copy[lang], code = (error as {code?:string})?.code;
@@ -19,6 +19,7 @@ export function registrationSmsError(lang: Language, error: unknown): string | u
     case 'REGISTRATION_SMS_RATE_LIMIT': return c.rate;
     case 'REGISTRATION_SMS_DISABLED':
     case 'REGISTRATION_SMS_CANNOT_SEND':
+    case 'REGISTRATION_SMS_LOW_BALANCE':
     case 'REGISTRATION_SMS_UNAVAILABLE': return c.unavailable;
     case 'REGISTRATION_SMS_INVALID_KEY':
     case 'REGISTRATION_SMS_INVALID_SETTINGS': return c.badKey;
@@ -57,14 +58,27 @@ export function useRegistrationSms(phone: string) {
 
 const button = 'rounded-xl border border-slate-600 px-3 py-2 font-semibold text-slate-100 disabled:opacity-50';
 const input = 'min-w-0 w-full rounded-xl border border-slate-600 bg-slate-950 px-3 py-2 text-slate-100';
+export function useSmsResendTimer(){
+  const [until,setUntil]=useState(0),[clock,setClock]=useState(Date.now);
+  useEffect(()=>{
+    if(!until)return;
+    const tick=()=>setClock(Date.now());
+    const timer=setInterval(tick,1000);tick();
+    return ()=>clearInterval(timer);
+  },[until]);
+  const seconds=Math.max(0,Math.ceil((until-clock)/1000));
+  const label=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+  return {seconds,label,start:(value=600)=>{const now=Date.now();setClock(now);setUntil(now+value*1000);}};
+}
 export function RegistrationSmsControl({lang,phone,purpose,proof,onProof,disabled}: {
   lang:Language;phone:string;purpose:'craftsman'|'restaurant';proof?:string;onProof:(proof:string)=>void;disabled?:boolean;
 }) {
   const c=copy[lang], [challenge,setChallenge]=useState(''), [code,setCode]=useState('');
   const [error,setError]=useState(''), [busy,setBusy]=useState(false);
   const lock=useRef(false);
+  const resend=useSmsResendTimer();
   async function act(verify: boolean) {
-    if (lock.current || disabled) return;
+    if (lock.current || disabled || (!verify&&resend.seconds>0)) return;
     lock.current=true;setBusy(true);setError('');
     try {
       if (verify) {
@@ -72,17 +86,20 @@ export function RegistrationSmsControl({lang,phone,purpose,proof,onProof,disable
         setChallenge('');setCode('');onProof(r.proof);
       } else {
         const r=await sendJson<{challengeId:string}>('/auth/registration-sms/send',{phone,purpose});
-        setChallenge(r.challengeId);setCode('');
+        setChallenge(r.challengeId);setCode('');resend.start();
       }
     } catch (err) {
       if ((err as {code?:string})?.code==='REGISTRATION_SMS_EXPIRED') {setChallenge('');setCode('');}
+      const seconds=(err as {data?:{retryAfterSeconds?:number}})?.data?.retryAfterSeconds;
+      if(!verify&&typeof seconds==='number'&&Number.isFinite(seconds)&&seconds>0)resend.start(seconds);
       setError(registrationSmsError(lang,err) ?? c.unavailable);
     } finally { lock.current=false;setBusy(false); }
   }
   return <section aria-label={registrationSmsTitle[lang]} className="min-w-0 space-y-2 rounded-xl border border-slate-700 p-3">
     {proof ? <p className="text-emerald-300" role="status">{c.verified}</p> : <>
       <p>{c.required}</p>
-      <button type="button" className={button} disabled={busy||disabled} onClick={()=>void act(false)}>{challenge?c.resend:c.send}</button>
+      <button type="button" className={button} disabled={busy||disabled||resend.seconds>0} onClick={()=>void act(false)}>{challenge?c.resend:c.send}</button>
+      {resend.seconds>0&&<p>{{ka:'ხელახლა გაგზავნამდე',ru:'Повторная отправка через',en:'Resend in'}[lang]} {resend.label}</p>}
       {challenge&&<div className="space-y-2">
         <label className="block">{c.code}<input className={input} inputMode="numeric" autoComplete="one-time-code" value={code}
           onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,6))} maxLength={6} disabled={busy||disabled} /></label>
