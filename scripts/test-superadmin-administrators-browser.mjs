@@ -88,6 +88,11 @@ try {
     await back("document.getElementById('superadmin-administrators-toggle')?.getAttribute('aria-expanded')==='false'");
     await tap('#superadmin-adviser-toggle',mobile);
     assert.equal(await evaluate("document.getElementById('superadmin-adviser-panel').contains(document.getElementById('superadmin-agent-rules-toggle')) && document.getElementById('superadmin-adviser-panel').contains(document.getElementById('superadmin-ai-toggle'))"),true);
+    const jarvisMenu=await evaluate("(()=>{const ids=['superadmin-agent-rules-toggle','superadmin-ai-toggle'];const chat=document.getElementById('superadmin-agent-title');return {buttons:ids.map(id=>{const e=document.getElementById(id),r=e.getBoundingClientRect();return {text:e.textContent.trim(),visible:e.getClientRects().length>0,top:r.top,bottom:r.bottom};}),height:innerHeight,chatTop:chat.getBoundingClientRect().top,otherVisible:[...document.querySelectorAll('.superadmin-dashboard button[data-cabinet-tab=true]')].filter(e=>e.getClientRects().length>0).map(e=>e.id)};})()");
+    assert.deepEqual(jarvisMenu.buttons.map(b=>b.text),['აგენტის წესები და დაშვების დონეები','აგენტის API და AI მოდელი']);
+    assert.ok(jarvisMenu.buttons.every(b=>b.visible&&b.top>=0&&b.bottom<=jarvisMenu.height&&b.bottom<jarvisMenu.chatTop),'Both settings buttons must appear immediately above the chat without scrolling: '+JSON.stringify(jarvisMenu));
+    assert.deepEqual(jarvisMenu.otherVisible,['superadmin-adviser-toggle','superadmin-agent-rules-toggle','superadmin-ai-toggle']);
+
     await tap('#superadmin-agent-rules-toggle',mobile);
     await back("document.getElementById('superadmin-adviser-toggle')?.getAttribute('aria-expanded')==='true' && document.getElementById('superadmin-agent-rules-toggle')?.getAttribute('aria-expanded')==='false'");
     await tap('#superadmin-ai-toggle',mobile);
