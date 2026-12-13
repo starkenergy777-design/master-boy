@@ -197,13 +197,15 @@ const pushText = {
   ru:{enable:'Включить пуш-уведомления',disable:'Выключить пуш-уведомления',unread:'Новое сообщение',denied:'Разрешите уведомления в настройках браузера или телефона.',error:'Не удалось изменить настройки уведомлений. Повторите попытку.'},
   en:{enable:'Enable push notifications',disable:'Disable push notifications',unread:'New message',denied:'Allow notifications in your browser or phone settings.',error:'Could not change notification settings. Try again.'},
 };
-export function StaffGroupChat({ lang }: { lang: Language }) {
+export function StaffGroupChat({ lang, onOpen }: { lang: Language; onOpen?: () => void }) {
   useStaffCabinetPresence();
   const [openedFromPush] = useState(staffChatOpenedFromPush);
   const [open, setOpen, , tracked] = usePhoneView('staff-shared-chat',openedFromPush,{dismissValue:false});
   usePhoneDismiss(openedFromPush && open && !tracked, () => setOpen(false));
   const latestSetOpen=useRef(setOpen);
   latestSetOpen.current=setOpen;
+  const latestOnOpen=useRef(onOpen);
+  latestOnOpen.current=onOpen;
   const [unread,setUnread]=useState(false);
   const [enabled,setEnabled]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -216,6 +218,7 @@ export function StaffGroupChat({ lang }: { lang: Language }) {
     void readStaffPushThrough(id).then(result=>{if(request===seenRequest.current)updateUnread(result.unread===true);}).catch(()=>{});
   };
   useEffect(()=>{
+    if(open)latestOnOpen.current?.();
     if(staffChatOpenedFromPush())clearStaffChatLink();
     if(supported)void currentStaffPush().then(setEnabled).catch(()=>{});
     let live=true,inFlight=false;
@@ -229,7 +232,7 @@ export function StaffGroupChat({ lang }: { lang: Language }) {
       }catch{/* a transient push error does not interrupt chat */}
       finally{inFlight=false;}
     };
-    const openChat=()=>{latestSetOpen.current(true);clearStaffChatLink();};
+    const openChat=()=>{latestOnOpen.current?.();latestSetOpen.current(true);clearStaffChatLink();};
     const signal=(event:MessageEvent)=>{
       if(event.data?.type==='masterboy-open-staff-chat')openChat();
       if(event.data?.type==='masterboy-staff-chat-unread')void refresh();
