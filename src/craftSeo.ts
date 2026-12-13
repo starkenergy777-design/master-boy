@@ -1,4 +1,4 @@
-import type { Language } from './types.js';
+import type { Language, CraftsmanPublic } from './types.js';
 
 // Existing Georgian URLs stay canonical; translated directory pages use stable prefixes.
 export function localizedCraftPath(path: string, lang: Language): string {
@@ -9,6 +9,8 @@ export function localizedCraftPath(path: string, lang: Language): string {
 export const craftSeoLanguages = ['ka', 'ru', 'en'] as const;
 export const craftSeoCopy = {
   "ka": {
+    "citiesTitle": "ხელოსნები ქალაქების მიხედვით",
+    "top15Hint": "ქალაქის გვერდზე ნახავთ ამ კატეგორიის მოქმედ TOP 15 ხელოსნებსა და სხვა აქტიურ პროფილებს. TOP 15-ის შემადგენლობა მიმდინარე წევრობების მიხედვით განახლდება.",
     "brand": "მასტერ ბოი",
     "find": "მოძებნეთ ხელოსანი ქალაქისა და პროფესიის მიხედვით საქართველოში.",
     "choose": "აირჩიეთ ქალაქი და შეამოწმეთ ხელმისაწვდომი ხელოსნები. შედეგები აქტიური პროფილების მიხედვით განახლდება.",
@@ -21,6 +23,8 @@ export const craftSeoCopy = {
     "missing": "გვერდი ვერ მოიძებნა"
   },
   "ru": {
+    "citiesTitle": "Мастера по городам",
+    "top15Hint": "На странице города доступны действующие мастера TOP 15 этой категории и другие активные профили. Состав TOP 15 обновляется по текущим размещениям.",
     "brand": "Master Boy",
     "find": "Найдите мастера в Грузии по городу и профессии.",
     "choose": "Выберите город и проверьте доступных мастеров. Список обновляется по активным профилям.",
@@ -33,6 +37,8 @@ export const craftSeoCopy = {
     "missing": "Страница не найдена"
   },
   "en": {
+    "citiesTitle": "Tradespeople by city",
+    "top15Hint": "Each city page shows current TOP 15 tradespeople in this category and other active profiles. TOP 15 availability reflects current memberships.",
     "brand": "Master Boy",
     "find": "Find a tradesperson in Georgia by city and profession.",
     "choose": "Choose a city and check available tradespeople. Results reflect currently active profiles.",
@@ -45,3 +51,14 @@ export const craftSeoCopy = {
     "missing": "Page not found"
   }
 };
+
+// Derive crawlable city links only from the same public results shown to visitors.
+export function craftSeoCities(profiles: Pick<CraftsmanPublic, 'cityId' | 'cityName' | 'isTop15'>[], lang: Language) {
+  const cities = new Map<string, { id: string; name: string; hasTop15: boolean }>();
+  for (const profile of profiles) {
+    const city = cities.get(profile.cityId);
+    if (city) city.hasTop15 ||= !!profile.isTop15;
+    else cities.set(profile.cityId, { id: profile.cityId, name: profile.cityName, hasTop15: !!profile.isTop15 });
+  }
+  return [...cities.values()].sort((a, b) => a.name.localeCompare(b.name, lang));
+}

@@ -5,7 +5,7 @@ import { db } from './db.js';
 import { professionSeo } from './professionSeo.js';
 import { getProfessionSeo } from './professionSeoLocales.js';
 import type { Language } from '../src/types.js';
-import { localizedCraftPath, craftSeoLanguages, craftSeoCopy } from '../src/craftSeo.js';
+import { localizedCraftPath, craftSeoLanguages, craftSeoCopy, craftSeoCities } from '../src/craftSeo.js';
 import { getPlatformInformation } from './platformInformation.js';
 import { informationFor, formatPublicPrice, platformTopicSummary, platformTermsGroup, restaurantInformationFor } from '../src/platformInformation.js';
 import { restaurantTop15Terms, RESTAURANT_TOP15_TERMS_VERSION } from './restaurants/terms.js';
@@ -120,7 +120,8 @@ export function seoRouter(templatePath: string) {
         return res.status(404).set('X-Robots-Tag', 'noindex').type('html').send(`<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>${copy.missing} | Master Boy</title><h1>${copy.missing}</h1><a href="/">Master Boy</a></html>`);
       }
       const professionInfo = profession && getProfessionSeo(profession.id, lang);
-      const title = profile ? `${profile.name} — ${profile.professionName}, ${profile.cityName} | ${copy.brand}` : isCategory ? `${selected[0].professionName} — ${selected[0].cityName} | ${copy.brand}` : profession && professionInfo ? `${profession.name[lang]} — ${professionInfo.also} | ${copy.brand}` : 'Master Boy | მასტერ ბოი — მოძებნე ხელოსანი საქართველოში';
+      const top15Label = (profile ? profile.isTop15 : selected.some(c => c.isTop15)) ? ' — TOP 15' : '';
+      const title = profile ? `${profile.name} — ${profile.professionName}, ${profile.cityName}${top15Label} | ${copy.brand}` : isCategory ? `${selected[0].professionName} — ${selected[0].cityName}${top15Label} | ${copy.brand}` : profession && professionInfo ? `${profession.name[lang]}${top15Label} — ${professionInfo.also} | ${copy.brand}` : 'Master Boy | მასტერ ბოი — მოძებნე ხელოსანი საქართველოში';
       const description = profile ? `${profile.name}: ${profile.professionName}, ${profile.cityName}. ${profile.description || ''}`.slice(0, 300)
         : isCategory ? (lang === 'ka' ? `მოძებნეთ ხელოსანი მასტერ ბოიში რეგისტრაციის გარეშე. ქალაქი — ${selected[0].cityName}, პროფესია — ${selected[0].professionName}.` : `${selected[0].professionName} — ${selected[0].cityName}. ${copy.find}`)
         : professionInfo ? `${professionInfo.service} ${professionInfo.also}. ${copy.find}`
@@ -129,8 +130,10 @@ export function seoRouter(templatePath: string) {
       const canonical = origin + pathFor(basePath);
       const ordered = [...selected].sort((a, b) => Number(!!b.isTop15) - Number(!!a.isTop15));
       const links = (profile ? [profile] : ordered).map(c => `<li><a href="${pathFor(profilePath(c.id))}">${escapeHtml(c.name)} — ${escapeHtml(c.professionName)}, ${escapeHtml(c.cityName)}</a>${c.isTop15 ? ' <span>TOP 15</span>' : ''}</li>`).join('');
-      const professionContent = professionInfo ? `<p>${escapeHtml(professionInfo.service)}</p><p>${escapeHtml(professionInfo.ask)}</p><p>${escapeHtml(copy.synonyms)}: ${escapeHtml(professionInfo.also)}.</p><p>${escapeHtml(copy.choose)}</p>` : '';
-      const content = `<main style="max-width:512px;margin:auto;padding:24px"><a href="/">მასტერ ბოი — Master Boy</a><h1>${escapeHtml(profession?.name[lang] || title)}</h1>${professionContent || `<p>${escapeHtml(description)}</p>`}${profile?.phone ? `<p>${escapeHtml(profile.phone)}</p>` : ''}${profile?.primaryPhotoUrl ? `<img src="${escapeHtml(publicImage(profile.primaryPhotoUrl, origin))}" alt="${escapeHtml(profile.name)}" width="240" />` : ''}${links ? `<ul>${links}</ul>` : ''}${profession && !links ? `<p>${escapeHtml(copy.empty)}</p>` : ''}${!profile && !profession ? `<nav>${[...new Map(selected.map(c => [categoryPath(c.cityId,c.professionId),c])).entries()].map(([p,c]) => `<p><a href="${pathFor(p)}">${escapeHtml(c.professionName)} — ${escapeHtml(c.cityName)}</a></p>`).join('')}</nav>` : ''}</main>`;
+      const professionContent = professionInfo ? `<p>${escapeHtml(professionInfo.service)}</p><p>${escapeHtml(professionInfo.ask)}</p><p>${escapeHtml(copy.synonyms)}: ${escapeHtml(professionInfo.also)}.</p><p>${escapeHtml(copy.choose)}</p><p>${escapeHtml(copy.top15Hint)}</p>` : '';
+      const cityLinks = profession ? craftSeoCities(selected, lang) : [];
+      const cityNavigation = cityLinks.length ? `<nav aria-label="${escapeHtml(copy.citiesTitle)}"><h2>${escapeHtml(copy.citiesTitle)}</h2><ul>${cityLinks.map(city => `<li><a href="${pathFor(categoryPath(city.id, profession!.id))}">${escapeHtml(city.name)}${city.hasTop15 ? ' — TOP 15' : ''}</a></li>`).join('')}</ul></nav>` : '';
+      const content = `<main style="max-width:512px;margin:auto;padding:24px"><a href="/">მასტერ ბოი — Master Boy</a><h1>${escapeHtml(profession?.name[lang] || title)}</h1>${professionContent || `<p>${escapeHtml(description)}</p>`}${profile?.phone ? `<p>${escapeHtml(profile.phone)}</p>` : ''}${profile?.primaryPhotoUrl ? `<img src="${escapeHtml(publicImage(profile.primaryPhotoUrl, origin))}" alt="${escapeHtml(profile.name)}" width="240" />` : ''}${cityNavigation}${links ? `<ul>${links}</ul>` : ''}${profession && !links ? `<p>${escapeHtml(copy.empty)}</p>` : ''}${!profile && !profession ? `<nav>${[...new Map(selected.map(c => [categoryPath(c.cityId,c.professionId),c])).entries()].map(([p,c]) => `<p><a href="${pathFor(p)}">${escapeHtml(c.professionName)} — ${escapeHtml(c.cityName)}</a></p>`).join('')}</nav>` : ''}</main>`;
       const bootstrap = { language: basePath === '/' ? undefined : lang, screen: profile ? 'detail' : isCategory || profession ? 'results' : 'main', title, description, craftsman: profile || null, cityId: req.params.city, professionId: req.params.profession };
       const website = { '@type': 'WebSite', '@id': `${origin}/#website`, name: 'Master Boy', alternateName: ['მასტერ ბოი', 'MASTER_BOY'], url: `${origin}/`, inLanguage: 'ka' };
       const graph: unknown[] = [website, {
