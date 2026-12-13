@@ -203,7 +203,8 @@ export function StaffGroupChat({ lang, onOpen, cabinetView }: { lang: Language; 
   const [localOpen, setLocalOpen, , tracked] = usePhoneView('staff-shared-chat',openedFromPush,{dismissValue:false});
   const open=cabinetView?.open ?? localOpen;
   const setOpen=cabinetView?.setOpen ?? setLocalOpen;
-  usePhoneDismiss(openedFromPush && open && !tracked, () => setOpen(false));
+  // The controlled superadmin view already records its own native Back step.
+  usePhoneDismiss(!cabinetView && openedFromPush && open && !tracked, () => setOpen(false));
   const latestSetOpen=useRef(setOpen);
   latestSetOpen.current=setOpen;
   const latestOnOpen=useRef(onOpen);
