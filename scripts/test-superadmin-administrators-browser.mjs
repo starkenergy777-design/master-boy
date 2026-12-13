@@ -52,7 +52,7 @@ try {
   assert.deepEqual(await visibleButtons(),[]);
   await tap('#superadmin-administrators-toggle',mobile);
   await wait("document.getElementById('superadmin-administrators-toggle').getAttribute('aria-expanded')==='true'");
-  assert.deepEqual(await visibleButtons(),['ადმინისტრატორების საერთო ჩატი','ადმინისტრატორების მართვა']);
+  assert.deepEqual(await visibleButtons(),['ადმინისტრატორების ჩატი','ადმინისტრატორების მართვა']);
   await tap('#superadmin-admins-toggle',mobile);
   await wait("document.getElementById('superadmin-admins-toggle').getAttribute('aria-expanded')==='true'");
   assert.ok((await visibleButtons()).includes('ადმინისტრატორის შექმნა'));
