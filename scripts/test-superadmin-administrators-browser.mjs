@@ -10,7 +10,7 @@ const entryId = path.resolve('.superadmin-ui-regression.tsx');
 const preview = await createServer({
   logLevel:'error', server:{host:'127.0.0.1',port:0},
   plugins:[{name:'isolated-superadmin-ui',
-    resolveId(id){if(id==='/__superadmin-ui.tsx')return entryId;},
+    resolveId(id){if(id==='/__superadmin-ui.tsx'||id===entryId)return entryId;},
     load(id){if(id===entryId)return entry;},
     configureServer(server){server.middlewares.use('/__superadmin-ui',async(req,res,next)=>{if(req.url!=='/' && req.url!=='')return next();
       res.setHeader('Content-Type','text/html');
@@ -72,5 +72,5 @@ try {
 } finally {
  ws?.close();chrome.kill();await preview.close();
  await new Promise(resolve=>chrome.exitCode!==null||chrome.signalCode!==null?resolve():chrome.once('exit',resolve));
- await fs.rm(profile,{recursive:true,force:true});
+ await fs.rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});
 }
