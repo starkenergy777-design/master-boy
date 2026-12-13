@@ -24,6 +24,8 @@ try {
   const html = await home.text();
   assert.equal(home.status, 200);
   assert.match(html, /google-site-verification/);
+  assert.match(html, /<title>Master Boy \| მასტერ ბოი — მოძებნე ხელოსანი საქართველოში<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/"/);
   assert.match(html, /id="mb-public-page"/);
   assert.match(html, /mb-initial-loader/);
   assert.match(html, /<script[^>]+src="\/assets\//);
@@ -167,7 +169,7 @@ try {
   const regular = addProfile('seo-regular');
   const top = addProfile('seo-top', { name: 'ოსტატი <script>alert(1)</script> $&', phoneVisible: true, photos: [{ id: 'seo-photo', craftsmanId: 'seo-top', url: '/icons/icon-192.jpg', displayOrder: 0, isPrimary: true, createdAt: now, updatedAt: now }] });
   db.top15Memberships.set('seo-membership', { id: 'seo-membership', craftsmanId: top.id, cityId: top.cityId, cityName: 'თბილისი', professionId: top.professionId, professionName: 'სანტექნიკოსი', startsAt: now, expiresAt: future, status: 'ACTIVE' });
-  addProfile('seo-blocked', { status: 'BLOCKED' });
+  addProfile('seo-blocked', { status: 'BLOCKED', cityId: 'city-batumi' });
   addProfile('seo-draft', { status: 'UNPAID_DRAFT' });
   const expired = addProfile('seo-expired');
   db.craftsmanListings.get(expired.id)!.expiresAt = past;
@@ -204,7 +206,18 @@ try {
   assert.match(professionHtml, /\/xelosani\/seo-top/);
   for (const lang of craftSeoLanguages) {
     const profilePath = localizedCraftPath(`/xelosani/${top.id}`, lang);
-    const translated = await (await get(profilePath)).text();
+    const translatedResponse = await get(profilePath);
+    assert.equal(translatedResponse.status, 200);
+    const translated = await translatedResponse.text();
+    assert.ok(updatedSitemap.includes(`<loc>https://master-boy.onrender.com${profilePath}</loc>`));
+    assert.match(translated, /<title>[^<]* — TOP 15 \|/);
+    const directory = await (await get(localizedCraftPath('/profesiebi/prof-plumber', lang))).text();
+    const cityNavigation = directory.match(/<nav aria-label="[^"]+"><h2>[^<]+<\/h2><ul>([\s\S]*?)<\/ul><\/nav>/)![1];
+    const cityPath = localizedCraftPath('/xelosnebi/city-tbilisi/prof-plumber', lang);
+    assert.ok(cityNavigation.includes(`href="${cityPath}"`));
+    assert.match(cityNavigation, / — TOP 15<\/a>/);
+    assert.equal((cityNavigation.match(/<li>/g) || []).length, 1);
+    assert.doesNotMatch(cityNavigation, /city-batumi/);
     assert.ok(translated.includes(`href="https://master-boy.onrender.com${profilePath}"`));
     assert.match(translated, /&lt;script&gt;alert\(1\)&lt;\/script&gt; \$&amp;/);
     assert.doesNotMatch(translated, /<script>alert\(1\)/);
@@ -223,6 +236,10 @@ try {
   db.top15Memberships.get('seo-membership')!.expiresAt = past;
   const expiredTopHtml = await (await get(`/xelosani/${top.id}`)).text();
   assert.doesNotMatch(expiredTopHtml, /<span>TOP 15<\/span>/);
+  assert.doesNotMatch(expiredTopHtml, /<title>[^<]* — TOP 15/);
+  const expiredDirectory = await (await get('/profesiebi/prof-plumber')).text();
+  assert.match(expiredDirectory, /href="\/xelosnebi\/city-tbilisi\/prof-plumber"/);
+  assert.doesNotMatch(expiredDirectory, / — TOP 15<\/a>|<title>[^<]* — TOP 15/);
   assert.match(await (await get('/sitemap.xml')).text(), /\/xelosani\/seo-top<\/loc>/);
   console.log('SEO HTTP checks passed: home discovery, metadata, structured data, public TOP 15 profiles, membership expiry, privacy, sitemap, bootstrap, assets, verification, financial terms, 28 professions in three languages, reciprocal hreflang, translated canonical URLs, 404, escaping.');
 } finally { listener.close(); }

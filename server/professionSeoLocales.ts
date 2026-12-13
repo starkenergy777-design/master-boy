@@ -6,81 +6,81 @@ type Copy = { also: string; service: string; ask: string };
 const localized: Record<string, { ru: [string, string]; en: [string, string] }> = {
   "prof-plumber": {
     "ru": [
-      "Сантехник, сантехника, ремонт водопровода",
+      "Сантехник, сантехника, ремонт труб и смесителей",
       "Монтаж и ремонт водопроводных труб, смесителей, раковин и сантехники."
     ],
     "en": [
-      "Plumber, plumbing, water pipe repair",
+      "Plumber, plumbing services, water pipe and tap repair",
       "Installation and repair of water pipes, taps, sinks and bathroom plumbing."
     ]
   },
   "prof-electrician": {
     "ru": [
-      "Электрик, электромонтаж, ремонт проводки",
+      "Электрик, электромонтаж, ремонт проводки и розеток",
       "Монтаж и ремонт проводки, розеток, освещения и подключений электроприборов."
     ],
     "en": [
-      "Electrician, electrical installation, wiring repair",
+      "Electrician, electrical services, wiring and socket repair",
       "Installation and repair of wiring, sockets, lighting and electrical appliance connections."
     ]
   },
   "prof-ac": {
     "ru": [
-      "Мастер кондиционеров, установка и чистка кондиционера",
+      "Мастер кондиционеров, установка, чистка и ремонт кондиционера",
       "Установка, чистка и диагностика неисправностей кондиционеров."
     ],
     "en": [
-      "AC technician, air conditioning installation and repair",
+      "AC technician, air conditioning installation, cleaning and repair",
       "Air conditioner installation, cleaning and fault diagnosis."
     ]
   },
   "prof-carpenter": {
     "ru": [
-      "Плотник, мебельщик, сборка мебели",
+      "Плотник, мебельщик, сборка и ремонт мебели",
       "Сборка и ремонт мебели, изготовление и ремонт деревянных изделий."
     ],
     "en": [
-      "Carpenter, furniture assembly and repair",
+      "Carpenter, furniture fitter, furniture assembly and repair",
       "Furniture assembly and repair, and work on wooden fittings."
     ]
   },
   "prof-painter": {
     "ru": [
-      "Маляр, покраска стен, малярные работы",
+      "Маляр, малярные работы, покраска стен и потолков",
       "Подготовка и покраска стен, потолков и других согласованных поверхностей."
     ],
     "en": [
-      "Painter, decorator, wall painting",
+      "Painter, decorator, interior painting, wall and ceiling painting",
       "Preparation and painting of walls, ceilings and other agreed surfaces."
     ]
   },
   "prof-tiler": {
     "ru": [
-      "Плиточник, укладка кафеля и плитки",
+      "Плиточник, укладка кафеля, облицовка стен и пола плиткой",
       "Укладка и ремонт плитки на стенах, полах и в ванных комнатах."
     ],
     "en": [
-      "Tiler, tile installation, wall and floor tiling",
+      "Tiler, tile installer, wall and floor tiling",
       "Installation and repair of wall, floor and bathroom tiles."
     ]
   },
   "prof-locksmith": {
     "ru": [
-      "Слесарь по замкам, замочный мастер",
+      "Замочный мастер, слесарь по замкам, замена и ремонт замков",
       "Установка, замена и ремонт замков и их механизмов."
     ],
     "en": [
-      "Locksmith, lock installation and repair",
+      "Locksmith, lock replacement, lock installation and repair",
       "Installation, replacement and repair of locks and locking mechanisms."
     ]
   },
   "prof-heating": {
     "ru": [
-      "Мастер по котлам отопления, ремонт котла",
+      "Мастер по котлам отопления, диагностика и ремонт котла",
       "Установка, диагностика и ремонт отопительных котлов."
     ],
     "en": [
-      "Heating boiler technician, boiler repair",
+      "Heating boiler technician, boiler servicing and boiler repair",
       "Heating boiler installation, fault diagnosis and repair."
     ]
   },
@@ -90,73 +90,73 @@ const localized: Record<string, { ru: [string, string]; en: [string, string] }> 
       "Демонтаж согласованных поверхностей и подготовительные строительные работы."
     ],
     "en": [
-      "Demolition worker, hammer drill demolition",
+      "Demolition worker, demolition services, hammer drill demolition",
       "Demolition of agreed surfaces and preparatory building work."
     ]
   },
   "prof-waste-removal": {
     "ru": [
-      "Вывоз мусора, вывоз строительного мусора",
+      "Вывоз мусора, вывоз строительного мусора и отходов ремонта",
       "Сбор и перевозка строительных и других согласованных отходов."
     ],
     "en": [
-      "Waste removal, construction rubbish removal",
+      "Waste removal, rubbish removal, construction debris removal",
       "Collection and transport of construction waste and other agreed rubbish."
     ]
   },
   "prof-gas-water-heater": {
     "ru": [
-      "Мастер по газовым колонкам, ремонт колонки",
+      "Мастер по газовым колонкам, ремонт газового водонагревателя",
       "Диагностика и ремонт газовых водонагревателей специалистом соответствующей квалификации."
     ],
     "en": [
-      "Gas water heater technician, gas boiler servicing",
+      "Gas water heater technician, gas water heater repair and servicing",
       "Diagnosis and repair of gas water heaters by an appropriately qualified specialist."
     ]
   },
   "prof-sewer-cleaning": {
     "ru": [
-      "Прочистка канализации, устранение засоров",
+      "Канализация, прочистка канализации, устранение засоров, прочистка труб",
       "Прочистка засорившихся труб и диагностика проблем с отводом воды."
     ],
     "en": [
-      "Drain cleaning, sewer cleaning, blocked drain service",
+      "Drain cleaning, sewer cleaning, blocked drains, drain unblocking",
       "Cleaning blocked pipes and investigating drainage problems."
     ]
   },
   "prof-drywall": {
     "ru": [
-      "Мастер по гипсокартону, монтаж гипсокартона",
+      "Мастер по гипсокартону, монтаж перегородок и потолков",
       "Монтаж гипсокартонных перегородок, потолков и других согласованных конструкций."
     ],
     "en": [
-      "Drywall installer, plasterboard installation",
+      "Drywall installer, plasterboard installation, partitions and ceilings",
       "Installation of plasterboard partitions, ceilings and other agreed structures."
     ]
   },
   "prof-stretch-ceiling": {
     "ru": [
-      "Мастер по натяжным потолкам, монтаж потолка",
+      "Натяжные потолки, монтаж и установка натяжного потолка",
       "Замер и монтаж натяжных потолков с учётом расположения освещения."
     ],
     "en": [
-      "Stretch ceiling installer, ceiling installation",
+      "Stretch ceiling installer, stretch ceiling installation",
       "Measurement and installation of stretch ceilings with provision for lighting."
     ]
   },
   "prof-plasterer": {
     "ru": [
-      "Штукатур, штукатурка стен",
+      "Штукатур, штукатурные работы, штукатурка стен и потолков",
       "Подготовка и оштукатуривание стен и потолков перед отделкой."
     ],
     "en": [
-      "Plasterer, wall plastering, rendering",
+      "Plasterer, plastering services, wall and ceiling plastering",
       "Preparation and plastering of walls and ceilings before finishing."
     ]
   },
   "prof-masonry": {
     "ru": [
-      "Каменщик, кладка камня и блоков",
+      "Каменщик, строитель, кладка камня и строительных блоков",
       "Кладка камня и строительных блоков по проекту и согласованным условиям."
     ],
     "en": [
@@ -166,37 +166,37 @@ const localized: Record<string, { ru: [string, string]; en: [string, string] }> 
   },
   "prof-window-door": {
     "ru": [
-      "Мастер по дверям и окнам, установка и ремонт",
+      "Мастер по дверям и окнам, установка, регулировка и ремонт",
       "Установка, регулировка и ремонт дверей и окон."
     ],
     "en": [
-      "Door and window installer, window repair",
+      "Door and window installer, door fitting, window adjustment and repair",
       "Installation, adjustment and repair of doors and windows."
     ]
   },
   "prof-door-lock": {
     "ru": [
-      "Мастер по дверям и замкам, ремонт дверного замка",
+      "Мастер по дверям и замкам, регулировка дверей и ремонт замков",
       "Подгонка дверей, установка замков и ремонт дверных механизмов."
     ],
     "en": [
-      "Door and lock specialist, door lock repair",
+      "Door and lock specialist, door adjustment and lock repair",
       "Door fitting, lock installation and repair of door mechanisms."
     ]
   },
   "prof-cctv-alarm": {
     "ru": [
-      "Видеонаблюдение, установка камер и сигнализации",
+      "Видеонаблюдение, установка камер, охранная сигнализация",
       "Монтаж и проверка камер видеонаблюдения и охранной сигнализации."
     ],
     "en": [
-      "CCTV installer, security cameras, alarm technician",
+      "CCTV installer, security camera installation, alarm technician",
       "Installation and testing of CCTV cameras and alarm systems."
     ]
   },
   "prof-welder": {
     "ru": [
-      "Сварщик, электросварщик, сварочные работы",
+      "Сварщик, электросварщик, сварочные работы по металлу",
       "Сварка металлических деталей и конструкций в согласованных условиях."
     ],
     "en": [
@@ -210,23 +210,23 @@ const localized: Record<string, { ru: [string, string]; en: [string, string] }> 
       "Уборка жилых помещений и согласованных поверхностей после ремонта."
     ],
     "en": [
-      "House cleaning, home cleaner, post-renovation cleaning",
+      "House cleaning, home cleaner, cleaning services, post-renovation cleaning",
       "Cleaning homes and agreed surfaces after renovation work."
     ]
   },
   "prof-apartment-renovation": {
     "ru": [
-      "Полный ремонт квартиры, комплексный ремонт",
+      "Полный ремонт квартиры, комплексный ремонт, ремонтные работы",
       "Комплексные ремонтные работы в квартире по согласованному проекту."
     ],
     "en": [
-      "Apartment renovation, full refurbishment",
+      "Apartment renovation, complete refurbishment, home renovation",
       "Complete apartment renovation according to an agreed project."
     ]
   },
   "prof-house-construction": {
     "ru": [
-      "Строительство дома, строительная бригада",
+      "Строительство дома, строительная бригада, строительные работы",
       "Строительство дома по проекту, разрешениям и согласованному объёму работ."
     ],
     "en": [
@@ -236,21 +236,21 @@ const localized: Record<string, { ru: [string, string]; en: [string, string] }> 
   },
   "prof-stairwell-cleaning": {
     "ru": [
-      "Уборка подъездов, уборка лестничных клеток",
+      "Уборка подъездов, уборка лестниц и лестничных клеток",
       "Уборка лестниц, площадок и согласованных общих помещений."
     ],
     "en": [
-      "Stairwell cleaning, communal area cleaning",
+      "Stairwell cleaning, staircase cleaning, communal area cleaning",
       "Cleaning stairs, landings and agreed shared spaces."
     ]
   },
   "prof-day-labourer": {
     "ru": [
-      "Разнорабочий, подёнщик, рабочий на день",
+      "Разнорабочий, подёнщик, рабочий на день, подсобный рабочий",
       "Согласованные подсобные и физические работы с подённой оплатой."
     ],
     "en": [
-      "Day labourer, day laborer, general labourer",
+      "Day labourer, day laborer, general labourer, manual labour",
       "Agreed manual and general assistance work paid by the day."
     ]
   },
@@ -260,27 +260,27 @@ const localized: Record<string, { ru: [string, string]; en: [string, string] }> 
       "Облицовка полов и стен керамической и другой согласованной плиткой."
     ],
     "en": [
-      "Tile laying, tiling, tile installer",
+      "Tile laying, tiling, tile installation, floor and wall tiles",
       "Fitting ceramic and other agreed tiles to floors and walls."
     ]
   },
   "prof-painting": {
     "ru": [
-      "Маляр, покраска стен и потолков",
+      "Маляр, малярные работы, покраска стен и потолков",
       "Подготовка и окрашивание стен, потолков и других согласованных поверхностей."
     ],
     "en": [
-      "Painter, painting services, decorating",
+      "Painter, decorator, painting services, wall and ceiling painting",
       "Preparation and painting of walls, ceilings and other agreed surfaces."
     ]
   },
   "prof-thermal-insulation": {
     "ru": [
-      "Теплоизоляция, утепление фасада, утепление крыши",
+      "Теплоизоляция, утепление дома, фасада, крыши и стен",
       "Утепление стен, фасадов, крыш и полов."
     ],
     "en": [
-      "Thermal insulation, insulation installer, roof and wall insulation",
+      "Thermal insulation, home insulation, roof and wall insulation",
       "Thermal insulation for walls, façades, roofs and floors."
     ]
   }

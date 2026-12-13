@@ -8,7 +8,7 @@ import { Language, CraftsmanPublic, City, Profession } from '../types.js';
 import { api } from '../api.js';
 import { getProfessionDisplayNumber, ProfessionPicker } from '../components/ProfessionPicker.js';
 import { getProfessionSeo } from '../../server/professionSeoLocales.js';
-import { localizedCraftPath, craftSeoCopy, craftSeoLanguages } from '../craftSeo.js';
+import { localizedCraftPath, craftSeoCopy, craftSeoLanguages, craftSeoCities } from '../craftSeo.js';
 
 interface SearchResultsScreenProps {
   lang: Language;
@@ -44,6 +44,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
 
   const professionInfo = getProfessionSeo(professionId, lang);
   const seoCopy = craftSeoCopy[lang];
+  const seoCities = craftSeoCities(allCraftsmen.filter(c => c.professionId === professionId), lang);
   const hasBothFilters = !!(cityId && professionId);
 
   const fetchData = async (cId: string, pId: string) => {
@@ -196,6 +197,15 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
           <p className="mt-2">{seoCopy.synonyms}: {professionInfo.also}.</p>
           <p className="mt-2">{professionInfo.ask}</p>
           <p className="mt-2 text-xs text-slate-400">{seoCopy.choose}</p>
+          <p className="mt-2 text-xs text-slate-400">{seoCopy.top15Hint}</p>
+          {!loading && !searchError && seoCities.length > 0 && (
+            <nav aria-label={seoCopy.citiesTitle} className="mt-2">
+              <h2 className="font-semibold">{seoCopy.citiesTitle}</h2>
+              <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                {seoCities.map(city => <li key={city.id}><a className="underline" href={localizedCraftPath(`/xelosnebi/${encodeURIComponent(city.id)}/${encodeURIComponent(professionId)}`, lang)}>{city.name}{city.hasTop15 ? ' — TOP 15' : ''}</a></li>)}
+              </ul>
+            </nav>
+          )}
           <nav aria-label={seoCopy.languages} className="mt-2 flex gap-3">
             {craftSeoLanguages.map(language => <a key={language} lang={language} hrefLang={language} className="underline" href={localizedCraftPath(`/profesiebi/${encodeURIComponent(professionId)}`, language)}>{{ka:'ქართული',ru:'Русский',en:'English'}[language]}</a>)}
           </nav>
