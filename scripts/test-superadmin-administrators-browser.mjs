@@ -12,9 +12,9 @@ const preview = await createServer({
   plugins:[{name:'isolated-superadmin-ui',
     resolveId(id){if(id==='/__superadmin-ui.tsx'||id===entryId)return entryId;},
     load(id){if(id===entryId)return entry;},
-    configureServer(server){server.middlewares.use('/__superadmin-ui',async(req,res,next)=>{if(req.url!=='/' && req.url!=='')return next();
+    configureServer(server){server.middlewares.use('/__superadmin-ui',async(req,res,next)=>{if(!['/',''].includes((req.url||'').split('?')[0]))return next();
       res.setHeader('Content-Type','text/html');
-      res.end(await server.transformIndexHtml('/__superadmin-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script type="application/json" id="mb-public-page">{"screen":"superadmin"}</script><div id="root"></div><script type="module" src="/__superadmin-ui.tsx"></script></body></html>'));
+      res.end(await server.transformIndexHtml('/__superadmin-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script type="application/json" id="mb-public-page">{"screen":"superadmin"}</script><div id="root"></div><script type="module" src="/__superadmin-ui.tsx"></script></body></html>'.replace('{"screen":"superadmin"}',JSON.stringify({screen:req.url?.includes('start=main')?'main':'superadmin'}))));
     });}
   }]
 });
@@ -41,6 +41,7 @@ try {
   const rect=await evaluate("(()=>{const b=document.querySelector("+JSON.stringify(selector)+");if(!b)throw Error('Button missing');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
   if(mobile){await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[rect]});await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
   else{await cdp('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...rect});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...rect});}
+  await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
  };
  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');
  await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
@@ -70,6 +71,45 @@ try {
   await evaluate("window.dispatchEvent(new Event('masterboy-open-staff-chat'))");
   await wait("document.getElementById('superadmin-administrators-toggle').getAttribute('aria-expanded')==='true' && document.querySelector('button[aria-controls=\"staff-group-chat-panel\"]').getAttribute('aria-expanded')==='true'");
   console.log('PASS: administrator group touch/click, exactly two initial buttons, management, chat, collapse and push opening at '+width+'x'+height);
+  // Every nested cabinet view must consume exactly one native Back step.
+  if(mobile){
+    await tap('#superadmin-administrators-toggle',mobile);
+    await wait("document.getElementById('superadmin-administrators-toggle').getAttribute('aria-expanded')==='false'");
+    const back=async condition=>{await evaluate('history.back()');await wait(condition);assert.equal((await evaluate('location.origin')),origin);};
+    await tap('#superadmin-administrators-toggle',mobile);
+    await tap('#superadmin-admins-toggle',mobile);
+    await wait("document.getElementById('superadmin-admins-toggle').getAttribute('aria-expanded')==='true'");
+    await back("document.getElementById('superadmin-administrators-toggle')?.getAttribute('aria-expanded')==='true' && document.getElementById('superadmin-admins-toggle')?.getAttribute('aria-expanded')==='false'");
+    assert.equal((await visibleButtons()).length,2);
+    await back("document.getElementById('superadmin-administrators-toggle')?.getAttribute('aria-expanded')==='false'");
+    await tap('#superadmin-administrators-toggle',mobile);
+    await tap('button[aria-controls="staff-group-chat-panel"]',mobile);
+    await back("document.getElementById('superadmin-administrators-toggle')?.getAttribute('aria-expanded')==='true' && document.querySelector('button[aria-controls=\"staff-group-chat-panel\"]')?.getAttribute('aria-expanded')==='false'");
+    await back("document.getElementById('superadmin-administrators-toggle')?.getAttribute('aria-expanded')==='false'");
+    await tap('#superadmin-adviser-toggle',mobile);
+    assert.equal(await evaluate("document.getElementById('superadmin-adviser-panel').contains(document.getElementById('superadmin-agent-rules-toggle')) && document.getElementById('superadmin-adviser-panel').contains(document.getElementById('superadmin-ai-toggle'))"),true);
+    await tap('#superadmin-agent-rules-toggle',mobile);
+    await back("document.getElementById('superadmin-adviser-toggle')?.getAttribute('aria-expanded')==='true' && document.getElementById('superadmin-agent-rules-toggle')?.getAttribute('aria-expanded')==='false'");
+    await tap('#superadmin-ai-toggle',mobile);
+    await back("document.getElementById('superadmin-adviser-toggle')?.getAttribute('aria-expanded')==='true' && document.getElementById('superadmin-ai-toggle')?.getAttribute('aria-expanded')==='false'");
+    await back("document.getElementById('superadmin-adviser-toggle')?.getAttribute('aria-expanded')==='false'");
+    await evaluate("(()=>{const b=[...document.querySelectorAll('.superadmin-dashboard button')].find(b=>b.textContent.trim()==='ხელოსნები');b.id='test-craftsmen-tools';})()");
+    await tap('#test-craftsmen-tools',mobile);
+    await wait("document.querySelector('.admin-console-tabs')");
+    assert.equal(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].every(b=>b.getBoundingClientRect().height>=44 && parseFloat(getComputedStyle(b).fontSize)>=14)"),true);
+    await back("document.getElementById('superadmin-administrators-toggle')");
+    await cdp('Page.navigate',{url:origin+'/__superadmin-ui?start=main'});
+    await wait("document.querySelector('.mb-home-logout')");
+    await tap('.mb-mobile-menu-button',mobile);
+    await tap('.mb-home-account-trigger',mobile);
+    await wait("document.getElementById('superadmin-administrators-toggle')");
+    await tap('#superadmin-administrators-toggle',mobile);
+    await back("document.getElementById('superadmin-administrators-toggle')?.getAttribute('aria-expanded')==='false'");
+    await back("document.querySelector('.mb-home-logout')");
+    assert.equal(await evaluate("localStorage.getItem('mb_browser_session')"),'1','Back never signs out the staff account');
+    console.log('PASS: native Back restores group, cabinet and homepage one step at a time; Jarvis nesting and enlarged Craftsmen tabs at '+width+'x'+height);
+  }
+
  }
 } finally {
  ws?.close();chrome.kill();await preview.close();

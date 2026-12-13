@@ -682,7 +682,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           data-cabinet-tab="true"
           aria-pressed={activeTab === 'analytics'}
           onClick={() => setActiveTab('analytics')}
-          className={`flex-1 py-1.5 rounded-xl transition-all ${
+          className={`min-h-11 flex-1 px-3 py-2.5 text-sm rounded-xl transition-all ${
             activeTab === 'analytics' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'
           }`}
         >
@@ -693,7 +693,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           data-cabinet-tab="true"
           aria-pressed={activeTab === 'craftsmen'}
           onClick={() => setActiveTab('craftsmen')}
-          className={`flex-1 py-1.5 rounded-xl transition-all ${
+          className={`min-h-11 flex-1 px-3 py-2.5 text-sm rounded-xl transition-all ${
             activeTab === 'craftsmen' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'
           }`}
         >
@@ -704,7 +704,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           data-cabinet-tab="true"
           aria-pressed={activeTab === 'prices'}
           onClick={() => setActiveTab('prices')}
-          className={`flex-1 py-1.5 rounded-xl transition-all ${
+          className={`min-h-11 flex-1 px-3 py-2.5 text-sm rounded-xl transition-all ${
             activeTab === 'prices' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'
           }`}
         >
@@ -715,7 +715,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           data-cabinet-tab="true"
           aria-pressed={activeTab === 'top15'}
           onClick={() => setActiveTab('top15')}
-          className={`flex-1 py-1.5 rounded-xl transition-all ${
+          className={`min-h-11 flex-1 px-3 py-2.5 text-sm rounded-xl transition-all ${
             activeTab === 'top15' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'
           }`}
         >
@@ -726,7 +726,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           data-cabinet-tab="true"
           aria-pressed={activeTab === 'reports'}
           onClick={() => setActiveTab('reports')}
-          className={`flex-1 py-1.5 rounded-xl transition-all ${
+          className={`min-h-11 flex-1 px-3 py-2.5 text-sm rounded-xl transition-all ${
             activeTab === 'reports' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'
           }`}
         >

@@ -181,8 +181,8 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   const panelCopy = cabinetPanelCopy[lang];
   const [openPanel,setOpenPanel] = usePhoneView<string|null>('superadmin-panel',null,{closeAtInitial:true});
   const togglePanel = (id:string) => setOpenPanel(current=>current===id ? null : id);
-  const [administratorsOpen,setAdministratorsOpen] = useState(false);
-  const administratorsExpanded = administratorsOpen || openPanel==='admins';
+  const administratorsExpanded = openPanel==='administrators' || openPanel==='admins' || openPanel==='staff-chat';
+  const adviserExpanded = openPanel==='adviser' || openPanel==='ai' || openPanel==='agent-rules';
   const adminCopy = ({
     ka: {
       remove: 'ადმინისტრატორის წაშლა', confirmRemove: 'გაუუქმდეს ადმინისტრატორის წვდომა ამ ნომერს?', removed: 'ადმინისტრატორი წაიშალა.', removeError: 'წაშლა ვერ მოხერხდა.',
@@ -249,7 +249,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       required: 'არჩეული პროვაიდერის API გასაღები ჯერ უნდა დაამატო.',
       invalid: 'გასაღები უარყოფილია. გადაამოწმე მისი სისწორე და შერჩეულ მოდელზე წვდომა.',
       saveFailed: 'AI პარამეტრები ვერ შეინახა. გადაამოწმე მონაცემთა ბაზის განახლება.',
-      adminTools: 'ადმინისტრირების ინსტრუმენტები',
+      adminTools: 'ხელოსნები',
       note: 'ორივე მხარდაჭერილი AI პროვაიდერი გამოდგება ხელოსნების მხარდაჭერის ჩატისა და მოთხოვნისამებრ ანგარიშების მოსამზადებლად.',
       processing: 'მხარდაჭერის შეტყობინებები დასამუშავებლად არჩეულ AI პროვაიდერს ეგზავნება.',
       billing: 'OpenAI API-ის გამოყენების საფასური ChatGPT-ის გამოწერისგან ცალკეა.'
@@ -271,7 +271,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       required: 'Сначала добавьте API-ключ выбранного провайдера.',
       invalid: 'Ключ отклонён. Проверьте его и доступ к выбранной модели.',
       saveFailed: 'Не удалось сохранить настройки ИИ. Проверьте обновление базы данных.',
-      adminTools: 'Инструменты администрирования',
+      adminTools: 'Мастера',
       note: 'Оба поддерживаемых провайдера ИИ подходят для чата поддержки мастеров и подготовки отчётов по запросу.',
       processing: 'Сообщения поддержки отправляются выбранному провайдеру ИИ для обработки.',
       billing: 'Использование OpenAI API оплачивается отдельно от подписки ChatGPT.'
@@ -293,7 +293,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       required: 'Add an API key for the selected provider first.',
       invalid: 'The API key was rejected. Check that it is valid and has access to the selected model.',
       saveFailed: 'AI settings could not be saved. Check the database migration and try again.',
-      adminTools: 'Administration tools',
+      adminTools: 'Craftsmen',
       note: 'Both supported AI providers can power craftsman support chat and prepare reports when requested. Choose the option you prefer.',
       processing: 'Support messages are sent to the selected AI provider for processing.',
       billing: 'OpenAI API usage is billed separately from a ChatGPT subscription.'
@@ -303,7 +303,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
     active: 'Selected', ready: 'Key configured', missing: 'Key not set', provider: 'AI provider', chooseProvider: 'Choose an AI provider first.',
     key: 'API key', placeholder: 'Paste the key; this field clears after saving', save: 'Verify and save',
     saved: 'AI provider verified and settings saved securely in Supabase.', required: 'Add an API key for the selected provider first.',
-    adminTools: 'Administration tools', note: 'Both supported AI providers are available.',
+    adminTools: 'Craftsmen', note: 'Both supported AI providers are available.',
     billing: 'OpenAI API usage is billed separately from a ChatGPT subscription.',
     processing: 'Support messages are sent to the selected AI provider for processing.',
   };
@@ -881,10 +881,13 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       <div hidden={administratorsExpanded} style={{display:administratorsExpanded ? 'none' : 'contents'}}>
         <SuperAdminLiveSessions lang={lang} />
       </div>
-      <CabinetPanel lang={lang} id="administrators" title={adminCopy.admins} icon={<ShieldAlert className="h-5 w-5" />} open={administratorsOpen || openPanel==='admins'} onToggle={()=>{setAdministratorsOpen(!(administratorsOpen || openPanel==='admins')); if(openPanel==='admins') togglePanel('admins');}}>
+      <CabinetPanel lang={lang} id="administrators" title={adminCopy.admins} icon={<ShieldAlert className="h-5 w-5" />} open={administratorsExpanded} onToggle={()=>setOpenPanel(administratorsExpanded ? null : 'administrators')}>
         <div className="min-w-0 space-y-3">
-          <StaffGroupChat lang={lang} onOpen={()=>setAdministratorsOpen(true)} />
-      <CabinetPanel lang={lang} id="admins" title={adminCopy.title} icon={<ShieldAlert className="h-5 w-5" />} open={openPanel==='admins'} onToggle={()=>togglePanel('admins')}>
+          <StaffGroupChat lang={lang} cabinetView={{
+            open:openPanel==='staff-chat',
+            setOpen:update=>setOpenPanel(current=>(typeof update==='function' ? update(current==='staff-chat') : update) ? 'staff-chat' : 'administrators'),
+          }} />
+      <CabinetPanel lang={lang} id="admins" title={adminCopy.title} icon={<ShieldAlert className="h-5 w-5" />} open={openPanel==='admins'} onToggle={()=>setOpenPanel(openPanel==='admins' ? 'administrators' : 'admins')}>
       <section className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
         <div className="flex flex-col gap-3 @min-[640px]/superadmin:flex-row @min-[640px]/superadmin:items-center @min-[640px]/superadmin:justify-between">
           <div>
@@ -1005,7 +1008,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       </CabinetPanel>
       <div hidden={administratorsExpanded} style={{display:administratorsExpanded ? 'none' : 'contents'}}>
       {/* Superadmin accountant/adviser: analysis preferences and chat */}
-      <CabinetPanel lang={lang} id="adviser" title={lang==='ka'?'ჯარვის AI ასისტენტი':agentPanelTitles[lang].chat} icon={<Cpu className="h-5 w-5" />} open={openPanel==='adviser'} onToggle={()=>togglePanel('adviser')}>
+      <CabinetPanel lang={lang} id="adviser" title={lang==='ka'?'ჯარვის AI ასისტენტი':agentPanelTitles[lang].chat} icon={<Cpu className="h-5 w-5" />} open={adviserExpanded} onToggle={()=>setOpenPanel(adviserExpanded ? null : 'adviser')}>
       <section className="superadmin-panel superadmin-panel-featured rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-5" aria-labelledby="superadmin-agent-title">
         <div className="superadmin-action-row flex items-start justify-between gap-3">
           <div>
@@ -1074,83 +1077,11 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           <p className="text-[10px] leading-relaxed text-slate-500">{superAdminAgentCopy[lang].privacy}</p>
         </div>
       </section>
+        <div className="min-w-0 space-y-3">
+      <CabinetPanel lang={lang} id="agent-rules" title={agentPanelTitles[lang].rules} icon={<ShieldAlert className="h-5 w-5" />} open={openPanel==='agent-rules'} onToggle={()=>setOpenPanel(openPanel==='agent-rules' ? 'adviser' : 'agent-rules')}>
+        <AgentRulesPanel lang={lang} open={openPanel==='agent-rules'} />
       </CabinetPanel>
-      <button type="button" onClick={onOpenAdminTools} style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold">
-        <Settings2 className="h-5 w-5" /><span className="min-w-0 flex-1 break-words">{aiCopy.adminTools}</span>
-      </button>
-
-      {errorMsg && (
-        <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 text-xs text-rose-300 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {successMsg && (
-        <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-xs text-emerald-300 flex items-center gap-2">
-          <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
-          <span>{successMsg}</span>
-        </div>
-      )}
-
-
-
-      <div className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
-      {/* 1. Configuration Lock (§3.5 & §3.6) */}
-      <CabinetPanel lang={lang} id="lock" title={t.lockStatus} icon={<Lock className="h-5 w-5" />} open={openPanel==='lock'} onToggle={()=>togglePanel('lock')}>
-      <div className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className={`p-2 rounded-xl border ${configLock.locked ? 'bg-amber-500/10 text-amber-400 border-amber-500/30' : 'bg-slate-800 text-slate-300 border-slate-700'}`}>
-              {configLock.locked ? <Lock className="w-5 h-5" /> : <Unlock className="w-5 h-5" />}
-            </div>
-            <div>
-              <h3 className="text-xs font-bold text-white">{t.lockStatus}</h3>
-              <p className="text-[10px] text-slate-400">
-                {configLock.locked ? `Locked until ${formatLocalizedDate(lang, configLock.lockedUntil)}` : 'Unlocked (Config edits allowed)'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {configLock.locked ? (
-          <div className="space-y-2 pt-2 border-t border-slate-800">
-            <p className="text-[11px] text-amber-300">
-              {lang === 'ka' ? 'ავტონომიური რეჟიმი ჩართულია. ჩატი და ანგარიშები იყენებს არჩეულ AI პროვაიდერს. პარამეტრების ცვლილება დაბლოკილია.' : lang === 'ru' ? 'Автономный режим включён. Чат и отчёты используют выбранный провайдер ИИ. Изменение настроек заблокировано.' : 'Autonomous mode is active. Chat and reports use the selected AI provider. Configuration edits are locked.'}
-            </p>
-            <div className="flex gap-2">
-              <input
-                type="password"
-                value={unlockCredential}
-                onChange={(e) => setUnlockCredential(e.target.value)}
-                placeholder="Emergency Unlock Credential"
-                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-500"
-              />
-              <button
-                onClick={handleUnlock}
-                className="bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold px-3 py-2 rounded-xl text-xs border border-slate-700 shrink-0"
-              >
-                Unlock
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            onClick={() => setShowLockConfirmModal(true)}
-            disabled={loading || !geminiStatus?.configured}
-            className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold py-2.5 rounded-xl text-xs shadow disabled:opacity-50"
-          >
-            {t.activateLock}
-          </button>
-        )}
-      </div>
-      </CabinetPanel>
-
-      {/* 2. AI provider setup: Gemini and OpenAI */}
-      <CabinetPanel lang={lang} id="registration-sms" title={registrationSmsTitle[lang]} icon={<Key className="h-5 w-5" />} open={openPanel==='registration-sms'} onToggle={()=>togglePanel('registration-sms')}>
-        {openPanel==='registration-sms'&&<RegistrationSmsAdmin lang={lang}/>}
-      </CabinetPanel>
-      <CabinetPanel lang={lang} id="ai" title={agentPanelTitles[lang].api} icon={<Cpu className="h-5 w-5" />} open={openPanel==='ai'} onToggle={()=>togglePanel('ai')}>
+      <CabinetPanel lang={lang} id="ai" title={agentPanelTitles[lang].api} icon={<Cpu className="h-5 w-5" />} open={openPanel==='ai'} onToggle={()=>setOpenPanel(openPanel==='ai' ? 'adviser' : 'ai')}>
       <div className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
         <div className="superadmin-action-row flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -1235,11 +1166,87 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         </form>
       </div>
       </CabinetPanel>
+        </div>
+      </CabinetPanel>
+      <button type="button" onClick={onOpenAdminTools} style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold">
+        <Settings2 className="h-5 w-5" /><span className="min-w-0 flex-1 break-words">{aiCopy.adminTools}</span>
+      </button>
+
+      {errorMsg && (
+        <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 text-xs text-rose-300 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {successMsg && (
+        <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-xs text-emerald-300 flex items-center gap-2">
+          <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+
+
+      <div className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
+      {/* 1. Configuration Lock (§3.5 & §3.6) */}
+      <CabinetPanel lang={lang} id="lock" title={t.lockStatus} icon={<Lock className="h-5 w-5" />} open={openPanel==='lock'} onToggle={()=>togglePanel('lock')}>
+      <div className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className={`p-2 rounded-xl border ${configLock.locked ? 'bg-amber-500/10 text-amber-400 border-amber-500/30' : 'bg-slate-800 text-slate-300 border-slate-700'}`}>
+              {configLock.locked ? <Lock className="w-5 h-5" /> : <Unlock className="w-5 h-5" />}
+            </div>
+            <div>
+              <h3 className="text-xs font-bold text-white">{t.lockStatus}</h3>
+              <p className="text-[10px] text-slate-400">
+                {configLock.locked ? `Locked until ${formatLocalizedDate(lang, configLock.lockedUntil)}` : 'Unlocked (Config edits allowed)'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {configLock.locked ? (
+          <div className="space-y-2 pt-2 border-t border-slate-800">
+            <p className="text-[11px] text-amber-300">
+              {lang === 'ka' ? 'ავტონომიური რეჟიმი ჩართულია. ჩატი და ანგარიშები იყენებს არჩეულ AI პროვაიდერს. პარამეტრების ცვლილება დაბლოკილია.' : lang === 'ru' ? 'Автономный режим включён. Чат и отчёты используют выбранный провайдер ИИ. Изменение настроек заблокировано.' : 'Autonomous mode is active. Chat and reports use the selected AI provider. Configuration edits are locked.'}
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={unlockCredential}
+                onChange={(e) => setUnlockCredential(e.target.value)}
+                placeholder="Emergency Unlock Credential"
+                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-500"
+              />
+              <button
+                onClick={handleUnlock}
+                className="bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold px-3 py-2 rounded-xl text-xs border border-slate-700 shrink-0"
+              >
+                Unlock
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            onClick={() => setShowLockConfirmModal(true)}
+            disabled={loading || !geminiStatus?.configured}
+            className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold py-2.5 rounded-xl text-xs shadow disabled:opacity-50"
+          >
+            {t.activateLock}
+          </button>
+        )}
+      </div>
+      </CabinetPanel>
+
+      {/* 2. AI provider setup: Gemini and OpenAI */}
+      <CabinetPanel lang={lang} id="registration-sms" title={registrationSmsTitle[lang]} icon={<Key className="h-5 w-5" />} open={openPanel==='registration-sms'} onToggle={()=>togglePanel('registration-sms')}>
+        {openPanel==='registration-sms'&&<RegistrationSmsAdmin lang={lang}/>}
+      </CabinetPanel>
+
       </div>
 
-      <CabinetPanel lang={lang} id="agent-rules" title={agentPanelTitles[lang].rules} icon={<ShieldAlert className="h-5 w-5" />} open={openPanel==='agent-rules'} onToggle={()=>togglePanel('agent-rules')}>
-        <AgentRulesPanel lang={lang} open={openPanel==='agent-rules'} />
-      </CabinetPanel>
+
 
       <div className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
       {/* 3. Recipient Account (§3.5) */}
