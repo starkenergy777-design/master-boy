@@ -197,15 +197,15 @@ const pushText = {
   ru:{enable:'Включить пуш-уведомления',disable:'Выключить пуш-уведомления',unread:'Новое сообщение',denied:'Разрешите уведомления в настройках браузера или телефона.',error:'Не удалось изменить настройки уведомлений. Повторите попытку.'},
   en:{enable:'Enable push notifications',disable:'Disable push notifications',unread:'New message',denied:'Allow notifications in your browser or phone settings.',error:'Could not change notification settings. Try again.'},
 };
-export function StaffGroupChat({ lang, cabinetView }: { lang: Language; cabinetView?: { open:boolean; title:string; setOpen:React.Dispatch<React.SetStateAction<boolean>> } }) {
+export function StaffGroupChat({ lang, onOpen }: { lang: Language; onOpen?: () => void }) {
   useStaffCabinetPresence();
   const [openedFromPush] = useState(staffChatOpenedFromPush);
-  const [localOpen, setLocalOpen, , tracked] = usePhoneView('staff-shared-chat',openedFromPush,{dismissValue:false});
-  const open=cabinetView?.open ?? localOpen;
-  const setOpen=cabinetView?.setOpen ?? setLocalOpen;
+  const [open, setOpen, , tracked] = usePhoneView('staff-shared-chat',openedFromPush,{dismissValue:false});
   usePhoneDismiss(openedFromPush && open && !tracked, () => setOpen(false));
   const latestSetOpen=useRef(setOpen);
   latestSetOpen.current=setOpen;
+  const latestOnOpen=useRef(onOpen);
+  latestOnOpen.current=onOpen;
   const [unread,setUnread]=useState(false);
   const [enabled,setEnabled]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -218,7 +218,7 @@ export function StaffGroupChat({ lang, cabinetView }: { lang: Language; cabinetV
     void readStaffPushThrough(id).then(result=>{if(request===seenRequest.current)updateUnread(result.unread===true);}).catch(()=>{});
   };
   useEffect(()=>{
-    if(openedFromPush && cabinetView)latestSetOpen.current(true);
+    if(open)latestOnOpen.current?.();
     if(staffChatOpenedFromPush())clearStaffChatLink();
     if(supported)void currentStaffPush().then(setEnabled).catch(()=>{});
     let live=true,inFlight=false;
@@ -232,7 +232,7 @@ export function StaffGroupChat({ lang, cabinetView }: { lang: Language; cabinetV
       }catch{/* a transient push error does not interrupt chat */}
       finally{inFlight=false;}
     };
-    const openChat=()=>{latestSetOpen.current(true);clearStaffChatLink();};
+    const openChat=()=>{latestOnOpen.current?.();latestSetOpen.current(true);clearStaffChatLink();};
     const signal=(event:MessageEvent)=>{
       if(event.data?.type==='masterboy-open-staff-chat')openChat();
       if(event.data?.type==='masterboy-staff-chat-unread')void refresh();
@@ -253,7 +253,7 @@ export function StaffGroupChat({ lang, cabinetView }: { lang: Language; cabinetV
   return <section className="min-w-0 rounded-2xl border border-emerald-400/30 bg-slate-900 text-slate-100">
     <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="staff-group-chat-panel" data-cabinet-tab="true" aria-pressed={open}
       className="flex min-h-16 w-full items-center gap-3 rounded-2xl px-5 py-4 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-emerald-300">
-      <MessageCircle aria-hidden="true" className="h-5 w-5 shrink-0" /><span className="min-w-0 flex-1 break-words">{cabinetView?.title ?? copy[lang].title}</span>
+      <MessageCircle aria-hidden="true" className="h-5 w-5 shrink-0" /><span className="min-w-0 flex-1 break-words">{copy[lang].title}</span>
       {unread&&<span role="img" aria-label={t.unread} className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600" />}
       <ChevronDown aria-hidden="true" className={`h-5 w-5 shrink-0 ${open ? 'rotate-180' : ''}`} />
     </button>

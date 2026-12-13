@@ -52,7 +52,8 @@ try {
   assert.deepEqual(await visibleButtons(),[]);
   await tap('#superadmin-administrators-toggle',mobile);
   await wait("document.getElementById('superadmin-administrators-toggle').getAttribute('aria-expanded')==='true'");
-  assert.deepEqual(await visibleButtons(),['ადმინისტრატორების ჩატი','ადმინისტრატორების მართვა']);
+  assert.deepEqual(await visibleButtons(),['ადმინისტრატორების საერთო ჩატი','ადმინისტრატორების მართვა']);
+  assert.equal(await evaluate("[...document.querySelectorAll('.superadmin-dashboard button')].filter(b=>b.getClientRects().length && getComputedStyle(b).visibility!=='hidden').length"),3,'Only the group toggle and two administrator buttons may be visible');
   await tap('#superadmin-admins-toggle',mobile);
   await wait("document.getElementById('superadmin-admins-toggle').getAttribute('aria-expanded')==='true'");
   assert.ok((await visibleButtons()).includes('ადმინისტრატორის შექმნა'));
@@ -65,6 +66,7 @@ try {
   await tap('#superadmin-administrators-toggle',mobile);
   await wait("document.getElementById('superadmin-administrators-toggle').getAttribute('aria-expanded')==='false'");
   assert.deepEqual(await visibleButtons(),[]);
+  assert.equal(await evaluate("document.getElementById('superadmin-adviser-toggle').getClientRects().length>0"),true,'Other cabinet sections return after leaving Administrators');
   await evaluate("window.dispatchEvent(new Event('masterboy-open-staff-chat'))");
   await wait("document.getElementById('superadmin-administrators-toggle').getAttribute('aria-expanded')==='true' && document.querySelector('button[aria-controls=\"staff-group-chat-panel\"]').getAttribute('aria-expanded')==='true'");
   console.log('PASS: administrator group touch/click, exactly two initial buttons, management, chat, collapse and push opening at '+width+'x'+height);
