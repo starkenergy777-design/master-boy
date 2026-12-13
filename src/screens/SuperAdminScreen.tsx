@@ -182,6 +182,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   const [openPanel,setOpenPanel] = usePhoneView<string|null>('superadmin-panel',null,{closeAtInitial:true});
   const togglePanel = (id:string) => setOpenPanel(current=>current===id ? null : id);
   const [administratorsOpen,setAdministratorsOpen] = useState(false);
+  const administratorsExpanded = administratorsOpen || openPanel==='admins';
   const adminCopy = ({
     ka: {
       remove: 'ადმინისტრატორის წაშლა', confirmRemove: 'გაუუქმდეს ადმინისტრატორის წვდომა ამ ნომერს?', removed: 'ადმინისტრატორი წაიშალა.', removeError: 'წაშლა ვერ მოხერხდა.',
@@ -877,7 +878,9 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         <ShieldAlert className="h-7 w-7 text-cyan-200" />
         <div className="min-w-0"><h2 className="text-xl font-bold text-white">{t.superAdminCabinet}</h2><p className="mt-1 text-sm text-slate-400">{panelCopy.hint}</p></div>
       </header>
-      <SuperAdminLiveSessions lang={lang} />
+      <div hidden={administratorsExpanded} style={{display:administratorsExpanded ? 'none' : 'contents'}}>
+        <SuperAdminLiveSessions lang={lang} />
+      </div>
       <CabinetPanel lang={lang} id="administrators" title={adminCopy.admins} icon={<ShieldAlert className="h-5 w-5" />} open={administratorsOpen || openPanel==='admins'} onToggle={()=>{setAdministratorsOpen(!(administratorsOpen || openPanel==='admins')); if(openPanel==='admins') togglePanel('admins');}}>
         <div className="min-w-0 space-y-3">
           <StaffGroupChat lang={lang} onOpen={()=>setAdministratorsOpen(true)} />
@@ -1000,6 +1003,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       </CabinetPanel>
         </div>
       </CabinetPanel>
+      <div hidden={administratorsExpanded} style={{display:administratorsExpanded ? 'none' : 'contents'}}>
       {/* Superadmin accountant/adviser: analysis preferences and chat */}
       <CabinetPanel lang={lang} id="adviser" title={lang==='ka'?'ჯარვის AI ასისტენტი':agentPanelTitles[lang].chat} icon={<Cpu className="h-5 w-5" />} open={openPanel==='adviser'} onToggle={()=>togglePanel('adviser')}>
       <section className="superadmin-panel superadmin-panel-featured rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-5" aria-labelledby="superadmin-agent-title">
@@ -1997,6 +2001,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           </div>
         </div>
       )}
+      </div>
     </div>
   ));
 };
