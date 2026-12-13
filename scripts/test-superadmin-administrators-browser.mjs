@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createServer} from 'vite';
-const entry = "import React,{useState} from 'react';\nimport {createRoot} from 'react-dom/client';\nimport {SuperAdminScreen} from '/src/screens/SuperAdminScreen.tsx';\nimport {MobileBack} from '/src/mobileBack.ts';\nimport '/src/index.css';\nconst nativeFetch=window.fetch.bind(window);\nwindow.fetch=(input,init)=>String(input instanceof Request?input.url:input).includes('/api/')?new Promise(()=>{}):nativeFetch(input,init);\nfunction Harness(){const [views,setViews]=useState({}); return <MobileBack.Provider value={{views,change:(key,current,next)=>setViews(previous=>({...previous,[key]:next}))}}><div className='mb-application'><div className='mb-site-frame'><SuperAdminScreen lang='ka' currentUser={{id:'synthetic-superadmin',roles:['SUPER_ADMIN'],phone:'+995555000000',status:'ACTIVE'}} onBack={()=>{}} onOpenAdminTools={()=>{}} /></div></div></MobileBack.Provider>}\ncreateRoot(document.getElementById('root')).render(<Harness/>);";
+const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');localStorage.setItem('mb_lang','ka');\nconst nativeFetch=window.fetch.bind(window);\nwindow.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(url.endsWith('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:'synthetic-superadmin',roles:['SUPER_ADMIN'],phone:'+995555000000',status:'ACTIVE'}),{headers:{'Content-Type':'application/json'}}));return url.includes('/api/')?new Promise(()=>{}):nativeFetch(input,init);};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);";
 const entryId = path.resolve('.superadmin-ui-regression.tsx');
 const preview = await createServer({
   logLevel:'error', server:{host:'127.0.0.1',port:0},
@@ -14,7 +14,7 @@ const preview = await createServer({
     load(id){if(id===entryId)return entry;},
     configureServer(server){server.middlewares.use('/__superadmin-ui',async(req,res,next)=>{if(req.url!=='/' && req.url!=='')return next();
       res.setHeader('Content-Type','text/html');
-      res.end(await server.transformIndexHtml('/__superadmin-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><div id="root"></div><script type="module" src="/__superadmin-ui.tsx"></script></body></html>'));
+      res.end(await server.transformIndexHtml('/__superadmin-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script type="application/json" id="mb-public-page">{"screen":"superadmin"}</script><div id="root"></div><script type="module" src="/__superadmin-ui.tsx"></script></body></html>'));
     });}
   }]
 });
