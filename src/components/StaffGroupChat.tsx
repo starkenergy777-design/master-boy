@@ -197,10 +197,12 @@ const pushText = {
   ru:{enable:'Включить пуш-уведомления',disable:'Выключить пуш-уведомления',unread:'Новое сообщение',denied:'Разрешите уведомления в настройках браузера или телефона.',error:'Не удалось изменить настройки уведомлений. Повторите попытку.'},
   en:{enable:'Enable push notifications',disable:'Disable push notifications',unread:'New message',denied:'Allow notifications in your browser or phone settings.',error:'Could not change notification settings. Try again.'},
 };
-export function StaffGroupChat({ lang, onOpen }: { lang: Language; onOpen?: () => void }) {
+export function StaffGroupChat({ lang, onOpen, cabinetView }: { lang: Language; onOpen?: () => void; cabinetView?: {open:boolean; setOpen:React.Dispatch<React.SetStateAction<boolean>>} }) {
   useStaffCabinetPresence();
   const [openedFromPush] = useState(staffChatOpenedFromPush);
-  const [open, setOpen, , tracked] = usePhoneView('staff-shared-chat',openedFromPush,{dismissValue:false});
+  const [localOpen, setLocalOpen, , tracked] = usePhoneView('staff-shared-chat',openedFromPush,{dismissValue:false});
+  const open=cabinetView?.open ?? localOpen;
+  const setOpen=cabinetView?.setOpen ?? setLocalOpen;
   usePhoneDismiss(openedFromPush && open && !tracked, () => setOpen(false));
   const latestSetOpen=useRef(setOpen);
   latestSetOpen.current=setOpen;
@@ -218,6 +220,7 @@ export function StaffGroupChat({ lang, onOpen }: { lang: Language; onOpen?: () =
     void readStaffPushThrough(id).then(result=>{if(request===seenRequest.current)updateUnread(result.unread===true);}).catch(()=>{});
   };
   useEffect(()=>{
+    if(openedFromPush && cabinetView)latestSetOpen.current(true);
     if(open)latestOnOpen.current?.();
     if(staffChatOpenedFromPush())clearStaffChatLink();
     if(supported)void currentStaffPush().then(setEnabled).catch(()=>{});
