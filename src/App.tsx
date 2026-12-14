@@ -473,6 +473,7 @@ export default function App() {
         {/* Universal Sticky Top App Bar with Back Button (§User Request) */}
         <TopAppBar
           inert={activeScreen === 'dashboard' && top15Focus}
+          registrationOpen={activeScreen === 'wizard'}
           currentScreen={isHomeSurface ? 'main' : activeScreen}
           homeMenuOpen={homeMenuOpen}
           onToggleHomeMenu={activeScreen === 'main' ? toggleHomeMenu : undefined}

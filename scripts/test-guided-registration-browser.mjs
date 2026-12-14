@@ -50,12 +50,16 @@ try{
   const tap=async selector=>{const rect=await evaluate(`(()=>{const b=document.querySelector(${JSON.stringify(selector)});if(!b)throw Error('Missing element');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);await cdp('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...rect});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...rect});await delay(45);};
   const tapText=async text=>{await evaluate(`(()=>{document.getElementById('fixture-action')?.removeAttribute('id');const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&b.getClientRects().length);if(!b)throw Error('Missing button '+${JSON.stringify(text)});b.id='fixture-action';})()`);await tap('#fixture-action');};
   const fill=async(selector,value)=>{await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});const set=Object.getOwnPropertyDescriptor(e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set;set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);await delay(30);};
+  const assertRegistrationHeader=async()=>{
+    assert.equal(await evaluate("!document.querySelector('.mb-home-portal-shortcut') && !document.querySelector('.mb-home-account-trigger')"),true,'Registration must hide both login shortcuts and the registration trigger');
+    assert.equal(await evaluate("document.querySelectorAll('.mb-home-account-actions > button').length"),1,'The existing close control remains available');
+  };
   await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
   for(const [width,height,lang,lost] of [[320,568,'ka',false],[390,844,'ru',true],[1440,900,'en',false]]){
     await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
     await cdp('Page.navigate',{url:origin+'/__guided-ui?lang='+lang+(lost?'&lost=1':'')});
     await wait('window.__copy');const c=await evaluate('window.__copy['+JSON.stringify(lang)+']');
-    await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);assert.equal(await evaluate("document.querySelector('.mb-home-information')===null"),true,'Standard registration excludes unrelated footer links');await tapText(c.start);await wait('document.querySelector(".mb-guided-registration")');
+    await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await assertRegistrationHeader();assert.equal(await evaluate("document.querySelector('.mb-home-information')===null"),true,'Standard registration excludes unrelated footer links');await tapText(c.start);await wait('document.querySelector(".mb-guided-registration")');await assertRegistrationHeader();
     assert.equal(await evaluate("document.querySelector('.mb-home-information')===null"),true,'Guided registration excludes unrelated footer links');
     const title=step=>`document.querySelector('.mb-guided-registration header').textContent.includes('· ${step+1} / 9')`;
     await fill('.mb-guided-registration input','Test Craftsman');await tapText(c.next);await wait(title(1));await fill('.mb-guided-registration input','+995555123123');
@@ -75,6 +79,7 @@ try{
     await tap('.mb-guided-registration [aria-pressed]');await tapText(c.next);await wait(title(4));await tap('.mb-guided-registration [aria-pressed]');await tapText(c.next);await wait(title(5));
     await tapText(c.skip);await wait(title(6));await tapText(c.next);await wait(title(7));await tapText(c.next);await wait(title(8));
     await wait("document.querySelector('.mb-guided-registration input[type=checkbox]')");
+    await assertRegistrationHeader();
     assert.equal(await evaluate('document.querySelector(".mb-guided-registration").scrollWidth<=document.querySelector(".mb-guided-registration").clientWidth'),true,'No horizontal clipping');
     // Edit and return to summary; no field, SMS proof or password is put in browser history.
     await tapText(c.edit);await wait(title(0));assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'Test Craftsman');
@@ -94,8 +99,11 @@ try{
   await tapText(c.start);await evaluate('window.__reloadPending=true');await cdp('Page.reload');await wait('!window.__reloadPending && document.querySelector(".mb-guided-registration input")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'');
   console.log('PASS: standard-form transfer excludes secrets; reload restores guided registration surface with no persisted personal data');
   await tap('.mb-home-account-actions > button:last-child');await wait("document.querySelector('.mb-home-information .mb-restaurant-link')");
+  assert.equal(await evaluate("!!document.querySelector('.mb-home-portal-shortcut') && document.querySelectorAll('.mb-home-account-trigger').length===2"),true,'Home account entry controls return after closing registration');
   assert.equal(await evaluate("!!document.querySelector('.mb-home-information .mb-tools-link') && !!document.querySelector('.mb-home-information a[href=\"/platform-info\"]') && !!document.querySelector('.mb-home-information .mb-home-terms')"),true,'Unrelated footer links remain on the home page');
   await tap('.mb-home-account-trigger:first-child');await wait("document.querySelector('.mb-login')");assert.equal(await evaluate("!!document.querySelector('.mb-home-information')"),true,'Login footer behavior is unchanged');
+  assert.equal(await evaluate("!!document.querySelector('.mb-home-portal-shortcut') && document.querySelectorAll('.mb-home-account-trigger').length===2"),true,'Login account entry controls are unchanged');
+  console.log('PASS: both registration paths hide all three upper account entry controls; close, home and login behavior remain intact');
   console.log('PASS: password visibility controls preserve values without submission; both registration paths hide unrelated footer links while home/login keep them');
 }finally{
   ws?.close();chrome.kill();await preview.close();await new Promise(r=>chrome.exitCode!==null||chrome.signalCode!==null?r():chrome.once('exit',r));
