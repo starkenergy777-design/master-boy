@@ -78,7 +78,7 @@ try{
   // Switching to the standard form transfers ordinary fields, never credentials/proofs.
   const c=await evaluate('window.__copy.ka');await cdp('Page.navigate',{url:origin+'/__guided-ui?lang=ka'});await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await tapText(c.start);await fill('.mb-guided-registration input','Transfer Name');await tapText(c.next);await fill('.mb-guided-registration input','+995555123123');await tapText(c.next);await fill('.mb-guided-registration input','Synthetic password 123');await tapText(c.normal);await wait('document.querySelector(".mb-registration")');
   const values=await evaluate("[...document.querySelectorAll('.mb-registration input')].map(i=>i.value)");assert.ok(values.includes('Transfer Name'));assert.ok(values.includes('+995555123123'));assert.ok(!values.includes('Synthetic password 123'));
-  await tapText(c.start);await cdp('Page.reload');await wait('document.querySelector(".mb-guided-registration")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'');
+  await tapText(c.start);await evaluate('window.__reloadPending=true');await cdp('Page.reload');await wait('!window.__reloadPending && document.querySelector(".mb-guided-registration input")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'');
   console.log('PASS: standard-form transfer excludes secrets; reload restores guided registration surface with no persisted personal data');
 }finally{
   ws?.close();chrome.kill();await preview.close();await new Promise(r=>chrome.exitCode!==null||chrome.signalCode!==null?r():chrome.once('exit',r));
