@@ -252,9 +252,9 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
   };
 
   return localizeTree(lang, (
-    <div className="mb-registration flex-1 flex flex-col p-4 pb-20 justify-between animate-fade-in text-slate-100">
+    <div className="mb-registration mb-standard-registration flex-1 flex flex-col p-4 pb-20 justify-between animate-fade-in text-slate-100" data-step={step}>
       <div>
-        <div className="flex items-center justify-between mb-3">
+        <div className="mb-registration-step flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/30">
               {lang === 'ka' ? `ნაბიჯი ${step} / 3` : `Step ${step} / 3`}
@@ -280,15 +280,14 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
         </div>
 
         {/* Progress Bar */}
-        <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mb-6">
+        <div className="mb-registration-progress w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mb-6">
           <div
             className="bg-amber-500 h-full transition-all duration-300 rounded-full"
             style={{ width: `${(step / 3) * 100}%` }}
           />
         </div>
 
-        <h2 className="text-xl font-black text-white mb-1">
-          {step === 1 && (lang === 'ka' ? 'პირადი მონაცემები და პროფესია' : 'Personal Info & Profession')}
+        {step !== 1 && <h2 className="mb-registration-title text-xl font-black text-white mb-1">
           {step === 2 && (lang === 'ka' ? 'სამუშაო საათები და პარამეტრები' : 'Working Hours & Settings')}
           {step === 3 && (isFreeRegistration
             ? (lang === 'ka' ? 'უფასო რეგისტრაცია (6 თვე)' : lang === 'ru' ? 'Бесплатная регистрация (6 месяцев)' : 'Free registration (6 months)')
@@ -297,12 +296,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
               : lang === 'ru'
                 ? `Оплата подписки (${registrationPriceLabel} / 6 месяцев)`
                 : `Subscription payment (${registrationPriceLabel} / 6 months)`)}
-        </h2>
-        <p className="text-xs text-slate-400 mb-6">
-          {lang === 'ka'
-            ? 'შეავსეთ ველები ხელოსნის პროფილის გასააქტიურებლად'
-            : 'Fill in the details to activate your craftsman profile.'}
-        </p>
+        </h2>}
 
         {errorMsg && (
           <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 flex items-center gap-2 text-xs text-rose-300 mb-4">
@@ -313,19 +307,37 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
 
         {/* Step 1: Personal Info & Profession & Photo */}
         {step === 1 && (
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-medium text-slate-400 px-1">
-                {t.fullName} *
-              </label>
-              <input
-                type="text"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="გიორგი ბერიძე"
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
-                required
-              />
+          <div className="mb-registration-fields space-y-4">
+            <div className="mb-registration-identity grid gap-2">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-slate-400 px-1">
+                  {t.fullName} *
+                </label>
+                <input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="გიორგი ბერიძე"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-slate-400 px-1">
+                  {t.city} *
+                </label>
+                <select
+                  value={formData.cityId}
+                  onChange={(e) => setFormData({ ...formData, cityId: e.target.value })}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-amber-500"
+                >
+                  {cities.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -371,24 +383,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-slate-400 px-1">
-                  {t.city} *
-                </label>
-                <select
-                  value={formData.cityId}
-                  onChange={(e) => setFormData({ ...formData, cityId: e.target.value })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-amber-500"
-                >
-                  {cities.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
+            <div className="mb-registration-profession">
               <ProfessionPicker
                 professions={professions}
                 value={formData.professionId}
@@ -418,7 +413,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
               />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="mb-registration-photo space-y-1.5">
               <label className="text-[11px] font-medium text-slate-400 px-1 flex items-center justify-between">
                 <span>პროფილის ფოტოს URL</span>
                 <span className="text-amber-400 font-bold text-[10px]">მაქსიმუმ 1 ფოტო</span>
@@ -485,9 +480,9 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
 
         {/* Step 3: Subscription Payment (§3.11, §4.2, §24) */}
         {step === 3 && (
-          <div className="space-y-4">
+          <div className="mb-registration-subscription space-y-4">
             {priceError && <div className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-xs text-rose-300">{priceError}</div>}
-            <div className="flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-950/30 p-3 text-xs text-sky-200">
+            <div className="mb-registration-notice flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-950/30 p-3 text-xs text-sky-200">
               <ShieldCheck className="h-4 w-4 shrink-0" />
               <span>{isFreeRegistration
                 ? (lang === 'ka'
@@ -501,7 +496,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
                     ? 'Для регистрации SMS-код не требуется. Аккаунт будет создан после подтверждения оплаты подписки.'
                     : 'No SMS code is required to register. Your account is created after subscription payment is confirmed.'}</span>
             </div>
-            <div className="bg-gradient-to-br from-amber-500/20 via-slate-900 to-slate-900 border border-amber-500/40 rounded-3xl p-5 shadow-lg space-y-3">
+            <div className="mb-registration-summary bg-gradient-to-br from-amber-500/20 via-slate-900 to-slate-900 border border-amber-500/40 rounded-3xl p-5 shadow-lg space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
                   {lang === 'ka' ? 'ხელოსნის 6-თვიანი გამოწერა' : lang === 'ru' ? 'Размещение мастера на 6 месяцев' : '6-Month Craftsman Listing'}
@@ -546,7 +541,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
       </div>
 
       {/* Action Buttons */}
-      <div className="pt-6 space-y-2">
+      <div className="mb-registration-actions pt-6 space-y-2">
         {step < 3 ? (
           <button
             type="button"
@@ -606,7 +601,7 @@ export const RegistrationWizard:React.FC<RegistrationWizardProps>=(props)=>{
   return guidedStep>=0?<GuidedRegistration lang={props.lang} step={guidedStep} onStep={setGuidedStep}
     onComplete={props.onComplete} onLogin={props.onLogin||props.onCancel}
     onStandard={fields=>{setInitialData(transferableRegistrationFields(fields));setGuidedStep(-1,true);props.onStepChange?.(1);}}/>
-    :<><button type="button" disabled={!!api.getToken()} onClick={()=>setGuidedStep(0)} className="m-3 min-h-12 rounded-xl border border-cyan-400 bg-cyan-950 px-4 py-3 text-base font-bold text-cyan-100 disabled:hidden">{c.start}</button><StandardRegistrationWizard {...props} initialData={initialData}/></>;
+    :<div className="mb-standard-registration-layout"><button type="button" disabled={!!api.getToken()} onClick={()=>setGuidedStep(0)} className="mb-standard-registration-switch m-3 min-h-12 rounded-xl border border-cyan-400 bg-cyan-950 px-4 py-3 text-base font-bold text-cyan-100 disabled:hidden">{c.start}</button><StandardRegistrationWizard {...props} initialData={initialData}/></div>;
 };
 
 

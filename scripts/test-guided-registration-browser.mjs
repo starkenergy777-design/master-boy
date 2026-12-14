@@ -14,7 +14,7 @@ const craft={id:'synthetic-profile',userId:user.id,name:'Test Craftsman',phone:u
 window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(!url.includes('/api/v1/'))return native(input,init);
 const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.body):null;window.__requests.push({p,body});
 if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
-if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'}]);
+if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'}]);
 if(p==='/restaurants/availability')return reply({enabled:true});
 if(p==='/craftsmen/registration-price')return reply({amountMinor:window.__paid?3000:0,currency:'GEL'});
 if(p==='/auth/registration-sms')return reply({enabled:window.__sms});
@@ -30,7 +30,8 @@ if(p==='/craftsmen/me/financial-terms')return reply({accepted:true});
 if(p==='/craftsmen/me/listing')return reply({status:'ACTIVE',secondsRemaining:15552000,price:{amountMinor:0,currency:'GEL'}});
 if(p==='/top15/me/memberships')return reply([{id:'fixture-membership',craftsmanId:craft.id,status:'ACTIVE',expiresAt:'2027-01-15T00:00:00.000Z',startsAt:'2026-12-14T00:00:00.000Z'}]);
 if(p==='/top15/price')return reply({amountMinor:0,currency:'GEL',specialOffer:null});
-if(p==='/payments/bog/pending'||p==='/top15/providers')return reply([]);
+if(p==='/payments/bog/pending')return reply([]);
+if(p==='/top15/providers')return reply(window.__paid?[{id:'prov-bog',name:'BOG',code:'BOG'}]:[]);
 return reply({enabled:false});};
 const {default:App}=await import('/src/App.tsx');createRoot(document.getElementById('root')).render(<App/>);`;
 await fs.mkdir('.audit-guided',{recursive:true});await fs.writeFile('.audit-guided/ui.tsx',entry);
@@ -47,7 +48,7 @@ try{
   const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
   const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
   const wait=async expression=>{for(let i=0;i<100;i++){if(await evaluate('Boolean('+expression+')'))return;await delay(70);}throw Error('UI timeout '+expression+'\n'+await evaluate('document.body.innerText'));};
-  const tap=async selector=>{const rect=await evaluate(`(()=>{const b=document.querySelector(${JSON.stringify(selector)});if(!b)throw Error('Missing element');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);await cdp('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...rect});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...rect});await delay(45);};
+  const tap=async selector=>{await delay(130);const rect=await evaluate(`(async()=>{const b=document.querySelector(${JSON.stringify(selector)});if(!b)throw Error('Missing element');b.scrollIntoView({block:'center',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);await cdp('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...rect});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...rect});await delay(45);};
   const tapText=async text=>{await evaluate(`(()=>{document.getElementById('fixture-action')?.removeAttribute('id');const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&b.getClientRects().length);if(!b)throw Error('Missing button '+${JSON.stringify(text)});b.id='fixture-action';})()`);await tap('#fixture-action');};
   const fill=async(selector,value)=>{await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});const set=Object.getOwnPropertyDescriptor(e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set;set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);await delay(30);};
   const assertRegistrationHeader=async()=>{
@@ -55,6 +56,31 @@ try{
     assert.equal(await evaluate("document.querySelectorAll('.mb-home-account-actions > button').length"),1,'The existing close control remains available');
   };
   await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
+  // The ordinary form fits without hiding overflow or dropping any fields.
+  const assertStandardFits=async(label)=>{
+    await evaluate('document.fonts.ready');await delay(300);
+    const layout=await evaluate(`(()=>{const body=document.querySelector('.mb-home-account-body'),r=body.getBoundingClientRect();return {scroll:body.scrollHeight,client:body.clientHeight,horizontal:body.scrollWidth>body.clientWidth,documentOverflow:document.documentElement.scrollHeight>innerHeight+1,clipped:[...document.querySelectorAll('.mb-standard-registration input,.mb-standard-registration select,.mb-standard-registration textarea,.mb-standard-registration button,.mb-standard-registration-switch,.mb-home-account-actions button')].filter(e=>e.getClientRects().length).filter(e=>{const b=e.getBoundingClientRect();return b.top<r.top-1||b.bottom>r.bottom+1||b.left<r.left-1||b.right>r.right+1;}).map(e=>e.tagName+': '+e.textContent.slice(0,60))};})()`);
+    assert.ok(layout.scroll<=layout.client+1,label+' scroll: '+JSON.stringify(layout));
+    assert.equal(layout.horizontal,false,label+' horizontal overflow');assert.equal(layout.documentOverflow,false,label+' document overflow');assert.deepEqual(layout.clipped,[],label+' clipped controls');
+  };
+  for(const [width,height,lang,paid,sms] of [[320,568,'ka',false,false],[320,568,'ru',false,false],[320,568,'en',false,false],[360,640,'ka',true,false],[390,844,'ru',true,true],[390,844,'en',false,true],[1366,768,'ka',true,true],[1440,900,'en',false,false]]){
+    await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
+    await cdp('Page.navigate',{url:origin+'/__guided-ui?lang='+lang+(paid?'&paid=1':'')+(sms?'&sms=1':'')});await wait('document.querySelector(".mb-standard-registration input")');
+    await assertRegistrationHeader();await assertStandardFits(width+' '+lang+' empty step 1');
+    assert.equal(await evaluate('document.querySelector(".mb-standard-registration h2")===null'),true,'Remove the duplicate personal/profession heading');
+    assert.equal(await evaluate(`document.querySelector('.mb-standard-registration').innerText.includes('შეავსეთ ველები ხელოსნის პროფილის გასააქტიურებლად')||document.querySelector('.mb-standard-registration').innerText.includes('Fill in the details to activate your craftsman profile.')`),false,'Remove the redundant activation instructions');
+    assert.equal(await evaluate('document.querySelectorAll(".mb-registration-fields input,.mb-registration-fields select,.mb-registration-fields textarea").length'),6,'Keep every existing field');
+    await fill('.mb-standard-registration input[type=text]','Test Craftsman');await fill('.mb-standard-registration input[type=tel]','+995555123123');await fill('.mb-standard-registration input[minlength]','Synthetic password 123');await fill('.mb-standard-registration textarea','Synthetic experience');await fill('.mb-standard-registration input[type=url]',origin+'/icons/icon-192.jpg');
+    await tap('.mb-registration-profession button[aria-haspopup=listbox]');await wait('document.querySelector(".mb-profession-dialog [role=option]")');await tap('.mb-profession-dialog [role=option]:last-child');await wait('!document.querySelector(".mb-profession-dialog")');
+    await assertStandardFits(width+' '+lang+' completed step 1 with long profession and photo');
+    if(width===320&&lang==='ka')await fs.writeFile('.audit-guided/standard-compact-320.png',Buffer.from((await cdp('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await tap('.mb-registration-actions > button');await wait("document.querySelector('.mb-standard-registration[data-step=\"2\"]')");
+    await assertStandardFits(width+' '+lang+' step 2');
+    await tap('.mb-registration-actions > button');await wait("document.querySelector('.mb-standard-registration[data-step=\"3\"]')");await wait('!document.querySelector(".mb-standard-registration .animate-spin")');
+    await assertStandardFits(width+' '+lang+' step 3'+(paid?' paid':' free')+(sms?' SMS':''));
+    assert.equal(await evaluate('window.__requests.filter(r=>r.p==="/auth/craftsman/register").length'),0,'Layout checks never submit registration');
+    console.log('PASS: ordinary registration, all fields, long profession/photo and all three steps fit at '+width+'x'+height+' '+lang);
+  }
   for(const [width,height,lang,lost] of [[320,568,'ka',false],[390,844,'ru',true],[1440,900,'en',false]]){
     await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
     await cdp('Page.navigate',{url:origin+'/__guided-ui?lang='+lang+(lost?'&lost=1':'')});
