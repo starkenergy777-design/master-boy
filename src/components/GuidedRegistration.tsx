@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {Eye,EyeOff} from 'lucide-react';
 import type {City,Language,Profession} from '../types.js';
 import type {Top15OfferSnapshot} from '../../server/types.js';
 import {api} from '../api.js';
@@ -10,6 +11,16 @@ import {usePhoneView} from '../mobileBack.js';
 type Preparation={price:{amountMinor:number;currency:string};token:string|null;offer:Top15OfferSnapshot|null;termsVersion:string;disclosureConfigured?:boolean};
 const field='w-full min-w-0 rounded-xl border border-slate-600 bg-slate-950 px-3 py-3 text-base text-white';
 const button='min-h-12 rounded-xl border border-slate-600 px-3 py-3 text-base font-semibold text-slate-100 disabled:opacity-50';
+function GuidedPasswordField({lang,label,id,value,onChange,minLength}:{lang:Language;label:string;id:string;value:string;onChange:(value:string)=>void;minLength?:number}){
+  const [visible,setVisible]=useState(false);
+  const action=visible?{ka:'პაროლის დამალვა',ru:'Скрыть пароль',en:'Hide password'}[lang]:{ka:'პაროლის გამოჩენა',ru:'Показать пароль',en:'Show password'}[lang];
+  return <label htmlFor={id} className="block">{label}<span className="relative block">
+    <input id={id} className={`${field} pr-14`} type={visible?'text':'password'} autoComplete="new-password" value={value} minLength={minLength} maxLength={128} onChange={e=>onChange(e.target.value)}/>
+    <button type="button" aria-label={`${action}: ${label}`} title={action} aria-controls={id} aria-pressed={visible} onClick={()=>setVisible(show=>!show)} className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl border-l border-slate-600 bg-slate-800 text-white">
+      {visible?<EyeOff className="h-5 w-5" aria-hidden="true"/>:<Eye className="h-5 w-5" aria-hidden="true"/>}
+    </button>
+  </span></label>;
+}
 export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLogin}: {
   lang:Language;step:number;onStep:(step:number)=>void;onStandard:(fields:Record<string,unknown>)=>void;onComplete:()=>void;onLogin:()=>void;
 }){
@@ -116,7 +127,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
       <fieldset disabled={busy||uncertain||registered} className="min-w-0 space-y-3">
         {step===0&&<input aria-label={c.steps[0]} className={field} value={data.name} maxLength={150} autoComplete="name" onChange={e=>update('name',e.target.value)}/>}
         {step===1&&<input aria-label={c.steps[1]} className={field} type="tel" autoComplete="tel" value={data.phone} onChange={e=>update('phone',e.target.value)}/>}
-        {step===2&&<><label className="block">{c.password}<input className={field} type="password" autoComplete="new-password" value={data.password} minLength={12} maxLength={128} onChange={e=>update('password',e.target.value)}/></label><label className="block">{c.repeat}<input className={field} type="password" autoComplete="new-password" value={repeat} maxLength={128} onChange={e=>setRepeat(e.target.value)}/></label></>}
+        {step===2&&<><GuidedPasswordField lang={lang} label={c.password} id="guided-password" value={data.password} minLength={12} onChange={value=>update('password',value)}/><GuidedPasswordField lang={lang} label={c.repeat} id="guided-password-confirmation" value={repeat} onChange={setRepeat}/></>}
         {(step===3||step===4)&&<>
           {catalogLoading?<p role="status">{c.busy}</p>:catalogError?<button type="button" className={button} onClick={()=>void loadCatalog()}>{c.retry}</button>:<div role="group" aria-label={c.steps[step]} className="grid grid-cols-1 gap-2 sm:grid-cols-2">{(step===3?cities:professions).map(item=><button key={item.id} type="button" aria-pressed={(step===3?data.cityId:data.professionId)===item.id} className={`${button} text-left aria-pressed:border-cyan-300 aria-pressed:bg-cyan-950`} onClick={()=>update(step===3?'cityId':'professionId',item.id)}>{item.name}</button>)}</div>}
         </>}

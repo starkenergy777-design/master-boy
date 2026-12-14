@@ -517,6 +517,7 @@ export default function App() {
               onSelectCraftsman={handleSelectCraftsman}
               onOpenPromotion={() => currentUser ? handleTabChange('craftsman') : pushScreen('wizard', 'craftsman')}
               accountOpen={homeAccountMode !== null}
+              registrationOpen={activeScreen === 'wizard'}
               homeMenuOpen={homeMenuOpen}
               onOpenFinancialTerms={() => pushScreen('financial-terms', 'search')}
               informationPanel={<HomeInformationPanel lang={lang} />}
