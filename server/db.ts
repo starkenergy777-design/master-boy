@@ -86,6 +86,10 @@ class Database {
     { id: 'prof-tile-laying', name: { ka: 'ფილების დაგება', ru: 'Укладка плитки', en: 'Tile laying' } },
     { id: 'prof-painting', name: { ka: 'მალიარი', ru: 'Маляр', en: 'Painter' } },
     { id: 'prof-thermal-insulation', name: { ka: 'თბოიზოლაცია', ru: 'Теплоизоляция', en: 'Thermal insulation' } },
+    { id: 'prof-metal-plastic', name: { ka: 'მეტალო პლასტმასის ხელოსანი', ru: 'Мастер по металлопластиковым окнам и дверям', en: 'uPVC window and door specialist' } },
+    { id: 'prof-flooring', name: { ka: 'იატაკის ხელოსანი', ru: 'Мастер по напольным покрытиям', en: 'Flooring specialist' } },
+    { id: 'prof-gas-heater', name: { ka: 'გაზის გამათბობლის ხელოსანი', ru: 'Мастер по газовым обогревателям', en: 'Gas heater technician' } },
+    { id: 'prof-refrigerator', name: { ka: 'მაცივრის ხელოსანი', ru: 'Мастер по ремонту холодильников', en: 'Refrigerator repair technician' } },
   ];
 
   users: Map<string, User> = new Map();
