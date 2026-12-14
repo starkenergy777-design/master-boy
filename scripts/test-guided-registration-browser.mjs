@@ -1,0 +1,87 @@
+// Actual App/React flow in an isolated headless browser. All API data is synthetic.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {createServer} from 'vite';
+const entry=`import React from 'react';import {createRoot} from 'react-dom/client';import '/src/index.css';import {guidedCopy} from '/src/guidedRegistration.ts';window.__copy=guidedCopy;
+const qs=new URLSearchParams(location.search);if(location.pathname==='/__guided-ui')history.replaceState({screen:'wizard'},'');localStorage.clear();localStorage.setItem('mb_lang',qs.get('lang')||'ka');
+window.__requests=[];window.__registered=false;window.__paid=qs.has('paid');window.__sms=qs.has('sms');window.__fail=qs.has('lost');
+const native=fetch.bind(window),reply=x=>Promise.resolve(Response.json(x));
+const user={id:'synthetic-craftsman',roles:['CRAFTSMAN'],phone:'+995555123123',status:'ACTIVE'};
+const craft={id:'synthetic-profile',userId:user.id,name:'Test Craftsman',phone:user.phone,status:'ACTIVE',photos:[],cityId:'fixture-city',professionId:'fixture-prof',workingHours:{}};
+window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(!url.includes('/api/v1/'))return native(input,init);
+const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.body):null;window.__requests.push({p,body});
+if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
+if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'}]);
+if(p==='/craftsmen/registration-price')return reply({amountMinor:window.__paid?3000:0,currency:'GEL'});
+if(p==='/auth/registration-sms')return reply({enabled:window.__sms});
+if(p==='/auth/registration-sms/send')return reply({challengeId:'fixture-challenge'});
+if(p==='/auth/registration-sms/verify')return reply({proof:'fixture-proof'});
+if(p==='/auth/craftsman/guided/prepare')return reply({price:{amountMinor:window.__paid?3000:0,currency:'GEL'},token:window.__paid?null:'a'.repeat(64),offer:{amountMinor:0},termsVersion:'2026-11-23-unipay-v2',disclosureConfigured:true});
+if(p==='/auth/craftsman/register'){window.__registered=true;if(window.__fail)return Promise.reject(TypeError('Synthetic lost response'));return reply({sessionEstablished:true});}
+if(p==='/auth/craftsman/guided/result')return reply({registered:window.__registered,outcome:{status:'ACTIVATED'}});
+if(p==='/auth/me')return window.__registered?reply(user):Promise.resolve(Response.json({code:'UNAUTHORIZED'},{status:401}));
+if(p==='/craftsmen/me')return reply({registered:window.__registered,craftsman:window.__registered?craft:null,top15FocusRequired:true});
+if(p==='/craftsmen/me/guided-result')return reply({status:'ACTIVATED',expiresAt:'2027-01-15T00:00:00.000Z'});
+if(p==='/craftsmen/me/financial-terms')return reply({accepted:true});
+if(p==='/craftsmen/me/listing')return reply({status:'ACTIVE',secondsRemaining:15552000,price:{amountMinor:0,currency:'GEL'}});
+if(p==='/top15/me/memberships')return reply([{id:'fixture-membership',craftsmanId:craft.id,status:'ACTIVE',expiresAt:'2027-01-15T00:00:00.000Z',startsAt:'2026-12-14T00:00:00.000Z'}]);
+if(p==='/top15/price')return reply({amountMinor:0,currency:'GEL',specialOffer:null});
+if(p==='/payments/bog/pending'||p==='/top15/providers')return reply([]);
+return reply({enabled:false});};
+const {default:App}=await import('/src/App.tsx');createRoot(document.getElementById('root')).render(<App/>);`;
+await fs.mkdir('.audit-guided',{recursive:true});await fs.writeFile('.audit-guided/ui.tsx',entry);
+const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'guided-registration-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{if(!['','/','/__guided-ui'].includes((req.url||'').split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__guided-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script id="mb-public-page" type="application/json">{"screen":"wizard"}</script><div id="root"></div><script type="module" src="/.audit-guided/ui.tsx"></script></body></html>'.replace('{"screen":"wizard"}',JSON.stringify({screen:req.url?.startsWith('/__guided-ui')?'wizard':'main'}))));});}}]});
+await preview.listen();const origin='http://127.0.0.1:'+preview.httpServer.address().port;
+const profile=await fs.mkdtemp(path.join(os.tmpdir(),'master-boy-guided-ui-'));
+const chrome=spawn(process.env.CHROME_BIN||'/usr/bin/google-chrome',['--headless=new','--no-sandbox','--disable-gpu','--disable-extensions','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore',windowsHide:true});
+const delay=ms=>new Promise(r=>setTimeout(r,ms));let ws;
+try{
+  let port;for(let n=0;n<100;n++){try{port=Number((await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);break;}catch{await delay(100);}}assert.ok(port,'Chrome startup');
+  const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+  let seq=0;const pending=new Map();ws.onmessage=({data})=>{const m=JSON.parse(data);if(m.id){const task=pending.get(m.id);pending.delete(m.id);m.error?task.reject(Error(JSON.stringify(m.error))):task.resolve(m.result);}};
+  const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+  const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+  const wait=async expression=>{for(let i=0;i<100;i++){if(await evaluate('Boolean('+expression+')'))return;await delay(70);}throw Error('UI timeout '+expression+'\n'+await evaluate('document.body.innerText'));};
+  const tap=async selector=>{const rect=await evaluate(`(()=>{const b=document.querySelector(${JSON.stringify(selector)});if(!b)throw Error('Missing element');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);await cdp('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...rect});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...rect});await delay(45);};
+  const tapText=async text=>{await evaluate(`(()=>{document.getElementById('fixture-action')?.removeAttribute('id');const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&b.getClientRects().length);if(!b)throw Error('Missing button '+${JSON.stringify(text)});b.id='fixture-action';})()`);await tap('#fixture-action');};
+  const fill=async(selector,value)=>{await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});const set=Object.getOwnPropertyDescriptor(e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set;set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);await delay(30);};
+  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
+  for(const [width,height,lang,lost] of [[320,568,'ka',false],[390,844,'ru',true],[1440,900,'en',false]]){
+    await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
+    await cdp('Page.navigate',{url:origin+'/__guided-ui?lang='+lang+(lost?'&lost=1':'')});
+    await wait('window.__copy');const c=await evaluate('window.__copy['+JSON.stringify(lang)+']');
+    await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await tapText(c.start);await wait('document.querySelector(".mb-guided-registration")');
+    const title=step=>`document.querySelector('.mb-guided-registration header').textContent.includes('· ${step+1} / 9')`;
+    await fill('.mb-guided-registration input','Test Craftsman');await tapText(c.next);await wait(title(1));await fill('.mb-guided-registration input','+995555123123');
+    await tapText(c.help);await fill('.mb-guided-registration textarea','password: SyntheticSecret123');await tapText(c.answer);assert.equal(await evaluate(`document.querySelector('.mb-guided-registration').innerText.includes(${JSON.stringify(c.secret)})`),true);
+    if(width<980)await evaluate('history.back()');else await tapText(c.return);await wait('document.querySelector(".mb-guided-registration input[type=tel]")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'+995555123123');
+    await tapText(c.next);await wait(title(2));await fill('.mb-guided-registration input','Synthetic password 123');await fill('.mb-guided-registration label:nth-of-type(2) input','Synthetic password 123');await tapText(c.next);await wait(title(3));
+    await tap('.mb-guided-registration [aria-pressed]');await tapText(c.next);await wait(title(4));await tap('.mb-guided-registration [aria-pressed]');await tapText(c.next);await wait(title(5));
+    await tapText(c.skip);await wait(title(6));await tapText(c.next);await wait(title(7));await tapText(c.next);await wait(title(8));
+    await wait("document.querySelector('.mb-guided-registration input[type=checkbox]')");
+    assert.equal(await evaluate('document.querySelector(".mb-guided-registration").scrollWidth<=document.querySelector(".mb-guided-registration").clientWidth'),true,'No horizontal clipping');
+    // Edit and return to summary; no field, SMS proof or password is put in browser history.
+    await tapText(c.edit);await wait(title(0));assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'Test Craftsman');
+    await tapText(c.next);await wait(title(1));if(width<980)await evaluate('history.back()');else await tapText(c.back);await wait(title(0));await tapText(c.next);await wait(title(1));
+    for(let s=1;s<8;s++){await tapText(c.next);await wait(title(s+1));}
+    await wait("document.querySelector('.mb-guided-registration input[type=checkbox]')");await tap('.mb-guided-registration input[type=checkbox]');
+    await evaluate(`(()=>{const b=[...document.querySelectorAll('.mb-guided-registration button')].find(b=>b.textContent.trim()===${JSON.stringify(c.finish)});b.click();b.click();})()`);
+    await wait("document.querySelector('.craftsman-dashboard')");
+    assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/auth/craftsman/register').length"),1);
+    assert.equal(await evaluate("window.__requests.some(r=>r.body&&['/ai/','/chat','/agent/'].some(p=>r.p.includes(p)))"),false,'No AI request for registration or local help');
+    assert.equal(await evaluate("JSON.stringify(history.state).includes('Synthetic')"),false);
+    console.log('PASS: complete App registration, help/native Back, editing, local privacy, double-click protection and '+(lost?'lost-response recovery':'cabinet entry')+' at '+width+'x'+height+' '+lang);
+  }
+  // Switching to the standard form transfers ordinary fields, never credentials/proofs.
+  const c=await evaluate('window.__copy.ka');await cdp('Page.navigate',{url:origin+'/__guided-ui?lang=ka'});await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await tapText(c.start);await fill('.mb-guided-registration input','Transfer Name');await tapText(c.next);await fill('.mb-guided-registration input','+995555123123');await tapText(c.next);await fill('.mb-guided-registration input','Synthetic password 123');await tapText(c.normal);await wait('document.querySelector(".mb-registration")');
+  const values=await evaluate("[...document.querySelectorAll('.mb-registration input')].map(i=>i.value)");assert.ok(values.includes('Transfer Name'));assert.ok(values.includes('+995555123123'));assert.ok(!values.includes('Synthetic password 123'));
+  await tapText(c.start);await cdp('Page.reload');await wait('document.querySelector(".mb-guided-registration")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'');
+  console.log('PASS: standard-form transfer excludes secrets; reload restores guided registration surface with no persisted personal data');
+}finally{
+  ws?.close();chrome.kill();await preview.close();await new Promise(r=>chrome.exitCode!==null||chrome.signalCode!==null?r():chrome.once('exit',r));
+  const resolved=path.resolve(profile),root=path.resolve(os.tmpdir())+path.sep;if(!resolved.startsWith(root))throw Error('Unexpected profile cleanup path');
+  await fs.rm(resolved,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+}

@@ -1,4 +1,5 @@
 import {createRegistrationSms,georgianSmsPhone,registrationSmsRouter,RegistrationSmsError} from './registration-sms.js';
+import {createGuidedTickets,finishGuidedRegistration,readGuidedOutcome,validGuidedToken,GuidedRegistrationError,type GuidedTicket} from './guided-registration.js';
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
 import {accessBlocksEnabled,accessBlockIndex,activeSharedIpProfiles,denyBlockedAccess,getBlockReport,isWatchedCraftsmanConnection,observeWatchedCraftsmanAccess,recordCraftsmanAccess,releaseBlockCase,saveBlockCase,type AccessBlockMode} from './craftsman-access-blocks.js';
 import {canonicalRestaurantPhone,restaurantOwnerRouter,restaurantGate,requireRestaurantOwner} from './restaurants/http.js';
@@ -1364,10 +1365,55 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], asy
   }
 });
 
+const guidedTickets=createGuidedTickets();
+apiRouter.post('/auth/craftsman/guided/prepare',async(req,res)=>{
+  res.locals.runtimeSnapshotHandled=true;
+  res.set('Cache-Control','no-store');
+  if(!rateLimit(`guided-prepare:${getClientIp(req)}`,30,15*60*1000))return res.status(429).json({code:'GUIDED_RATE_LIMIT'});
+  const {cityId,professionId}=req.body||{};
+  if(!db.cities.some(c=>c.id===cityId&&c.isActive)||!db.professions.some(p=>p.id===professionId))return res.status(422).json({code:'VALIDATION_FAILED'});
+  try {
+    const price=await storage.readTop15OfferData(async sql=>{
+      const row=await sql.query("SELECT standard_listing_price_minor FROM public.system_config WHERE id='global_config'");
+      if(!row.rows.length)throw new GuidedRegistrationError('GUIDED_UNAVAILABLE',503);
+      return {amountMinor:Number(row.rows[0].standard_listing_price_minor),currency:'GEL'};
+    },null);
+    if(!price)return res.status(503).json({code:'GUIDED_UNAVAILABLE'});
+    if(price.amountMinor!==0)return res.json({price,token:null,offer:null,termsVersion:FINANCIAL_TERMS_VERSION});
+    const active=await storage.readTop15OfferData(sql=>activeTop15Offer(sql),null);
+    const offer=active&&active.amountMinor===0&&(!active.cityId||active.cityId===cityId)&&(!active.professionId||active.professionId===professionId)?offerSnapshot(active):null;
+    return res.json({price,offer,token:guidedTickets.issue(cityId,professionId,offer),termsVersion:FINANCIAL_TERMS_VERSION,disclosureConfigured:hasMerchantDisclosure()});
+  }catch{return res.status(503).json({code:'GUIDED_UNAVAILABLE'});}
+});
+// Capability lookup returns no account identifiers or credentials. It cannot log anyone in.
+apiRouter.post('/auth/craftsman/guided/result',async(req,res)=>{
+  res.locals.runtimeSnapshotHandled=true;res.set('Cache-Control','no-store');
+  if(!validGuidedToken(req.body?.token))return res.status(400).json({code:'GUIDED_EXPIRED'});
+  if(!rateLimit(`guided-result:${getClientIp(req)}`,60,15*60*1000))return res.status(429).json({code:'GUIDED_RATE_LIMIT'});
+  try {const outcome=await storage.readTop15OfferData(sql=>readGuidedOutcome(sql,req.body.token),null);return res.json({registered:!!outcome,outcome});}
+  catch{return res.status(503).json({code:'GUIDED_UNAVAILABLE'});}
+});
+apiRouter.get('/craftsmen/me/guided-result',requireCraftsman,async(req:AuthRequest,res)=>{
+  res.set('Cache-Control','no-store');
+  try{return res.json(await storage.readTop15OfferData(sql=>readGuidedOutcome(sql,'',req.user!.id),null));}
+  catch{return res.status(503).json({code:'GUIDED_UNAVAILABLE'});}
+});
+
 // POST /auth/craftsman/register (also /auth/register and /craftsmen/register)
 apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) => {
   res.locals.runtimeSnapshotHandled = true;
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  let guided:GuidedTicket|undefined;
+  const guidedHeader=req.get('X-Master-Boy-Registration');
+  if(guidedHeader!==undefined){
+    try{guided=guidedTickets.acquire(guidedHeader);}
+    catch(error){return res.status((error as GuidedRegistrationError).status).json({code:(error as GuidedRegistrationError).code});}
+    // Keep the lock until this request settles, even if the client disconnects.
+    res.once('finish',()=>{guided!.busy=false;});
+    if(body.cityId!==guided.cityId||body.professionId!==guided.professionId||body.registrationTermsAccepted!==true||body.financialTermsVersion!==FINANCIAL_TERMS_VERSION||typeof body.name!=='string'||!body.name.trim())return res.status(422).json({code:'GUIDED_CONFIRMATION_REQUIRED'});
+    if(db.listingPrice.amountMinor!==0)return res.status(409).json({code:'GUIDED_REGISTRATION_PRICE_CHANGED'});
+    if(!storage.getStatus().databaseConfigured)return res.status(503).json({code:'GUIDED_UNAVAILABLE'});
+  }
   const {
     phone,
     password,
@@ -1448,6 +1494,8 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
   }
 
   const isFree = db.listingPrice.amountMinor === 0;
+  // A guided ticket must never reach a bank or a paid-registration branch.
+  if(guided&&!isFree)return res.status(409).json({code:'GUIDED_REGISTRATION_PRICE_CHANGED'});
   const isPaid = isFree || paid === true;
   const bogRegistration = !isFree && providerId === 'prov-bog' && isBogCheckoutAvailable();
   const proofHash = bogRegistration ? registrationProofHash(body.checkoutProof) : undefined;
@@ -1598,13 +1646,26 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
   };
   if (isFree) {
     res.locals.runtimeSnapshotHandled = true;
+    let guidedResult:Awaited<ReturnType<typeof finishGuidedRegistration>>|undefined;
     try {
       await storage.saveFreeCraftsmanRegistration(user, newCraftsman, registrationListing, false, () => {
         db.users.set(user!.id, user!);
         db.craftsmen.set(craftsmanId, newCraftsman);
         db.craftsmanListings.set(craftsmanId, registrationListing);
-      });
-    } catch { return res.status(503).json({ code: 'REGISTRATION_SAVE_FAILED', message: 'Registration could not be saved. Please retry.' }); }
+        if(guidedResult?.membership)db.top15Memberships.set(guidedResult.membership.id,guidedResult.membership);
+        if(guided){guided.finished=true;guided.busy=false;}
+      },guided?async client=>{
+        const accepted=body.top15TermsAccepted===true&&hasMerchantDisclosure();
+        if(hasMerchantDisclosure()){
+          await client.query('UPDATE public.craftsmen SET financial_terms_version=$2,financial_terms_accepted_at=$3 WHERE id=$1',[newCraftsman.id,FINANCIAL_TERMS_VERSION,startsAt]);
+          newCraftsman.financialTermsVersion=FINANCIAL_TERMS_VERSION;newCraftsman.financialTermsAcceptedAt=startsAt;
+        }
+        guidedResult=await finishGuidedRegistration(client,guided!,newCraftsman,accepted);
+      }:undefined);
+    } catch(error) {
+      if(error instanceof GuidedRegistrationError)return res.status(error.status).json({code:error.code});
+      return res.status(503).json({ code: 'REGISTRATION_SAVE_FAILED', message: 'Registration could not be saved. Please retry.' });
+    }
   } else db.craftsmanListings.set(craftsmanId, registrationListing);
 
   // Issue session token

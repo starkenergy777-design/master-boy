@@ -10,23 +10,28 @@ import { ProfessionPicker } from '../components/ProfessionPicker.js';
 import { photoPreviewUrl } from '../photo-url.js';
 import { FINANCIAL_TERMS_VERSION } from '../financialTerms.js';
 import { getBogRegistrationProof, redirectToBog } from '../bogCheckout.js';
+import {GuidedRegistration} from '../components/GuidedRegistration.js';
+import {guidedCopy,transferableRegistrationFields} from '../guidedRegistration.js';
+import {usePhoneView} from '../mobileBack.js';
 
 interface RegistrationWizardProps {
   lang: Language;
   onOpenFinancialTerms: () => void;
   onCancel: () => void;
   onComplete: () => void;
+  onLogin?: () => void;
   step?: number;
   onStepChange?: (step: number) => void;
 }
 
-export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
+const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialData?:Record<string,unknown>}> = ({
   lang,
   onOpenFinancialTerms,
   onCancel,
   onComplete,
   step: controlledStep,
   onStepChange,
+  initialData,
 }) => {
   const [financialTermsAccepted, setFinancialTermsAccepted] = useState(false);
   const t = translations[lang] || translations.ka;
@@ -75,6 +80,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
       saturday: '10:00-15:00',
       sunday: null,
     },
+    ...transferableRegistrationFields(initialData),
   });
 
   const [accountPhone,setAccountPhone]=useState('');
@@ -590,6 +596,17 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
       </div>
     </div>
   ));
+};
+
+export const RegistrationWizard:React.FC<RegistrationWizardProps>=(props)=>{
+  const [guidedStep,setGuidedStep]=usePhoneView('guided-registration-step',window.history.state?.mbGuidedRegistration===true?0:-1);
+  const [initialData,setInitialData]=useState<Record<string,unknown>>({});
+  const c=guidedCopy[props.lang];
+  useEffect(()=>{window.history.replaceState({...window.history.state,mbGuidedRegistration:guidedStep>=0},'');},[guidedStep]);
+  return guidedStep>=0?<GuidedRegistration lang={props.lang} step={guidedStep} onStep={setGuidedStep}
+    onComplete={props.onComplete} onLogin={props.onLogin||props.onCancel}
+    onStandard={fields=>{setInitialData(transferableRegistrationFields(fields));setGuidedStep(-1,true);props.onStepChange?.(1);}}/>
+    :<><button type="button" disabled={!!api.getToken()} onClick={()=>setGuidedStep(0)} className="m-3 min-h-12 rounded-xl border border-cyan-400 bg-cyan-950 px-4 py-3 text-base font-bold text-cyan-100 disabled:hidden">{c.start}</button><StandardRegistrationWizard {...props} initialData={initialData}/></>;
 };
 
 

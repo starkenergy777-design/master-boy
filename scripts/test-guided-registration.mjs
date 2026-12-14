@@ -1,0 +1,139 @@
+// Isolated PostgreSQL-compatible engine and loopback HTTP only. Never production.
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+for(const key of Object.keys(process.env))if(/DATABASE|SUPABASE|PGHOST|PGPASSWORD|BOG_|TBC_/.test(key))delete process.env[key];
+process.env.NODE_ENV='test';delete process.env.PAYMENTS_SIMULATION;
+process.env.REGISTRATION_SMS_ENCRYPTION_KEY=Buffer.alloc(32,41).toString('base64');
+const source=process.env.GUIDED_COMPILED?'../.audit-guided/':'../',ext=process.env.GUIDED_COMPILED?'.js':'.ts';
+const [{default:express},{apiRouter},{db},{storage},{durableApiResponses},{FINANCIAL_TERMS_VERSION},guided,copy]=await Promise.all([
+  import('express'),...['server/routes','server/db','server/storage','server/deployment-lifecycle','server/financial','server/guided-registration','src/guidedRegistration'].map(file=>import(source+file+ext))]);
+const pg=await PGlite.create();let tail=Promise.resolve(),failActivation=false,failReceipt=false,lastSqlError='';
+async function connect(){const previous=tail;let release;tail=new Promise(r=>release=r);await previous;return {query:async(sql,args)=>{
+  if(failActivation&&sql.startsWith('INSERT INTO public.top15_memberships'))throw Error('Synthetic activation failure');
+  if(failReceipt&&sql.includes("'GUIDED_REGISTRATION_COMPLETED'"))throw Error('Synthetic receipt failure');
+  try{const result=await pg.query(sql,args?.map(v=>Array.isArray(v)?'{'+v.map(x=>JSON.stringify(String(x))).join(',')+'}':v));return {...result,rowCount:result.affectedRows??result.rows.length};}catch(error){lastSqlError=error.message+' | '+sql;throw error;}
+},release};}
+const pool={connect,query:async(sql,args)=>{const client=await connect();try{return await client.query(sql,args);}finally{client.release();}}};
+storage.pool=pool;
+const nativeFetch=globalThis.fetch;let externalCalls=0,smsCalls=0;
+globalThis.fetch=async(url,options)=>{
+  if(String(url).startsWith('http://127.0.0.1:'))return nativeFetch(url,options);
+  if(String(url).startsWith('https://api.gosms.ge/')){smsCalls++;const p=new URL(url).pathname;return Response.json(p.endsWith('/sms-balance')?{success:true,balance:100}:p.endsWith('/otp/send')?{success:true,to:JSON.parse(options.body).phone,hash:'synthetic-otp'}:{success:true,verify:JSON.parse(options.body).code==='123456'});}
+  externalCalls++;throw Error('External bank/AI/network disabled');
+};
+let server,base,counter=0;
+const app=express();app.use(express.json());app.use(durableApiResponses({assertWriter:async()=>{},persist:async()=>{throw Error('Guided workflow must use targeted persistence');},isDraining:()=>false,onPersistenceFailure:()=>{}}));app.use('/api/v1',apiRouter);
+async function request(path,body,{expected=200,token,session,ip}={}){
+  const response=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':ip||`127.1.0.${++counter%250+1}`,...(token?{'X-Master-Boy-Registration':token}:{}),...(session?{Authorization:'Bearer '+session}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const value=await response.json();assert.equal(response.status,expected,path+' '+JSON.stringify(value));return value;
+}
+const pass=message=>console.log('PASS: '+message);
+const price=async amount=>{db.listingPrice.amountMinor=amount;await pool.query("UPDATE system_config SET standard_listing_price_minor=$1 WHERE id='global_config'",[amount]);};
+let cat,offerId,serial=0;
+const prepare=()=>request('/auth/craftsman/guided/prepare',cat);
+const fields=()=>({...cat,name:'Isolated craftsman',phone:'+995555'+String(++serial).padStart(6,'0'),password:'Synthetic password 123',description:'',phoneVisible:true,workingHours:{},photos:[],paid:false,registrationTermsAccepted:true,top15TermsAccepted:true,financialTermsVersion:FINANCIAL_TERMS_VERSION});
+const register=(prepared,data,options={})=>request('/auth/craftsman/register',data,{expected:201,token:prepared.token,...options});
+const result=token=>request('/auth/craftsman/guided/result',{token});
+const setOffer=async(patch={})=>{const {amount=0,limit=100,months=1,city=null,profession=null}=patch;await pool.query("UPDATE top15_offers SET status='PAUSED'");offerId='offer-'+(++serial);await pool.query("INSERT INTO top15_offers(id,amount_minor,activation_limit,duration_months,status,city_id,profession_id,created_by,updated_by) VALUES($1,$2,$3,$4,'ACTIVE',$5,$6,'fixture-admin','fixture-admin')",[offerId,amount,limit,months,city,profession]);};
+try{
+  await pg.exec('CREATE ROLE anon;CREATE ROLE authenticated;');
+  await pg.exec((await readFile(new URL('../migrations/001_initial_schema.sql',import.meta.url),'utf8')).replace('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";',''));
+  for(const file of ['003_advertisements_schema.sql','004_runtime_storage.sql','008_ai_provider_secrets.sql','009_superadmin_provider_config_secrets.sql','011_hard_delete_craftsmen_and_reconcile_top15.sql','012_admin_share_percentage.sql','014_top15_candidate_reservations.sql','015_financial_terms_and_cases.sql','016_unipay_terms_consent.sql','017_bog_payment_checkout.sql','019_deployment_writer_fence.sql','020_top15_special_offers.sql'])await pg.exec(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
+  for(const map of [db.users,db.sessions,db.craftsmen,db.craftsmanListings,db.top15Memberships,db.top15Reservations,db.paymentIntents,db.craftsmanDrafts])map.clear();db.auditLog=[];
+  for(const city of db.cities)await pool.query('INSERT INTO cities(id,name_ka,name_ru,name_en,lat,lng,is_active) VALUES($1,$2,$3,$4,$5,$6,true)',[city.id,city.name.ka,city.name.ru,city.name.en,city.lat,city.lng]);
+  for(const p of db.professions)await pool.query('INSERT INTO professions(id,name_ka,name_ru,name_en) VALUES($1,$2,$3,$4)',[p.id,p.name.ka,p.name.ru,p.name.en]);
+  const stamp=new Date().toISOString();db.users.set('fixture-admin',{id:'fixture-admin',phone:'+995555999999',password:'test',roles:['SUPER_ADMIN'],status:'ACTIVE',createdAt:stamp});db.sessions.set('fixture-admin-session',{userId:'fixture-admin',createdAt:Date.now()});
+  await pool.query("INSERT INTO users(id,phone,password_hash,roles,status) VALUES('fixture-admin','+995555999999','test',ARRAY['SUPER_ADMIN']::user_role[],'ACTIVE')");
+  await pool.query("INSERT INTO system_config(id,standard_listing_price_minor) VALUES('global_config',0)");
+  cat={cityId:db.cities[0].id,professionId:db.professions[0].id};
+  await pool.query("INSERT INTO top15_prices(id,city_id,profession_id,amount_minor,currency,updated_by) VALUES('price-fixture',$1,$2,1000,'GEL','fixture-admin')",[cat.cityId,cat.professionId]);
+  db.merchantDisclosure={legalName:'Isolated merchant',identificationCode:'fixture',address:'fixture',phone:'+995555999999',email:'fixture@example.invalid'};db.configLock.locked=false;db.providerConfig.payment.forEach(p=>p.isActive=false);
+  await price(0);await setOffer();server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port+'/api/v1';
+  const p=await prepare(),data=fields();assert.ok(p.token);assert.equal(p.offer.amountMinor,0);
+  const [first,second]=await Promise.all([register(p,data),request('/auth/craftsman/register',data,{token:p.token,expected:409})]);
+  assert.ok(['GUIDED_IN_PROGRESS','GUIDED_COMPLETED'].includes(second.code));
+  const outcome=await result(p.token);assert.equal(outcome.outcome.status,'ACTIVATED');assert.equal(outcome.registered,true);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM top15_memberships')).rows[0].n,1);
+  assert.equal((await pool.query('SELECT used_count FROM top15_offers WHERE id=$1',[offerId])).rows[0].used_count,1);
+  await request('/auth/craftsman/register',data,{token:p.token,expected:409});assert.deepEqual(await result(p.token),outcome);
+  assert.equal((await request('/craftsmen/me/guided-result',undefined,{session:first.sessionToken})).status,'ACTIVATED');
+  await request('/craftsmen/me/guided-result',undefined,{expected:401});
+  const receipt=(await pool.query("SELECT metadata FROM audit_logs WHERE target_type='GUIDED_REGISTRATION'")).rows[0].metadata;
+  assert.ok(!JSON.stringify(receipt).includes(data.phone));assert.ok(!JSON.stringify(receipt).includes(data.password));
+  pass('free guided registration, existing session, exact-once automatic membership, concurrent duplicate, lost-response lookup and own-account authorization');
+  const normal=fields();await request('/auth/craftsman/register',{...normal,guided:true},{expected:201});
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE target_type='GUIDED_REGISTRATION'")).rows[0].n,1);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM top15_memberships')).rows[0].n,1);
+  pass('standard registration and spoofed browser boolean cannot cause automatic TOP 15');
+  const declined=await prepare();await register(declined,{...fields(),top15TermsAccepted:false});assert.equal((await result(declined.token)).outcome.reason,'TERMS_NOT_ACCEPTED');
+  const changing=await prepare();await price(3000);const paid=await prepare();assert.equal(paid.token,null);assert.equal(paid.price.amountMinor,3000);await register(changing,fields(),{expected:409});
+  // Race after cached free price: authoritative SQL price prevents even creating an account.
+  db.listingPrice.amountMinor=0;const before=db.users.size;await register(changing,fields(),{expected:409});assert.equal(db.users.size,before);await price(0);
+  pass('TOP 15 consent is optional; positive registration price and last-moment SQL price changes never open bank, create account or consume quota');
+  await setOffer({months:12});const long=await prepare();await register(long,fields());assert.equal((await result(long.token)).outcome.reason,'OFFER_LISTING_TERM_TOO_SHORT');
+  await setOffer({city:db.cities[1].id});const scope=await prepare();assert.equal(scope.offer,null);await register(scope,fields());assert.equal((await result(scope.token)).outcome.reason,'NO_FREE_OFFER');
+  await setOffer();const changed=await prepare();await pool.query('UPDATE top15_offers SET amount_minor=1,version=version+1 WHERE id=$1',[offerId]);await register(changed,fields());assert.equal((await result(changed.token)).outcome.reason,'TOP15_PRICE_CHANGED');
+  await setOffer({limit:1});const qa=await prepare(),qb=await prepare();await register(qa,fields());await register(qb,fields());assert.equal((await result(qb.token)).outcome.reason,'TOP15_PRICE_CHANGED');
+  pass('listing term, category scope, changed offer and exhausted promotion preserve accounts and cannot create paid orders');
+  await setOffer();failActivation=true;const failure=await prepare();await register(failure,fields());failActivation=false;assert.equal((await result(failure.token)).outcome.reason,'ACTIVATION_UNAVAILABLE');
+  failReceipt=true;const rollback=await prepare(),rollbackFields=fields();const usersBefore=db.users.size;await register(rollback,rollbackFields,{expected:503});failReceipt=false;assert.equal(db.users.size,usersBefore);assert.equal((await result(rollback.token)).registered,false);
+  pass('activation SQL fault rolls back only optional activation; receipt write fault rolls back account transaction and publishes no partial state');
+  // Fill the last remaining place, then issue two simultaneous requests.
+  await setOffer();const count=Number((await pool.query('SELECT count(*) AS n FROM top15_memberships')).rows[0].n);
+  await pool.query("INSERT INTO top15_memberships(id,craftsman_id,city_id,profession_id,status,starts_at,expires_at) SELECT 'full-'||g,$1,$2,$3,'ACTIVE',now(),now()+interval '20 days' FROM generate_series(1,$4::int) g",[first.craftsman.id,cat.cityId,cat.professionId,14-count]);
+  const lastA=await prepare(),lastB=await prepare();await Promise.all([register(lastA,fields()),register(lastB,fields())]);
+  const lastResults=await Promise.all([result(lastA.token),result(lastB.token)]);assert.equal(lastResults.filter(x=>x.outcome.status==='ACTIVATED').length,1);assert.ok(lastResults.some(x=>x.outcome.reason==='TOP15_FULL'));
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM top15_memberships')).rows[0].n,15);
+  pass('last-place concurrent HTTP requests share existing category capacity check: exactly one wins, both accounts survive');
+  // Existing SMS service, fake provider only. No real delivery.
+  const adminHeaders={Authorization:'Bearer fixture-admin-session','Content-Type':'application/json','X-Forwarded-For':'127.3.0.1'};
+  const smsSettings=await fetch(base+'/admin/registration-sms',{method:'PUT',headers:adminHeaders,body:JSON.stringify({enabled:true,apiKey:'fake_gosms_fixture_key_012345678901234'})});assert.equal(smsSettings.status,200);
+  const smsPrep=await prepare(),smsData=fields();await register(smsPrep,smsData,{expected:428});
+  const challenge=await request('/auth/registration-sms/send',{phone:smsData.phone,purpose:'craftsman'});
+  await request('/auth/registration-sms/verify',{challengeId:challenge.challengeId,code:'000000'},{expected:422});
+  const proof=await request('/auth/registration-sms/verify',{challengeId:challenge.challengeId,code:'123456'});
+  await register(smsPrep,{...smsData,registrationSmsProof:proof.proof});
+  const wrongPhone=await prepare();await register(wrongPhone,{...fields(),registrationSmsProof:proof.proof},{expected:428});
+  pass('SMS on/off, wrong code, correct protected proof and cross-phone/replayed proof denial use the unchanged SMS gate');
+  assert.equal(externalCalls,0);assert.ok(smsCalls>0);assert.equal(db.paymentIntents.size,0);
+  const sanitized=copy.transferableRegistrationFields({...fields(),password:'private',registrationSmsProof:'private',bankAccount:'private',financialTermsAccepted:true});assert.equal(sanitized.password,undefined);assert.equal(sanitized.registrationSmsProof,undefined);assert.equal(sanitized.bankAccount,undefined);
+  for(const lang of ['ka','ru','en']){assert.equal(copy.localRegistrationHelp(lang,'password: SyntheticSecret123'),copy.guidedCopy[lang].secret);assert.equal(copy.localRegistrationHelp(lang,'administrator data'),copy.guidedCopy[lang].denied);assert.equal(copy.localRegistrationHelp(lang,'TOP 15'),copy.guidedCopy[lang].answers[0]);}
+  const tickets=guided.createGuidedTickets(()=>0),token=tickets.issue(cat.cityId,cat.professionId,null);tickets.acquire(token);assert.throws(()=>tickets.acquire(token),{code:'GUIDED_IN_PROGRESS'});assert.throws(()=>tickets.acquire('spoofed'),{code:'GUIDED_EXPIRED'});
+  pass('three-language local help, no secret transfer, opaque workflow tickets; no bank, AI or real SMS used');
+  // The existing snapshot reconciler must preserve the durable registration receipt.
+  await storage.saveRows(pool,'audit_logs',[],()=>[],'unused for empty array');
+  assert.deepEqual(await result(p.token),outcome);
+  let clock=0;const expiring=guided.createGuidedTickets(()=>clock),expired=expiring.issue(cat.cityId,cat.professionId,null);clock=31*60*1000;assert.throws(()=>expiring.acquire(expired),{code:'GUIDED_EXPIRED'});
+  pass('snapshot reconciliation preserves durable outcome and workflow tickets expire');
+  // Mandatory distinction: paid registration + a free TOP 15 campaign with capacity.
+  await fetch(base+'/admin/registration-sms',{method:'PUT',headers:adminHeaders,body:JSON.stringify({enabled:false})});
+  await pool.query('DELETE FROM top15_offer_uses');await pool.query('DELETE FROM top15_memberships');db.top15Memberships.clear();
+  await setOffer();await price(3000);
+  process.env.APP_ORIGIN='https://guided-test.example.invalid';process.env.BOG_PAYMENT_ENV='sandbox';process.env.BOG_SANDBOX_CLIENT_ID='synthetic-guided-client';process.env.BOG_SANDBOX_CLIENT_SECRET='synthetic-guided-secret';
+  db.providerConfig.payment.find(p=>p.id==='prov-bog').isActive=true;
+  const orders=new Map(),states=new Map();
+  globalThis.fetch=async(url,options={})=>{
+    const parsed=new URL(url);
+    if(parsed.hostname==='127.0.0.1')return nativeFetch(url,options);
+    if(parsed.hostname==='oauth2-sandbox.bog.ge')return Response.json({access_token:'synthetic-bank-token'});
+    if(parsed.hostname==='api-sandbox.bog.ge'){
+      if(options.method==='POST'){const id='synthetic-guided-bank-'+orders.size;orders.set(id,JSON.parse(options.body));return Response.json({id,_links:{redirect:{href:'https://payment-sandbox.bog.ge/?order_id='+id}}});}
+      const id=parsed.pathname.split('/').at(-1),order=orders.get(id);assert.ok(order);
+      const state=states.get(id)||'created';return Response.json({order_id:id,external_order_id:order.external_order_id,order_status:{key:state},purchase_units:{currency_code:'GEL',request_amount:String(order.purchase_units.total_amount),transfer_amount:state==='completed'?String(order.purchase_units.total_amount):'0'}});
+    }
+    throw Error('External network disabled in paid-registration test');
+  };
+  const positive=await prepare();assert.equal(positive.price.amountMinor,3000);assert.equal(positive.token,null);
+  for(const state of ['rejected','completed']){
+    const checkoutProof=(state==='completed'?'b':'c').repeat(64);
+    const order=await request('/auth/craftsman/register',{...fields(),paid:true,providerId:'prov-bog',checkoutProof,financialTermsAccepted:true},{expected:202});
+    assert.equal(order.status,'PENDING');assert.equal((await pool.query('SELECT count(*)::int AS n FROM top15_memberships')).rows[0].n,0);
+    const intent=db.paymentIntents.get(order.paymentIntentId);states.set(intent.bankPaymentId,state);
+    const settled=await request('/payments/bog/'+intent.id+'/status',{checkoutProof});assert.equal(settled.status,state==='completed'?'SUCCEEDED':'FAILED');
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM top15_memberships')).rows[0].n,0);
+    assert.equal((await pool.query('SELECT used_count FROM top15_offers WHERE id=$1',[offerId])).rows[0].used_count,0);
+  }
+  pass('paid ordinary registration with free offer/capacity: pending, rejected and successful sandbox settlement never activate automatic TOP 15 or consume quota');
+  console.log('ALL GUIDED REGISTRATION DATABASE AND HTTP CHECKS PASSED');
+}catch(error){console.error(error.message,lastSqlError);process.exitCode=1;}finally{globalThis.fetch=nativeFetch;if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await pg.close();}

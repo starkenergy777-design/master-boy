@@ -87,7 +87,8 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [top15Focus, setTop15Focus] = useState(false);
   const [currentTab, setCurrentTab] = useState<NavTab>('search');
-  const [activeScreen, setActiveScreen] = useState<ScreenName>(publicPage.screen || 'main');
+  // Restore only the registration surface after reload; no form/credential data is persisted.
+  const [activeScreen, setActiveScreen] = useState<ScreenName>(()=>window.history.state?.screen==='wizard'&&window.history.state?.mbGuidedRegistration===true?'wizard':publicPage.screen || 'main');
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
   const phoneBackEnabled = usePhoneBackEnabled();
   const [localViews, setLocalViews] = useState<Record<string, unknown>>({});
@@ -534,6 +535,7 @@ export default function App() {
                   {activeScreen === 'wizard' && (
                     <RegistrationWizard
                       lang={lang}
+                      onLogin={()=>pushScreen('login','craftsman')}
                       onOpenFinancialTerms={() => pushScreen('financial-terms', 'craftsman')}
                       step={wizardStep}
                       onStepChange={changeWizardStep}
