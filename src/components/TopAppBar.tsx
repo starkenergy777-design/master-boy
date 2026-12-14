@@ -17,6 +17,7 @@ interface TopAppBarProps {
   onLanguageChange: (lang: Language) => void;
   wizardStep?: number;
   inert?: boolean;
+  registrationOpen?: boolean;
 }
 
 export const TopAppBar: React.FC<TopAppBarProps> = ({
@@ -31,6 +32,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   onLanguageChange,
   wizardStep,
   inert,
+  registrationOpen = false,
 }) => {
   const t = translations[lang] || translations.ka;
   const isRoot = currentScreen === 'main';
@@ -215,7 +217,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
         )}
 
         {/* Craftsman Portal Shortcut */}
-        {isRoot && (
+        {isRoot && !registrationOpen && (
           <button
             onClick={onOpenCraftsman}
             className="mb-home-portal-shortcut flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-amber-500/40 hover:border-amber-400 text-amber-400 hover:text-white transition-all text-[11px] font-bold max-[350px]:gap-0.5 max-[350px]:px-1 max-[350px]:text-[9px]"
