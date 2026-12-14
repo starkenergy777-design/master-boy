@@ -15,6 +15,7 @@ window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:
 const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.body):null;window.__requests.push({p,body});
 if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
 if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'}]);
+if(p==='/restaurants/availability')return reply({enabled:true});
 if(p==='/craftsmen/registration-price')return reply({amountMinor:window.__paid?3000:0,currency:'GEL'});
 if(p==='/auth/registration-sms')return reply({enabled:window.__sms});
 if(p==='/auth/registration-sms/send')return reply({challengeId:'fixture-challenge'});
@@ -54,12 +55,23 @@ try{
     await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
     await cdp('Page.navigate',{url:origin+'/__guided-ui?lang='+lang+(lost?'&lost=1':'')});
     await wait('window.__copy');const c=await evaluate('window.__copy['+JSON.stringify(lang)+']');
-    await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await tapText(c.start);await wait('document.querySelector(".mb-guided-registration")');
+    await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);assert.equal(await evaluate("document.querySelector('.mb-home-information')===null"),true,'Standard registration excludes unrelated footer links');await tapText(c.start);await wait('document.querySelector(".mb-guided-registration")');
+    assert.equal(await evaluate("document.querySelector('.mb-home-information')===null"),true,'Guided registration excludes unrelated footer links');
     const title=step=>`document.querySelector('.mb-guided-registration header').textContent.includes('· ${step+1} / 9')`;
     await fill('.mb-guided-registration input','Test Craftsman');await tapText(c.next);await wait(title(1));await fill('.mb-guided-registration input','+995555123123');
     await tapText(c.help);await fill('.mb-guided-registration textarea','password: SyntheticSecret123');await tapText(c.answer);assert.equal(await evaluate(`document.querySelector('.mb-guided-registration').innerText.includes(${JSON.stringify(c.secret)})`),true);
     if(width<980)await evaluate('history.back()');else await tapText(c.return);await wait('document.querySelector(".mb-guided-registration input[type=tel]")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'+995555123123');
-    await tapText(c.next);await wait(title(2));await fill('.mb-guided-registration input','Synthetic password 123');await fill('.mb-guided-registration label:nth-of-type(2) input','Synthetic password 123');await tapText(c.next);await wait(title(3));
+    await tapText(c.next);await wait(title(2));await fill('#guided-password','Synthetic password 123');await fill('#guided-password-confirmation','Synthetic password 123');
+    assert.deepEqual(await evaluate("['guided-password','guided-password-confirmation'].map(id=>document.getElementById(id).type)"),['password','password']);
+    for(const id of ['guided-password','guided-password-confirmation']){
+      await tap(`button[aria-controls="${id}"]`);
+      assert.equal(await evaluate(`document.getElementById('${id}').type`),'text');
+      assert.equal(await evaluate(`document.getElementById('${id}').value`),'Synthetic password 123');
+      assert.equal(await evaluate(`document.querySelector('button[aria-controls="${id}"]').getAttribute('aria-pressed')`),'true');
+      await tap(`button[aria-controls="${id}"]`);assert.equal(await evaluate(`document.getElementById('${id}').type`),'password');
+    }
+    assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/auth/craftsman/register').length"),0,'Visibility controls do not submit the form');
+    await tapText(c.next);await wait(title(3));
     await tap('.mb-guided-registration [aria-pressed]');await tapText(c.next);await wait(title(4));await tap('.mb-guided-registration [aria-pressed]');await tapText(c.next);await wait(title(5));
     await tapText(c.skip);await wait(title(6));await tapText(c.next);await wait(title(7));await tapText(c.next);await wait(title(8));
     await wait("document.querySelector('.mb-guided-registration input[type=checkbox]')");
@@ -81,6 +93,10 @@ try{
   const values=await evaluate("[...document.querySelectorAll('.mb-registration input')].map(i=>i.value)");assert.ok(values.includes('Transfer Name'));assert.ok(values.includes('+995555123123'));assert.ok(!values.includes('Synthetic password 123'));
   await tapText(c.start);await evaluate('window.__reloadPending=true');await cdp('Page.reload');await wait('!window.__reloadPending && document.querySelector(".mb-guided-registration input")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'');
   console.log('PASS: standard-form transfer excludes secrets; reload restores guided registration surface with no persisted personal data');
+  await tap('.mb-home-account-actions > button:last-child');await wait("document.querySelector('.mb-home-information .mb-restaurant-link')");
+  assert.equal(await evaluate("!!document.querySelector('.mb-home-information .mb-tools-link') && !!document.querySelector('.mb-home-information a[href=\"/platform-info\"]') && !!document.querySelector('.mb-home-information .mb-home-terms')"),true,'Unrelated footer links remain on the home page');
+  await tap('.mb-home-account-trigger:first-child');await wait("document.querySelector('.mb-login')");assert.equal(await evaluate("!!document.querySelector('.mb-home-information')"),true,'Login footer behavior is unchanged');
+  console.log('PASS: password visibility controls preserve values without submission; both registration paths hide unrelated footer links while home/login keep them');
 }finally{
   ws?.close();chrome.kill();await preview.close();await new Promise(r=>chrome.exitCode!==null||chrome.signalCode!==null?r():chrome.once('exit',r));
   const resolved=path.resolve(profile),root=path.resolve(os.tmpdir())+path.sep;if(!resolved.startsWith(root))throw Error('Unexpected profile cleanup path');
