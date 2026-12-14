@@ -22,6 +22,7 @@ import {
   PaintRoller,
   PanelsTopLeft,
   PlugZap,
+  Refrigerator,
   Search,
   Trash2,
   X,
@@ -53,6 +54,10 @@ const professionIcons: Record<string, LucideIcon> = {
   'prof-tile-laying': Grid2X2,
   'prof-painting': PaintRoller,
   'prof-thermal-insulation': Layers,
+  'prof-metal-plastic': Frame,
+  'prof-flooring': Layers,
+  'prof-gas-heater': Flame,
+  'prof-refrigerator': Refrigerator,
 };
 
 interface CustomProfessionGlyphProps {

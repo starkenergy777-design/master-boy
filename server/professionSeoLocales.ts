@@ -283,6 +283,46 @@ const localized: Record<string, { ru: [string, string]; en: [string, string] }> 
       "Thermal insulation, home insulation, roof and wall insulation",
       "Thermal insulation for walls, façades, roofs and floors."
     ]
+  },
+  "prof-metal-plastic": {
+    "ru": [
+      "Металлопластиковые окна и двери, установка, регулировка и ремонт окон",
+      "Монтаж, регулировка и ремонт металлопластиковых окон и дверей."
+    ],
+    "en": [
+      "uPVC windows and doors, window installation, adjustment and repair",
+      "Installation, adjustment and repair of uPVC windows and doors."
+    ]
+  },
+  "prof-flooring": {
+    "ru": [
+      "Напольные покрытия, укладка ламината и паркета, ремонт пола",
+      "Укладка и ремонт напольных покрытий, включая ламинат и паркет."
+    ],
+    "en": [
+      "Flooring, laminate installation, parquet flooring, floor repair",
+      "Installation and repair of floor coverings, including laminate and parquet."
+    ]
+  },
+  "prof-gas-heater": {
+    "ru": [
+      "Газовые обогреватели, ремонт и обслуживание газовых обогревателей",
+      "Диагностика, ремонт и техническое обслуживание газовых обогревателей."
+    ],
+    "en": [
+      "Gas heaters, gas heater repair, gas heater servicing",
+      "Diagnosis, repair and maintenance of gas space heaters."
+    ]
+  },
+  "prof-refrigerator": {
+    "ru": [
+      "Ремонт холодильников, мастер по холодильникам, диагностика холодильника",
+      "Диагностика, ремонт и техническое обслуживание холодильников."
+    ],
+    "en": [
+      "Refrigerator repair, fridge repair, refrigerator technician",
+      "Diagnosis, repair and maintenance of refrigerators."
+    ]
   }
 };
 
