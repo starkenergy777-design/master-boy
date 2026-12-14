@@ -63,17 +63,25 @@ try{
     assert.ok(layout.scroll<=layout.client+1,label+' scroll: '+JSON.stringify(layout));
     assert.equal(layout.horizontal,false,label+' horizontal overflow');assert.equal(layout.documentOverflow,false,label+' document overflow');assert.deepEqual(layout.clipped,[],label+' clipped controls');
   };
-  for(const [width,height,lang,paid,sms] of [[320,568,'ka',false,false],[320,568,'ru',false,false],[320,568,'en',false,false],[360,640,'ka',true,false],[390,844,'ru',true,true],[390,844,'en',false,true],[1366,768,'ka',true,true],[1440,900,'en',false,false]]){
+  const assertMobileReadability=async(width,height)=>{
+    if(width>=980)return;
+    const sizes=await evaluate(`(()=>{const panel=document.querySelector('.mb-home-account-body').getBoundingClientRect(),form=document.querySelector('.mb-standard-registration'),end=form.querySelector('.mb-registration-actions').getBoundingClientRect(),input=form.querySelector('input'),label=form.querySelector('.mb-registration-fields label');return {bottomGap:panel.bottom-end.bottom,label:parseFloat(getComputedStyle(label).fontSize),input:parseFloat(getComputedStyle(input).fontSize),control:input.getBoundingClientRect().height,button:form.querySelector('.mb-registration-actions > button').getBoundingClientRect().height};})()`);
+    assert.ok(Math.abs(sizes.bottomGap)<=2,'Use available phone panel height: '+JSON.stringify(sizes));
+    if(height>=800){assert.ok(sizes.label>=14&&sizes.input>=16&&sizes.control>=50&&sizes.button>=50,'Readable phone-sized text and controls: '+JSON.stringify(sizes));}
+  };
+  for(const [width,height,lang,paid,sms] of [[320,568,'ka',false,false],[320,568,'ru',false,false],[320,568,'en',false,false],[360,640,'ka',true,false],[390,844,'ka',false,false],[390,844,'ru',true,true],[390,844,'en',false,true],[412,915,'ka',false,false],[430,932,'ru',false,false],[1366,768,'ka',true,true],[1440,900,'en',false,false]]){
     await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
     await cdp('Page.navigate',{url:origin+'/__guided-ui?lang='+lang+(paid?'&paid=1':'')+(sms?'&sms=1':'')});await wait('document.querySelector(".mb-standard-registration input")');
-    await assertRegistrationHeader();await assertStandardFits(width+' '+lang+' empty step 1');
+    await assertRegistrationHeader();await assertStandardFits(width+' '+lang+' empty step 1');await assertMobileReadability(width,height);
     assert.equal(await evaluate('document.querySelector(".mb-standard-registration h2")===null'),true,'Remove the duplicate personal/profession heading');
     assert.equal(await evaluate(`document.querySelector('.mb-standard-registration').innerText.includes('შეავსეთ ველები ხელოსნის პროფილის გასააქტიურებლად')||document.querySelector('.mb-standard-registration').innerText.includes('Fill in the details to activate your craftsman profile.')`),false,'Remove the redundant activation instructions');
     assert.equal(await evaluate('document.querySelectorAll(".mb-registration-fields input,.mb-registration-fields select,.mb-registration-fields textarea").length'),6,'Keep every existing field');
     await fill('.mb-standard-registration input[type=text]','Test Craftsman');await fill('.mb-standard-registration input[type=tel]','+995555123123');await fill('.mb-standard-registration input[minlength]','Synthetic password 123');await fill('.mb-standard-registration textarea','Synthetic experience');await fill('.mb-standard-registration input[type=url]',origin+'/icons/icon-192.jpg');
     await tap('.mb-registration-profession button[aria-haspopup=listbox]');await wait('document.querySelector(".mb-profession-dialog [role=option]")');await tap('.mb-profession-dialog [role=option]:last-child');await wait('!document.querySelector(".mb-profession-dialog")');
     await assertStandardFits(width+' '+lang+' completed step 1 with long profession and photo');
+    await assertMobileReadability(width,height);
     if(width===320&&lang==='ka')await fs.writeFile('.audit-guided/standard-compact-320.png',Buffer.from((await cdp('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    if(width===390&&lang==='ka')await fs.writeFile('.audit-guided/standard-readable-390.png',Buffer.from((await cdp('Page.captureScreenshot',{format:'png'})).data,'base64'));
     await tap('.mb-registration-actions > button');await wait("document.querySelector('.mb-standard-registration[data-step=\"2\"]')");
     await assertStandardFits(width+' '+lang+' step 2');
     await tap('.mb-registration-actions > button');await wait("document.querySelector('.mb-standard-registration[data-step=\"3\"]')");await wait('!document.querySelector(".mb-standard-registration .animate-spin")');
