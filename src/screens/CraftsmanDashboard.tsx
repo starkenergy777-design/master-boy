@@ -8,6 +8,7 @@ import { Language, User, Top15Membership, CraftsmanListingInfo } from '../types.
 import { api } from '../api.js';
 import { photoPreviewUrl } from '../photo-url.js';
 import { redirectToBog } from '../bogCheckout.js';
+import {GuidedRegistrationResult} from '../components/GuidedRegistrationResult.js';
 
 interface CraftsmanDashboardProps {
   lang: Language;
@@ -429,6 +430,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
 
   const top15PurchaseCard = (
       <div className="bg-gradient-to-br from-amber-500/20 via-slate-900 to-slate-900 border border-amber-500/40 rounded-3xl p-5 shadow-lg space-y-3">
+        <GuidedRegistrationResult lang={lang} onHelp={onOpenSupportChat}/>
         <div className="flex items-center gap-2">
           <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
           <h3 id={top15Focus ? "craftsman-top15-focus-title" : undefined} className="text-sm font-black text-white">{t.top15Badge}</h3>

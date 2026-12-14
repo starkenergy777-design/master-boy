@@ -851,7 +851,7 @@ export class StorageService {
     });
   }
 
-  saveFreeCraftsmanRegistration(user: User, c: Craftsman, listing: CraftsmanListing, existingUser: boolean, onSaved: () => void): Promise<void> {
+  saveFreeCraftsmanRegistration(user: User, c: Craftsman, listing: CraftsmanListing, existingUser: boolean, onSaved: () => void, afterInsert?: (client: PoolClient) => Promise<void>): Promise<void> {
     return this.commitCraftsmanAction(async client => {
       if (existingUser) {
         const result = await client.query("UPDATE public.users SET password_hash=$3,updated_at=NOW() WHERE id=$1 AND phone=$2 AND status='ACTIVE'", [user.id,user.phone,user.password]);
@@ -865,6 +865,7 @@ export class StorageService {
       await client.query('INSERT INTO public.craftsman_listings(id,craftsman_id,city_id,profession_id,status,starts_at,expires_at,grace_ends_at,created_at,updated_at) VALUES($1,$2,$3,$4,$5::craftsman_status,$6,$7,$8,$9,$10)',
         [listing.id,c.id,listing.cityId,listing.professionId,listing.status,listing.startsAt,listing.expiresAt,listing.graceEndsAt,listing.createdAt,listing.updatedAt]);
       if (existingUser) await client.query('DELETE FROM public.craftsman_drafts WHERE user_id=$1', [user.id]);
+      await afterInsert?.(client);
     }, onSaved);
   }
 
@@ -1153,7 +1154,7 @@ export class StorageService {
     await this.batchUpsert(client,sql,rows.map(values));
     // Offer audit entries are written transactionally alongside their durable
     // campaign ledger, independently of the older in-memory audit collection.
-    await client.query('DELETE FROM public.'+table+' WHERE NOT (id=ANY($1::text[]))'+(table==='audit_logs'?" AND target_type IS DISTINCT FROM 'TOP15_OFFER' AND target_type IS DISTINCT FROM 'AGENT_SESSION'":''),[rows.map((x)=>x.id)]);
+    await client.query('DELETE FROM public.'+table+' WHERE NOT (id=ANY($1::text[]))'+(table==='audit_logs'?" AND target_type IS DISTINCT FROM 'TOP15_OFFER' AND target_type IS DISTINCT FROM 'AGENT_SESSION' AND target_type IS DISTINCT FROM 'GUIDED_REGISTRATION'":''),[rows.map((x)=>x.id)]);
   }
 
   getStatus() { return { databaseConfigured:Boolean(this.pool), databaseConnected:this.connected }; }
