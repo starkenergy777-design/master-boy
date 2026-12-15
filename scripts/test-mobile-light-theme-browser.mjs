@@ -16,7 +16,7 @@ const craft={id:'synthetic-profile',userId:user.id,name:'Test Craftsman',phone:u
 window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(!url.includes('/api/v1/'))return native(input,init);
 const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.body):null;window.__requests.push({p,body});
 if(p==='/craftsmen/nicknames')return reply({names:['master123a','master548h','master777c']});
-if(p==='/public/home-top15'){const offset=(window.__featuredCalls++)*4;return reply({cards:qs.has('featured')?Array.from({length:4},(_,i)=>({...craft,id:'featured-'+(offset+i),name:'Master '+(offset+i),cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true})):[],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+(qs.has('rotate')?1100:3600000)).toISOString()});}
+if(p==='/public/home-top15'){const offset=(window.__featuredCalls++)*6;return reply({cards:qs.has('featured')?Array.from({length:6},(_,i)=>({...craft,id:'featured-'+(offset+i),name:'Master '+(offset+i),cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true})):[],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+(qs.has('rotate')?1100:3600000)).toISOString()});}
 if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
 if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'}]);
 if(p==='/search')return reply({content:[craft],totalPages:1,totalElements:1});
@@ -61,9 +61,9 @@ const view=qs.get('view'),lang=qs.get('lang')||'ka',noop=()=>{};
 if(view){
  const {AndroidFrame}=await import('/src/components/AndroidFrame.tsx');
  const common={lang,currentUser:{...user,roles:[view==='superadmin'?'SUPER_ADMIN':view==='admin'?'ADMIN':'CRAFTSMAN']},onBack:noop,onLogout:noop,onOpenSuperAdmin:noop,onOpenTop15Purchase:noop,onOpenSupportChat:noop,onOpenFinancialTerms:noop,cities:[{id:'fixture-city',name:'თბილისი'}]};
- const views={top15:['/src/screens/Top15Screen.tsx','Top15Screen'],craftsman:['/src/screens/CraftsmanDashboard.tsx','CraftsmanDashboard'],admin:['/src/screens/AdminDashboard.tsx','AdminDashboard'],superadmin:['/src/screens/SuperAdminScreen.tsx','SuperAdminScreen'],support:['/src/screens/SupportChatScreen.tsx','SupportChatScreen'],restaurant:['/src/restaurants/RestaurantOwnerCabinet.tsx','RestaurantOwnerCabinet'],staff:['/src/components/StaffGroupChat.tsx','StaffGroupChat']};
+ const views={detail:['/src/screens/CraftsmanDetailScreen.tsx','CraftsmanDetailScreen'],top15:['/src/screens/Top15Screen.tsx','Top15Screen'],craftsman:['/src/screens/CraftsmanDashboard.tsx','CraftsmanDashboard'],admin:['/src/screens/AdminDashboard.tsx','AdminDashboard'],superadmin:['/src/screens/SuperAdminScreen.tsx','SuperAdminScreen'],support:['/src/screens/SupportChatScreen.tsx','SupportChatScreen'],restaurant:['/src/restaurants/RestaurantOwnerCabinet.tsx','RestaurantOwnerCabinet'],staff:['/src/components/StaffGroupChat.tsx','StaffGroupChat']};
  const [modulePath,name]=views[view];const Component=(await import(/* @vite-ignore */ modulePath))[name];
- createRoot(document.getElementById('root')).render(<AndroidFrame><div className="mb-app-layout flex min-h-0 flex-1 flex-col"><Component {...common} initialProfessionId={qs.has('secondary')?'fixture-long-prof':undefined}/></div></AndroidFrame>);
+ createRoot(document.getElementById('root')).render(<AndroidFrame><div className="mb-app-layout flex min-h-0 flex-1 flex-col"><Component {...common} {...(view==='detail'?{craftsman:{...craft,cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true,primaryPhotoUrl:'/icons/icon-192.jpg',photos:[]},onCall:noop}:{})} initialProfessionId={qs.has('secondary')?'fixture-long-prof':undefined}/></div></AndroidFrame>);
 }else{const {default:App}=await import('/src/App.tsx');createRoot(document.getElementById('root')).render(<App/>);}`;
 await fs.mkdir('.audit-guided',{recursive:true});await fs.writeFile('.audit-guided/mobile-theme-ui.tsx',entry);
 const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'guided-registration-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{if(!['','/','/__theme-ui'].includes((req.url||'').split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__theme-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script id="mb-public-page" type="application/json">{"screen":"wizard"}</script><div id="root"></div><script type="module" src="/.audit-guided/mobile-theme-ui.tsx"></script></body></html>'.replace('{"screen":"wizard"}',JSON.stringify({screen:new URL(req.url,'http://localhost').searchParams.get('screen')||'main'}))));});}}]});
@@ -127,14 +127,21 @@ try{
     console.log('PASS: desktop search, about and footer do not overlap at four sizes in three languages');
     for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[430,932,'en']]){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
-      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&featured=1&rotate=1&lang='+lang});await wait("document.querySelectorAll('.mb-home-featured-card').length===4");
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&featured=1&rotate=1&lang='+lang});await wait("document.querySelectorAll('.mb-home-featured-card').length===6");
       const layout=await evaluate("(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();return {chat:rect('.mb-jarvis-mobile-launcher').bottom,login:rect('.mb-mobile-home-login').top,restaurant:rect('.mb-restaurant-link').bottom,cards:rect('.mb-mobile-home-top15').top,overflow:document.querySelector('.mb-screen-viewport').scrollWidth-document.querySelector('.mb-screen-viewport').clientWidth};})()");
       assert.ok(layout.chat<=layout.login&&layout.restaurant<=layout.cards&&layout.overflow<=1,JSON.stringify(layout));
       await screenshot('featured-'+width+'-'+lang);
-      await wait("Number(document.querySelector('.mb-home-featured-card')?.textContent.match(/Master (\\d+)/)?.[1])>=4");
+      await wait("Number(document.querySelector('.mb-home-featured-card')?.textContent.match(/Master (\\d+)/)?.[1])>=6");
       await tap('.mb-mobile-home-login');await wait("document.querySelector('.mb-home-account-login input[type=password]')");
     }
-    console.log('PASS: mobile login follows Jarvis, four public cards follow restaurants, and login opens its existing form');
+    console.log('PASS: mobile login follows Jarvis, six public cards follow restaurants, and login opens its existing form');
+    for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[1366,768,'en']]){
+      await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?view=detail&lang='+lang});await wait("document.querySelector('.mb-craftsman-photo img')?.complete");
+      const photo=await evaluate("(()=>{const box=document.querySelector('.mb-craftsman-photo'),img=box.querySelector('img'),r=box.getBoundingClientRect();return {h:r.height,w:r.width,fit:getComputedStyle(img).objectFit,loaded:img.naturalWidth>0,overflow:box.scrollWidth-box.clientWidth};})()");
+      assert.equal(photo.h,width>=640?160:128);assert.equal(photo.fit,'contain');assert.ok(photo.loaded&&photo.overflow<=1,JSON.stringify(photo));await screenshot('compact-profile-'+width);
+    }
+    console.log('PASS: compact profile photos fit without cropping on phone and desktop');
     const contrastAudit=async(label)=>{
       const report=await evaluate(`(()=>{
         const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d',{willReadFrequently:true});

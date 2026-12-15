@@ -177,12 +177,12 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
 
       {/* Photo Gallery Carousel */}
       <div className="space-y-2">
-        <div className="w-full h-56 rounded-3xl overflow-hidden bg-slate-900 border border-slate-800 relative shadow-md">
+        <div className="mb-craftsman-photo w-full h-32 sm:h-40 rounded-3xl overflow-hidden bg-slate-900 border border-slate-800 relative shadow-md">
           {photos.length > 0 ? (
             <img
               src={photos[selectedPhotoIndex]?.url}
               alt={craftsman.name}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain"
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-slate-900 text-amber-400 font-bold text-4xl">
