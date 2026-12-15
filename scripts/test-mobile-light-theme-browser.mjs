@@ -5,6 +5,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createServer} from 'vite';
+const artwork=await fs.readFile(new URL('../public/images/mobile-blue-gold.svg',import.meta.url),'utf8');
+assert.ok(!/<(?:image|text|script|foreignObject)\b/i.test(artwork),'Background must be decorative SVG artwork without a captured phone interface');
 const entry=`import React from 'react';import {createRoot} from 'react-dom/client';import '/src/index.css';import {guidedCopy} from '/src/guidedRegistration.ts';window.__copy=guidedCopy;
 const qs=new URLSearchParams(location.search);history.replaceState({screen:qs.get('screen')||'main'},'');localStorage.clear();localStorage.setItem('mb_lang',qs.get('lang')||'ka');
 window.__requests=[];window.__registered=qs.has('view');window.__paid=qs.has('paid');window.__sms=qs.has('sms');window.__fail=qs.has('lost');
@@ -94,9 +96,10 @@ try{
       await cdp('Page.navigate',{url:origin+'/__theme-ui?screen='+screen+'&lang=ka'});await wait(screen==='main'?"document.querySelector('.mb-home-selector')":"document.querySelector('.mb-registration-fields input')");await delay(400);
       await screenshot(screen+'-'+width);const metrics=await probe();results.push({width,height,screen,metrics});
       if(phase==='after'&&width<980){
-        assert.equal(await evaluate("getComputedStyle(document.querySelector('.mb-application')).backgroundColor"),'rgb(255, 255, 255)');
-        if(screen==='wizard')assert.equal(await evaluate("getComputedStyle(document.querySelector('.mb-registration-fields .relative > button')).backgroundColor"),'rgb(224, 242, 254)','Password visibility control uses the mobile button palette');
+        assert.equal(await evaluate("getComputedStyle(document.querySelector('.mb-application')).backgroundColor"),'rgb(28, 62, 96)');
+        if(screen==='wizard')assert.equal(await evaluate("getComputedStyle(document.querySelector('.mb-registration-fields .relative > button')).backgroundColor"),'rgb(229, 240, 248)','Password visibility control uses the mobile button palette');
         if(screen==='main'){
+          assert.match(await evaluate("getComputedStyle(document.querySelector('.mb-site-frame')).backgroundImage"),/mobile-blue-gold\.svg/,'Decorative mobile artwork is loaded');
           const layout=await evaluate("(()=>{const b=[...document.querySelectorAll('.mb-home-selector')].map(e=>{const r=e.getBoundingClientRect();return {y:r.y,x:r.x,w:r.width,h:r.height};}),cta=document.querySelector('.mb-home-register-trigger');return {b,cta:!!cta?.getClientRects().length,scroll:document.querySelector('.mb-screen-viewport').scrollHeight,client:document.querySelector('.mb-screen-viewport').clientHeight};})()");
           assert.equal(layout.b[0].y,layout.b[1].y,'Selectors share a row');assert.ok(Math.abs(layout.b[0].w-layout.b[1].w)<=1);assert.ok(layout.cta,'Registration visible without opening menu');assert.ok(layout.scroll<=layout.client+1,JSON.stringify(layout));
           await tap('.mb-mobile-menu-button');assert.equal(await evaluate("!!document.querySelector('.mb-home-register-trigger')?.getClientRects().length"),false,'No duplicate register entry in menu');await screenshot('menu-'+width);await tap('.mb-mobile-menu-button');await tap('.mb-home-register-trigger');await wait("document.querySelector('.mb-registration-fields input')");
@@ -107,8 +110,11 @@ try{
   if(phase==='after'){
     let before;try{before=JSON.parse(await fs.readFile(out+'/before-metrics.json','utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
     if(before&&results.length){
-      assert.deepEqual(results.filter(r=>r.width>=980&&r.screen==='wizard'),before.filter(r=>r.width>=980&&r.screen==='wizard'),'Desktop layout and colors must be identical');
-      for(const screen of ['wizard'])assert.deepEqual(await fs.readFile(out+'/after-'+screen+'-1366.png'),await fs.readFile(out+'/before-'+screen+'-1366.png'),'Desktop screenshot unchanged: '+screen);
+      const geometry=rows=>rows.filter(r=>r.width<980).map(r=>({width:r.width,height:r.height,screen:r.screen,metrics:r.metrics.map(m=>m&&({s:m.s,x:m.x,y:m.y,w:m.w,h:m.h,font:m.font,display:m.display}))}));
+      assert.deepEqual(geometry(results),geometry(before),'Mobile paint changes preserve existing control bounds and text sizes');
+
+      assert.deepEqual(results.filter(r=>r.width>=980),before.filter(r=>r.width>=980),'Desktop layout and colors must be identical');
+      for(const screen of ['main','wizard'])assert.deepEqual(await fs.readFile(out+'/after-'+screen+'-1366.png'),await fs.readFile(out+'/before-'+screen+'-1366.png'),'Desktop screenshot unchanged: '+screen);
     }else if(results.length)assert.equal(results.find(r=>r.width===1366&&r.screen==='main').metrics[0].bg,'rgb(244, 247, 245)','Desktop retains its existing palette');
     for(const [width,height] of [[980,600],[1036,606],[1366,768],[1920,1080]])for(const lang of ['ka','ru','en']){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
@@ -158,7 +164,7 @@ try{
       if(view==='staff'){await tap('[aria-controls=staff-group-chat-panel]');await wait("document.body.innerText.includes('Synthetic staff reply')");}
       await contrastAudit(view);await screenshot(view+'-390');
       const buttons=await evaluate("[...document.querySelectorAll('.mb-application button')].filter(b=>b.getClientRects().length&&!b.classList.contains('bg-green-600!')&&!b.classList.contains('bg-black!')).map(b=>({label:b.textContent.slice(0,40),destructive:b.dataset.destructive==='true',bg:getComputedStyle(b).backgroundColor,shadow:getComputedStyle(b).boxShadow}))");
-      for(const b of buttons){assert.ok(b.destructive?b.bg==='rgb(254, 226, 226)':['rgb(224, 242, 254)','rgb(186, 230, 253)'].includes(b.bg),JSON.stringify({view,b}));assert.match(b.shadow,/inset/,'Thick border stays inside button bounds');}
+      for(const b of buttons){assert.ok(b.destructive?b.bg==='rgb(254, 226, 226)':['rgb(229, 240, 248)','rgb(213, 232, 245)'].includes(b.bg),JSON.stringify({view,b}));assert.match(b.shadow,/inset/,'Raised highlight stays inside button bounds');}
 
       console.log('PASS: readable '+view+' preview');
       if(view==='superadmin'){

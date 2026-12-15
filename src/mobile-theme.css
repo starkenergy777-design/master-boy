@@ -2,19 +2,44 @@
    outside this boundary, and leave photos, logos and functional state intact. */
 @media (max-width: 979px) {
   #root .mb-application, :root .mb-public-jarvis-dialog {
-    --mb-mobile-surface: #fff;
-    --mb-mobile-muted-surface: #f8fafc;
+    --mb-mobile-surface: #f7fbff;
+    --mb-mobile-muted-surface: #edf4fa;
     --mb-mobile-text: #111827;
     --mb-mobile-secondary: #374151;
-    --mb-mobile-border: #cbd5e1;
-    --mb-mobile-control-border: #64748b;
+    --mb-mobile-border: #b4c5d4;
+    --mb-mobile-control-border: #8ba4b9;
     --mb-mobile-accent: #0284c7;
     --mb-mobile-selected: #e0f2fe;
     background: var(--mb-mobile-surface);
     color: var(--mb-mobile-text);
     color-scheme: light;
   }
-  #root .mb-site-frame { background: var(--mb-mobile-surface); color: var(--mb-mobile-text); }
+  #root .mb-application { background: #1c3e60; }
+  #root .mb-application .mb-site-frame {
+    background: #1c3e60 url('/images/mobile-blue-gold.svg') center / cover no-repeat;
+    color: var(--mb-mobile-text);
+  }
+  #root .mb-application .mb-topbar {
+    background: #e9f0f5;
+    background-image: linear-gradient(110deg, #ddeaf4, #f7f3e9);
+    border-bottom-color: #c3d2dd;
+    box-shadow: 0 3px 14px rgb(10 34 56 / 12%);
+  }
+  #root .mb-screen-viewport { background: transparent; }
+  /* Opaque reading surfaces protect dark text from every part of the artwork.
+     Keep existing form geometry and scrolling; the art never captures input. */
+  #root .mb-screen-viewport:not([data-screen="main"]) > :not([hidden], dialog, .fixed),
+  #root .mb-app-layout > :not(.mb-topbar, .mb-screen-viewport, .fixed, dialog, [hidden]) {
+    background: transparent;
+  }
+  #root .mb-screen-viewport:not([data-screen="main"]) > :not([hidden], dialog, .fixed) > :not([hidden], dialog, .fixed),
+  #root .mb-app-layout > :not(.mb-topbar, .mb-screen-viewport, .fixed, dialog, [hidden]) > :not([hidden], dialog, .fixed),
+  #root .mb-home-account {
+    background-color: var(--mb-mobile-surface);
+    border-color: var(--mb-mobile-border);
+  }
+  #root .mb-application :is(.craftsman-dashboard, .admin-console, .superadmin-dashboard) > :not([class*="rounded"], .fixed, dialog) { border-radius: 12px; }
+
 
   /* Map foreground and surface roles separately: the same old slate token was
      used for both dark surfaces and dark text on payment/action buttons. */
@@ -142,27 +167,61 @@
   }
   #root .mb-home .mb-home-register-trigger .mb-mobile-account-label { transform: none; }
 
-  /* Draw the heavier border inside existing bounds: compact forms and icon
-     controls keep their sizes. Stateful switches retain their on/off colours. */
+  /* All visual states share the same raised surface. Shadows are paint-only:
+     no added padding, border width or transform can crowd compact forms. */
   :is(#root .mb-application, .mb-public-jarvis-dialog) :is(
     button, a[role="button"], a[class*="rounded"], summary[class*="rounded"]
   ) {
-    background-color: #e0f2fe !important;
-    background-image: none !important;
+    background-color: #e5f0f8 !important;
+    background-image: linear-gradient(180deg, #f8fcff 0%, #e5f0f8 55%, #d2e3ef 100%) !important;
     color: #111827;
-    border-color: #1e293b !important;
-    box-shadow: inset 0 0 0 2px #1e293b;
+    border-color: #f4faff !important;
+    box-shadow: inset 0 0 0 1px #f8fcff, inset 0 -1px 0 #b6cbdc, 0 3px 8px rgb(8 33 57 / 17%);
   }
   :is(#root .mb-application, .mb-public-jarvis-dialog) :is(button, a[role="button"]):is(
-    [aria-pressed="true"], [aria-selected="true"], [aria-expanded="true"]
-  ) { background-color: #bae6fd !important; box-shadow: inset 0 0 0 2px #1e293b, inset 0 -5px #0284c7; }
+    [aria-pressed="true"], [aria-selected="true"], [aria-expanded="true"], [aria-current="true"]
+  ) {
+    background-color: #d5e8f5 !important;
+    background-image: linear-gradient(180deg, #edf7ff, #ccdfed) !important;
+    box-shadow: inset 0 0 0 2px #3476a1, 0 2px 6px rgb(8 33 57 / 15%);
+  }
   :is(#root .mb-application, .mb-public-jarvis-dialog) button[data-destructive="true"] {
-    background-color: #fee2e2 !important; color: #991b1b;
-    border-color: #7f1d1d !important; box-shadow: inset 0 0 0 2px #7f1d1d;
+    background-color: #fee2e2 !important;
+    background-image: linear-gradient(180deg, #fff5f5, #fee2e2) !important;
+    color: #991b1b; border-color: #f5bcbc !important;
+    box-shadow: inset 0 0 0 1px #b45353, 0 2px 6px rgb(90 23 23 / 12%);
   }
-  :is(#root .mb-application, .mb-public-jarvis-dialog) button:disabled {
-    opacity: .65; cursor: not-allowed;
+  :is(#root .mb-application, .mb-public-jarvis-dialog) button:disabled { opacity: .65; cursor: not-allowed; }
+  #root .mb-application button[class~="bg-green-600!"] { background: #15803d !important; }
+  #root .mb-application button[class~="bg-black!"] { background: #64748b !important; }
+
+  #root .mb-home:not(.mb-home-account-open) .mb-home-hero {
+    background: #eaf0f4;
+    background-image: linear-gradient(115deg, #dbe9f4, #f6f1e6);
+    border-color: #f4faff;
+    box-shadow: inset 0 0 0 1px #fff9, 0 4px 14px rgb(8 33 57 / 16%);
   }
-  #root .mb-application button[class~="bg-green-600!"] { background-color: #15803d !important; }
-  #root .mb-application button[class~="bg-black!"] { background-color: #64748b !important; }
+  #root .mb-home:not(.mb-home-account-open) .mb-home-selector {
+    background: #fcfdff !important; border-color: #aebfcd !important;
+    box-shadow: inset 0 1px 2px rgb(8 33 57 / 5%), 0 0 0 1px #fff7;
+  }
+  #root .mb-home[data-mobile-home-view="search"] :is(.mb-home-register-trigger, .mb-jarvis-mobile-launcher, .mb-restaurant-link) {
+    box-shadow: inset 0 0 0 1px #f8fcff, inset 0 -1px 0 #b6cbdc, 0 4px 10px rgb(8 33 57 / 20%);
+  }
+  #root .mb-home:not(.mb-home-account-open) .mb-home-account:has(.mb-home-register-trigger) { background: transparent; }
+  #root .mb-home[data-mobile-home-view="menu"] .mb-home-search > :is(p, details, [role="alert"]) {
+    background: var(--mb-mobile-surface); border-radius: 12px; padding: 8px;
+    box-shadow: inset 0 1px 0 #fff, 0 3px 10px rgb(8 33 57 / 12%);
+  }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(
+    input:not([type="checkbox"]):not([type="radio"]), select, textarea
+  ) { box-shadow: inset 0 1px 3px rgb(8 33 57 / 6%); }
+  #root .mb-application .mb-tools { --tools-bg: #f7fbff; --tools-card: #edf4fa; }
+  #root .mb-application .mb-tools-panel,
+  #root .mb-application :where(.superadmin-panel, .admin-console-panel, .mb-home-account),
+  :root .mb-public-jarvis-dialog {
+    border-color: #cfdeea;
+    box-shadow: inset 0 1px 0 #fff, 0 4px 16px rgb(8 33 57 / 10%);
+  }
+
 }
