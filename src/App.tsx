@@ -517,6 +517,7 @@ export default function App() {
               onOpenTools={() => pushScreen('tools', 'search')}
               onOpenRestaurants={restaurantsEnabled?()=>pushScreen('restaurants','search'):undefined}
               onSelectCraftsman={handleSelectCraftsman}
+              onMobileLogin={!currentUser?()=>pushScreen('login','craftsman'):undefined}
               onOpenPromotion={() => currentUser ? handleTabChange('craftsman') : pushScreen('wizard', 'craftsman')}
               accountOpen={homeAccountMode !== null}
               registrationOpen={activeScreen === 'wizard'}

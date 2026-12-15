@@ -1,6 +1,27 @@
 @import "tailwindcss";
 @import "./mobile-theme.css";
 
+.mb-mobile-home-login { display: none; }
+.mb-name-choice-trigger { display: block; max-width: 100%; padding: 0 4px; font-size: 11px; line-height: 1.25; text-align: left; color: inherit; background: transparent; cursor: pointer; }
+.mb-name-choices { position: fixed; inset: 0; margin: auto; width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); overflow-y: auto; padding: 20px; border: 1px solid #aebfcd; border-radius: 16px; background: #f7fbff; color: #111827; }
+.mb-name-choices::backdrop { background: #0f172a88; }
+.mb-name-choices p { margin-bottom: 12px; }
+.mb-name-choices button { margin-top: 8px; padding: 8px 10px; border: 1px solid #8ba4b9; border-radius: 10px; }
+@media (max-width: 979px) {
+  #root .mb-application .mb-name-choice-trigger { font-size: var(--mb-registration-label, 12px); background: transparent !important; border: 0; box-shadow: none; }
+  #root .mb-home[data-mobile-home-view="search"] .mb-mobile-home-login { display: flex; justify-content: center; align-items: center; min-height: 44px; padding: 8px 12px; font-size: 16px; font-weight: 700; order: 0; }
+  #root .mb-home:not(.mb-home-account-open) .mb-home-account-actions > .mb-home-login-trigger { display: none; }
+  #root .mb-home[data-mobile-home-view="menu"] .mb-home-account:has(.mb-home-login-trigger) { display: none; }
+  .mb-mobile-home-top15 { flex: 1 0 auto; margin-top: 6px; min-width: 0; }
+  .mb-mobile-home-top15 h2 { font-size: 12px; color: #111827; background: #f7fbff; border-radius: 8px; padding: 3px 8px; width: fit-content; margin-bottom: 5px; }
+  .mb-home-featured-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+  .mb-home-featured-card { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px; border-radius: 12px; text-align: left; }
+  .mb-home-featured-card img, .mb-home-featured-avatar { flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; object-fit: cover; }
+  .mb-home-featured-avatar { display: grid; place-items: center; background: #c7ddeb; color: #17324a; font-weight: 700; }
+  .mb-home-featured-card strong, .mb-home-featured-card > span > span { display: block; overflow-wrap: anywhere; font-size: 11px; line-height: 1.3; }
+  @media (max-height: 640px) { .mb-mobile-home-top15 h2 { display: none; } }
+}
+
 /* Public Jarvis: compact launchers, with an independent accessible chat window. */
 .mb-jarvis-launcher { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 44px; border: 1px solid #22d3ee55; border-radius: 10px; padding: 7px 10px; background: #123044; color: #cffafe; font-size: 12px; font-weight: 700; line-height: 1.3; cursor: pointer; }
 .mb-jarvis-launcher img { width: 30px; height: 30px; flex-shrink: 0; object-fit: cover; border-radius: 50%; }

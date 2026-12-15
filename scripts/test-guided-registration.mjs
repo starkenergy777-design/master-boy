@@ -135,5 +135,15 @@ try{
     assert.equal((await pool.query('SELECT used_count FROM top15_offers WHERE id=$1',[offerId])).rows[0].used_count,0);
   }
   pass('paid ordinary registration with free offer/capacity: pending, rejected and successful sandbox settlement never activate automatic TOP 15 or consume quota');
+  const nicknameOrderData={...fields(),name:'master558payment',paid:true,providerId:'prov-bog',checkoutProof:'d'.repeat(64),financialTermsAccepted:true};
+  const nicknameOrder=await request('/auth/craftsman/register',nicknameOrderData,{expected:202});
+  const retryOrder=await request('/auth/craftsman/register',nicknameOrderData,{expected:202});assert.equal(retryOrder.paymentIntentId,nicknameOrder.paymentIntentId);
+  const orderCount=orders.size;const taken=await request('/auth/craftsman/register',{...nicknameOrderData,...fields(),name:'MASTER558PAYMENT',paid:true,providerId:'prov-bog',checkoutProof:'e'.repeat(64),financialTermsAccepted:true},{expected:409});assert.equal(taken.code,'NICKNAME_TAKEN');assert.equal(orders.size,orderCount,'A nickname conflict cannot create a bank order');
+  const nicknameIntent=db.paymentIntents.get(nicknameOrder.paymentIntentId);states.set(nicknameIntent.bankPaymentId,'completed');assert.equal((await request('/payments/bog/'+nicknameIntent.id+'/status',{checkoutProof:nicknameOrderData.checkoutProof})).status,'SUCCEEDED');
+  await price(0);const nicknameTickets=[await prepare(),await prepare()],nicknameData=[{...fields(),name:'master559race',top15TermsAccepted:false},{...fields(),name:'MASTER559RACE',top15TermsAccepted:false}];
+  const competing=await Promise.all(nicknameData.map(async(data,i)=>{const response=await fetch(base+'/auth/craftsman/register',{method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':'127.5.1.'+(i+1),'X-Master-Boy-Registration':nicknameTickets[i].token},body:JSON.stringify(data)});return {status:response.status,body:await response.json()};}));
+  assert.deepEqual(competing.map(r=>r.status).sort(),[201,409]);assert.equal((await pool.query("SELECT count(*)::int n FROM craftsmen WHERE lower(name)='master559race'")).rows[0].n,1);
+  const loser=competing.findIndex(r=>r.status===409);assert.equal(competing[loser].body.code,'NICKNAME_TAKEN');await register(nicknameTickets[loser],{...nicknameData[loser],name:'master560retry'});
+  pass('nickname reservation covers bank checkout retries/settlement without a second charge; simultaneous free registrations create one nickname, roll back the losing account, and allow correction/retry');
   console.log('ALL GUIDED REGISTRATION DATABASE AND HTTP CHECKS PASSED');
 }catch(error){console.error(error.message,lastSqlError);process.exitCode=1;}finally{globalThis.fetch=nativeFetch;if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await pg.close();}

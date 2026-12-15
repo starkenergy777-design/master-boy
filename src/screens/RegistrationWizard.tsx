@@ -1,3 +1,4 @@
+import {CraftsmanNameChoices,nameChoiceCopy} from '../components/CraftsmanNameChoices.js';
 import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from '../components/RegistrationSms.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
 import { localizeTree } from '../i18n.js';
@@ -171,7 +172,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
     setErrorMsg('');
     if (step === 1) {
       if (!formData.name.trim()) {
-        setErrorMsg(lang === 'ka' ? 'შეიყვანეთ თქვენი სახელი და გვარი' : lang === 'ru' ? 'Введите имя и фамилию' : 'Enter your name');
+        setErrorMsg(lang === 'ka' ? 'შეიყვანეთ სახელი ან აირჩიეთ ნიკნეიმი' : lang === 'ru' ? 'Введите имя или выберите никнейм' : 'Enter your name');
         return;
       }
       if (!formData.phone || formData.phone.trim().length < 8) {
@@ -236,6 +237,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
       }
       onComplete();
     } catch (err: any) {
+      if(err.code==='NICKNAME_TAKEN'){setStep(1);setErrorMsg(nameChoiceCopy[lang].taken);return;}
       sms.handleError(err);
       setErrorMsg(registrationSmsError(lang,err) ?? (err.code === 'BOG_ORDER_REJECTED'
         ? (lang === 'ka' ? 'გადახდა ვერ შესრულდა. სცადეთ ხელახლა ან დაუკავშირდით მხარდაჭერას.' : lang === 'ru' ? 'Не удалось выполнить оплату. Повторите попытку или обратитесь в поддержку.' : 'Payment could not be completed. Retry or contact support.')
@@ -310,14 +312,13 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
           <div className="mb-registration-fields space-y-4">
             <div className="mb-registration-identity grid gap-2">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-slate-400 px-1">
-                  {t.fullName} *
-                </label>
+                <CraftsmanNameChoices lang={lang} onSelect={name=>setFormData(previous=>({...previous,name}))}/>
                 <input
+                  aria-label={lang==='ka'?'სახელი ან ნიკნეიმი':lang==='ru'?'Имя или никнейм':'Name or nickname'}
                   type="text"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="გიორგი ბერიძე"
+                  placeholder={lang==='ka'?'სახელი ან ნიკნეიმი':lang==='ru'?'Имя или никнейм':'Name or nickname'}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
                   required
                 />

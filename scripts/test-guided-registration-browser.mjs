@@ -14,6 +14,8 @@ const craft={id:'synthetic-profile',userId:user.id,name:'Test Craftsman',phone:u
 window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(!url.includes('/api/v1/'))return native(input,init);
 const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.body):null;window.__requests.push({p,body});
 if(p==='/public/jarvis/session'||p==='/public/jarvis/chat')return reply({name:'jarvis',avatar:'/images/jarvis-avatar.png',message:'Synthetic real Jarvis answer',expiresAt:new Date(Date.now()+300000).toISOString(),quota:{limit:4,remaining:p.endsWith('/chat')?3:4,resetAt:new Date(Date.now()+86400000).toISOString(),serverNow:new Date().toISOString()}});
+if(p==='/craftsmen/nicknames')return reply({names:['master123a','master548h','master777c']});
+if(p==='/public/home-top15')return reply({cards:qs.has('featured')?Array.from({length:4},(_,i)=>({...craft,id:'featured-'+i,name:'Master '+i,cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true})):[],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+3600000).toISOString()});
 if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
 if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'}]);
 if(p==='/restaurants/availability')return reply({enabled:true});
@@ -77,6 +79,8 @@ try{
     assert.equal(await evaluate('document.querySelector(".mb-standard-registration h2")===null'),true,'Remove the duplicate personal/profession heading');
     assert.equal(await evaluate(`document.querySelector('.mb-standard-registration').innerText.includes('შეავსეთ ველები ხელოსნის პროფილის გასააქტიურებლად')||document.querySelector('.mb-standard-registration').innerText.includes('Fill in the details to activate your craftsman profile.')`),false,'Remove the redundant activation instructions');
     assert.equal(await evaluate('document.querySelectorAll(".mb-registration-fields input,.mb-registration-fields select,.mb-registration-fields textarea").length'),6,'Keep every existing field');
+    assert.equal(await evaluate("document.querySelector('.mb-standard-registration input[type=text]').placeholder.includes('გიორგი ბერიძე')"),false);
+    await tap('.mb-standard-registration .mb-name-choice-trigger');await wait("document.querySelector('.mb-name-choices[open] button')?.textContent==='master123a'");await tap('.mb-name-choices[open] button');await wait("!document.querySelector('.mb-name-choices[open]')");assert.equal(await evaluate("document.querySelector('.mb-standard-registration input[type=text]').value"),'master123a');
     await fill('.mb-standard-registration input[type=text]','Test Craftsman');await fill('.mb-standard-registration input[type=tel]','+995555123123');await fill('.mb-standard-registration input[minlength]','Synthetic password 123');await fill('.mb-standard-registration textarea','Synthetic experience');await fill('.mb-standard-registration input[type=url]',origin+'/icons/icon-192.jpg');
     await tap('.mb-registration-profession button[aria-haspopup=listbox]');await wait('document.querySelector(".mb-profession-dialog [role=option]")');await tap('.mb-profession-dialog [role=option]:last-child');await wait('!document.querySelector(".mb-profession-dialog")');
     await assertStandardFits(width+' '+lang+' completed step 1 with long profession and photo');
@@ -97,6 +101,7 @@ try{
     await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await assertRegistrationHeader();assert.equal(await evaluate("document.querySelector('.mb-home-information')===null"),true,'Standard registration excludes unrelated footer links');await tapText(c.start);await wait('document.querySelector(".mb-guided-registration")');await assertRegistrationHeader();
     assert.equal(await evaluate("document.querySelector('.mb-home-information')===null"),true,'Guided registration excludes unrelated footer links');
     const title=step=>`document.querySelector('.mb-guided-registration header').textContent.includes('· ${step+1} / 9')`;
+    await tap('.mb-guided-registration .mb-name-choice-trigger');await wait("document.querySelector('.mb-name-choices[open] button')?.textContent==='master123a'");await tap('.mb-name-choices[open] button');await wait("!document.querySelector('.mb-name-choices[open]')");assert.equal(await evaluate("document.querySelector('.mb-guided-registration input').value"),'master123a');
     await fill('.mb-guided-registration input','Test Craftsman');await tapText(c.next);await wait(title(1));await fill('.mb-guided-registration input','+995555123123');
     await tapText(c.help);await wait("document.querySelector('.mb-public-jarvis-dialog[open] textarea:not(:disabled)')");
     await fill('.mb-public-jarvis-dialog[open] textarea','What is your name?');await wait("!document.querySelector('.mb-public-jarvis-dialog[open] button[type=submit]').disabled");await tap('.mb-public-jarvis-dialog[open] button[type=submit]');await wait("document.body.innerText.includes('Synthetic real Jarvis answer')");

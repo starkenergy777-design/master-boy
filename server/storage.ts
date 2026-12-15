@@ -1,3 +1,4 @@
+import {assertNicknameAvailable,isCraftsmanNickname} from './craftsman-nicknames.js';
 import {reserveSmsBudget,type SmsSpend} from './sms-budget.js';
 import { additionalProfessionListing, hasAdditionalProfessionTable, ADDITIONAL_PROFESSION_PRICE_MINOR } from './additional-professions.js';
 import type { SmsSettings } from './registration-sms.js';
@@ -804,6 +805,7 @@ export class StorageService {
     const columns: Record<string, string> = { name:'name', description:'description', workingHours:'working_hours', phoneVisible:'phone_visible', bankAccount:'bank_account' };
     const fields = Object.entries(patch).filter(([key, value]) => Object.hasOwn(columns, key) && value !== undefined);
     return this.commitCraftsmanAction(async client => {
+      if(typeof patch.name==='string')await assertNicknameAvailable(client,patch.name.trim(),craftsmanId);
       const args: any[] = [craftsmanId,userId,updatedAt];
       const assignments = fields.map(([key,value]) => {
         args.push(key === 'workingHours' ? JSON.stringify(value) : value);
@@ -860,6 +862,7 @@ export class StorageService {
 
   saveFreeCraftsmanRegistration(user: User, c: Craftsman, listing: CraftsmanListing, existingUser: boolean, onSaved: () => void, afterInsert?: (client: PoolClient) => Promise<void>): Promise<void> {
     return this.commitCraftsmanAction(async client => {
+      await assertNicknameAvailable(client,c.name,c.id);
       if (existingUser) {
         const result = await client.query("UPDATE public.users SET password_hash=$3,updated_at=NOW() WHERE id=$1 AND phone=$2 AND status='ACTIVE'", [user.id,user.phone,user.password]);
         if (result.rowCount !== 1) throw new Error('Registration account is no longer available.');
@@ -1000,6 +1003,8 @@ export class StorageService {
       const client = await this.db().connect();
       try {
         await client.query('BEGIN');
+        const nicknameOwner=changes.registration?.craftsman || intent.providerCheckout?.registration?.craftsman;
+        if(nicknameOwner)await assertNicknameAvailable(client,nicknameOwner.name,nicknameOwner.id);
         if (intent.providerCheckout?.kind === 'ADDITIONAL_PROFESSION') {
           const owner = await client.query(`SELECT c.id,c.profession_id FROM public.craftsmen c JOIN public.users u ON u.id=c.user_id
             WHERE c.id=$1 AND c.status IN ('ACTIVE','EXPIRED') AND u.status='ACTIVE' FOR UPDATE OF c,u`, [intent.craftsmanId]);
@@ -1129,7 +1134,10 @@ export class StorageService {
       }
       await sync('users','id',[...s.users.keys()]);
       const photoIds:string[]=[];
+      const nicknameProfiles=[...s.craftsmen.values()].filter(c=>isCraftsmanNickname(c.name));
+      const savedNicknames=new Map<string,string>(nicknameProfiles.length?(await client.query('SELECT id,name FROM public.craftsmen WHERE id=ANY($1::varchar[])',[nicknameProfiles.map(c=>c.id)])).rows.map(r=>[r.id,r.name]):[]);
       for(const x of s.craftsmen.values()){
+        if(isCraftsmanNickname(x.name)&&savedNicknames.get(x.id)?.trim().toLowerCase()!==x.name.trim().toLowerCase())await assertNicknameAvailable(client,x.name,x.id);
         await up("INSERT INTO public.craftsmen(id,user_id,name,description,phone,phone_visible,city_id,profession_id,latitude,longitude,working_hours,status,bank_account,financial_terms_version,financial_terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::craftsman_status,$13,$14,$15,$16,$17) ON CONFLICT(id) DO UPDATE SET user_id=EXCLUDED.user_id,name=EXCLUDED.name,description=EXCLUDED.description,phone=EXCLUDED.phone,phone_visible=EXCLUDED.phone_visible,city_id=EXCLUDED.city_id,profession_id=EXCLUDED.profession_id,latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,working_hours=EXCLUDED.working_hours,status=EXCLUDED.status,bank_account=EXCLUDED.bank_account,financial_terms_version=EXCLUDED.financial_terms_version,financial_terms_accepted_at=EXCLUDED.financial_terms_accepted_at,updated_at=EXCLUDED.updated_at",[x.id,x.userId,x.name,x.description||'',x.phone,x.phoneVisible,x.cityId,x.professionId,x.latitude,x.longitude,JSON.stringify(x.workingHours||{}),x.status,x.bankAccount||null,x.financialTermsVersion||null,x.financialTermsAcceptedAt||null,x.createdAt,x.updatedAt]);
         for(const p of x.photos||[]){photoIds.push(p.id);await up("INSERT INTO public.craftsman_photos(id,craftsman_id,url,is_primary,display_order,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO UPDATE SET craftsman_id=EXCLUDED.craftsman_id,url=EXCLUDED.url,is_primary=EXCLUDED.is_primary,display_order=EXCLUDED.display_order,updated_at=EXCLUDED.updated_at",[p.id,x.id,p.url,p.isPrimary,p.displayOrder,p.createdAt,p.updatedAt]);}
       }
