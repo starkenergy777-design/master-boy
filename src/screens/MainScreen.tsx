@@ -137,6 +137,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
               <button
                 type="button"
                 aria-haspopup="dialog"
+                aria-label={`${t.selectCity}: ${cities.find((city) => city.id === selectedCityId)?.name || t.city}`}
                 aria-expanded={cityPickerOpen}
                 onClick={() => setCityPickerOpen(true)}
                 className="mb-home-selector relative flex w-full h-[66px] min-w-0 items-center gap-3 border border-slate-700/80 rounded-lg pl-3 pr-12 py-2.5 text-left text-lg font-semibold text-white focus:outline-none focus:border-amber-500 transition-colors"
@@ -178,7 +179,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
             value={selectedProfessionId || ''}
             onChange={handleProfessionChange}
             label={t.selectProfession}
-            ariaLabel={t.selectProfession}
+            ariaLabel={`${t.selectProfession}${selectedProfessionId ? `: ${professions.find((profession) => profession.id === selectedProfessionId)?.name || ''}` : ''}`}
             placeholder={lang === 'ka' ? 'პროფესია' : lang === 'ru' ? 'Профессия' : 'Profession'}
             allLabel={t.allProfessions}
             emptyTriggerLabel={lang === 'ka' ? 'პროფესია' : lang === 'ru' ? 'Профессия' : 'Profession'}

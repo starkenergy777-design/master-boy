@@ -1,0 +1,164 @@
+// Actual App/React flow in an isolated headless browser. All API data is synthetic.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {createServer} from 'vite';
+const entry=`import React from 'react';import {createRoot} from 'react-dom/client';import '/src/index.css';import {guidedCopy} from '/src/guidedRegistration.ts';window.__copy=guidedCopy;
+const qs=new URLSearchParams(location.search);history.replaceState({screen:qs.get('screen')||'main'},'');localStorage.clear();localStorage.setItem('mb_lang',qs.get('lang')||'ka');
+window.__requests=[];window.__registered=qs.has('view');window.__paid=qs.has('paid');window.__sms=qs.has('sms');window.__fail=qs.has('lost');
+const native=fetch.bind(window),reply=x=>Promise.resolve(Response.json(x));
+const user={id:'synthetic-craftsman',roles:['CRAFTSMAN'],phone:'+995555123123',status:'ACTIVE'};
+const craft={id:'synthetic-profile',userId:user.id,name:'Test Craftsman',phone:user.phone,status:'ACTIVE',photos:[],cityId:'fixture-city',professionId:'fixture-prof',workingHours:{}};
+window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(!url.includes('/api/v1/'))return native(input,init);
+const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.body):null;window.__requests.push({p,body});
+if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
+if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'}]);
+if(p==='/search')return reply({content:[craft],totalPages:1,totalElements:1});
+if(p==='/platform-information')return reply({merchant:{legalName:'Synthetic merchant',identificationCode:'000000000',address:'Synthetic address',phone:'+995555123123',email:'fixture@example.invalid'},listing:{amountMinor:0,currency:'GEL'},top15:[{city:'თბილისი',profession:'ელექტრიკოსი',amountMinor:1000,currency:'GEL'}]});
+if(p==='/merchant-disclosure')return reply({legalName:'Synthetic merchant',identificationCode:'000000000',address:'Synthetic address',phone:'+995555123123',email:'fixture@example.invalid',configured:true});
+if(p==='/restaurants/availability')return reply({enabled:true});
+if(p==='/craftsmen/registration-price')return reply({amountMinor:window.__paid?3000:0,currency:'GEL'});
+if(p==='/auth/registration-sms')return reply({enabled:window.__sms});
+if(p==='/auth/registration-sms/send')return reply({challengeId:'fixture-challenge'});
+if(p==='/auth/registration-sms/verify')return reply({proof:'fixture-proof'});
+if(p==='/auth/craftsman/guided/prepare')return reply({price:{amountMinor:window.__paid?3000:0,currency:'GEL'},token:window.__paid?null:'a'.repeat(64),offer:{amountMinor:0},termsVersion:'2026-11-23-unipay-v2',disclosureConfigured:true});
+if(p==='/auth/craftsman/register'){window.__registered=true;if(window.__fail)return Promise.reject(TypeError('Synthetic lost response'));return reply({sessionEstablished:true});}
+if(p==='/auth/craftsman/guided/result')return reply({registered:window.__registered,outcome:{status:'ACTIVATED'}});
+if(p==='/auth/me')return window.__registered?reply(user):Promise.resolve(Response.json({code:'UNAUTHORIZED'},{status:401}));
+if(p==='/craftsmen/me')return reply({registered:window.__registered,craftsman:window.__registered?craft:null,top15FocusRequired:true});
+if(p==='/craftsmen/me/guided-result')return reply({status:'ACTIVATED',expiresAt:'2027-01-15T00:00:00.000Z'});
+if(p==='/craftsmen/me/financial-terms')return reply({accepted:true});
+if(p==='/craftsmen/me/listing')return reply({status:'ACTIVE',secondsRemaining:15552000,price:{amountMinor:0,currency:'GEL'}});
+if(p==='/top15/me/memberships')return reply([{id:'fixture-membership',craftsmanId:craft.id,status:'ACTIVE',expiresAt:'2027-01-15T00:00:00.000Z',startsAt:'2026-12-14T00:00:00.000Z'}]);
+if(p==='/top15/price')return reply({amountMinor:0,currency:'GEL',specialOffer:null});
+if(p==='/payments/bog/pending')return reply([]);
+if(p==='/top15/providers')return reply(window.__paid?[{id:'prov-bog',name:'BOG',code:'BOG'}]:[]);
+
+if(p==='/admin/analytics')return reply({totalCraftsmen:1,unblockedCraftsmen:1,blockedCraftsmen:0,activeCraftsmen:1,activeTop15Slots:0,totalRevenueGEL:0,totalDisputes:0,activeSessions:1,configLocked:false,configLockedUntil:null});
+if(p==='/admin/craftsmen'||p==='/admin/reports')return reply({content:[],totalPages:1,strictAccessBlocks:false});
+if(['/admin/top15/prices','/admin/top15/members','/admin/admins','/admin/advertisements','/admin/providers/payment'].includes(p))return reply([]);
+if(p==='/admin/agent')return reply({enabled:true,rules:'Synthetic rules',messages:[{role:'assistant',content:'Synthetic assistant reply',createdAt:'2026-12-15T00:00:00Z'}]});
+if(p==='/admin/staff-chat')return reply({cycle:'1',resetAt:new Date(Date.now()+86400000).toISOString(),serverNow:new Date().toISOString(),selfName:'Master boy',messages:[{id:'msg1',senderName:'jarvis',body:'Synthetic staff reply',createdAt:new Date().toISOString()}],hasMore:false,administrators:[]});
+if(p.includes('/support'))return reply({messages:[{id:'msg1',craftsmanId:craft.id,sender:'AI_ADMIN',body:'Synthetic support reply',flaggedForHuman:false,createdAt:new Date().toISOString()}]});
+if(p==='/restaurants/me')return reply({id:'venue1',cityId:'fixture-city',name:'Synthetic Restaurant',address:'Synthetic address',phone:'+995555123123',latitude:41.7,longitude:44.8,description:'Synthetic restaurant',status:'ACTIVE'});
+if(p==='/restaurants/me/dishes')return reply([{id:'dish1',name:'Synthetic dish',description:'Synthetic dish description',priceTetri:1000,isAvailable:true,displayOrder:0,photoObjectKey:null}]);
+if(p==='/public/jarvis/session'||p==='/public/jarvis/chat')return reply({name:'jarvis',avatar:'/images/jarvis-avatar.png',message:'Synthetic public reply',expiresAt:new Date(Date.now()+300000).toISOString(),quota:{limit:4,remaining:p.endsWith('/chat')?3:4,resetAt:new Date(Date.now()+86400000).toISOString(),serverNow:new Date().toISOString()}});
+if(p==='/public/tools/cities')return reply([{id:'city-tbilisi',name:{ka:'თბილისი',ru:'Тбилиси',en:'Tbilisi'}}]);
+if(p.startsWith('/public/tools/weather'))return reply({cityId:'city-tbilisi',updatedAt:'2026-12-15T00:00:00Z',checkedAt:'2026-12-15T00:00:00Z',stale:false,days:Array.from({length:7},(_,i)=>({date:'2026-12-'+(15+i),min:2,max:8,wind:10,precipitation:0,symbol:'clearsky_day'}))});
+if(p.startsWith('/public/tools/'))return reply({buy:2.7,sell:2.8,checkedAt:'2026-12-15T00:00:00Z',stale:false});
+if(p.startsWith('/admin/')&&!/status|config|recipient|bootstrap|analytics|agent|rules/.test(p))return reply([]);
+return reply({enabled:false});};
+
+const view=qs.get('view'),lang=qs.get('lang')||'ka',noop=()=>{};
+if(view){
+ const {AndroidFrame}=await import('/src/components/AndroidFrame.tsx');
+ const common={lang,currentUser:{...user,roles:[view==='superadmin'?'SUPER_ADMIN':view==='admin'?'ADMIN':'CRAFTSMAN']},onBack:noop,onLogout:noop,onOpenSuperAdmin:noop,onOpenTop15Purchase:noop,onOpenSupportChat:noop,onOpenFinancialTerms:noop,cities:[{id:'fixture-city',name:'თბილისი'}]};
+ const views={craftsman:['/src/screens/CraftsmanDashboard.tsx','CraftsmanDashboard'],admin:['/src/screens/AdminDashboard.tsx','AdminDashboard'],superadmin:['/src/screens/SuperAdminScreen.tsx','SuperAdminScreen'],support:['/src/screens/SupportChatScreen.tsx','SupportChatScreen'],restaurant:['/src/restaurants/RestaurantOwnerCabinet.tsx','RestaurantOwnerCabinet'],staff:['/src/components/StaffGroupChat.tsx','StaffGroupChat']};
+ const [modulePath,name]=views[view];const Component=(await import(/* @vite-ignore */ modulePath))[name];
+ createRoot(document.getElementById('root')).render(<AndroidFrame><div className="mb-app-layout flex min-h-0 flex-1 flex-col"><Component {...common}/></div></AndroidFrame>);
+}else{const {default:App}=await import('/src/App.tsx');createRoot(document.getElementById('root')).render(<App/>);}`;
+await fs.mkdir('.audit-guided',{recursive:true});await fs.writeFile('.audit-guided/mobile-theme-ui.tsx',entry);
+const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'guided-registration-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{if(!['','/','/__theme-ui'].includes((req.url||'').split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__theme-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script id="mb-public-page" type="application/json">{"screen":"wizard"}</script><div id="root"></div><script type="module" src="/.audit-guided/mobile-theme-ui.tsx"></script></body></html>'.replace('{"screen":"wizard"}',JSON.stringify({screen:new URL(req.url,'http://localhost').searchParams.get('screen')||'main'}))));});}}]});
+await preview.listen();const origin='http://127.0.0.1:'+preview.httpServer.address().port;
+const profile=await fs.mkdtemp(path.join(os.tmpdir(),'master-boy-guided-ui-'));
+const chrome=spawn(process.env.CHROME_BIN||'/usr/bin/google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-extensions','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
+let startupError='';chrome.stderr.on('data',chunk=>{startupError=(startupError+chunk.toString()).slice(-3000);});chrome.on('error',error=>{startupError=error.message;});
+const delay=ms=>new Promise(r=>setTimeout(r,ms));let ws;
+try{
+  let port;for(let n=0;n<300;n++){try{port=Number((await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);break;}catch{if(chrome.exitCode!==null)break;await delay(100);}}assert.ok(port,'Chrome startup: '+startupError);
+  const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+  let seq=0;const pending=new Map();ws.onmessage=({data})=>{const m=JSON.parse(data);if(m.id){const task=pending.get(m.id);pending.delete(m.id);m.error?task.reject(Error(JSON.stringify(m.error))):task.resolve(m.result);}};
+  const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+  const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+  const wait=async expression=>{for(let i=0;i<100;i++){if(await evaluate('Boolean('+expression+')'))return;await delay(70);}throw Error('UI timeout '+expression+'\n'+await evaluate('document.body.innerText'));};
+  const tap=async selector=>{await delay(130);const rect=await evaluate(`(async()=>{const b=document.querySelector(${JSON.stringify(selector)});if(!b)throw Error('Missing element');b.scrollIntoView({block:'center',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);await cdp('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...rect});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...rect});await delay(45);};
+  const tapText=async text=>{await evaluate(`(()=>{document.getElementById('fixture-action')?.removeAttribute('id');const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&b.getClientRects().length);if(!b)throw Error('Missing button '+${JSON.stringify(text)});b.id='fixture-action';})()`);await tap('#fixture-action');};
+  const fill=async(selector,value)=>{await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});const set=Object.getOwnPropertyDescriptor(e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set;set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);await delay(30);};
+  const assertRegistrationHeader=async()=>{
+    assert.equal(await evaluate("!document.querySelector('.mb-home-portal-shortcut') && !document.querySelector('.mb-home-account-trigger')"),true,'Registration must hide both login shortcuts and the registration trigger');
+    assert.equal(await evaluate("document.querySelectorAll('.mb-home-account-actions > button').length"),1,'The existing close control remains available');
+  };
+  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
+
+  const phase=process.env.MB_THEME_PHASE||'after',out='.audit-guided/mobile-theme';await fs.mkdir(out,{recursive:true});
+  const screenshot=async(name)=>{await evaluate('document.fonts.ready');await delay(200);await fs.writeFile(out+'/'+phase+'-'+name+'.png',Buffer.from((await cdp('Page.captureScreenshot',{format:'png'})).data,'base64'));};
+  const probe=()=>evaluate("(()=>{const sels=['.mb-application','.mb-topbar','.mb-home-hero','.mb-home-selector','.mb-home-account-trigger','.mb-registration-fields input'];return sels.map(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect(),c=getComputedStyle(e);return {s,x:r.x,y:r.y,w:r.width,h:r.height,color:c.color,bg:c.backgroundColor,border:c.borderColor,font:c.fontSize,display:c.display};});})()");
+  const results=[];
+  if(!process.env.MB_THEME_VIEWS_ONLY)for(const [width,height] of [[390,844],[1366,768]]){
+    await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
+    for(const screen of ['main','wizard']){
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen='+screen+'&lang=ka'});await wait(screen==='main'?"document.querySelector('.mb-home-selector')":"document.querySelector('.mb-registration-fields input')");await delay(400);
+      await screenshot(screen+'-'+width);const metrics=await probe();results.push({width,height,screen,metrics});
+      if(phase==='after'&&width<980){
+        assert.equal(await evaluate("getComputedStyle(document.querySelector('.mb-application')).backgroundColor"),'rgb(255, 255, 255)');
+        if(screen==='wizard')assert.equal(await evaluate("getComputedStyle(document.querySelector('.mb-registration-fields .relative > button')).backgroundColor"),'rgba(0, 0, 0, 0)','Password visibility control preserves the input outline');
+        if(screen==='main'){
+          const layout=await evaluate("(()=>{const b=[...document.querySelectorAll('.mb-home-selector')].map(e=>{const r=e.getBoundingClientRect();return {y:r.y,x:r.x,w:r.width,h:r.height};}),cta=document.querySelector('.mb-home-register-trigger');return {b,cta:!!cta?.getClientRects().length,scroll:document.querySelector('.mb-screen-viewport').scrollHeight,client:document.querySelector('.mb-screen-viewport').clientHeight};})()");
+          assert.equal(layout.b[0].y,layout.b[1].y,'Selectors share a row');assert.ok(Math.abs(layout.b[0].w-layout.b[1].w)<=1);assert.ok(layout.cta,'Registration visible without opening menu');assert.ok(layout.scroll<=layout.client+1,JSON.stringify(layout));
+          await tap('.mb-mobile-menu-button');assert.equal(await evaluate("!!document.querySelector('.mb-home-register-trigger')?.getClientRects().length"),false,'No duplicate register entry in menu');await screenshot('menu-'+width);await tap('.mb-mobile-menu-button');await tap('.mb-home-register-trigger');await wait("document.querySelector('.mb-registration-fields input')");
+        }
+      }
+    }
+  }
+  if(phase==='after'){
+    let before;try{before=JSON.parse(await fs.readFile(out+'/before-metrics.json','utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
+    if(before&&results.length){
+      assert.deepEqual(results.filter(r=>r.width>=980),before.filter(r=>r.width>=980),'Desktop layout and colors must be identical');
+      for(const screen of ['main','wizard'])assert.deepEqual(await fs.readFile(out+'/after-'+screen+'-1366.png'),await fs.readFile(out+'/before-'+screen+'-1366.png'),'Desktop screenshot unchanged: '+screen);
+    }else if(results.length)assert.equal(results.find(r=>r.width===1366&&r.screen==='main').metrics[0].bg,'rgb(244, 247, 245)','Desktop retains its existing palette');
+    const contrastAudit=async(label)=>{
+      const report=await evaluate(`(()=>{
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        const rgba=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].map((v,i)=>i===3?v/255:v);};
+        const over=(f,b)=>f.slice(0,3).map((v,i)=>v*f[3]+b[i]*(1-f[3]));
+        const lum=c=>c.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+        const failures=[];let checked=0;
+        for(const el of document.querySelectorAll('.mb-application *, .mb-public-jarvis-dialog *')){
+          if(el.closest('svg,button:disabled,[hidden]')||![...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())||!el.getClientRects().length)continue;
+          const style=getComputedStyle(el);if(style.visibility==='hidden')continue;
+          const parents=[];for(let p=el;p;p=p.parentElement)parents.unshift(p);let bg=[255,255,255];for(const p of parents)bg=over(rgba(getComputedStyle(p).backgroundColor),bg);
+          const fg=over(rgba(style.color),bg),a=lum(fg),b=lum(bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);checked++;
+          if(ratio<4.5)failures.push({text:el.textContent.trim().slice(0,60),color:style.color,bg,ratio:+ratio.toFixed(2),class:el.className});
+        }return {checked,failures};})()`);
+      assert.ok(report.checked>0,label+' has text');assert.deepEqual(report.failures,[],label+' contrast: '+JSON.stringify(report.failures));
+    };
+    if(!process.env.MB_THEME_VIEWS_ONLY)for(const [width,height] of [[320,568],[360,640],[390,844],[430,932]])for(const lang of ['ka','ru','en']){
+      await cdp('Network.setUserAgentOverride',{userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',platform:'Linux armv8l'});
+      await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&lang='+lang});await wait("document.querySelector('.mb-home-register-trigger')");await delay(150);
+      const geometry=await evaluate("(()=>{const els=[...document.querySelectorAll('.mb-home-selector')].map(e=>e.getBoundingClientRect());const p=document.querySelector('.mb-screen-viewport');return {same:Math.abs(els[0].y-els[1].y)<1,equal:Math.abs(els[0].width-els[1].width)<1,scroll:p.scrollHeight-p.clientHeight,horizontal:p.scrollWidth-p.clientWidth};})()");
+      assert.ok(geometry.same&&geometry.equal&&geometry.scroll<=1&&geometry.horizontal<=1,JSON.stringify({width,height,lang,geometry}));await contrastAudit('home '+width+' '+lang);
+      await tap('.mb-mobile-menu-button');await contrastAudit('menu '+width+' '+lang);await tap('.mb-mobile-menu-button');
+      await tap('.mb-home-controls button[aria-haspopup=dialog]');await wait("document.querySelector('.mb-city-dialog')");await contrastAudit('city picker');await tap('.mb-city-dialog button[aria-label]');
+      await tap('.mb-home-controls button[aria-haspopup=listbox]');await wait("document.querySelector('.mb-profession-dialog')");await contrastAudit('profession picker');await tap('.mb-profession-dialog [role=option]:last-child');
+      assert.equal(await evaluate("(()=>{const e=document.querySelector('.mb-home-controls button[aria-haspopup=listbox]');return e.getAttribute('aria-label').includes(e.querySelector('span:not([aria-hidden])').textContent);})()"),true,'Full selected profession remains in the accessible name');
+      if(width===390&&lang==='ka'){
+        await tap('.mb-jarvis-mobile-launcher');await wait("document.querySelector('.mb-public-jarvis-dialog[open]')");await fill('.mb-public-jarvis-dialog textarea','Synthetic public question');await wait("!document.querySelector('.mb-public-jarvis-dialog button[type=submit]').disabled");await tap('.mb-public-jarvis-dialog button[type=submit]');await wait("document.body.innerText.includes('Synthetic public reply')");await contrastAudit('public Jarvis portal');await screenshot('public-chat-390');
+      }
+    }
+    await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    for(const screen of ['login','wizard','tools','platform-info','financial-terms']){
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen='+screen+'&lang=ka'});await wait("document.querySelector('.mb-application button')");await delay(350);await contrastAudit(screen);
+      if(screen==='wizard'){await tap('.mb-standard-registration-switch');await wait("document.querySelector('.mb-guided-registration')");await contrastAudit('guided registration');}
+      if(screen==='tools')for(const tab of ['currency','calculator']){await tap('#tool-tab-'+tab);await delay(100);await contrastAudit('tools '+tab);}
+    }
+    for(const view of ['craftsman','admin','superadmin','support','restaurant','staff']){
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?view='+view+'&lang=ka'});await wait("document.querySelector('.mb-application button')");await delay(500);
+      if(view==='staff'){await tap('[aria-controls=staff-group-chat-panel]');await wait("document.body.innerText.includes('Synthetic staff reply')");}
+      await contrastAudit(view);await screenshot(view+'-390');
+      console.log('PASS: readable '+view+' preview');
+      if(view==='superadmin'){
+        const ids=await evaluate("[...document.querySelectorAll('button[id^=superadmin-][id$=-toggle]')].map(e=>e.id)");
+        for(const id of ids){await evaluate('document.getElementById('+JSON.stringify(id)+')?.click()');await delay(150);await contrastAudit('superadmin '+id);}
+      }
+    }
+    console.log('PASS: three-language mobile search/menu/pickers, public Jarvis portal and every role cabinet retain readable contrast');
+  }
+  await fs.writeFile(out+'/'+phase+'-metrics.json',JSON.stringify(results,null,2));console.log('PASS: '+phase+' mobile previews and desktop reference captured'+(phase==='after'?'; same-row selectors, main registration entry, menu behavior and identical desktop screenshots verified':''));
+}finally{
+  ws?.close();chrome.kill();await preview.close();await new Promise(r=>chrome.exitCode!==null||chrome.signalCode!==null?r():chrome.once('exit',r));
+  const resolved=path.resolve(profile),root=path.resolve(os.tmpdir())+path.sep;if(!resolved.startsWith(root))throw Error('Unexpected profile cleanup path');
+  await fs.rm(resolved,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+}
