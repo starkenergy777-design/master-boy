@@ -88,6 +88,7 @@ async function runMigrations() {
     '20261205112841_public_jarvis_device_limits.sql',
     '20261207110500_staff_cabinet_last_seen.sql',
     '20261211084700_add_thermal_insulation.sql',
+    '20261215080120_paid_additional_professions.sql',
     ...(process.env.MB_RESTAURANT_MIGRATIONS==='true'&&process.env.NODE_ENV!=='production' ? [
       '20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql','20261207144500_managed_photos.sql',
     ]:[]),

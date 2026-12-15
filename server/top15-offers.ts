@@ -96,7 +96,9 @@ export async function lockTop15Category(sql: Sql, cityId: string, professionId: 
   if (!category.rows.length) return offerError('PRICE_NOT_SET',404);
 }
 export async function assertTop15Capacity(sql: Sql, cityId: string, professionId: string, excludeReservations: string[] = []) {
-  const result=await sql.query(`SELECT (SELECT count(*) FROM public.top15_memberships m JOIN public.craftsmen c ON c.id=m.craftsman_id WHERE m.city_id=$1 AND m.profession_id=$2 AND m.status='ACTIVE' AND m.expires_at>now() AND c.status IN ('ACTIVE','EXPIRED') AND c.city_id=m.city_id AND c.profession_id=m.profession_id) + (SELECT count(*) FROM public.top15_reservations r WHERE r.city_id=$1 AND r.profession_id=$2 AND NOT(r.id=ANY($3::varchar[])) AND ${liveClaim}) AS occupied`,[cityId,professionId,excludeReservations]);
+  const extraTable = (await sql.query("SELECT to_regclass('public.craftsman_additional_professions') AS relation")).rows[0]?.relation;
+  const extra = extraTable ? " OR EXISTS(SELECT 1 FROM public.craftsman_additional_professions a WHERE a.craftsman_id=c.id AND a.city_id=m.city_id AND a.profession_id=m.profession_id AND a.status='ACTIVE' AND a.expires_at>now())" : '';
+  const result=await sql.query(`SELECT (SELECT count(*) FROM public.top15_memberships m JOIN public.craftsmen c ON c.id=m.craftsman_id WHERE m.city_id=$1 AND m.profession_id=$2 AND m.status='ACTIVE' AND m.expires_at>now() AND c.status IN ('ACTIVE','EXPIRED') AND c.city_id=m.city_id AND (c.profession_id=m.profession_id${extra})) + (SELECT count(*) FROM public.top15_reservations r WHERE r.city_id=$1 AND r.profession_id=$2 AND NOT(r.id=ANY($3::varchar[])) AND ${liveClaim}) AS occupied`,[cityId,professionId,excludeReservations]);
   return Number(result.rows[0].occupied);
 }
 async function lockedOffer(sql: Sql, snapshot: Top15OfferSnapshot, cityId: string, professionId: string): Promise<Top15Offer> {

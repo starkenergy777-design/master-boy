@@ -33,12 +33,9 @@ function pageMetadata(template: string, title: string, description: string, cano
     .replace('</head>', () => `<meta property="og:url" content="${escapeHtml(canonical)}" /><meta property="og:locale" content="${lang === 'ka' ? 'ka_GE' : lang === 'ru' ? 'ru_RU' : 'en_US'}" /><meta name="robots" content="index, follow, max-image-preview:large" /></head>`);
 }
 export function publicProfiles(lang: Language = 'ka') {
-  return [...db.craftsmen.values()].filter(c => {
-    const listing = db.getCraftsmanListing(c.id);
-    return c.status === 'ACTIVE' && listing?.status === 'ACTIVE' &&
-      !!listing.expiresAt && Date.parse(listing.expiresAt) > Date.now() &&
-      db.users.get(c.userId)?.status === 'ACTIVE';
-  }).map(c => db.toPublicCraftsman(c, lang));
+  return [...db.craftsmen.values()].filter(c => ['ACTIVE','EXPIRED'].includes(c.status) && db.users.get(c.userId)?.status === 'ACTIVE')
+    .flatMap(c => [c.professionId,...[...db.additionalProfessionListings.values()].filter(a=>a.craftsmanId===c.id).map(a=>a.professionId)]
+      .filter(id=>db.hasActiveProfession(c,id)).map(id=>db.toPublicCraftsman(c,lang,id)));
 }
 
 export function seoRouter(templatePath: string) {
@@ -51,7 +48,7 @@ export function seoRouter(templatePath: string) {
   router.get('/favicon.ico', (_req, res) => res.redirect(301, '/icons/icon-192.jpg'));
   router.get('/robots.txt', (_req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`));
   router.get('/sitemap.xml', (_req, res) => {
-    const directoryPaths = [...db.professions.filter(p => professionSeo[p.id]).map(p => professionPath(p.id)), ...categories(), ...profiles().map(c => profilePath(c.id))];
+    const directoryPaths = [...new Set([...db.professions.filter(p => professionSeo[p.id]).map(p => professionPath(p.id)), ...categories(), ...profiles().map(c => profilePath(c.id))])];
     const languageLinks = (path: string) => [...craftSeoLanguages.map(lang => `<xhtml:link rel="alternate" hreflang="${lang}" href="${escapeHtml(origin + localizedCraftPath(path, lang))}" />`), `<xhtml:link rel="alternate" hreflang="x-default" href="${escapeHtml(origin + path)}" />`].join('');
     const staticUrls = ['/', '/financial-terms', '/platform-info', '/tools'].map(path => `<url><loc>${escapeHtml(origin + path)}</loc></url>`).join('');
     const directoryUrls = directoryPaths.flatMap(path => craftSeoLanguages.map(lang => `<url><loc>${escapeHtml(origin + localizedCraftPath(path, lang))}</loc>${languageLinks(path)}</url>`)).join('');

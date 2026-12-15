@@ -30,6 +30,8 @@ import { sortProfessionsByDemand } from './professionOrder.js';
 
 class Database {
   craftsmanListings: Map<string, CraftsmanListing> = new Map();
+  // Paid secondary entitlements never replace the primary registration/listing.
+  additionalProfessionListings: Map<string, CraftsmanListing> = new Map();
   listingPrice: ListingPrice = {
     amountMinor: 1000, // 10 GEL (R-25)
     currency: 'GEL',
@@ -312,7 +314,7 @@ class Database {
         && expiresAt > now
         && eligibleCraftsman
         && craftsman!.cityId === membership.cityId
-        && craftsman!.professionId === membership.professionId
+        && (craftsman!.professionId === membership.professionId || this.hasActiveProfession(craftsman!, membership.professionId))
         && (cityId === undefined || membership.cityId === cityId)
         && (professionId === undefined || membership.professionId === professionId);
     });
@@ -346,13 +348,13 @@ class Database {
   }
 
   // Convert craftsman to public format with localization & phone visibility
-  toPublicCraftsman(c: Craftsman, lang: Language): CraftsmanPublic {
+  toPublicCraftsman(c: Craftsman, lang: Language, professionId = c.professionId): CraftsmanPublic {
     const city = this.cities.find(ct => ct.id === c.cityId);
-    const prof = this.professions.find(pr => pr.id === c.professionId);
+    const prof = this.professions.find(pr => pr.id === professionId);
     const primary = c.photos.find(p => p.isPrimary) || c.photos[0];
 
     // Only a live membership attached to a visible, matching profile qualifies.
-    const isTop15 = this.getActiveTop15Memberships(c.cityId, c.professionId)
+    const isTop15 = this.getActiveTop15Memberships(c.cityId, professionId)
       .some((membership) => membership.craftsmanId === c.id);
 
     return {
@@ -365,9 +367,9 @@ class Database {
       workingHours: c.workingHours,
       cityId: c.cityId,
       cityName: city ? this.getLocalizedName(city, lang) : '',
-      professionId: c.professionId,
+      professionId,
       professionName: prof ? this.getLocalizedName(prof, lang) : '',
-      status: c.status,
+      status: professionId !== c.professionId && this.hasActiveProfession(c,professionId) ? 'ACTIVE' : c.status,
       photos: c.photos,
       primaryPhotoUrl: primary ? primary.url : undefined,
       isTop15,
@@ -376,6 +378,17 @@ class Database {
 
   getCraftsmanListing(craftsmanId: string): CraftsmanListing | undefined {
     return this.craftsmanListings.get(craftsmanId);
+  }
+
+  getProfessionListing(c: Craftsman, professionId: string): CraftsmanListing | undefined {
+    return professionId === c.professionId ? this.getCraftsmanListing(c.id)
+      : this.additionalProfessionListings.get(`${c.id}:${professionId}`);
+  }
+
+  hasActiveProfession(c: Craftsman, professionId: string): boolean {
+    const listing = this.getProfessionListing(c, professionId);
+    return ['ACTIVE', 'EXPIRED'].includes(c.status) && !!listing && listing.status === 'ACTIVE'
+      && !!listing.expiresAt && Date.parse(listing.expiresAt) > Date.now();
   }
 
   // Worker logic: hourly ExpiryWorker and daily PurgeWorker (§7.8)
@@ -404,7 +417,11 @@ class Database {
           }
         }
 
-        if (!hasActiveTop15) {
+        const hasAdditionalProfession = [...this.additionalProfessionListings.values()]
+          .some(extra => extra.craftsmanId === craftsmanId && extra.status === 'ACTIVE' && Date.parse(extra.expiresAt || '') > nowTime);
+        const pendingAdditionalProfession = [...this.paymentIntents.values()].some(payment => payment.craftsmanId === craftsmanId &&
+          payment.status === 'PENDING' && payment.providerCheckout?.kind === 'ADDITIONAL_PROFESSION');
+        if (!hasActiveTop15 && !hasAdditionalProfession && !pendingAdditionalProfession) {
           listing.status = 'PURGED';
           listing.updatedAt = nowIso;
           this.listingPurgeLog.push({
@@ -541,6 +558,7 @@ class Database {
         ['top15Memberships', this.top15Memberships],
         ['paymentIntents', this.paymentIntents],
         ['craftsmanListings', this.craftsmanListings],
+        ['additionalProfessionListings', this.additionalProfessionListings],
         ['advertisements', this.advertisements],
       ];
       for (const [name, map] of runtimeMaps) {
@@ -634,6 +652,7 @@ class Database {
   forgetDeletedAccount(craftsmanIds: ReadonlySet<string>, userIds: ReadonlySet<string>): void {
     for (const id of craftsmanIds) this.craftsmen.delete(id);
     for (const [id, listing] of this.craftsmanListings) if (craftsmanIds.has(listing.craftsmanId)) this.craftsmanListings.delete(id);
+    for (const [id, listing] of this.additionalProfessionListings) if (craftsmanIds.has(listing.craftsmanId)) this.additionalProfessionListings.delete(id);
     for (const [id, reservation] of this.top15Reservations) if (craftsmanIds.has(reservation.craftsmanId)) this.top15Reservations.delete(id);
     for (const [id, membership] of this.top15Memberships) if (craftsmanIds.has(membership.craftsmanId)) this.top15Memberships.delete(id);
     for (const [id, payment] of this.paymentIntents) {

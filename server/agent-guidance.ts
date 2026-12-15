@@ -31,10 +31,11 @@ export async function registrationGuidance(lang:Language,actor:User|null=null,re
     top15Promotion:offer?{status:offer.status,cityId:offer.cityId,professionId:offer.professionId,amountMinor:offer.amountMinor,currency:offer.currency,durationMonths:offer.durationMonths,
       activationBudgetAvailable:Math.max(0,offer.limit-offer.used-offer.pending),
       conditions:['Only matching city/profession scopes (null means all).','Active standard listing must cover the FULL TOP 15 offer term. Renew under the existing listing rules if necessary.','No already active TOP 15 membership; one participation per account under the offer rules.','The offer activation budget AND the separate 15-place category capacity must both allow activation. Pending claims can change availability. Only the cabinet quote/reservation confirms personal eligibility; do not promise a place.']}:null,
-    banking:{requiredField:'Bank account / IBAN only when buying a paid TOP 15 place, not at registration; this is not a payment card number or card binding.',
+    additionalProfessions:{amountMinor:1000,currency:'GEL',durationDays:180,activation:'Registered craftsmen can use Add a profession in their cabinet. Requires IBAN and verified bank payment. Keeps the primary profession. Additional-profession TOP 15 is purchased separately at the ordinary paid tariff under existing capacity/arbitration rules; no promotions apply to either purchase.'},
+    banking:{requiredField:'Bank account / IBAN when buying a paid TOP 15 place or an additional profession, not at registration; this is not a payment card number or card binding.',
       purpose:'The craftsman bank account / IBAN is provided for reserving a TOP 15 place and the subsequent payment process if the craftsman wins the TOP 15 purchase. Clients cannot view this account number and it is not used for settlements between clients and craftsmen. Never claim that providing an IBAN alone authorizes a debit.',
       payment:'For paid services the existing checkout redirects to the bank payment page. Card details are entered there, not in chat. This registration flow does not require saved-card binding or enable recurring card charges.',
-      safety:'Never ask for a password, card number, CVV, PIN or OTP in chat. IBAN is not a card credential, but still enter it only in the paid TOP 15 purchase form. Check the bank address and amount before confirming. Explain these safeguards without claiming zero risk or guaranteed safety.'},
+      safety:'Never ask for a password, card number, CVV, PIN or OTP in chat. IBAN is not a card credential, but still enter it only in the paid TOP 15 or additional-profession purchase form. Check the bank address and amount before confirming. Explain these safeguards without claiming zero risk or guaranteed safety.'},
   };
 }
 
@@ -77,8 +78,8 @@ export function publicCraftsmanSearchReply(raw:string,lang:Language,include: (cr
   const memberships=db.getActiveTop15Memberships(city.id,profession.id).sort((a,b)=>hash(a.craftsmanId)-hash(b.craftsmanId)).slice(0,15);
   const ids=new Set<string>(),contacts:string[]=[],secrets=agentSecrets();
   for(const membership of memberships){
-    const c=db.craftsmen.get(membership.craftsmanId),listing=c&&db.getCraftsmanListing(c.id);
-    if(!c||!include(c)||ids.has(c.id)||c.status!=='ACTIVE'||db.users.get(c.userId)?.status!=='ACTIVE'||!listing||listing.status!=='ACTIVE'||!listing.expiresAt||Date.parse(listing.expiresAt)<=Date.now()||!c.phoneVisible)continue;
+    const c=db.craftsmen.get(membership.craftsmanId),listing=c&&db.getProfessionListing(c,membership.professionId);
+    if(!c||!include(c)||ids.has(c.id)||!['ACTIVE','EXPIRED'].includes(c.status)||db.users.get(c.userId)?.status!=='ACTIVE'||!listing||listing.status!=='ACTIVE'||!listing.expiresAt||Date.parse(listing.expiresAt)<=Date.now()||!c.phoneVisible)continue;
     const pub=db.toPublicCraftsman(c,lang);
     if(!pub.phone||!/^\+?[0-9 ()-]{8,24}$/.test(pub.phone))continue;
     const name=redactAgentText(pub.name,secrets).replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,120);

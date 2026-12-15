@@ -240,13 +240,19 @@ class ApiClient {
   }
 
   getBogPaymentStatus(id: string, checkoutProof?: string) {
-    return this.request<{ id: string; status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REVIEW'; kind: 'REGISTRATION' | 'LISTING' | 'TOP15'; redirectUrl?: string }>(`/payments/bog/${encodeURIComponent(id)}/status`, {
+    return this.request<{ id: string; status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REVIEW'; kind: 'REGISTRATION' | 'LISTING' | 'TOP15' | 'ADDITIONAL_PROFESSION'; redirectUrl?: string }>(`/payments/bog/${encodeURIComponent(id)}/status`, {
       method: 'POST', body: JSON.stringify({ checkoutProof }),
     });
   }
 
   getPendingBogPayments() {
-    return this.request<Array<{ id: string; kind: 'LISTING' | 'TOP15' }>>('/payments/bog/pending');
+    return this.request<Array<{ id: string; kind: 'LISTING' | 'TOP15' | 'ADDITIONAL_PROFESSION' }>>('/payments/bog/pending');
+  }
+
+  payAdditionalProfession(data:{professionId:string;bankAccount:string;financialTermsAccepted:boolean;financialTermsVersion:string},key:string) {
+    return this.request<{id:string;status:string;redirectUrl?:string}>('/craftsmen/me/professions/pay',{
+      method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(data),
+    });
   }
 
   getMyCraftsman() {

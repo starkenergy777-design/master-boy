@@ -27,11 +27,13 @@ if(p==='/auth/craftsman/guided/prepare')return reply({price:{amountMinor:window.
 if(p==='/auth/craftsman/register'){window.__registered=true;if(window.__fail)return Promise.reject(TypeError('Synthetic lost response'));return reply({sessionEstablished:true});}
 if(p==='/auth/craftsman/guided/result')return reply({registered:window.__registered,outcome:{status:'ACTIVATED'}});
 if(p==='/auth/me')return window.__registered?reply(user):Promise.resolve(Response.json({code:'UNAUTHORIZED'},{status:401}));
-if(p==='/craftsmen/me')return reply({registered:window.__registered,craftsman:window.__registered?craft:null,top15FocusRequired:true});
+if(p==='/craftsmen/me')return reply({registered:window.__registered,craftsman:window.__registered?craft:null,top15FocusRequired:true,additionalProfessions:qs.has('secondary')?[{id:'extra-fixture',craftsmanId:craft.id,professionId:'fixture-long-prof',status:'ACTIVE',expiresAt:new Date(Date.now()+180*86400000).toISOString()}]:[]});
 if(p==='/craftsmen/me/guided-result')return reply({status:'ACTIVATED',expiresAt:'2027-01-15T00:00:00.000Z'});
 if(p==='/craftsmen/me/financial-terms')return reply({accepted:true});
 if(p==='/craftsmen/me/listing')return reply({status:'ACTIVE',secondsRemaining:15552000,price:{amountMinor:0,currency:'GEL'}});
 if(p==='/top15/me/memberships')return reply([{id:'fixture-membership',craftsmanId:craft.id,status:'ACTIVE',expiresAt:'2027-01-15T00:00:00.000Z',startsAt:'2026-12-14T00:00:00.000Z'}]);
+if(p==='/craftsmen/me/professions/pay')return new Promise(resolve=>setTimeout(()=>resolve(Response.json({id:'11111111-1111-4111-8111-111111111111',status:'PENDING'})),250));
+if(p==='/top15/availability')return reply({freeSlots:15,amountMinor:1000,currency:'GEL',specialOffer:null});
 if(p==='/top15/price')return reply({amountMinor:0,currency:'GEL',specialOffer:null});
 if(p==='/payments/bog/pending')return reply([]);
 if(p==='/top15/providers')return reply(window.__paid?[{id:'prov-bog',name:'BOG',code:'BOG'}]:[]);
@@ -55,9 +57,9 @@ const view=qs.get('view'),lang=qs.get('lang')||'ka',noop=()=>{};
 if(view){
  const {AndroidFrame}=await import('/src/components/AndroidFrame.tsx');
  const common={lang,currentUser:{...user,roles:[view==='superadmin'?'SUPER_ADMIN':view==='admin'?'ADMIN':'CRAFTSMAN']},onBack:noop,onLogout:noop,onOpenSuperAdmin:noop,onOpenTop15Purchase:noop,onOpenSupportChat:noop,onOpenFinancialTerms:noop,cities:[{id:'fixture-city',name:'თბილისი'}]};
- const views={craftsman:['/src/screens/CraftsmanDashboard.tsx','CraftsmanDashboard'],admin:['/src/screens/AdminDashboard.tsx','AdminDashboard'],superadmin:['/src/screens/SuperAdminScreen.tsx','SuperAdminScreen'],support:['/src/screens/SupportChatScreen.tsx','SupportChatScreen'],restaurant:['/src/restaurants/RestaurantOwnerCabinet.tsx','RestaurantOwnerCabinet'],staff:['/src/components/StaffGroupChat.tsx','StaffGroupChat']};
+ const views={top15:['/src/screens/Top15Screen.tsx','Top15Screen'],craftsman:['/src/screens/CraftsmanDashboard.tsx','CraftsmanDashboard'],admin:['/src/screens/AdminDashboard.tsx','AdminDashboard'],superadmin:['/src/screens/SuperAdminScreen.tsx','SuperAdminScreen'],support:['/src/screens/SupportChatScreen.tsx','SupportChatScreen'],restaurant:['/src/restaurants/RestaurantOwnerCabinet.tsx','RestaurantOwnerCabinet'],staff:['/src/components/StaffGroupChat.tsx','StaffGroupChat']};
  const [modulePath,name]=views[view];const Component=(await import(/* @vite-ignore */ modulePath))[name];
- createRoot(document.getElementById('root')).render(<AndroidFrame><div className="mb-app-layout flex min-h-0 flex-1 flex-col"><Component {...common}/></div></AndroidFrame>);
+ createRoot(document.getElementById('root')).render(<AndroidFrame><div className="mb-app-layout flex min-h-0 flex-1 flex-col"><Component {...common} initialProfessionId={qs.has('secondary')?'fixture-long-prof':undefined}/></div></AndroidFrame>);
 }else{const {default:App}=await import('/src/App.tsx');createRoot(document.getElementById('root')).render(<App/>);}`;
 await fs.mkdir('.audit-guided',{recursive:true});await fs.writeFile('.audit-guided/mobile-theme-ui.tsx',entry);
 const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'guided-registration-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{if(!['','/','/__theme-ui'].includes((req.url||'').split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__theme-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script id="mb-public-page" type="application/json">{"screen":"wizard"}</script><div id="root"></div><script type="module" src="/.audit-guided/mobile-theme-ui.tsx"></script></body></html>'.replace('{"screen":"wizard"}',JSON.stringify({screen:new URL(req.url,'http://localhost').searchParams.get('screen')||'main'}))));});}}]});
@@ -154,6 +156,26 @@ try{
         for(const id of ids){await evaluate('document.getElementById('+JSON.stringify(id)+')?.click()');await delay(150);await contrastAudit('superadmin '+id);}
       }
     }
+    for(const [width,height] of [[390,844],[1366,768]])for(const lang of ['ka','ru','en']){
+      await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?view=craftsman&lang='+lang});await wait("document.querySelector('[data-additional-professions] > button')");
+      await tap('[data-additional-professions] > button');await wait("document.querySelector('[data-additional-professions] select option[value=fixture-long-prof]')");
+      await evaluate("(()=>{const s=document.querySelector('[data-additional-professions] select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'fixture-long-prof');s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await fill('[data-additional-professions] input[name=bankAccount]','GE29NB0000000101904917');
+      assert.equal(await evaluate("document.querySelector('[data-additional-professions] select option[value=fixture-prof]')===null"),true,'Primary profession cannot be purchased again');
+      assert.equal(await evaluate("document.querySelector('[data-additional-professions] button[type=submit]').disabled"),true,'Explicit payment terms required');
+      await tap('[data-additional-professions] input[type=checkbox]');await wait("!document.querySelector('[data-additional-professions] button[type=submit]').disabled");
+      await evaluate("document.querySelector('[data-additional-professions] button[type=submit]').click();document.querySelector('[data-additional-professions] button[type=submit]').click()");
+      await wait("document.querySelector('[data-additional-professions] a[href*=bog_order]')");
+      const writes=await evaluate("window.__requests.filter(r=>r.p==='/craftsmen/me/professions/pay')");assert.equal(writes.length,1);assert.equal(writes[0].body.professionId,'fixture-long-prof');assert.equal(writes[0].body.bankAccount,'GE29NB0000000101904917');
+      assert.equal(await evaluate("document.querySelector('[data-additional-professions]').scrollWidth<=document.querySelector('[data-additional-professions]').clientWidth+1"),true,'No horizontal overflow');
+      if(width<980)await contrastAudit('additional profession '+lang);
+      if(width===390&&lang==='ka')await screenshot('additional-profession-390');
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?view=top15&secondary=1&lang='+lang});await wait("document.querySelector('select option[value=fixture-long-prof]')");
+      assert.equal(await evaluate("document.querySelector('select').value"),'fixture-long-prof','Additional profession opens selected TOP 15 category');
+      await wait("document.body.innerText.includes('10.00 GEL')");
+    }
+    console.log('PASS: additional-profession form, explicit terms, single-submit and selected paid TOP 15 category on mobile/desktop in three languages');
     console.log('PASS: three-language mobile search/menu/pickers, public Jarvis portal and every role cabinet retain readable contrast');
   }
   await fs.writeFile(out+'/'+phase+'-metrics.json',JSON.stringify(results,null,2));console.log('PASS: '+phase+' mobile previews and desktop reference captured'+(phase==='after'?'; same-row selectors, main registration entry, menu behavior and identical desktop screenshots verified':''));

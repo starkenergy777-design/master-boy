@@ -1,4 +1,5 @@
 import {reserveSmsBudget,type SmsSpend} from './sms-budget.js';
+import { additionalProfessionListing, hasAdditionalProfessionTable, ADDITIONAL_PROFESSION_PRICE_MINOR } from './additional-professions.js';
 import type { SmsSettings } from './registration-sms.js';
 import {listRestaurantDishes} from './restaurants/catalog.js';
 import {MemoryPublicChatDeviceStore,SqlPublicChatDeviceStore} from './public-chat-policy.js';
@@ -656,6 +657,12 @@ export class StorageService {
       }
       this.connected=true; return out;
     }
+    if (name === 'additionalProfessionListings') {
+      if (!await hasAdditionalProfessionTable(this.db())) return out;
+      const rows = await this.db().query('SELECT * FROM public.craftsman_additional_professions');
+      for (const row of rows.rows) out[`${row.craftsman_id}:${row.profession_id}`] = additionalProfessionListing(row) as T;
+      return out;
+    }
     const queries:Record<string,string> = {
       // Convert the custom enum array to JSON so node-postgres decodes it as a JS array.
       users:'SELECT id,phone,password_hash,array_to_json(roles) AS roles,status,created_at,admin_share_percent FROM public.users',
@@ -984,6 +991,7 @@ export class StorageService {
   async saveBogPayment(intent: PaymentIntent, changes: {
     registration?: { user: User; craftsman: Craftsman; existingUser?: boolean };
     listing?: CraftsmanListing;
+    additionalProfession?: CraftsmanListing;
     reservation?: Top15Reservation;
     membership?: Top15Membership;
     reviewCraftsmanId?: string;
@@ -992,6 +1000,16 @@ export class StorageService {
       const client = await this.db().connect();
       try {
         await client.query('BEGIN');
+        if (intent.providerCheckout?.kind === 'ADDITIONAL_PROFESSION') {
+          const owner = await client.query(`SELECT c.id,c.profession_id FROM public.craftsmen c JOIN public.users u ON u.id=c.user_id
+            WHERE c.id=$1 AND c.status IN ('ACTIVE','EXPIRED') AND u.status='ACTIVE' FOR UPDATE OF c,u`, [intent.craftsmanId]);
+          const professionId = intent.providerCheckout.professionId;
+          if (!owner.rows.length || owner.rows[0].profession_id === professionId || intent.amountMinor !== ADDITIONAL_PROFESSION_PRICE_MINOR || intent.currency !== 'GEL' ||
+              !(await client.query('SELECT id FROM public.professions WHERE id=$1 AND is_active=true', [professionId])).rows.length) {
+            // Failed/reviewed bank receipts still have to be recorded after an account is blocked.
+            if (intent.status === 'PENDING' || changes.additionalProfession) throw new Error('Additional profession is not eligible.');
+          }
+        }
         if (intent.providerCheckout?.specialOffer) {
           const category=await client.query('SELECT city_id,profession_id FROM public.top15_reservations WHERE id=$1',[intent.reservationId]);
           if (!category.rows.length) throw new Top15OfferError('RESERVATION_NOT_FOUND',404);
@@ -1029,11 +1047,32 @@ export class StorageService {
             grace_ends_at=EXCLUDED.grace_ends_at,last_payment_id=EXCLUDED.last_payment_id,updated_at=EXCLUDED.updated_at`,
             [listing.id,listing.craftsmanId,listing.cityId,listing.professionId,listing.startsAt,listing.expiresAt,listing.graceEndsAt,listing.lastPaymentId,listing.createdAt,listing.updatedAt]);
         }
+        if (changes.membership && await hasAdditionalProfessionTable(client)) {
+          const member = changes.membership;
+          const owner = await client.query('SELECT profession_id FROM public.craftsmen WHERE id=$1', [member.craftsmanId]);
+          if (owner.rows[0]?.profession_id !== member.professionId) {
+            await lockTop15Category(client,member.cityId,member.professionId);
+            const extra = await client.query(`SELECT a.id FROM public.craftsman_additional_professions a JOIN public.craftsmen c ON c.id=a.craftsman_id JOIN public.users u ON u.id=c.user_id
+              WHERE a.craftsman_id=$1 AND a.city_id=$2 AND a.profession_id=$3 AND a.status='ACTIVE' AND a.expires_at >= $4
+                AND c.status IN ('ACTIVE','EXPIRED') AND u.status='ACTIVE' AND c.city_id=a.city_id FOR UPDATE OF a,c,u`,[member.craftsmanId,member.cityId,member.professionId,member.expiresAt]);
+            if (!extra.rows.length || member.specialOffer || intent.amountMinor <= 0 ||
+                await assertTop15Capacity(client,member.cityId,member.professionId,[intent.reservationId]) >= 15 ||
+                (await client.query("SELECT id FROM public.top15_memberships WHERE craftsman_id=$1 AND city_id=$2 AND profession_id=$3 AND status='ACTIVE' AND expires_at>now()",[member.craftsmanId,member.cityId,member.professionId])).rows.length) throw new Error('Secondary TOP 15 is not eligible.');
+          }
+        }
         const reservation = changes.reservation;
         if (reservation) await client.query(`INSERT INTO public.top15_reservations(id,craftsman_id,city_id,profession_id,amount_minor,currency,expires_at,status)
           VALUES($1,$2,$3,$4,$5,$6,to_timestamp($7/1000.0),$8::reservation_status) ON CONFLICT(id) DO UPDATE SET expires_at=EXCLUDED.expires_at,status=EXCLUDED.status`,
           [reservation.id,reservation.craftsmanId,reservation.cityId,reservation.professionId,reservation.amountMinor,reservation.currency,reservation.expiresAt,reservation.status==='PAID'?'CONFIRMED':reservation.status==='HELD'?'PENDING':reservation.status]);
         const membership = changes.membership;
+        const additional = changes.additionalProfession;
+        if (additional) {
+          if (intent.status !== 'SUCCEEDED' || intent.providerCheckout?.kind !== 'ADDITIONAL_PROFESSION' || additional.professionId !== intent.providerCheckout.professionId || additional.craftsmanId !== intent.craftsmanId) throw new Error('Unverified profession activation.');
+          await client.query(`INSERT INTO public.craftsman_additional_professions(id,craftsman_id,city_id,profession_id,status,starts_at,expires_at,last_payment_id,created_at,updated_at)
+            VALUES($1,$2,$3,$4,'ACTIVE',$5,$6,$7,$8,$9) ON CONFLICT(craftsman_id,profession_id)
+            DO UPDATE SET status='ACTIVE',starts_at=EXCLUDED.starts_at,expires_at=EXCLUDED.expires_at,last_payment_id=EXCLUDED.last_payment_id,updated_at=EXCLUDED.updated_at`,
+            [additional.id,additional.craftsmanId,additional.cityId,additional.professionId,additional.startsAt,additional.expiresAt,intent.id,additional.createdAt,additional.updatedAt]);
+        }
         if (membership) await client.query(`INSERT INTO public.top15_memberships(id,craftsman_id,city_id,profession_id,payment_id,status,starts_at,expires_at,created_at)
           VALUES($1,$2,$3,$4,$5,'ACTIVE',$6,$7,$6)`,
           [membership.id,membership.craftsmanId,membership.cityId,membership.professionId,intent.id,membership.startsAt,membership.expiresAt]);
