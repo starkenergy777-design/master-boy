@@ -179,7 +179,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
             value={selectedProfessionId || ''}
             onChange={handleProfessionChange}
             label={t.selectProfession}
-            ariaLabel={t.selectProfession}
+            ariaLabel={`${t.selectProfession}${selectedProfessionId ? `: ${professions.find((profession) => profession.id === selectedProfessionId)?.name || ''}` : ''}`}
             placeholder={lang === 'ka' ? 'პროფესია' : lang === 'ru' ? 'Профессия' : 'Profession'}
             allLabel={t.allProfessions}
             emptyTriggerLabel={lang === 'ka' ? 'პროფესია' : lang === 'ru' ? 'Профессия' : 'Profession'}

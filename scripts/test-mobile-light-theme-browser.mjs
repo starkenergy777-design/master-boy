@@ -133,6 +133,7 @@ try{
       await tap('.mb-mobile-menu-button');await contrastAudit('menu '+width+' '+lang);await tap('.mb-mobile-menu-button');
       await tap('.mb-home-controls button[aria-haspopup=dialog]');await wait("document.querySelector('.mb-city-dialog')");await contrastAudit('city picker');await tap('.mb-city-dialog button[aria-label]');
       await tap('.mb-home-controls button[aria-haspopup=listbox]');await wait("document.querySelector('.mb-profession-dialog')");await contrastAudit('profession picker');await tap('.mb-profession-dialog [role=option]:last-child');
+      assert.equal(await evaluate("(()=>{const e=document.querySelector('.mb-home-controls button[aria-haspopup=listbox]');return e.getAttribute('aria-label').includes(e.querySelector('span:not([aria-hidden])').textContent);})()"),true,'Full selected profession remains in the accessible name');
       if(width===390&&lang==='ka'){
         await tap('.mb-jarvis-mobile-launcher');await wait("document.querySelector('.mb-public-jarvis-dialog[open]')");await fill('.mb-public-jarvis-dialog textarea','Synthetic public question');await wait("!document.querySelector('.mb-public-jarvis-dialog button[type=submit]').disabled");await tap('.mb-public-jarvis-dialog button[type=submit]');await wait("document.body.innerText.includes('Synthetic public reply')");await contrastAudit('public Jarvis portal');await screenshot('public-chat-390');
       }
