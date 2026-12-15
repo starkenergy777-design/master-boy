@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {hourlyFour} from '../.audit-build/home-top15.js';
-import {assertNicknameAvailable,nicknameTaken,NicknameTaken} from '../.audit-build/craftsman-nicknames.js';
+import {assertNicknameAvailable,nicknameTaken,NicknameTaken,isCraftsmanNickname} from '../.audit-build/craftsman-nicknames.js';
+assert.equal(isCraftsmanNickname(undefined),false);assert.equal(isCraftsmanNickname(null),false);assert.equal(isCraftsmanNickname(123),false);
 process.env.NODE_ENV='test';
 for(const key of Object.keys(process.env))if(/DATABASE|SUPABASE|PGHOST|PGPASSWORD/.test(key))delete process.env[key];
 for(let n=0;n<30;n++){

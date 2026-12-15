@@ -1,6 +1,6 @@
 // Human names stay unchanged. ASCII handles containing a digit/underscore are
 // nicknames; compare case-insensitively in every existing write transaction.
-export const isCraftsmanNickname=(name:string)=>/^[a-z][a-z0-9_]{2,31}$/i.test(name.trim())&&/[0-9_]/.test(name);
+export const isCraftsmanNickname=(name:unknown):name is string=>typeof name==='string'&&/^[a-z][a-z0-9_]{2,31}$/i.test(name.trim())&&/[0-9_]/.test(name);
 export class NicknameTaken extends Error { readonly code='NICKNAME_TAKEN'; }
 export async function nicknameTaken(sql:{query:(...args:any[])=>Promise<any>},name:string,owner='') {
   const result=await sql.query(`SELECT 1 FROM public.craftsmen WHERE lower(btrim(name))=lower(btrim($1)) AND id<>$2
