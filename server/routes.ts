@@ -1,5 +1,5 @@
 import {nicknameTaken,NicknameTaken} from './craftsman-nicknames.js';
-import {hourlyFour} from './home-top15.js';
+import {hourlySix} from './home-top15.js';
 import {createRegistrationSms,georgianSmsPhone,registrationSmsRouter,RegistrationSmsError} from './registration-sms.js';
 import {createGuidedTickets,finishGuidedRegistration,readGuidedOutcome,validGuidedToken,GuidedRegistrationError,type GuidedTicket} from './guided-registration.js';
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
@@ -1039,7 +1039,7 @@ apiRouter.get('/public/home-top15',(req,res)=>{
     const c=db.craftsmen.get(m.craftsmanId);
     if(c&&db.users.get(c.userId)?.status==='ACTIVE'&&db.hasActiveProfession(c,m.professionId))eligible.push(db.toPublicCraftsman(c,getLang(req),m.professionId));
   }
-  res.json({cards:hourlyFour(eligible,hour),serverNow:new Date(now).toISOString(),refreshAt:new Date((hour+1)*3600000).toISOString()});
+  res.json({cards:hourlySix(eligible,hour),serverNow:new Date(now).toISOString(),refreshAt:new Date((hour+1)*3600000).toISOString()});
 });
 // GET /search?cityId=&professionId=&page=&size=
 apiRouter.get('/search', (req, res) => {

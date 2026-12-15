@@ -5,7 +5,7 @@ export function MobileHomeTop15({lang,onSelect}:{lang:Language;onSelect:(c:Craft
   const [cards,setCards]=useState<CraftsmanPublic[]>([]);
   useEffect(()=>{let serial=0;let alive=true,timer:ReturnType<typeof setTimeout>;const controller=new AbortController();
     const load=async()=>{const version=++serial;try{const r=await api.request<{cards:CraftsmanPublic[];refreshAt:string;serverNow:string}>('/public/home-top15',{signal:controller.signal,cache:'no-store'});
-      if(alive&&version===serial){setCards(Array.isArray(r.cards)?r.cards.slice(0,4):[]);const delay=Date.parse(r.refreshAt)-Date.parse(r.serverNow);timer=setTimeout(load,Number.isFinite(delay)?Math.max(1000,Math.min(delay,3600000)):60000);}}
+      if(alive&&version===serial){setCards(Array.isArray(r.cards)?r.cards.slice(0,6):[]);const delay=Date.parse(r.refreshAt)-Date.parse(r.serverNow);timer=setTimeout(load,Number.isFinite(delay)?Math.max(1000,Math.min(delay,3600000)):60000);}}
       catch{if(alive&&version===serial){setCards([]);timer=setTimeout(load,60000);}}};
     const visible=()=>{if(document.visibilityState==='visible'){clearTimeout(timer);void load();}};void load();document.addEventListener('visibilitychange',visible);
     return()=>{alive=false;controller.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',visible);};
