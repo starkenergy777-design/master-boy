@@ -1,3 +1,4 @@
+import {CraftsmanNameChoices,nameChoiceCopy} from './CraftsmanNameChoices.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {Eye,EyeOff} from 'lucide-react';
 import type {City,Language,Profession} from '../types.js';
@@ -32,6 +33,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
   const [catalogError,setCatalogError]=useState(false),[catalogLoading,setCatalogLoading]=useState(true);
   const [preparation,setPreparation]=useState<Preparation|null>(null),[preparing,setPreparing]=useState(false);
   const [accepted,setAccepted]=useState(false),[topAccepted,setTopAccepted]=useState(false);
+  const [nicknameError,setNicknameError]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const [uncertain,setUncertain]=useState(false),[registered,setRegistered]=useState(false);
   const [help,setHelp]=usePhoneView('guided-registration-help',false,{closeAtInitial:true});
@@ -76,7 +78,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
     finally{if(mounted.current&&version===requestVersion.current)setPreparing(false);}
   }
   useEffect(()=>{if(step===8&&!uncertain&&!registered)void prepare();return()=>{requestVersion.current++;};},[step,data.cityId,data.professionId]);
-  const update=<K extends keyof RegistrationFields>(key:K,value:RegistrationFields[K])=>setData(prev=>({...prev,[key]:value}));
+  const update=<K extends keyof RegistrationFields>(key:K,value:RegistrationFields[K])=>{if(key==='name')setNicknameError('');setData(prev=>({...prev,[key]:value}));};
   const valid=(s:number)=>s===0?!!data.name.trim()&&data.name.length<=150:s===1?/^\+[1-9]\d{7,14}$/.test(data.phone.trim()):s===2?data.password.length>=12&&data.password.length<=128&&data.password===repeat:s===3?cities.some(x=>x.id===data.cityId):s===4?professions.some(x=>x.id===data.professionId):s===5?data.description.length<=4000&&(!data.photoUrl||/^https:\/\//i.test(data.photoUrl)):s===7?smsStatus!==null&&(!(smsStatus||sms.enabled)||!!sms.proof):true;
   const next=()=>{if(!valid(step)){setError(step===2&&data.password!==repeat?c.mismatch:c.required);return;}onStep(step+1);};
   const normal=()=>{if(lock.current||uncertain||registered)return;onStandard(transferableRegistrationFields(data));};
@@ -103,6 +105,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
       if(result.sessionEstablished!==true){setError(c.saved);return;}
       api.setBrowserSession(true);await onComplete();
     }catch(err:any){
+      if(err.code==='NICKNAME_TAKEN'){setNicknameError(nameChoiceCopy[lang].taken);onStep(0);return;}
       sms.handleError(err);
       if(err.code==='GUIDED_REGISTRATION_PRICE_CHANGED'){setPreparation(null);setError(c.paid);}
       else if(err.code?.startsWith('REGISTRATION_SMS_')){void loadSms();setError(registrationSmsError(lang,err)||c.unavailable);onStep(7);}
@@ -114,6 +117,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
   const edit=(index:number)=>{setAccepted(false);setTopAccepted(false);onStep(index);};
   return <section ref={container} className="mb-guided-registration min-w-0 space-y-4 rounded-2xl border border-cyan-700 bg-slate-900 p-3 text-base text-slate-100" aria-label={c.title}>
     <header className="flex items-center gap-3"><img src="/images/jarvis-avatar.png" alt="" width={40} height={40} className="h-10 w-10 rounded-full"/><div><h2 className="font-bold">{c.title}</h2><p className="text-sm text-cyan-200">jarvis · {step+1} / 9</p></div></header>
+    {nicknameError&&<p role="alert">{nicknameError}</p>}
     {error&&<p role="alert" className="rounded-xl border border-rose-400 p-3 text-rose-200">{error}</p>}
     {/* Reuse the public chat's provider, quota, retention and privacy boundaries.
         Registration fields and proofs are never passed into the chat. */}
@@ -121,7 +125,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
       <h3 className="text-lg font-bold" tabIndex={-1}>{step===0?c.intro:c.steps[step]}</h3>
       {(step===1||step===2||step===7)&&<p className="text-sm text-cyan-200">{c.private}</p>}
       <fieldset disabled={busy||uncertain||registered} className="min-w-0 space-y-3">
-        {step===0&&<input aria-label={c.steps[0]} className={field} value={data.name} maxLength={150} autoComplete="name" onChange={e=>update('name',e.target.value)}/>}
+        {step===0&&<><input aria-label={c.steps[0]} className={field} value={data.name} maxLength={150} autoComplete="name" onChange={e=>update('name',e.target.value)}/><CraftsmanNameChoices lang={lang} onSelect={name=>update('name',name)}/></>}
         {step===1&&<input aria-label={c.steps[1]} className={field} type="tel" autoComplete="tel" value={data.phone} onChange={e=>update('phone',e.target.value)}/>}
         {step===2&&<><GuidedPasswordField lang={lang} label={c.password} id="guided-password" value={data.password} minLength={12} onChange={value=>update('password',value)}/><GuidedPasswordField lang={lang} label={c.repeat} id="guided-password-confirmation" value={repeat} onChange={setRepeat}/></>}
         {(step===3||step===4)&&<>

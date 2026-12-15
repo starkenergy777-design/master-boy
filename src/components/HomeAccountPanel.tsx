@@ -32,7 +32,7 @@ export const HomeAccountPanel: React.FC<HomeAccountPanelProps> = ({lang, mode, s
           </>
         ) : mode !== 'register' ? (
           <>
-            <button type="button" onClick={onLogin} aria-expanded={mode === 'login'} aria-controls={mode === 'login' ? 'home-account-form' : undefined} className="mb-home-account-trigger flex flex-1 items-center justify-center gap-2 rounded-lg border border-amber-500/40 bg-slate-950 px-3 py-2.5 text-sm font-bold text-amber-300">
+            <button type="button" onClick={onLogin} aria-expanded={mode === 'login'} aria-controls={mode === 'login' ? 'home-account-form' : undefined} className="mb-home-login-trigger mb-home-account-trigger flex flex-1 items-center justify-center gap-2 rounded-lg border border-amber-500/40 bg-slate-950 px-3 py-2.5 text-sm font-bold text-amber-300">
               <LogIn className="h-4 w-4" /><span className="mb-mobile-account-label">{t.craftsmanLogin}</span>
             </button>
             <button type="button" onClick={onRegister} aria-expanded={false} className="mb-home-register-trigger mb-home-account-trigger flex flex-1 items-center justify-center gap-2 rounded-lg border border-amber-500/40 bg-slate-950 px-3 py-2.5 text-sm font-bold text-amber-300">

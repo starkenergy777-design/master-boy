@@ -1,3 +1,5 @@
+import {MobileHomeTop15} from '../components/MobileHomeTop15.js';
+import {usePhoneBackEnabled} from '../mobileBack.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneView } from '../mobileBack.js';
 import { localizedCraftPath } from '../craftSeo.js';
@@ -32,6 +34,7 @@ interface MainScreenProps {
   registrationOpen?: boolean;
   homeMenuOpen?: boolean;
   onOpenPromotion: () => void;
+  onMobileLogin?:()=>void;
 }
 
 export const MainScreen: React.FC<MainScreenProps> = ({
@@ -47,7 +50,10 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   registrationOpen = false,
   homeMenuOpen = false,
   onOpenPromotion,
+  onMobileLogin,
+  onSelectCraftsman,
 }) => {
+  const mobile=usePhoneBackEnabled();
   const t = translations[lang] || translations.ka;
   const refreshVersion = usePageRefresh();
   const [cities, setCities] = useState<City[]>([]);
@@ -267,6 +273,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
       <PublicJarvisChat key={lang} lang={lang} open={publicChatOpen} onClose={()=>setPublicChatOpen(false)} />
       {!registrationOpen&&<div className="mb-home-information -mx-3 sm:-mx-4 mt-2">
         {!accountOpen&&<JarvisChatLauncher lang={lang} onOpen={()=>setPublicChatOpen(true)} className="mb-jarvis-mobile-launcher" />}
+        {!accountOpen&&onMobileLogin&&<button type="button" className="mb-mobile-home-login rounded-xl" onClick={onMobileLogin}>{t.craftsmanLogin}</button>}
         {onOpenRestaurants?<div className="mb-restaurant-tools-group">
           <button type="button" onClick={onOpenRestaurants} className="mb-restaurant-link rounded-lg border border-emerald-500 text-emerald-300">{lang==='ka'?'რესტორნები':lang==='ru'?'Рестораны':'Restaurants'}</button>
           <a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>
@@ -279,6 +286,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
           {lang === 'ka' ? 'ხელოსნის გადახდის, დაბრუნებისა და დავის წესები' : lang === 'ru' ? 'Правила оплаты, возврата и жалоб для мастеров' : 'Craftsman payment, refund and complaint terms'} →
         </button>
       </div>}
+      {mobile&&!accountOpen&&!homeMenuOpen&&<MobileHomeTop15 lang={lang} onSelect={onSelectCraftsman}/>}
     </div>
   ));
 };

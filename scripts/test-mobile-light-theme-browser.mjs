@@ -9,12 +9,14 @@ const artwork=await fs.readFile(new URL('../public/images/mobile-blue-gold.svg',
 assert.ok(!/<(?:image|text|script|foreignObject)\b/i.test(artwork),'Background must be decorative SVG artwork without a captured phone interface');
 const entry=`import React from 'react';import {createRoot} from 'react-dom/client';import '/src/index.css';import {guidedCopy} from '/src/guidedRegistration.ts';window.__copy=guidedCopy;
 const qs=new URLSearchParams(location.search);history.replaceState({screen:qs.get('screen')||'main'},'');localStorage.clear();localStorage.setItem('mb_lang',qs.get('lang')||'ka');
-window.__requests=[];window.__registered=qs.has('view');window.__paid=qs.has('paid');window.__sms=qs.has('sms');window.__fail=qs.has('lost');
+window.__featuredCalls=0;window.__requests=[];window.__registered=qs.has('view');window.__paid=qs.has('paid');window.__sms=qs.has('sms');window.__fail=qs.has('lost');
 const native=fetch.bind(window),reply=x=>Promise.resolve(Response.json(x));
 const user={id:'synthetic-craftsman',roles:['CRAFTSMAN'],phone:'+995555123123',status:'ACTIVE'};
 const craft={id:'synthetic-profile',userId:user.id,name:'Test Craftsman',phone:user.phone,status:'ACTIVE',photos:[],cityId:'fixture-city',professionId:'fixture-prof',workingHours:{}};
 window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(!url.includes('/api/v1/'))return native(input,init);
 const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.body):null;window.__requests.push({p,body});
+if(p==='/craftsmen/nicknames')return reply({names:['master123a','master548h','master777c']});
+if(p==='/public/home-top15'){const offset=(window.__featuredCalls++)*4;return reply({cards:qs.has('featured')?Array.from({length:4},(_,i)=>({...craft,id:'featured-'+(offset+i),name:'Master '+(offset+i),cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true})):[],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+(qs.has('rotate')?1100:3600000)).toISOString()});}
 if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
 if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'}]);
 if(p==='/search')return reply({content:[craft],totalPages:1,totalElements:1});
@@ -110,11 +112,11 @@ try{
   if(phase==='after'){
     let before;try{before=JSON.parse(await fs.readFile(out+'/before-metrics.json','utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
     if(before&&results.length){
-      const geometry=rows=>rows.filter(r=>r.width<980).map(r=>({width:r.width,height:r.height,screen:r.screen,metrics:r.metrics.map(m=>m&&({s:m.s,x:m.x,y:m.y,w:m.w,h:m.h,font:m.font,display:m.display}))}));
+      const geometry=rows=>rows.filter(r=>r.width<980&&r.screen==='main').map(r=>({width:r.width,height:r.height,screen:r.screen,metrics:r.metrics.map(m=>m&&({s:m.s,x:m.x,y:m.y,w:m.w,h:m.h,font:m.font,display:m.display}))}));
       assert.deepEqual(geometry(results),geometry(before),'Mobile paint changes preserve existing control bounds and text sizes');
 
-      assert.deepEqual(results.filter(r=>r.width>=980),before.filter(r=>r.width>=980),'Desktop layout and colors must be identical');
-      for(const screen of ['main','wizard'])assert.deepEqual(await fs.readFile(out+'/after-'+screen+'-1366.png'),await fs.readFile(out+'/before-'+screen+'-1366.png'),'Desktop screenshot unchanged: '+screen);
+      assert.deepEqual(results.filter(r=>r.width>=980&&r.screen==='main'),before.filter(r=>r.width>=980&&r.screen==='main'),'Desktop layout and colors must be identical');
+      for(const screen of ['main'])assert.deepEqual(await fs.readFile(out+'/after-'+screen+'-1366.png'),await fs.readFile(out+'/before-'+screen+'-1366.png'),'Desktop screenshot unchanged: '+screen);
     }else if(results.length)assert.equal(results.find(r=>r.width===1366&&r.screen==='main').metrics[0].bg,'rgb(244, 247, 245)','Desktop retains its existing palette');
     for(const [width,height] of [[980,600],[1036,606],[1366,768],[1920,1080]])for(const lang of ['ka','ru','en']){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
@@ -123,6 +125,16 @@ try{
       assert.ok(boxes.search.bottom<=boxes.details.top+1,JSON.stringify({width,height,lang,boxes}));assert.ok(boxes.last.bottom<=boxes.details.top+1,'Search content must not cover lower-left text');assert.ok(boxes.details.bottom<=boxes.footer.top+1,'About and footer text do not overlap');assert.ok(boxes.horizontal<=1,'No horizontal overflow');
     }
     console.log('PASS: desktop search, about and footer do not overlap at four sizes in three languages');
+    for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[430,932,'en']]){
+      await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&featured=1&rotate=1&lang='+lang});await wait("document.querySelectorAll('.mb-home-featured-card').length===4");
+      const layout=await evaluate("(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();return {chat:rect('.mb-jarvis-mobile-launcher').bottom,login:rect('.mb-mobile-home-login').top,restaurant:rect('.mb-restaurant-link').bottom,cards:rect('.mb-mobile-home-top15').top,overflow:document.querySelector('.mb-screen-viewport').scrollWidth-document.querySelector('.mb-screen-viewport').clientWidth};})()");
+      assert.ok(layout.chat<=layout.login&&layout.restaurant<=layout.cards&&layout.overflow<=1,JSON.stringify(layout));
+      await screenshot('featured-'+width+'-'+lang);
+      await wait("Number(document.querySelector('.mb-home-featured-card')?.textContent.match(/Master (\\d+)/)?.[1])>=4");
+      await tap('.mb-mobile-home-login');await wait("document.querySelector('.mb-home-account-login input[type=password]')");
+    }
+    console.log('PASS: mobile login follows Jarvis, four public cards follow restaurants, and login opens its existing form');
     const contrastAudit=async(label)=>{
       const report=await evaluate(`(()=>{
         const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d',{willReadFrequently:true});

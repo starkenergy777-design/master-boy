@@ -1,3 +1,5 @@
+import {nicknameTaken,NicknameTaken} from './craftsman-nicknames.js';
+import {hourlyFour} from './home-top15.js';
 import {createRegistrationSms,georgianSmsPhone,registrationSmsRouter,RegistrationSmsError} from './registration-sms.js';
 import {createGuidedTickets,finishGuidedRegistration,readGuidedOutcome,validGuidedToken,GuidedRegistrationError,type GuidedTicket} from './guided-registration.js';
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
@@ -212,6 +214,7 @@ function requireRealPaymentIntegration(res: Response): boolean {
 }
 
 function sendBogResult(res: Response, error: unknown) {
+  if(error instanceof NicknameTaken)return res.status(409).json({code:error.code,message:error.message});
   const reference = crypto.randomUUID();
   // Keep only classified diagnostics. Raw bank responses can contain credentials or personal data.
   const databaseCode = typeof (error as any)?.code === 'string' && /^[0-9]{2}[0-9A-Z]{3}$/.test((error as any).code)
@@ -1022,6 +1025,22 @@ apiRouter.get('/professions', (req, res) => {
   res.json(result);
 });
 
+apiRouter.get('/craftsmen/nicknames',async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  if(!rateLimit('nickname-suggestions:'+getClientIp(req),30,600000))return res.status(429).json({code:'RATE_LIMITED'});
+  try{const names=await storage.readTop15OfferData(async sql=>{const result:string[]=[];for(let i=0;i<16&&result.length<3;i++){
+    const name='master'+crypto.randomInt(100,1000000)+crypto.randomBytes(2).toString('hex');if(!result.includes(name)&&!await nicknameTaken(sql,name))result.push(name);
+  }return result;},null);if(!names)return res.status(503).json({code:'NICKNAMES_UNAVAILABLE'});res.json({names});}
+  catch{res.status(503).json({code:'NICKNAMES_UNAVAILABLE'});}
+});
+apiRouter.get('/public/home-top15',(req,res)=>{
+  res.set('Cache-Control','no-store');const now=Date.now(),hour=Math.floor(now/3600000),eligible=[];
+  for(const m of db.getActiveTop15Memberships()){
+    const c=db.craftsmen.get(m.craftsmanId);
+    if(c&&db.users.get(c.userId)?.status==='ACTIVE'&&db.hasActiveProfession(c,m.professionId))eligible.push(db.toPublicCraftsman(c,getLang(req),m.professionId));
+  }
+  res.json({cards:hourlyFour(eligible,hour),serverNow:new Date(now).toISOString(),refreshAt:new Date((hour+1)*3600000).toISOString()});
+});
 // GET /search?cityId=&professionId=&page=&size=
 apiRouter.get('/search', (req, res) => {
   const lang = getLang(req);
@@ -1664,6 +1683,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
         guidedResult=await finishGuidedRegistration(client,guided!,newCraftsman,accepted);
       }:undefined);
     } catch(error) {
+      if(error instanceof NicknameTaken)return res.status(409).json({code:error.code,message:error.message});
       if(error instanceof GuidedRegistrationError)return res.status(error.status).json({code:error.code});
       return res.status(503).json({ code: 'REGISTRATION_SAVE_FAILED', message: 'Registration could not be saved. Please retry.' });
     }
@@ -1920,7 +1940,7 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
         db.craftsmanDrafts.delete(req.user!.id);
         db.craftsmanListings.set(craftsmanId, registrationListing);
       });
-    } catch { return res.status(503).json({ code: 'REGISTRATION_SAVE_FAILED', message: 'Registration could not be saved. Please retry.' }); }
+    } catch(error) { if(error instanceof NicknameTaken)return res.status(409).json({code:error.code,message:error.message});return res.status(503).json({ code: 'REGISTRATION_SAVE_FAILED', message: 'Registration could not be saved. Please retry.' }); }
   } else {
     db.craftsmen.set(craftsmanId, newCraftsman);
     db.craftsmanDrafts.delete(req.user!.id);

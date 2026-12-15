@@ -36,6 +36,7 @@ jobs:
       - run: node --import tsx scripts/test-additional-professions.mjs
       - run: npm run test:restaurants
       - run: node --import tsx scripts/test-browser-session.mjs
+      - run: node scripts/test-home-nicknames.mjs
       - run: node scripts/test-agent-access.mjs
       - run: node scripts/test-agent-guidance.mjs
       - run: node scripts/test-public-chat-policy.mjs
