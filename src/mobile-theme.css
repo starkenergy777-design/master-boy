@@ -1,0 +1,144 @@
+/* One presentation palette for mobile only. Keep desktop/requested desktop
+   outside this boundary, and leave photos, logos and functional state intact. */
+@media (max-width: 979px) {
+  #root .mb-application, :root .mb-public-jarvis-dialog {
+    --mb-mobile-surface: #fff;
+    --mb-mobile-muted-surface: #f8fafc;
+    --mb-mobile-text: #111827;
+    --mb-mobile-secondary: #374151;
+    --mb-mobile-border: #cbd5e1;
+    --mb-mobile-control-border: #64748b;
+    --mb-mobile-accent: #0284c7;
+    --mb-mobile-selected: #e0f2fe;
+    background: var(--mb-mobile-surface);
+    color: var(--mb-mobile-text);
+    color-scheme: light;
+  }
+  #root .mb-site-frame { background: var(--mb-mobile-surface); color: var(--mb-mobile-text); }
+
+  /* Map foreground and surface roles separately: the same old slate token was
+     used for both dark surfaces and dark text on payment/action buttons. */
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(
+    [class*="bg-slate-"], [class*="bg-gray-"], [class*="bg-zinc-"], [class*="bg-neutral-"],
+    [class*="bg-gradient-"], [class*="bg-[radial-gradient"], [class*="bg-[linear-gradient"],
+    .superadmin-panel, .admin-console-panel, .admin-console-note, .admin-console-modal
+  ) { background-color: var(--mb-mobile-surface); background-image: none; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(
+    [class*="border-slate-"], [class*="border-gray-"], [class*="border-zinc-"],
+    .superadmin-panel, .admin-console-panel, .admin-console-note, .admin-console-modal
+  ) { border-color: var(--mb-mobile-border); }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(
+    [class~="text-white"], [class~="text-black"], [class*="text-slate-"],
+    [class*="text-gray-"], [class*="text-zinc-"], [class*="text-neutral-"]
+  ) { color: var(--mb-mobile-text); }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(
+    [class*="text-slate-400"], [class*="text-slate-500"], [class*="text-gray-400"], [class*="text-gray-500"]
+  ) { color: var(--mb-mobile-secondary); }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(
+    [class*="text-cyan-"], [class*="text-sky-"], [class*="text-blue-"]
+  ) { color: #075985; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where([class*="text-amber-"], [class*="text-yellow-"]) { color: #854d0e; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where([class*="text-emerald-"], [class*="text-green-"]) { color: #166534; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where([class*="text-rose-"], [class*="text-red-"]) { color: #991b1b; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where([class*="text-purple-"], [class*="text-violet-"], [class*="text-indigo-"]) { color: #6b21a8; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where([class*="bg-cyan-9"], [class*="bg-sky-9"], [class*="bg-blue-9"]) { background-color: #f0f9ff; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where([class*="bg-green-9"], [class*="bg-emerald-9"]) { background-color: #f0fdf4; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where([class*="bg-rose-9"], [class*="bg-red-9"]) { background-color: #fef2f2; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where([class*="bg-amber-9"], [class*="bg-yellow-9"]) { background-color: #fffbeb; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where([class*="bg-purple-9"], [class*="bg-violet-9"], [class*="bg-indigo-"]) { background-color: #faf5ff; }
+
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(button, a[role="button"]) {
+    color: var(--mb-mobile-text);
+    background-color: var(--mb-mobile-surface);
+    background-image: none;
+    border-color: var(--mb-mobile-control-border);
+    box-shadow: none;
+  }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(
+    button[class*="bg-gradient-"], button[class*="bg-amber-"], button[class*="bg-emerald-"],
+    button[class*="bg-cyan-"], button[class*="bg-sky-"], button[class*="bg-blue-"]
+  ) { background-color: var(--mb-mobile-selected); border-color: var(--mb-mobile-accent); }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(button[class*="bg-rose-"], button[class*="bg-red-"]) { background-color: #fef2f2; border-color: #b91c1c; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(button[aria-pressed="true"], button[aria-expanded="true"], button[aria-selected="true"], .mb-navbar button.text-amber-400) {
+    background-color: var(--mb-mobile-selected); background-image: none;
+    color: var(--mb-mobile-text); border-color: var(--mb-mobile-accent);
+    box-shadow: inset 0 -2px var(--mb-mobile-accent);
+  }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(button:disabled) {
+    opacity: 1; color: #475569; background-color: #f1f5f9; border-color: #94a3b8; box-shadow: none;
+  }
+  #root .mb-application .relative:has(> input) > button.absolute { background: transparent; box-shadow: none; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(input, select, textarea) {
+    color: var(--mb-mobile-text); background-color: var(--mb-mobile-surface);
+    border-color: var(--mb-mobile-control-border); caret-color: var(--mb-mobile-text);
+    accent-color: var(--mb-mobile-accent); color-scheme: light;
+  }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(input, textarea)::placeholder { color: #475569; opacity: 1; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid var(--mb-mobile-accent); outline-offset: 2px;
+  }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where([class*="bg-black/"], [class*="bg-slate-950/"]:has(> [role="dialog"])) { background-color: rgb(15 23 42 / 18%); }
+  #root .mb-application :where(.superadmin-panel, .admin-console-panel, .admin-console-tabs) { box-shadow: 0 2px 10px rgb(15 23 42 / 6%); }
+  #root .mb-application .mb-registration-progress > div { background-color: var(--mb-mobile-accent); }
+  /* Online lamps and switches must continue to show their actual state. */
+  #root .mb-application :is(.h-2, .h-2\.5, .h-3)[class*="bg-emerald-"],
+  #root .mb-application :is(.h-2, .h-2\.5, .h-3)[class*="bg-green-"] { background-color: #15803d; }
+  #root .mb-application .w-12.h-6.rounded-full[class*="bg-emerald-"] { background-color: #15803d; }
+  #root .mb-application .w-12.h-6.rounded-full[class*="bg-slate-"] { background-color: #64748b; }
+  #root .mb-application button[class~="bg-black!"] { background-color: #64748b !important; }
+  #root .mb-application button[class~="bg-green-600!"] { background-color: #15803d !important; }
+
+  /* This native dialog is portalled to body, outside the application root. */
+  :root .mb-public-jarvis-dialog { border-color: var(--mb-mobile-control-border); }
+  :root .mb-public-jarvis-dialog::backdrop { background: rgb(15 23 42 / 18%); }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(.mb-jarvis-header, .mb-jarvis-composer, .mb-jarvis-message > div) { background: var(--mb-mobile-surface); border-color: var(--mb-mobile-border); }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :where(.mb-jarvis-user > div) { background: var(--mb-mobile-selected); }
+  :root .mb-public-jarvis-dialog :where(p, span, strong, h2) { color: var(--mb-mobile-text); }
+  :root .mb-public-jarvis-dialog .mb-jarvis-error { color: #991b1b; }
+  #root .mb-application .mb-jarvis-launcher { background: var(--mb-mobile-surface); color: var(--mb-mobile-text); border-color: var(--mb-mobile-accent); }
+  #root .mb-application .mb-tools {
+    --tools-bg: #fff; --tools-card: #f8fafc; --tools-fg: #111827;
+    --tools-muted: #374151; --tools-border: #64748b; --tools-accent: #075985;
+  }
+  #root .mb-application .mb-tools-warning { color: #854d0e; }
+  #root .mb-application .mb-tools-tabs [aria-selected="true"] { color: var(--mb-mobile-text); background: var(--mb-mobile-selected); }
+
+  /* Search controls share one compact row, with the full accessible names and
+     existing full-screen pickers retained. Inline legacy green is overridden only here. */
+  #root .mb-home:not(.mb-home-account-open) .mb-home-hero {
+    border: 2px solid var(--mb-mobile-accent); border-radius: 16px;
+    background: var(--mb-mobile-surface); padding: 12px;
+    box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
+  }
+  #root .mb-home:not(.mb-home-account-open) .mb-home-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+  #root .mb-home:not(.mb-home-account-open) .mb-home-controls > * { min-width: 0; margin: 0; }
+  #root .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child,
+  #root .mb-home:not(.mb-home-account-open) .mb-home-controls > .relative > label { display: none; }
+  #root .mb-home:not(.mb-home-account-open) .mb-home-selector {
+    height: 60px; min-height: 60px; margin: 0; gap: 4px;
+    padding: 8px 28px 8px 10px; border: 1px solid var(--mb-mobile-accent);
+    background: var(--mb-mobile-surface) !important; color: var(--mb-mobile-text) !important;
+    box-shadow: none;
+  }
+  #root .mb-home:not(.mb-home-account-open) .mb-home-selector > span[aria-hidden] { display: none; }
+  #root .mb-home:not(.mb-home-account-open) .mb-home-selector > span:not([aria-hidden]) {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden; overflow-wrap: anywhere; font-size: 16px; line-height: 20px;
+    color: var(--mb-mobile-text);
+  }
+  #root .mb-home:not(.mb-home-account-open) .mb-home-selector > svg { right: 6px; width: 18px; height: 18px; color: #075985; }
+  #root .mb-home:not(.mb-home-account-open) .mb-home-payment-disclosure { grid-column: 1 / -1; }
+
+  /* The same existing registration button appears on search, and is hidden in
+     the menu; its handler and signed-in visibility rules are unchanged. */
+  #root .mb-home[data-mobile-home-view="search"] .mb-home-account:has(.mb-home-register-trigger) { display: block; flex: none; padding: 0; border: 0; background: transparent; }
+  #root .mb-home[data-mobile-home-view="search"] .mb-home-account-actions > :not(.mb-home-register-trigger),
+  #root .mb-home[data-mobile-home-view="menu"] .mb-home-register-trigger { display: none; }
+  #root .mb-home[data-mobile-home-view="search"] .mb-home-register-trigger {
+    display: flex; width: 100%; min-height: 48px; margin: 0; padding: 10px 12px;
+    border: 2px solid var(--mb-mobile-accent); border-radius: 12px;
+    background: var(--mb-mobile-surface); color: var(--mb-mobile-text);
+    font-size: 16px; font-weight: 700; line-height: 1.3;
+  }
+  #root .mb-home .mb-home-register-trigger .mb-mobile-account-label { transform: none; }
+}
