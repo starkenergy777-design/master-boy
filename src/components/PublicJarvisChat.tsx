@@ -1,6 +1,6 @@
 import { useOnPageRefresh } from '../pageRefresh.js';
 import {acceptPublicJarvisQuota,publicJarvisReplyDeadline,PUBLIC_JARVIS_MESSAGE_TTL_MS,type PublicJarvisQuota,type PublicJarvisQuotaWindow} from '../publicJarvisRetention.js';
-import React,{useCallback,useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {MessageCircle,Send,Trash2,X} from 'lucide-react';
 import {api} from '../api.js';
@@ -19,6 +19,7 @@ export function JarvisChatLauncher({lang,onOpen,className=''}:{lang:Language;onO
 }
 type Turn={id:number;role:'user'|'assistant';content:string;expiresAt:number};
 export function PublicJarvisChat({lang,open,onClose}:{lang:Language;open:boolean;onClose:()=>void}){
+  const titleId=useId();
   const t=copy[lang],dialog=useRef<HTMLDialogElement>(null),end=useRef<HTMLDivElement>(null),request=useRef<AbortController|null>(null),sequence=useRef(0);
   const conversationId=useRef<string|null>(null),channel=useRef<BroadcastChannel|null>(null),pendingDeadline=useRef(0),draftExpiry=useRef<{text:string;deadline:number}|null>(null);
   const [quota,setQuota]=useState<PublicJarvisQuotaWindow|null>(null),[quotaLoading,setQuotaLoading]=useState(true),[quotaError,setQuotaError]=useState(false);
@@ -97,9 +98,9 @@ export function PublicJarvisChat({lang,open,onClose}:{lang:Language;open:boolean
   };
   const dailyBlocked=!!quota&&quota.remaining===0&&quota.deadline>Date.now();
   const sendingDisabled=busy||quotaLoading||quotaError||!quota||dailyBlocked;
-  return createPortal(<dialog ref={dialog} className="mb-public-jarvis-dialog" aria-labelledby="public-jarvis-title" onCancel={event=>{event.preventDefault();onClose();}} onClose={onClose}>
-    <header className="mb-jarvis-header"><img src={avatar} alt="jarvis" width={40} height={40}/><div><h2 id="public-jarvis-title">{t.title}</h2><span>jarvis</span></div>
-      <button type="button" aria-label={t.clear} title={t.clear} disabled={busy||messages.length===0} onClick={()=>{setMessages([]);setError('');conversationId.current=crypto.randomUUID();}}><Trash2 aria-hidden="true" size={19}/></button>
+  return createPortal(<dialog ref={dialog} className="mb-public-jarvis-dialog" aria-labelledby={titleId} onCancel={event=>{event.preventDefault();onClose();}} onClose={onClose}>
+    <header className="mb-jarvis-header"><img src={avatar} alt="jarvis" width={40} height={40}/><div><h2 id={titleId}>{t.title}</h2><span>jarvis</span></div>
+      <button data-destructive="true" type="button" aria-label={t.clear} title={t.clear} disabled={busy||messages.length===0} onClick={()=>{setMessages([]);setError('');conversationId.current=crypto.randomUUID();}}><Trash2 aria-hidden="true" size={19}/></button>
       <button type="button" aria-label={t.close} title={t.close} onClick={onClose}><X aria-hidden="true" size={22}/></button>
     </header>
     <div role="log" aria-live="polite" aria-relevant="additions" aria-label={t.title} className="mb-jarvis-log">

@@ -4,7 +4,8 @@ for(const key of Object.keys(process.env))if(/DATABASE|SUPABASE|PGHOST|PGPASSWOR
 const [{db},{storage},guidance,{retryTransientChat},gemini]=await Promise.all([
   import('../.audit-build/db.js'),import('../.audit-build/storage.js'),import('../.audit-build/agent-guidance.js'),import('../.audit-build/ai-chat-retry.js'),import('../.audit-build/gemini.js'),
 ]);
-const oldRead=storage.readTop15OfferData,oldFetch=globalThis.fetch;
+const oldRead=storage.readTop15OfferData,oldSms=storage.loadRegistrationSmsSettings,oldFetch=globalThis.fetch;
+storage.loadRegistrationSmsSettings=async()=>({enabled:false});
 let offer={status:'ACTIVE',cityId:null,professionId:null,amountMinor:0,currency:'GEL',durationMonths:2,limit:50,used:4,pending:2,participantUsed:false,privatePhone:'PRIVATE_PROMO_CANARY'};
 storage.readTop15OfferData=async(read)=>{assert.equal(typeof read,'function');return offer;};
 db.cities=[{id:'tbilisi',name:{ka:'თბილისი',ru:'Тбилиси',en:'Tbilisi'},isActive:true},{id:'batumi',name:{ka:'ბათუმი',ru:'Батуми',en:'Batumi'},isActive:true}];
@@ -13,6 +14,17 @@ db.top15Prices.clear();db.top15Prices.set('tbilisi:plumber',{cityId:'tbilisi',pr
 db.listingPrice={...db.listingPrice,amountMinor:0,currency:'GEL'};
 try{
   let data=await guidance.registrationGuidance('ka');
+  assert.equal(data.registration.smsVerification,'DISABLED');assert.equal(data.registration.guidedSteps.length,9);
+  assert.match(data.registration.steps[0],/Craftsman registration/);assert.match(data.registration.guidedEligibility,/zero-price/);
+  assert.equal(data.additionalProfessions.amountMinor,1000);assert.equal(data.additionalProfessions.durationDays,180);
+  assert.match(data.additionalProfessions.activation,/no promotions/);assert.match(data.banking.purpose,/any Georgian bank/);
+  storage.loadRegistrationSmsSettings=async()=>({enabled:true,ciphertext:'PRIVATE_SMS_CANARY'});
+  const enabled=await guidance.registrationGuidance('en');assert.equal(enabled.registration.smsVerification,'ENABLED');assert.ok(!JSON.stringify(enabled).includes('PRIVATE_SMS_CANARY'));
+  assert.match(guidance.publicRegistrationAnswer('How do I register?','en',enabled),/SMS code only in the dedicated form/);
+  storage.loadRegistrationSmsSettings=async()=>{throw Error('settings unavailable');};
+  const unknown=await guidance.registrationGuidance('en');assert.equal(unknown.registration.smsVerification,'UNKNOWN');
+  assert.match(guidance.publicRegistrationAnswer('How do I register?','en',unknown),/could not be checked/);
+  storage.loadRegistrationSmsSettings=async()=>({enabled:false});
   assert.equal(data.registration.amountMinor,0);assert.equal(data.registration.listingDurationDays,180);assert.equal(data.registration.steps.length,5);
   assert.match(data.registration.steps.join(' '),/12 characters/);assert.match(data.registration.steps.join(' '),/no bank payment/);assert.match(data.banking.requiredField,/not a payment card/);assert.match(data.banking.payment,/does not require saved-card binding/);
   assert.match(data.banking.purpose,/reserving a TOP 15 place/);assert.match(data.banking.purpose,/if the craftsman wins/);
@@ -91,5 +103,5 @@ try{
   const dispute=await gemini.generateSupportReply('1','თანხა ორჯერ დამექვითა, დამიბრუნეთ','ka');assert.equal(dispute.flaggedForHuman,true);assert.equal(dispute.disputeCreated,true);assert.equal(db.aiReports.length,reportCount+1);
   console.log('PASS: ordinary registration price questions do not create disputes; actual duplicate-charge complaints still escalate through the existing support process.');
   console.log('PASS: Gemini and OpenAI recover from one explicit 503 with one retry; SDK retries are disabled for bounded chat calls and quota/auth/safety/timeouts are never retried.');
-}finally{storage.readTop15OfferData=oldRead;globalThis.fetch=oldFetch;}
+}finally{storage.readTop15OfferData=oldRead;storage.loadRegistrationSmsSettings=oldSms;globalThis.fetch=oldFetch;}
 console.log('ALL REGISTRATION GUIDANCE AND PUBLIC RECOMMENDATION CHECKS PASSED');

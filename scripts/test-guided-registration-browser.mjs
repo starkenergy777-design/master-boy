@@ -13,6 +13,7 @@ const user={id:'synthetic-craftsman',roles:['CRAFTSMAN'],phone:'+995555123123',s
 const craft={id:'synthetic-profile',userId:user.id,name:'Test Craftsman',phone:user.phone,status:'ACTIVE',photos:[],cityId:'fixture-city',professionId:'fixture-prof',workingHours:{}};
 window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(!url.includes('/api/v1/'))return native(input,init);
 const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.body):null;window.__requests.push({p,body});
+if(p==='/public/jarvis/session'||p==='/public/jarvis/chat')return reply({name:'jarvis',avatar:'/images/jarvis-avatar.png',message:'Synthetic real Jarvis answer',expiresAt:new Date(Date.now()+300000).toISOString(),quota:{limit:4,remaining:p.endsWith('/chat')?3:4,resetAt:new Date(Date.now()+86400000).toISOString(),serverNow:new Date().toISOString()}});
 if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
 if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'}]);
 if(p==='/restaurants/availability')return reply({enabled:true});
@@ -97,8 +98,11 @@ try{
     assert.equal(await evaluate("document.querySelector('.mb-home-information')===null"),true,'Guided registration excludes unrelated footer links');
     const title=step=>`document.querySelector('.mb-guided-registration header').textContent.includes('· ${step+1} / 9')`;
     await fill('.mb-guided-registration input','Test Craftsman');await tapText(c.next);await wait(title(1));await fill('.mb-guided-registration input','+995555123123');
-    await tapText(c.help);await fill('.mb-guided-registration textarea','password: SyntheticSecret123');await tapText(c.answer);assert.equal(await evaluate(`document.querySelector('.mb-guided-registration').innerText.includes(${JSON.stringify(c.secret)})`),true);
-    if(width<980)await evaluate('history.back()');else await tapText(c.return);await wait('document.querySelector(".mb-guided-registration input[type=tel]")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'+995555123123');
+    await tapText(c.help);await wait("document.querySelector('.mb-public-jarvis-dialog[open] textarea:not(:disabled)')");
+    await fill('.mb-public-jarvis-dialog[open] textarea','What is your name?');await wait("!document.querySelector('.mb-public-jarvis-dialog[open] button[type=submit]').disabled");await tap('.mb-public-jarvis-dialog[open] button[type=submit]');await wait("document.body.innerText.includes('Synthetic real Jarvis answer')");
+    const chat=await evaluate("window.__requests.filter(r=>r.p==='/public/jarvis/chat')");assert.equal(chat.length,1);assert.equal(chat[0].body.message,'What is your name?');
+    assert.ok(!JSON.stringify(chat).includes('+995555123123'),'Registration phone is never attached to chat');assert.deepEqual(Object.keys(chat[0].body).sort(),['conversationId','history','message']);
+    if(width<980)await evaluate('history.back()');else await tap('.mb-public-jarvis-dialog[open] .mb-jarvis-header button:last-child');await wait('document.querySelector(".mb-guided-registration input[type=tel]")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'+995555123123');
     await tapText(c.next);await wait(title(2));await fill('#guided-password','Synthetic password 123');await fill('#guided-password-confirmation','Synthetic password 123');
     assert.deepEqual(await evaluate("['guided-password','guided-password-confirmation'].map(id=>document.getElementById(id).type)"),['password','password']);
     for(const id of ['guided-password','guided-password-confirmation']){
@@ -123,9 +127,9 @@ try{
     await evaluate(`(()=>{const b=[...document.querySelectorAll('.mb-guided-registration button')].find(b=>b.textContent.trim()===${JSON.stringify(c.finish)});b.click();b.click();})()`);
     await wait("document.querySelector('.craftsman-dashboard')");
     assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/auth/craftsman/register').length"),1);
-    assert.equal(await evaluate("window.__requests.some(r=>r.body&&['/ai/','/chat','/agent/'].some(p=>r.p.includes(p)))"),false,'No AI request for registration or local help');
+    assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/public/jarvis/chat').length"),1,'Only the explicitly typed question invokes AI; registration never does');
     assert.equal(await evaluate("JSON.stringify(history.state).includes('Synthetic')"),false);
-    console.log('PASS: complete App registration, help/native Back, editing, local privacy, double-click protection and '+(lost?'lost-response recovery':'cabinet entry')+' at '+width+'x'+height+' '+lang);
+    console.log('PASS: complete App registration, help/native Back, editing, real Jarvis help with private form isolation, double-click protection and '+(lost?'lost-response recovery':'cabinet entry')+' at '+width+'x'+height+' '+lang);
   }
   // Switching to the standard form transfers ordinary fields, never credentials/proofs.
   const c=await evaluate('window.__copy.ka');await cdp('Page.navigate',{url:origin+'/__guided-ui?lang=ka'});await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await tapText(c.start);await fill('.mb-guided-registration input','Transfer Name');await tapText(c.next);await fill('.mb-guided-registration input','+995555123123');await tapText(c.next);await fill('.mb-guided-registration input','Synthetic password 123');await tapText(c.normal);await wait('document.querySelector(".mb-registration")');

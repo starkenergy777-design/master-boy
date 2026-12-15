@@ -39,7 +39,7 @@ export const AgentRulesPanel:React.FC<{lang:Language;open:boolean}>=({lang,open}
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={busy} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busy?t.loading:t.save}</button>
         <button type="button" disabled={busy} onClick={()=>{setDraft(saved);setNotice('');}} className="rounded-xl border border-slate-700 px-4 py-2 text-xs text-slate-200">{t.cancel}</button>
-        <button type="button" disabled={busy} onClick={()=>{if(window.confirm(t.confirm))void save('');}} className="rounded-xl border border-rose-800 px-4 py-2 text-xs text-rose-300">{t.clear}</button>
+        <button data-destructive="true" type="button" disabled={busy} onClick={()=>{if(window.confirm(t.confirm))void save('');}} className="rounded-xl border border-rose-800 px-4 py-2 text-xs text-rose-300">{t.clear}</button>
       </div>
     </form>}
     {busy&&!draft&&<p role="status" className="text-xs text-slate-400">{t.loading}</p>}

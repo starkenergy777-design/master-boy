@@ -5,8 +5,9 @@ import type {Top15OfferSnapshot} from '../../server/types.js';
 import {api} from '../api.js';
 import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from './RegistrationSms.js';
 import {FINANCIAL_TERMS_VERSION,termsFor} from '../financialTerms.js';
-import {guidedCopy,localRegistrationHelp,registrationDefaults,transferableRegistrationFields,type RegistrationFields} from '../guidedRegistration.js';
+import {guidedCopy,registrationDefaults,transferableRegistrationFields,type RegistrationFields} from '../guidedRegistration.js';
 import {usePhoneView} from '../mobileBack.js';
+import {PublicJarvisChat} from './PublicJarvisChat.js';
 
 type Preparation={price:{amountMinor:number;currency:string};token:string|null;offer:Top15OfferSnapshot|null;termsVersion:string;disclosureConfigured?:boolean};
 const field='w-full min-w-0 rounded-xl border border-slate-600 bg-slate-950 px-3 py-3 text-base text-white';
@@ -34,7 +35,6 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const [uncertain,setUncertain]=useState(false),[registered,setRegistered]=useState(false);
   const [help,setHelp]=usePhoneView('guided-registration-help',false,{closeAtInitial:true});
-  const [question,setQuestion]=useState(''),[answer,setAnswer]=useState('');
   const lock=useRef(false),container=useRef<HTMLElement>(null),mounted=useRef(true);
   const requestVersion=useRef(0);
   const sms=useRegistrationSms(data.phone);
@@ -58,7 +58,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
     return()=>window.visualViewport?.removeEventListener('resize',reveal);
   },[]);
   useEffect(()=>{
-    setError('');setQuestion('');setAnswer('');
+    setError('');
     container.current?.scrollIntoView({block:'start'});
     const timer=setTimeout(()=>container.current?.querySelector<HTMLInputElement>('input:not([type=checkbox]),textarea')?.focus({preventScroll:true}),100);
     return()=>clearTimeout(timer);
@@ -115,13 +115,9 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
   return <section ref={container} className="mb-guided-registration min-w-0 space-y-4 rounded-2xl border border-cyan-700 bg-slate-900 p-3 text-base text-slate-100" aria-label={c.title}>
     <header className="flex items-center gap-3"><img src="/images/jarvis-avatar.png" alt="" width={40} height={40} className="h-10 w-10 rounded-full"/><div><h2 className="font-bold">{c.title}</h2><p className="text-sm text-cyan-200">jarvis · {step+1} / 9</p></div></header>
     {error&&<p role="alert" className="rounded-xl border border-rose-400 p-3 text-rose-200">{error}</p>}
-    {help?<div className="space-y-3" role="region" aria-label={c.help}>
-      <p>{c.ask}</p><textarea className={field} value={question} maxLength={500} onChange={e=>setQuestion(e.target.value)} aria-label={c.help}/>
-      <button type="button" className={button} onClick={()=>{setAnswer(localRegistrationHelp(lang,question));setQuestion('');}}>{c.answer}</button>
-      <div className="grid gap-2">{c.faq.map((label,i)=><button type="button" key={label} className={button} onClick={()=>{setQuestion('');setAnswer(c.answers[i]);}}>{label}</button>)}</div>
-      {answer&&<p role="status" className="whitespace-pre-line rounded-xl bg-slate-950 p-3">{answer}</p>}
-      <button type="button" className={button} onClick={()=>{setQuestion('');setAnswer('');setHelp(false);}}>{c.return}</button>
-    </div>:<>
+    {/* Reuse the public chat's provider, quota, retention and privacy boundaries.
+        Registration fields and proofs are never passed into the chat. */}
+    {help?<PublicJarvisChat lang={lang} open={help} onClose={()=>setHelp(false)}/>:<>
       <h3 className="text-lg font-bold" tabIndex={-1}>{step===0?c.intro:c.steps[step]}</h3>
       {(step===1||step===2||step===7)&&<p className="text-sm text-cyan-200">{c.private}</p>}
       <fieldset disabled={busy||uncertain||registered} className="min-w-0 space-y-3">

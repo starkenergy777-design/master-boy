@@ -837,7 +837,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
                     >
                       {lang === 'ka' ? 'ფოტოს შეცვლა' : 'Change Photo'}
                     </button>
-                    <button
+                    <button data-destructive="true"
                       onClick={() => setShowDeletePhotoConfirm(true)}
                       className="text-[10px] text-rose-400 hover:underline font-semibold ml-2"
                     >
@@ -1018,7 +1018,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
               >
                 {lang === 'ka' ? 'გაუქმება' : 'Cancel'}
               </button>
-              <button
+              <button data-destructive="true"
                 type="button"
                 onClick={handleDeletePhoto}
                 disabled={photoSaving}
