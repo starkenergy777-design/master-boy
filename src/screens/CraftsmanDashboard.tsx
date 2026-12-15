@@ -9,11 +9,13 @@ import { api } from '../api.js';
 import { photoPreviewUrl } from '../photo-url.js';
 import { redirectToBog } from '../bogCheckout.js';
 import {GuidedRegistrationResult} from '../components/GuidedRegistrationResult.js';
+import { AdditionalProfessionPanel } from '../components/AdditionalProfessionPanel.js';
+import type { CraftsmanListing } from '../../server/types.js';
 
 interface CraftsmanDashboardProps {
   lang: Language;
   currentUser: User;
-  onOpenTop15Purchase: () => void;
+  onOpenTop15Purchase: (professionId?:string) => void;
   onTop15FocusChange?: (active: boolean) => void;
   onOpenSupportChat: () => void;
   onOpenFinancialTerms: () => void;
@@ -34,6 +36,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   const t = translations[lang] || translations.ka;
   const [craftsman, setCraftsman] = useState<any>(null);
   const [listing, setListing] = useState<CraftsmanListingInfo | null>(null);
+  const [additionalProfessions,setAdditionalProfessions]=useState<CraftsmanListing[]>([]);
   const [memberships, setMemberships] = useState<Top15Membership[]>([]);
   const [top15FocusRequired, setTop15FocusRequired] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -165,6 +168,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         api.getPendingBogPayments().catch(() => []),
       ]);
       setCraftsman(resProfile.craftsman);
+      setAdditionalProfessions(resProfile.additionalProfessions || []);
       setTop15FocusRequired(resProfile.top15FocusRequired === true);
       setTop15Now(Date.now());
       setMemberships(resMemberships);
@@ -457,7 +461,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
           {top15Price && `${t.price}: `}{top15PriceLabel}{top15Price && ` / ${top15Price.specialOffer ? top15Price.specialOffer.durationMonths : 30} ${top15Price.specialOffer ? t.top15Offer.monthUnit : t.top15Offer.dayUnit}`}
         </p>
         <button
-          onClick={onOpenTop15Purchase}
+          onClick={()=>onOpenTop15Purchase()}
           className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 text-xs transition-all active:scale-95"
         >
           <Plus className="w-4 h-4 stroke-[3]" />
@@ -471,7 +475,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         {top15Focus && pendingBankOrders.length > 0 && (
           <div className="flex flex-col gap-2">
             {pendingBankOrders.map(order => <a key={order.id} href={`/?bog_order=${encodeURIComponent(order.id)}`} className="text-xs text-amber-400 underline">
-              {order.kind === 'TOP15' ? 'TOP 15' : lang === 'ka' ? 'პროფილის განთავსება' : lang === 'ru' ? 'Размещение профиля' : 'Profile listing'} · {lang === 'ka' ? 'გადახდის მდგომარეობა' : lang === 'ru' ? 'Статус оплаты' : 'Payment status'}
+              {order.kind === 'ADDITIONAL_PROFESSION' ? (lang === 'ka' ? 'დამატებითი პროფესია' : lang === 'ru' ? 'Дополнительная профессия' : 'Additional profession') : order.kind === 'TOP15' ? 'TOP 15' : lang === 'ka' ? 'პროფილის განთავსება' : lang === 'ru' ? 'Размещение профиля' : 'Profile listing'} · {lang === 'ka' ? 'გადახდის მდგომარეობა' : lang === 'ru' ? 'Статус оплаты' : 'Payment status'}
             </a>)}
           </div>
         )}
@@ -622,12 +626,14 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         )}
       </div>
       {pendingBankOrders.map(order => <a key={order.id} href={`/?bog_order=${encodeURIComponent(order.id)}`} className="self-start text-xs text-amber-400 underline">
-        {order.kind === 'TOP15' ? 'Top 15' : lang === 'ka' ? 'პროფილის განთავსება' : lang === 'ru' ? 'Размещение профиля' : 'Profile listing'} · {lang === 'ka' ? 'გადახდის მდგომარეობა' : lang === 'ru' ? 'Статус оплаты' : 'Payment status'}
+        {order.kind === 'ADDITIONAL_PROFESSION' ? (lang === 'ka' ? 'დამატებითი პროფესია' : lang === 'ru' ? 'Дополнительная профессия' : 'Additional profession') : order.kind === 'TOP15' ? 'Top 15' : lang === 'ka' ? 'პროფილის განთავსება' : lang === 'ru' ? 'Размещение профиля' : 'Profile listing'} · {lang === 'ka' ? 'გადახდის მდგომარეობა' : lang === 'ru' ? 'Статус оплаты' : 'Payment status'}
       </a>)}
 
 
 
       {!top15Focus && top15PurchaseCard}
+      <AdditionalProfessionPanel lang={lang} craftsman={craftsman} listings={additionalProfessions}
+        onTop15={professionId=>onOpenTop15Purchase(professionId)} onTerms={onOpenFinancialTerms}/>
 
       {/* Existing listing warnings and inactive states (§4.2, §24.5). */}
       {listing?.status === 'ACTIVE' ? (

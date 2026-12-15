@@ -25,6 +25,7 @@ import { isIP } from 'node:net';
 import { db, verifyPassword, hashPassword } from './db.js';
 import { activateFreeOffer, activeTop15Offer, changeTop15OfferStatus, listTop15Offers, offerSnapshot, sameOffer, saveTop15Offer, top15ServiceEnd, Top15OfferError, validateOfferInput } from './top15-offers.js';
 import { quoteTop15 } from './top15-pricing.js';
+import { ADDITIONAL_PROFESSION_PRICE_MINOR, ADDITIONAL_PROFESSION_DAYS, hasAdditionalProfessionTable } from './additional-professions.js';
 import { platformInformationHandler } from './platformInformation.js';
 import { storage } from './storage.js';
 import { StaffChatAccessError, StaffChatConflictError } from './staff-chat.js';
@@ -1034,16 +1035,16 @@ apiRouter.get('/search', (req, res) => {
 
   db.runListingWorkers();
   let activeCraftsmen = Array.from(db.craftsmen.values()).filter(c => {
-    if (c.status !== 'ACTIVE') return false;
-    const listing = db.getCraftsmanListing(c.id);
-    return listing && listing.status === 'ACTIVE';
+    if (!['ACTIVE','EXPIRED'].includes(c.status)) return false;
+    return professionId ? db.hasActiveProfession(c, professionId) : db.hasActiveProfession(c,c.professionId) ||
+      [...db.additionalProfessionListings.values()].some(extra => extra.craftsmanId === c.id && db.hasActiveProfession(c,extra.professionId));
   });
 
   if (cityId) {
     activeCraftsmen = activeCraftsmen.filter(c => c.cityId === cityId);
   }
   if (professionId) {
-    activeCraftsmen = activeCraftsmen.filter(c => c.professionId === professionId);
+    activeCraftsmen = activeCraftsmen.filter(c => db.hasActiveProfession(c, professionId));
   }
 
   // User Rule: Top 15 craftsmen appear ONLY when BOTH cityId AND professionId are selected!
@@ -1070,7 +1071,7 @@ apiRouter.get('/search', (req, res) => {
   const regularList: any[] = [];
 
   for (const c of activeCraftsmen) {
-    const pub = db.toPublicCraftsman(c, lang);
+    const pub = db.toPublicCraftsman(c, lang, professionId || c.professionId);
     if (top15CraftsmanIds.has(c.id)) {
       pub.isTop15 = true;
       top15List.push(pub);
@@ -1980,6 +1981,10 @@ apiRouter.get(['/craftsmen/me', '/craftsman/profile', '/craftsmen/profile'], req
     craftsman: c,
     ...c,
     fullName: c.name,
+    additionalProfessions: [...db.additionalProfessionListings.values()].filter(extra => extra.craftsmanId === c.id)
+      .map(extra => ({ ...extra, professionName: db.professions.find(p=>p.id===extra.professionId)?.name[getLang(req)] || extra.professionId,
+        status: db.hasActiveProfession(c,extra.professionId) ? 'ACTIVE' : 'EXPIRED' })),
+    additionalProfessionPrice: { amountMinor: ADDITIONAL_PROFESSION_PRICE_MINOR, currency: 'GEL', durationDays: ADDITIONAL_PROFESSION_DAYS },
     listing,
     status: listing?.status || c.status,
     draft: draft || null,
@@ -2164,6 +2169,33 @@ apiRouter.delete('/craftsmen/me/photos/:id', requireCraftsman, async (req: AuthR
 // ==========================================
 // 6.3 CRAFTSMAN LISTING SUBSCRIPTION (§3.11, §6.3, §24)
 // ==========================================
+
+// Secondary professions use the existing bank checkout, ledger, callback and financial cases.
+apiRouter.post('/craftsmen/me/professions/pay', requireCraftsman, async (req: AuthRequest, res) => {
+  res.locals.runtimeSnapshotHandled = true;
+  if (!requireFinancialTerms(req,res)) return;
+  const c = getMyCraftsman(req.user!.id);
+  if (!c || !['ACTIVE','EXPIRED'].includes(c.status)) return res.status(403).json({code:'FORBIDDEN'});
+  if (!rateLimit(`additional-profession:${c.id}`,10,60_000)) return res.sendStatus(429);
+  const {professionId,bankAccount,financialTermsAccepted,financialTermsVersion} = req.body || {};
+  if (typeof professionId !== 'string' || professionId === c.professionId || !db.professions.some(p=>p.id===professionId)) return res.status(422).json({code:'INVALID_ADDITIONAL_PROFESSION'});
+  if (financialTermsAccepted !== true || financialTermsVersion !== FINANCIAL_TERMS_VERSION) return res.status(428).json({code:'FINANCIAL_TERMS_REQUIRED'});
+  const requestKey = req.header('Idempotency-Key')?.trim();
+  if (!requestKey || requestKey.length < 16 || requestKey.length > 128) return res.status(400).json({code:'INVALID_IDEMPOTENCY_KEY'});
+  const account = typeof bankAccount === 'string' ? bankAccount.toUpperCase().replace(/\s/g,'') : '';
+  if (!/^GE\d{2}[A-Z]{2}[0-9A-Z]{16}$/.test(account)) return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED'});
+  if (accessBlocksEnabled() && accessBlockIndex.matchesBank(account)) return denyBlockedAccess(res);
+  if (!isBogCheckoutAvailable()) return res.status(503).json({code:'PAYMENT_PROVIDER_NOT_READY'});
+  try {
+    if (!await hasAdditionalProfessionTable(storage.extensionDatabase())) return res.status(503).json({code:'ADDITIONAL_PROFESSION_STORAGE_REQUIRED'});
+    if (account !== c.bankAccount) {
+      const updatedAt = new Date().toISOString();
+      await storage.updateCraftsmanProfile(c.id,req.user!.id,{bankAccount:account},updatedAt,()=>Object.assign(c,{bankAccount:account,updatedAt}));
+    }
+    return res.status(202).json(await openBogCheckout({kind:'ADDITIONAL_PROFESSION',craftsman:c,professionId,requestKey,
+      amountMinor:ADDITIONAL_PROFESSION_PRICE_MINOR,currency:'GEL'}));
+  } catch(error) { return sendBogResult(res,error); }
+});
 
 // GET /craftsmen/me/listing
 apiRouter.get('/craftsmen/me/listing', requireCraftsman, (req: AuthRequest, res) => {
@@ -2408,7 +2440,11 @@ apiRouter.get('/top15/availability', requireCraftsman, async (req: AuthRequest, 
     return res.status(404).json({ code: 'PRICE_NOT_SET', message: 'Price is not configured for this category' });
   }
 
-  try { res.set('Cache-Control','no-store').json({freeSlots,...await quoteTop15(cityId,professionId,req.user!.id)}); }
+  try {
+    const quote=await quoteTop15(cityId,professionId,req.user!.id);
+    if(!quote)return res.status(404).json({code:'PRICE_NOT_SET'});
+    res.set('Cache-Control','no-store').json({freeSlots,...quote});
+  }
   catch(error) { return top15OfferFailure(res,error); }
 });
 
@@ -2422,7 +2458,9 @@ apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res)
     return res.status(403).json({ code: 'NOT_A_CRAFTSMAN', message: 'Only registered craftsmen can reserve Top 15 slots' });
   }
   const category=req.body;
-  if (category.cityId!==c.cityId || category.professionId!==c.professionId) return res.status(403).json({code:'CATEGORY_MISMATCH'});
+  const isAdditional = category.professionId !== c.professionId;
+  if (category.cityId!==c.cityId || isAdditional && !db.hasActiveProfession(c,category.professionId)) return res.status(403).json({code:'CATEGORY_MISMATCH'});
+  if (isAdditional && req.body.specialOffer) return res.status(409).json({code:'TOP15_PRICE_CHANGED'});
   let quote;
   try {
     // A zero-price click is always resolved here, before any provider/bank path.
@@ -2434,7 +2472,7 @@ apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res)
       });
       return res.json({status:'SUCCEEDED',freeActivation:true,membership});
     }
-    quote=await quoteTop15(c.cityId,c.professionId,req.user!.id);
+    quote=await quoteTop15(c.cityId,category.professionId,req.user!.id);
     if (!quote) return res.status(404).json({code:'PRICE_NOT_SET'});
     if (!sameOffer(quote.specialOffer,req.body.specialOffer) || req.body.expectedAmountMinor!==undefined && req.body.expectedAmountMinor!==quote.amountMinor) return res.status(409).json({code:'TOP15_PRICE_CHANGED',quote});
   } catch(error) { return top15OfferFailure(res,error); }
@@ -2442,7 +2480,7 @@ apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res)
 
   // Prerequisite: Top 15 requires ACTIVE listing (§24.3, §24.7)
   db.runListingWorkers();
-  const listing = db.getCraftsmanListing(c.id);
+  const listing = db.getProfessionListing(c,category.professionId);
   if (!listing || listing.status !== 'ACTIVE') {
     return res.status(403).json({
       code: 'LISTING_ACTIVE_REQUIRED',
@@ -2459,7 +2497,7 @@ apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res)
   }
 
   // User Rule: Only registered craftsmen in this exact city and profession can buy a Top 15 slot!
-  if (c.cityId !== cityId || c.professionId !== professionId) {
+  if (c.cityId !== cityId || c.professionId !== professionId && !db.hasActiveProfession(c,professionId)) {
     return res.status(403).json({
       code: 'CATEGORY_MISMATCH',
       message: 'ხელოსანს აქვს უფლება შეიძინოს Top 15 ადგილი მხოლოდ თავისი რეგისტრაციის ქალაქისა და პროფესიის განყოფილებაში.',
@@ -2619,7 +2657,9 @@ apiRouter.post(['/top15/pay', '/top15/purchase'], requireCraftsman, async (req: 
     const currentQuote=heldOffer ? {amountMinor:heldOffer.amountMinor,currency:heldOffer.currency,specialOffer:offerSnapshot(heldOffer)} : await quoteTop15(reservation.cityId,reservation.professionId,craftsman.userId);
     if (!currentQuote || !sameOffer(currentQuote.specialOffer,reservation.specialOffer) || currentQuote.specialOffer && currentQuote.amountMinor!==reservation.amountMinor) return res.status(409).json({code:'TOP15_PRICE_CHANGED',quote:currentQuote});
   } catch(error) { return top15OfferFailure(res,error); }
-  const currentListing = db.getCraftsmanListing(craftsman.id);
+  if (reservation.cityId !== craftsman.cityId || reservation.professionId !== craftsman.professionId &&
+      (!db.hasActiveProfession(craftsman,reservation.professionId) || reservation.specialOffer || reservation.amountMinor <= 0)) return res.status(403).json({code:'CATEGORY_MISMATCH'});
+  const currentListing = db.getProfessionListing(craftsman,reservation.professionId);
   if (!currentListing || currentListing.status !== 'ACTIVE' || !currentListing.expiresAt || Date.parse(currentListing.expiresAt)<top15ServiceEnd(Date.now(),reservation.specialOffer)) {
     return res.status(403).json({ code: reservation.specialOffer ? 'OFFER_LISTING_TERM_TOO_SHORT' : 'LISTING_TERM_TOO_SHORT', message: 'Top 15-ის სრული ვადის დასაფარად განაახლეთ ხელოსნის განთავსება.' });
   }
@@ -2697,8 +2737,8 @@ apiRouter.post(['/top15/pay', '/top15/purchase'], requireCraftsman, async (req: 
     }
   }
 
-  const listingAtCharge = db.getCraftsmanListing(craftsman.id);
-  if (realBog && getMyCraftsman(req.user!.id)?.status !== 'ACTIVE') {
+  const listingAtCharge = db.getProfessionListing(craftsman,reservation.professionId);
+  if (realBog && !['ACTIVE','EXPIRED'].includes(getMyCraftsman(req.user!.id)?.status || '')) {
     reservation.status = 'CANCELLED';
     if (!await saveReservationStates(res, () => [reservation])) return;
     return res.status(403).json({ code: 'NOT_A_CRAFTSMAN' });
@@ -2807,7 +2847,7 @@ apiRouter.post('/payments/bog/:id/status', (req: AuthRequest, res) => {
 apiRouter.get('/payments/bog/pending', requireCraftsman, (req: AuthRequest, res) => {
   const c = getMyCraftsman(req.user!.id);
   if (!c) return res.json([]);
-  return res.json((['LISTING', 'TOP15'] as const).flatMap(kind => {
+  return res.json((['LISTING', 'TOP15', 'ADDITIONAL_PROFESSION'] as const).flatMap(kind => {
     const intent = findPendingBogOrder(c.id, kind);
     return intent ? [{ id: intent.id, kind }] : [];
   }));

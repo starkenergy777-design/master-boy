@@ -236,7 +236,8 @@ export interface PaymentIntent {
 
 export interface BogCheckout {
   specialOffer?: Top15OfferSnapshot | null;
-  kind: 'REGISTRATION' | 'LISTING' | 'TOP15';
+  kind: 'REGISTRATION' | 'LISTING' | 'TOP15' | 'ADDITIONAL_PROFESSION';
+  professionId?: string;
   environment: 'live' | 'sandbox';
   redirectUrl?: string;
   phone?: string;

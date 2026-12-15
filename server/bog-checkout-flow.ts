@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { ADDITIONAL_PROFESSION_PRICE_MINOR, ADDITIONAL_PROFESSION_DAYS, DAY_MS } from './additional-professions.js';
 import { BogProcessedAmountMismatch, createBankCheckout, getBankPaymentState, type BankCredentials, type BogEnvironment } from './bank-gateway.js';
 import { db } from './db.js';
 import { FINANCIAL_TERMS_VERSION } from './financial.js';
@@ -89,6 +90,7 @@ async function persist(intent: PaymentIntent, changes: CheckoutChanges = {}) {
       if (c) { c.status = 'ACTIVE'; c.updatedAt = changes.listing.updatedAt; }
     }
     if (changes.membership) db.top15Memberships.set(changes.membership.id, changes.membership);
+    if (changes.additionalProfession) db.additionalProfessionListings.set(`${changes.additionalProfession.craftsmanId}:${changes.additionalProfession.professionId}`, changes.additionalProfession);
     if (changes.reservation) db.top15Reservations.set(changes.reservation.id, changes.reservation);
     db.paymentIntents.set(intent.id, intent);
   });
@@ -114,20 +116,26 @@ export async function openBogCheckout(input: {
   kind: BogCheckout['kind']; amountMinor: number; currency: string;
   craftsman?: Craftsman; reservation?: Top15Reservation;
   registration?: BogCheckout['registration']; proofHash?: string; requestKey?: string;
+  professionId?: string;
 }) {
   const phone = input.registration?.user.phone;
   const owner = input.craftsman?.id || phone;
   if (!owner || !Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0 || input.currency !== 'GEL') {
     throw new BogCheckoutError(422, 'PAYMENT_PROVIDER_UNAVAILABLE');
   }
+  if (input.kind === 'ADDITIONAL_PROFESSION' && (!input.professionId || input.professionId === input.craftsman?.professionId || input.amountMinor !== ADDITIONAL_PROFESSION_PRICE_MINOR)) {
+    throw new BogCheckoutError(422, 'INVALID_ADDITIONAL_PROFESSION');
+  }
   return serialize(`open:${input.kind}:${owner}`, async () => {
     const scopedKey = input.requestKey ? `bog:${createHash('sha256').update(`${input.kind}:${owner}:${input.requestKey}`).digest('hex')}` : undefined;
     const retry = scopedKey && [...db.paymentIntents.values()].find(intent => intent.idempotencyKey === scopedKey);
+    if (retry && input.kind === 'ADDITIONAL_PROFESSION' && retry.providerCheckout?.professionId !== input.professionId) throw new BogCheckoutError(409, 'BOG_CHECKOUT_PENDING');
     if (retry && retry.status !== 'PENDING') return checkoutResponse(retry);
     let existing = input.kind === 'REGISTRATION'
       ? [...db.paymentIntents.values()].find(intent => intent.status === 'PENDING' && intent.providerCheckout?.kind === 'REGISTRATION' && intent.providerCheckout.phone === phone)
       : findPendingBogOrder(owner, input.kind);
     if (existing && (input.kind === 'REGISTRATION' && existing.providerCheckout?.proofHash !== input.proofHash ||
+        input.kind === 'ADDITIONAL_PROFESSION' && existing.providerCheckout?.professionId !== input.professionId ||
         input.kind === 'TOP15' && existing.reservationId !== input.reservation?.id)) {
       throw new BogCheckoutError(409, 'BOG_CHECKOUT_PENDING');
     }
@@ -141,7 +149,7 @@ export async function openBogCheckout(input: {
         providerId: 'prov-bog', amountMinor: input.amountMinor, currency: input.currency, idempotencyKey: scopedKey || `bog:${id}`,
         status: 'PENDING', createdAt: now, financialTermsVersion: FINANCIAL_TERMS_VERSION,
         financialTermsAcceptedAt: now, productType: input.kind === 'TOP15' ? 'TOP15' : 'LISTING',
-        providerCheckout: { kind: input.kind, environment: connection.environment, phone, proofHash: input.proofHash, registration: input.registration, specialOffer: input.reservation?.specialOffer },
+        providerCheckout: { kind: input.kind, environment: connection.environment, phone, proofHash: input.proofHash, registration: input.registration, specialOffer: input.reservation?.specialOffer, professionId: input.professionId },
       };
       const reservation = input.reservation ? { ...input.reservation, expiresAt: Date.now() + CHECKOUT_HOLD_MS } : undefined;
       await persist(existing, { reservation });
@@ -202,9 +210,17 @@ export async function reconcileBogPayment(id: string, callbackBankId?: string) {
         changes.registration = { user: registration.user, craftsman: c, existingUser: registration.existingUser };
         settled.craftsmanId = c.id;
       }
-      const listing = c ? db.getCraftsmanListing(c.id) : undefined;
+      const listing = c ? db.getProfessionListing(c, checkout.kind === 'TOP15' ? reservation?.professionId || c.professionId : checkout.professionId || c.professionId) : undefined;
       const eligible = c && !['BLOCKED', 'DELETED', 'PURGED'].includes(c.status) && listing?.status !== 'PURGED' && listing?.status !== 'BLOCKED';
-      if (c && eligible && checkout.kind !== 'TOP15') {
+      if (c && eligible && checkout.kind === 'ADDITIONAL_PROFESSION' && checkout.professionId && checkout.professionId !== c.professionId &&
+          intent.amountMinor === ADDITIONAL_PROFESSION_PRICE_MINOR && db.professions.some(p => p.id === checkout.professionId) && db.users.get(c.userId)?.status === 'ACTIVE') {
+        const serviceStart = Math.max(now, listing?.status === 'ACTIVE' && listing.expiresAt ? Date.parse(listing.expiresAt) : now);
+        const serviceEnd = serviceStart + ADDITIONAL_PROFESSION_DAYS * DAY_MS;
+        changes.additionalProfession = { id: listing?.id || randomUUID(), craftsmanId: c.id, cityId: c.cityId, professionId: checkout.professionId,
+          status: 'ACTIVE', startsAt: serviceStart > now ? listing?.startsAt : settledAt, expiresAt: new Date(serviceEnd).toISOString(),
+          lastPaymentId: intent.id, createdAt: listing?.createdAt || settledAt, updatedAt: settledAt };
+        settled.serviceStartsAt = new Date(serviceStart).toISOString(); settled.serviceEndsAt = changes.additionalProfession.expiresAt;
+      } else if (c && eligible && (checkout.kind === 'LISTING' || checkout.kind === 'REGISTRATION')) {
         const serviceStart = Math.max(now, listing?.status === 'ACTIVE' && listing.expiresAt ? Date.parse(listing.expiresAt) : now);
         const serviceEnd = serviceStart + 180 * DAY;
         changes.listing = { id: listing?.id || `list-${c.id}`, craftsmanId: c.id, cityId: c.cityId, professionId: c.professionId,
@@ -212,10 +228,10 @@ export async function reconcileBogPayment(id: string, callbackBankId?: string) {
           graceEndsAt: new Date(serviceEnd + 30 * DAY).toISOString(), lastPaymentId: intent.id, createdAt: listing?.createdAt || settledAt, updatedAt: settledAt };
         settled.serviceStartsAt = new Date(serviceStart).toISOString(); settled.serviceEndsAt = changes.listing.expiresAt;
       } else if (c && eligible && reservation?.status === 'HELD' && listing?.status === 'ACTIVE' && listing.expiresAt && Date.parse(listing.expiresAt)>=top15ServiceEnd(now,reservation.specialOffer) &&
-          c.cityId === reservation.cityId && c.professionId === reservation.professionId && db.getActiveTop15Count(c.cityId, c.professionId) < 15 &&
-          !db.getActiveTop15Memberships(c.cityId, c.professionId).some(member => member.craftsmanId === c!.id)) {
-        const membership: Top15Membership = { id: `mem-${intent.id}`, craftsmanId: c.id, cityId: c.cityId, professionId: c.professionId,
-          cityName: db.cities.find(city => city.id === c.cityId)?.name.ka || '', professionName: db.professions.find(prof => prof.id === c.professionId)?.name.ka || '',
+          c.cityId === reservation.cityId && (c.professionId === reservation.professionId || db.hasActiveProfession(c, reservation.professionId) && !reservation.specialOffer && intent.amountMinor > 0) && db.getActiveTop15Count(c.cityId, reservation.professionId) < 15 &&
+          !db.getActiveTop15Memberships(c.cityId, reservation.professionId).some(member => member.craftsmanId === c!.id)) {
+        const membership: Top15Membership = { id: `mem-${intent.id}`, craftsmanId: c.id, cityId: c.cityId, professionId: reservation.professionId,
+          cityName: db.cities.find(city => city.id === c.cityId)?.name.ka || '', professionName: db.professions.find(prof => prof.id === reservation.professionId)?.name.ka || '',
           status: 'ACTIVE', startsAt: settledAt, expiresAt: new Date(top15ServiceEnd(now,reservation.specialOffer)).toISOString(), specialOffer:reservation.specialOffer };
         changes.membership = membership;
         changes.reservation = { ...reservation, status: 'PAID' };

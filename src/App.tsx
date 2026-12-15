@@ -86,6 +86,7 @@ export default function App() {
   const [lang, setLang] = useState<Language>(api.getLanguage());
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [top15Focus, setTop15Focus] = useState(false);
+  const [top15ProfessionId,setTop15ProfessionId]=useState<string|undefined>();
   const [currentTab, setCurrentTab] = useState<NavTab>('search');
   // Restore only the registration surface after reload; no form/credential data is persisted.
   const [activeScreen, setActiveScreen] = useState<ScreenName>(()=>window.history.state?.screen==='wizard'&&window.history.state?.mbGuidedRegistration===true?'wizard':publicPage.screen || 'main');
@@ -584,7 +585,7 @@ export default function App() {
                 lang={lang}
                 currentUser={currentUser}
                 onBack={goBack}
-                onOpenTop15Purchase={() => pushScreen('top15', 'craftsman')}
+                onOpenTop15Purchase={(professionId) => {setTop15ProfessionId(professionId);pushScreen('top15', 'craftsman');}}
                 onOpenSupportChat={() => pushScreen('chat', 'craftsman')}
                 onOpenFinancialTerms={() => pushScreen('financial-terms', 'craftsman')}
                 onLogout={handleLogout}
@@ -595,6 +596,7 @@ export default function App() {
           {activeScreen === 'top15' && (
             <Top15Screen
               lang={lang}
+              initialProfessionId={top15ProfessionId}
               onOpenFinancialTerms={() => pushScreen('financial-terms', 'craftsman')}
               onBack={goBack}
               onSuccess={() => pushScreen('dashboard', 'craftsman')}

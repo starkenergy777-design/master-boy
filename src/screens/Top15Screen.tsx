@@ -1,6 +1,6 @@
 import { useOnPageRefresh } from '../pageRefresh.js';
 import { localizeTree } from '../i18n.js';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Star, Clock, ShieldCheck, CheckCircle2, AlertCircle, ChevronRight } from 'lucide-react';
 import { translations, formatLocalizedDateTime } from '../i18n.js';
 import type { Top15OfferSnapshot } from '../../server/types.js';
@@ -14,6 +14,7 @@ interface Top15ScreenProps {
   onOpenFinancialTerms: () => void;
   onBack: () => void;
   onSuccess: () => void;
+  initialProfessionId?:string;
 }
 
 export const Top15Screen: React.FC<Top15ScreenProps> = ({
@@ -21,6 +22,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
   onOpenFinancialTerms,
   onBack,
   onSuccess,
+  initialProfessionId,
 }) => {
   const t = translations[lang] || translations.ka;
   const offerText=t.top15Offer;
@@ -29,6 +31,9 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
   const [professions, setProfessions] = useState<Profession[]>([]);
   const [cityId, setCityId] = useState('');
   const [professionId, setProfessionId] = useState('');
+  const [ownedProfessionIds,setOwnedProfessionIds]=useState<string[]>([]);
+  const latestCategory=useRef('');
+  latestCategory.current=`${cityId}:${professionId}`;
   const professionDisplayNumber = getProfessionDisplayNumber(professions, professionId);
 
   // Flow State
@@ -64,7 +69,9 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
         if (myProfile && myProfile.craftsman) {
           setCraftsmanProfile(myProfile.craftsman);
           setCityId(myProfile.craftsman.cityId);
-          setProfessionId(myProfile.craftsman.professionId);
+          const owned=[myProfile.craftsman.professionId,...(myProfile.additionalProfessions || []).filter((p:any)=>p.status==='ACTIVE'&&Date.parse(p.expiresAt)>Date.now()).map((p:any)=>p.professionId)];
+          setOwnedProfessionIds(owned);
+          setProfessionId(initialProfessionId&&owned.includes(initialProfessionId)?initialProfessionId:myProfile.craftsman.professionId);
         } else {
           if (cList.length > 0) setCityId(cList[0].id);
           if (pList.length > 0) setProfessionId(pList[0].id);
@@ -80,20 +87,24 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
   const checkAvailability = async (preserveError=false) => {
     if (!cityId || !professionId) return;
     if(!preserveError) setErrorMsg('');
+    const category=`${cityId}:${professionId}`;
     try {
       setLoading(true);
       const res = await api.getTop15Availability(cityId, professionId);
+      if(category!==latestCategory.current)return;
       setAvailability(res);
     } catch (err: any) {
+      if(category!==latestCategory.current)return;
       setErrorMsg(err.message || 'Error checking availability');
       setAvailability(null);
     } finally {
-      setLoading(false);
+      if(category===latestCategory.current)setLoading(false);
     }
   };
 
   useEffect(() => {
     if (cityId && professionId) {
+      setAvailability(null);setReservation(null);setCountdown(0);setBankAccountRequired(false);
       checkAvailability();
     }
   }, [cityId, professionId]);
@@ -107,7 +118,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
       if(document.hidden)return;
       try {
         const latest = await api.getTop15Availability(cityId, professionId);
-        setAvailability(latest);
+        if(`${cityId}:${professionId}`===latestCategory.current)setAvailability(latest);
       } catch {
         // Preserve the last known availability if a transient refresh fails.
       }
@@ -299,6 +310,11 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
         {/* Step 1 & 2: Category Selection & Availability */}
         {!reservation ? (
           <div className="space-y-3 bg-slate-900 border border-slate-800 rounded-3xl p-4">
+            {ownedProfessionIds.length>1&&<label className="block text-sm text-slate-200">{lang==='ka'?'TOP 15-ის პროფესია':lang==='ru'?'Профессия для TOP 15':'Profession for TOP 15'}
+              <select className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-slate-100" value={professionId} disabled={loading||paymentWait!==null} onChange={event=>setProfessionId(event.target.value)}>
+                {professions.filter(profession=>ownedProfessionIds.includes(profession.id)).map(profession=><option key={profession.id} value={profession.id}>{profession.name}</option>)}
+              </select>
+            </label>}
             <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 space-y-1">
               <span className="text-sm text-amber-300 font-bold uppercase tracking-wide block">
                 თქვენი რეგისტრაციის განყოფილება:
@@ -315,7 +331,9 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
                 <span className="min-w-0 break-words">{professions.find(p => p.id === professionId)?.name || '...'}</span>
               </div>
               <p className="text-[10px] text-slate-400 leading-relaxed">
-                წესების მიხედვით, ხელოსანს Top 15-ში ადგილის ყიდვის უფლება აქვს მხოლოდ თავისი რეგისტრაციის ქალაქისა და პროფესიის განყოფილებაში.
+                {professionId!==craftsmanProfile?.professionId
+                  ? (lang==='ka'?'დამატებითი პროფესიის TOP 15 ყოველთვის ფასიანია. აქციები არ მოქმედებს.':lang==='ru'?'TOP 15 дополнительной профессии всегда платный. Акции не действуют.':'TOP 15 for an additional profession is always paid. Promotions do not apply.')
+                  : 'წესების მიხედვით, ხელოსანს Top 15-ში ადგილის ყიდვის უფლება აქვს მხოლოდ თავისი რეგისტრაციის ქალაქისა და პროფესიის განყოფილებაში.'}
               </p>
             </div>
 

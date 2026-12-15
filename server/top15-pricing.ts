@@ -15,6 +15,10 @@ export async function quoteTop15(cityId: string, professionId: string, userId?: 
   const normal:Top15Quote={amountMinor:ordinary.amountMinor,currency:ordinary.currency,specialOffer:null};
   if (!userId) return normal;
   const c=[...db.craftsmen.values()].find(c=>c.userId===userId);
+  // Secondary professions always use the ordinary paid tariff, never campaign pricing.
+  if (c && c.cityId === cityId && c.professionId !== professionId && db.hasActiveProfession(c, professionId)) {
+    return ordinary.amountMinor > 0 ? normal : null;
+  }
   if (!c || c.status!=='ACTIVE' || db.users.get(userId)?.status!=='ACTIVE' || c.cityId!==cityId || c.professionId!==professionId || db.getActiveTop15Memberships().some(m=>m.craftsmanId===c.id)) return normal;
   const offer=await storage.readTop15OfferData(sql=>activeTop15Offer(sql,userId),null);
   if (!offer || offer.participantUsed || !matchesOfferCategory(offer,cityId,professionId) || offer.used+offer.pending>=offer.limit) return normal;
