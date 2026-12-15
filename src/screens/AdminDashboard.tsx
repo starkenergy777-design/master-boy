@@ -433,7 +433,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       >
         <Ban className="w-3.5 h-3.5" />
       </button>}
-      <button
+      <button data-destructive="true"
         onClick={() => openCraftsmanConfirmation(craftsmanId, name, 'delete')}
         title="Delete"
         aria-label="Delete craftsman"
@@ -1206,7 +1206,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 className="flex-1 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-50">
                 {lang === 'ka' ? 'გაუქმება' : lang === 'ru' ? 'Отмена' : 'Cancel'}
               </button>
-              <button type="button" onClick={confirmCraftsmanAction}
+              <button data-destructive={craftsmanConfirmation.action === 'delete'} type="button" onClick={confirmCraftsmanAction}
                 disabled={confirmationBusy || confirmationInputInvalid}
                 className="flex-1 py-2.5 rounded-xl text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">
                 {confirmationBusy ? '…' : lang === 'ka' ? 'დადასტურება' : lang === 'ru' ? 'Подтвердить' : 'Confirm'}

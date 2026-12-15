@@ -992,7 +992,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
                     {adminCopy.call}
                   </a>
                   {admin.id !== currentUser.id && !admin.roles.includes('SUPER_ADMIN') && (
-                    <button type="button" disabled={adminSaving || configLock.locked}
+                    <button data-destructive="true" type="button" disabled={adminSaving || configLock.locked}
                       onClick={() => removeAdmin(admin)}
                       className="rounded-lg border border-rose-400/40 px-2 py-2 text-xs font-semibold text-rose-300 disabled:opacity-50">
                       {adminCopy.remove}
@@ -1128,7 +1128,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
               <h4 className="text-xs font-bold text-white">{agentPanelTitles[lang].chat}</h4>
               <p className="mt-1 text-[10px] text-slate-400">{superAdminAgentCopy[lang].chatHint}</p>
             </div>
-            <button
+            <button data-destructive="true"
               type="button"
               onClick={handleClearAgentChat}
               disabled={agentBusy || agentConfig.messages.length === 0}
@@ -1598,7 +1598,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
                       </p>
                     </div>
 
-                    <button
+                    <button data-destructive="true"
                       type="button"
                       onClick={() => setDeleteConfirmAd(adItem)}
                       disabled={loading}
@@ -1999,7 +1999,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
               >
                 გაუქმება
               </button>
-              <button
+              <button data-destructive="true"
                 type="button"
                 onClick={() => handleBlockAndDeleteAd(deleteConfirmAd.id)}
                 disabled={loading}

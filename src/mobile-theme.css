@@ -141,4 +141,28 @@
     font-size: 16px; font-weight: 700; line-height: 1.3;
   }
   #root .mb-home .mb-home-register-trigger .mb-mobile-account-label { transform: none; }
+
+  /* Draw the heavier border inside existing bounds: compact forms and icon
+     controls keep their sizes. Stateful switches retain their on/off colours. */
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :is(
+    button, a[role="button"], a[class*="rounded"], summary[class*="rounded"]
+  ) {
+    background-color: #e0f2fe !important;
+    background-image: none !important;
+    color: #111827;
+    border-color: #1e293b !important;
+    box-shadow: inset 0 0 0 2px #1e293b;
+  }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) :is(button, a[role="button"]):is(
+    [aria-pressed="true"], [aria-selected="true"], [aria-expanded="true"]
+  ) { background-color: #bae6fd !important; box-shadow: inset 0 0 0 2px #1e293b, inset 0 -5px #0284c7; }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) button[data-destructive="true"] {
+    background-color: #fee2e2 !important; color: #991b1b;
+    border-color: #7f1d1d !important; box-shadow: inset 0 0 0 2px #7f1d1d;
+  }
+  :is(#root .mb-application, .mb-public-jarvis-dialog) button:disabled {
+    opacity: .65; cursor: not-allowed;
+  }
+  #root .mb-application button[class~="bg-green-600!"] { background-color: #15803d !important; }
+  #root .mb-application button[class~="bg-black!"] { background-color: #64748b !important; }
 }

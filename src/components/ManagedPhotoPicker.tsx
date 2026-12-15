@@ -53,7 +53,7 @@ export function ManagedPhotoPicker({ lang, value, onChange, onPendingChange, dis
     {error && <p role="alert" className="text-rose-300">{t.invalid}</p>}
     {previewUrl && <div className="flex flex-wrap items-center gap-3">
       <img src={previewUrl} alt={t.preview} loading="lazy" width={80} height={80} className="h-20 w-20 rounded-lg object-cover" />
-      <button type="button" className="rounded-lg border border-slate-700 p-2 text-slate-200" disabled={disabled || pending}
+      <button data-destructive="true" type="button" className="rounded-lg border border-slate-700 p-2 text-slate-200" disabled={disabled || pending}
         onClick={() => { setError(false); onChange(null); }}>{t.remove}</button>
     </div>}
     {typeof progress === 'number' && <div role="status">

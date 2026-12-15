@@ -145,7 +145,7 @@ export function RestaurantOwnerCabinet({cities,lang,onBack,onLogout}:{
           <p>{(d.priceTetri/100).toFixed(2)} GEL · {d.isAvailable?t.available:t.unavailable}</p>
           {venue.status!=='BLOCKED'&&<div className="flex flex-wrap gap-2">
             <button type="button" className={buttonClass} disabled={busy} onClick={()=>setEditing(d)}>{t.edit}</button>
-            <button type="button" className={buttonClass} disabled={busy} onClick={()=>{if(window.confirm(t.removeConfirm))void write(async()=>{await removeDish(d.id);setDishes(list=>list.filter(item=>item.id!==d.id));setEditing(item=>item&&item!=='new'&&item.id===d.id?null:item);});}}>{t.remove}</button>
+            <button data-destructive="true" type="button" className={buttonClass} disabled={busy} onClick={()=>{if(window.confirm(t.removeConfirm))void write(async()=>{await removeDish(d.id);setDishes(list=>list.filter(item=>item.id!==d.id));setEditing(item=>item&&item!=='new'&&item.id===d.id?null:item);});}}>{t.remove}</button>
           </div>}
         </article>)}
       </section>
