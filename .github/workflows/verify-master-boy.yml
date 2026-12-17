@@ -46,6 +46,9 @@ jobs:
       - run: node scripts/test-staff-group-chat.mjs
       - run: npx tsx --test server/staff-chat-retention.test.ts
       - run: npx tsx --test server/staff-chat-presence.test.ts src/components/StaffChatAdministrators.test.tsx
+      - run: node --import tsx scripts/test-craftsman-presence.mjs
+      - run: node scripts/test-craftsman-presence-browser.mjs
+      - run: node --import tsx --test src/components/CraftsmanPresenceIndicator.test.tsx
       - run: npx tsx --test server/payment-credentials.test.ts
       - run: npx tsx --test server/bank-gateway.test.ts
       - run: npx tsx seo-test.ts
