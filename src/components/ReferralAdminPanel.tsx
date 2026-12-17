@@ -1,3 +1,4 @@
+import {SimpleReferralAdmin,SimpleReferralReviews} from './SimpleReferralAdmin.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {api} from '../api.js';
 import type {Language} from '../types.js';
@@ -7,7 +8,7 @@ import {referralButton,referralField} from './ReferralPanel.js';
 
 type Review={id:string;name:string;phone:string;payment_id:string;net_minor:number};
 type Group={id:string;campaign_id:string;code:string;status:string;name:string;phone:string;reserve_minor:number;current_reserve_minor:number;earned_at?:string};
-type AdminData={migrationReady:boolean;identityReady:boolean;smsEnabled:boolean;campaigns:ReferralCampaign[];reviews:Review[];groups:Group[]};
+type AdminData={simple?:{ready:boolean;enabled:boolean;participants:number;limit:number};migrationReady:boolean;identityReady:boolean;smsEnabled:boolean;campaigns:ReferralCampaign[];reviews:Review[];groups:Group[]};
 const civil=(time:number)=>new Date(time+4*3600000).toISOString().slice(0,16);
 const toInstant=(civil:string)=>new Date(civil+':00+04:00').toISOString();
 const money=(v:string)=>{if(!/^\d+(?:\.\d{1,2})?$/.test(v))throw Error('INVALID');return Math.round(Number(v)*100);};
@@ -25,6 +26,7 @@ export function ReferralAdminPanel({lang,cities,professions,locked}:{lang:Langua
   async function act(path:string,body:unknown,method='POST'){
     if(busy)return false;setBusy(true);setError('');try{await api.request(path,{method,body:JSON.stringify(body)});await load();return true;}catch(e:any){setError(referralError(lang,e.code));return false;}finally{setBusy(false);}
   }
+  useEffect(()=>{const changed=()=>void load().catch(()=>{});window.addEventListener('mb-promotion-changed',changed);return()=>window.removeEventListener('mb-promotion-changed',changed);},[]);
   function add(){if(!city||!profession||scopes.some(s=>s.cityId===city&&s.professionId===profession))return;setScopes(s=>[...s,{cityId:city,professionId:profession}]);}
   function create(e:React.FormEvent){
     e.preventDefault();try{void act('/admin/top15/referrals',{startsAt:toInstant(start),endsAt:toInstant(end),budgetMinor:money(budget),groupLimit:Number(groupLimit),costBps:money(cost),fixedCostMinor:money(fixed),bonusCostMinor:money(bonusCost),riskBps:money(risk),costsConfirmed:confirmed,manualReview:manual,scopes});}catch{setError(t.unavailable);}
@@ -32,9 +34,10 @@ export function ReferralAdminPanel({lang,cities,professions,locked}:{lang:Langua
   function topUp(c:ReferralCampaign){try{void act('/admin/top15/referrals/'+c.id+'/budget',{version:c.version,budgetMinor:money(budgets[c.id]||'')},'PATCH');}catch{setError(referralError(lang,'REFERRAL_CONFIG_INVALID'));}}
   async function compensate(g:Group){const key=requestKeys.current[g.id]||=crypto.randomUUID();if(await act('/admin/top15/referrals/groups/'+g.id+'/compensate',{days:Number(days[g.id]),reason:notes[g.id],requestKey:key})){delete requestKeys.current[g.id];setDays(values=>({...values,[g.id]:''}));}}
   const label=(text:string,child:React.ReactNode)=><label className="block min-w-0 space-y-1"><span className="block break-words font-medium">{text}</span>{child}</label>;
+  if(open&&data?.simple?.ready)return <><SimpleReferralAdmin lang={lang} state={data.simple} locked={locked} onChanged={load}/><SimpleReferralReviews lang={lang} reviews={data.reviews} onChanged={load}/></>;
   return <details className="mb-referral-admin min-w-0 rounded-2xl border-2 border-slate-400 bg-slate-50 p-3 text-slate-950" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer break-words text-base font-bold">{t.admin}</summary>
-    {open&&<div className="mt-3 min-w-0 space-y-4 text-sm leading-relaxed">
+    {open&&!data?<p role="status">…</p>:open&&<div className="mt-3 min-w-0 space-y-4 text-sm leading-relaxed">
       <p>{t.terms}</p>
       <p>{labels.costNote}</p>
       {!!data&&(!data.migrationReady||!data.identityReady)&&<p role="status" className="break-words text-red-800">{t.missing}</p>}

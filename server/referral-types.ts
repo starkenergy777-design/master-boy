@@ -7,11 +7,13 @@ export type ReferralCampaignInput = {
   costsConfirmed:boolean;manualReview:boolean;scopes:ReferralScope[];
 };
 export type ReferralCampaign = ReferralCampaignInput & {
+  program?:'LEGACY'|'SIMPLE_V1';discountBps?:number;
   id:string;status:'DRAFT'|'ACTIVE'|'PAUSED';version:number;committedMinor:number;
   groups:number;rewards:number;used:number;termsVersion:string;contributionMinor:number;refundedMinor:number;
 };
 export type ReferralRegistration = {code:string;phoneVerified:boolean};
 export type ReferralSummary = {
+  program?:'LEGACY'|'SIMPLE_V1';
   available:boolean;canJoin:boolean;campaignId?:string;code?:string;status?:string;rewardId?:string;canShare?:boolean;
   history?:Array<{rewardId:string;code:string;status:string;progress:number;pending:number;rewardExpiresAt:string|null}>;
   progress?:number;pending?:number;rewardExpiresAt?:string|null;minimumNetMinor?:number;

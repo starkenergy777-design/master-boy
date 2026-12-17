@@ -1,55 +1,35 @@
-# Jarvis referral campaign management
+# Jarvis and the fixed TOP 15 referral campaign
 
-Staff-only extension of the existing referral pilot. No new tariff, enrollment,
-bank operation or campaign is enabled by installing this change.
+The production campaign has only enable/disable controls. The owner still sets
+ordinary TOP 15 tariffs separately for each city/profession. No campaign price,
+budget, fee, date or category inputs are required.
 
-## Use
+- Only active primary TOP 15 members can join as inviters: at most 10 per campaign.
+  Pausing and re-enabling does not recycle the quota.
+- A newly referred craftsman's first eligible primary TOP 15 purchase pays 70%
+  of its CURRENT ordinary tariff, rounded up to a tetri. At 10 GEL it is 7 GEL.
+  The server derives the discount from immutable registration attribution;
+  clients cannot supply their own price or another person's discount.
+- Three first eligible live bank-confirmed discounted activations, after the
+  existing seven-day payment/dispute/identity review, earn one 30-day extension.
+  Automatic redemption extends the current membership if its primary listing
+  covers the entire term; otherwise the earned reward stays available under the
+  existing listing/paid-reactivation rules. Paid receipt dates never change.
+- Pause stops new attribution. Existing bindings, accepted discounts, memberships,
+  earned rewards and 180-day listing timers remain intact.
+- Free TOP 15 offer activation and referral campaign activation are mutually
+  exclusive. Their status changes share SQL locks and refresh the cabinet.
+  Already accepted obligations remain valid after switching.
+- Additional professions and restaurants keep their existing rules and are
+  excluded from referral discounts/rewards. Ordinary tariffs remain independent.
 
-In the superadmin's private Jarvis chat or the administrator assistant, ask about
-the referral campaign. Jarvis receives current campaign settings and aggregate
-results, the field dictionary and qualification/reward rules. It can explain
-fields and prepare a scenario or proposal. In the shared staff chat, address
-Jarvis using its existing invocation names. No additional public access exists.
+Jarvis knows these rules. It can prepare only a fixed toggle proposal for this
+program. Existing authenticated superadmin confirmation or an authenticated
+majority of all active unblocked ordinary admins in the shared chat authorizes
+execution. Text, role claims and duplicate votes cannot authorize an operation.
+Legacy pilot records remain readable and retain their original terms.
 
-Forecast arithmetic runs on the server using integer tetri and basis points.
-The output lists assumptions, fees on refunds, reward provision and a maximum
-possible reward count. It is a scenario, not confirmed profit. Unspecified
-financial inputs must be requested rather than guessed.
-
-Open **Campaign proposals** inside the relevant chat to review every parameter.
-Confirm the checkbox only after checking actual financial inputs and budget.
-Superadmins can confirm directly. Ordinary administrators can vote only in the
-shared chat. More than half of all currently ACTIVE ordinary ADMIN accounts
-(excluding SUPER_ADMIN) must separately approve the identical proposal.
-Online presence is irrelevant. A user has one replaceable vote per proposal.
-A superadmin can also reject a shared proposal directly.
-
-Creation saves a disabled DRAFT. Activation is a separate proposal. Existing
-campaign safety checks still apply. Supported changes are draft creation/editing,
-activation/pause and budget increases. No arbitrary SQL/API, user management,
-identity approval, fraud unfreezing, bank charge or refund tool is exposed.
-
-## Safety and rollout
-
-- Install `20261217000200_referral_agent_governance.sql` before using proposals.
-  It adds two backend-only RLS tables and the existing deployment writer fence.
-- Proposals expire within 24 hours; shared proposals also expire at the current
-  72-hour chat reset. A chat-cycle mismatch prevents voting.
-- A changed admin roster invalidates majority authorization. A changed campaign
-  version invalidates the proposal for everyone. Superadmin direct authority
-  does not depend on the admin roster.
-- The existing configuration lock must be open at execution. The checkbox and
-  current server-side role/status checks are mandatory. AI text is never a vote.
-- The existing transaction queue, SQL locks and campaign versions serialize
-  votes and execution; repeated confirmations cannot execute a proposal twice.
-- The audit retains normalized campaign parameters, authorization evidence and
-  results, never copied chat bodies. Existing chat cleanup stays unchanged.
-- No passwords, staff contact/identity mappings or individual payment records
-  enter this campaign context. Public, craftsman and restaurant chats retain
-  their existing scopes.
-
-Run `npm run test:referrals` and the existing role-aware agent/staff chat checks.
-Publish through a PR to the Render source branch, never `main`. Before rollout,
-verify the current production source and available rollback/snapshot, apply only
-the additive migration, then deploy the reviewed commit. Verify authenticated
-proposals and anonymous denial without creating a real campaign as a smoke test.
+Apply 20261217000300_simple_referral_discount.sql before deploying the change.
+It adds program metadata and a durable reservation discount snapshot; existing
+memberships and payment periods are not rewritten. Run npm run test:referrals,
+the existing registration/payment audit and the required GitHub checks.

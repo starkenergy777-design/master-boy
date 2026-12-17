@@ -87,6 +87,10 @@ export async function changeTop15OfferStatus(sql: Sql, actorId: string, id: stri
   if (offer.version!==version) return offerError('OFFER_CHANGED');
   if (status==='ACTIVE' && offer.used>=offer.limit) return offerError('OFFER_EXHAUSTED');
   if (status==='ACTIVE' && (await sql.query("SELECT 1 FROM public.top15_offers WHERE status='ACTIVE' AND id<>$1",[id])).rows.length) return offerError('OTHER_OFFER_ACTIVE');
+  if(status==='ACTIVE'&&offer.amountMinor===0&&(await sql.query("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='referral_campaigns' AND column_name='program'")).rows.length){
+    await sql.query("SELECT pg_advisory_xact_lock(hashtext('masterboy.referrals.control'))");
+    await sql.query("UPDATE public.referral_campaigns SET status='PAUSED',version=version+1 WHERE program='SIMPLE_V1' AND status='ACTIVE'");
+  }
   await sql.query('UPDATE public.top15_offers SET status=$2,version=version+1,updated_by=$3,updated_at=now() WHERE id=$1',[id,status,actorId]);
   await auditOffer(sql,actorId,'TOP15_OFFER_'+status,id,{status});
 }

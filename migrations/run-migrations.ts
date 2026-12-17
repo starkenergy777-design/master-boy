@@ -91,6 +91,7 @@ async function runMigrations() {
     '20261215080120_paid_additional_professions.sql',
     '20261216000100_top15_referrals.sql',
     '20261217000200_referral_agent_governance.sql',
+    '20261217000300_simple_referral_discount.sql',
     ...(process.env.MB_RESTAURANT_MIGRATIONS==='true'&&process.env.NODE_ENV!=='production' ? [
       '20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql','20261207144500_managed_photos.sql',
     ]:[]),

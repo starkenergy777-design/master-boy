@@ -36,6 +36,7 @@ import { storage } from './storage.js';
 import { StaffChatAccessError, StaffChatConflictError } from './staff-chat.js';
 import {invokesJarvis,staffJarvis} from './staff-jarvis.js';
 import {consultReferralAgent,mountReferralAgentRoutes} from './referral-agent-chat.js';
+import {simpleReferralDiscount,sameReferralDiscount} from './simple-referrals.js';
 import {markStaffRead, notifyStaffChat, parseStaffPushEndpoint, parseStaffPushSubscription, registerStaffPush, staffPushKey, staffUnread} from './staff-push.js';
 import { StaffCabinetPresence } from './staff-chat-presence.js';
 import { SitePresence } from './site-presence.js';
@@ -1145,7 +1146,7 @@ apiRouter.get('/search', (req, res) => {
 // GET /craftsmen/registration-price
 // Public, non-sensitive price data needed by the registration wizard.
 apiRouter.get('/craftsmen/registration-price', (_req, res) => {
-  res.json({ amountMinor: db.listingPrice.amountMinor, currency: db.listingPrice.currency });
+  res.set('Cache-Control','no-store').json({ amountMinor: db.listingPrice.amountMinor, currency: db.listingPrice.currency });
 });
 
 // GET /craftsmen/:id (and /craftsman/:id alias)
@@ -1521,6 +1522,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
   }
 
   const isFree = db.listingPrice.amountMinor === 0;
+  if(!isFree&&!/^GE\d{2}[A-Z0-9]{18}$/.test(normalizedBankAccount.toUpperCase().replace(/\s/g,'')))return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED',message:'ფასიან რეგისტრაციამდე მიუთითეთ საქართველოში არსებული ნებისმიერი ბანკის ანგარიშის ნომერი (IBAN).'});
   // A guided ticket must never reach a bank or a paid-registration branch.
   if(guided&&!isFree)return res.status(409).json({code:'GUIDED_REGISTRATION_PRICE_CHANGED'});
   const isPaid = isFree || paid === true;
@@ -1689,7 +1691,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
       },guided||referral?async client=>{
         await bindRegistrationReferral(client,user!,newCraftsman,referral);
         if(!guided)return;
-        const accepted=body.top15TermsAccepted===true&&hasMerchantDisclosure();
+        const accepted=body.top15TermsAccepted===true&&hasMerchantDisclosure()&&!await simpleReferralDiscount(client,newCraftsman.id,newCraftsman.cityId,newCraftsman.professionId,1);
         if(hasMerchantDisclosure()){
           await client.query('UPDATE public.craftsmen SET financial_terms_version=$2,financial_terms_accepted_at=$3 WHERE id=$1',[newCraftsman.id,FINANCIAL_TERMS_VERSION,startsAt]);
           newCraftsman.financialTermsVersion=FINANCIAL_TERMS_VERSION;newCraftsman.financialTermsAcceptedAt=startsAt;
@@ -1832,6 +1834,7 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
   }
 
   const bankAccount = typeof data.bankAccount === 'string' ? data.bankAccount.trim() : '';
+  if(db.listingPrice.amountMinor>0&&!/^GE\d{2}[A-Z0-9]{18}$/.test(bankAccount.toUpperCase().replace(/\s/g,'')))return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED'});
   if(accessBlocksEnabled()&&accessBlockIndex.matchesBank(bankAccount))return denyBlockedAccess(res);
 
   const incomingPhotos = data.photos === undefined ? (data.photoUrl ? [data.photoUrl] : []) : data.photos;
@@ -2596,6 +2599,7 @@ apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res)
     expiresAt,
     status: 'CANDIDATE' as const,
     specialOffer: quote.specialOffer,
+    referralDiscount:quote.referralDiscount,
   };
 
   try {
@@ -2695,7 +2699,7 @@ apiRouter.post(['/top15/pay', '/top15/purchase'], requireCraftsman, async (req: 
     // as an already-used offer if recording the bank order needs a retry.
     const heldOffer=reservation.status==='HELD' && reservation.specialOffer ? await storage.readTop15OfferData(activeTop15Offer,null) : null;
     const currentQuote=heldOffer ? {amountMinor:heldOffer.amountMinor,currency:heldOffer.currency,specialOffer:offerSnapshot(heldOffer)} : await quoteTop15(reservation.cityId,reservation.professionId,craftsman.userId);
-    if (!currentQuote || !sameOffer(currentQuote.specialOffer,reservation.specialOffer) || currentQuote.specialOffer && currentQuote.amountMinor!==reservation.amountMinor) return res.status(409).json({code:'TOP15_PRICE_CHANGED',quote:currentQuote});
+    if (!currentQuote || !sameOffer(currentQuote.specialOffer,reservation.specialOffer) || !sameReferralDiscount(('referralDiscount' in currentQuote?currentQuote.referralDiscount:null) as any,reservation.referralDiscount) || currentQuote.amountMinor!==reservation.amountMinor) return res.status(409).json({code:'TOP15_PRICE_CHANGED',quote:currentQuote});
   } catch(error) { return top15OfferFailure(res,error); }
   if (reservation.cityId !== craftsman.cityId || reservation.professionId !== craftsman.professionId &&
       (!db.hasActiveProfession(craftsman,reservation.professionId) || reservation.specialOffer || reservation.amountMinor <= 0)) return res.status(403).json({code:'CATEGORY_MISMATCH'});
@@ -3568,6 +3572,7 @@ apiRouter.patch('/admin/top15/offers/:id/status', requireSuperAdmin, checkConfig
 });
 
 apiRouter.get(['/admin/top15/prices', '/admin/prices'], requireAdmin, (req, res) => {
+  res.set('Cache-Control','no-store');
   const list = Array.from(db.top15Prices.values());
   res.json(list);
 });
@@ -3606,8 +3611,9 @@ apiRouter.get('/admin/top15/members', requireAdmin, (req: AuthRequest, res) => {
 
 // PUT /admin/top15/prices & /admin/prices (Protected by config lock!)
 apiRouter.put(['/admin/top15/prices', '/admin/prices'], requireAdmin, checkConfigLock, async (req: AuthRequest, res) => {
+  res.locals.runtimeSnapshotHandled=true;
   const { cityId, professionId, amountMinor } = req.body;
-  if (!cityId || !professionId || typeof amountMinor !== 'number' || amountMinor <= 0) {
+  if (!db.cities.some(c=>c.id===cityId&&c.isActive) || !db.professions.some(p=>p.id===professionId) || !Number.isSafeInteger(amountMinor) || amountMinor <= 0 || amountMinor>2147483647) {
     return res.status(400).json({ code: 'INVALID_PRICE', message: 'Valid cityId, professionId and amountMinor > 0 required' });
   }
 
@@ -3620,10 +3626,8 @@ apiRouter.put(['/admin/top15/prices', '/admin/prices'], requireAdmin, checkConfi
     updatedAt: new Date().toISOString(),
     updatedBy: req.user!.id,
   };
-  db.top15Prices.set(key, updated);
-
-  db.auditLog.unshift({
-    id: `audit-${Date.now()}`,
+  const priceAudit:import('./types.js').AdminAuditLog={
+    id: globalThis.crypto.randomUUID(),
     actorType: 'USER',
     actorId: req.user!.id,
     action: 'UPDATE_PRICE',
@@ -3631,9 +3635,14 @@ apiRouter.put(['/admin/top15/prices', '/admin/prices'], requireAdmin, checkConfi
     targetId: key,
     reason: `Price set to ${amountMinor / 100} GEL`,
     createdAt: new Date().toISOString(),
-  });
-
-  await db.persistSuperAdminConfig();
+  };
+  try{
+    await storage.commitTop15Offer(async sql=>{
+      await sql.query(`INSERT INTO public.top15_prices(id,city_id,profession_id,amount_minor,currency,updated_at,updated_by) VALUES($1,$2,$3,$4,'GEL',$5,$6)
+        ON CONFLICT(city_id,profession_id) DO UPDATE SET amount_minor=EXCLUDED.amount_minor,currency=EXCLUDED.currency,updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by`,[key,cityId,professionId,amountMinor,updated.updatedAt,req.user!.id]);
+      await sql.query("INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,metadata,created_at) VALUES($1,'USER',$2,'UPDATE_PRICE','PRICE',$3,$4::jsonb,$5)",[priceAudit.id,req.user!.id,key,JSON.stringify({amountMinor,currency:'GEL'}),updated.updatedAt]);
+    },()=>{db.top15Prices.set(key,updated);db.auditLog.unshift(priceAudit);});
+  }catch{return res.status(503).json({code:'PRICE_SAVE_FAILED'});}
 
   res.json({
     success: true,

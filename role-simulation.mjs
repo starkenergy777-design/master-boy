@@ -531,7 +531,7 @@ try {
       method: 'POST',
       body: {
         phone: '+995555901235', password: 'Audit-passphrase-123', name: 'Audit Registration',
-        cityId: 'city-tbilisi', professionId: 'prof-plumber', bankAccount: 'GE00TEST', paid: true, providerId: 'prov-bog',
+        cityId: 'city-tbilisi', professionId: 'prof-plumber', bankAccount: 'GE29NB0000000101904917', paid: true, providerId: 'prov-bog',
       },
     });
     check('production paid registration is rejected before account creation', paidRegistration.status === 503 && !Array.from(db.users.values()).some(user => user.phone === '+995555901235'));

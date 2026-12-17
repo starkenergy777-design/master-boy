@@ -1,15 +1,17 @@
 import type {Router,RequestHandler,Request,Response} from 'express';
+import {simpleReferralState,toggleSimpleReferral} from './simple-referrals.js';
 import {db} from './db.js';
 import {storage} from './storage.js';
 import type {User} from './types.js';
 import {REFERRAL_TERMS} from './referral-types.js';
 import {quoteTop15} from './top15-pricing.js';
-import {incomingReferral,referralGroups,controlReferralGroup,topUpReferralBudget,compensateReferralWindow} from './referrals.js';
+import {autoUseSimpleReferralRewards,incomingReferral,referralGroups,controlReferralGroup,topUpReferralBudget,compensateReferralWindow} from './referrals.js';
 import {approveReferralIdentity,createReferralCampaign,joinReferralCampaign,listReferralCampaigns,ownReferralSummary,previewReferral,processReferralEvents,referralCampaignStatus,referralIdentityReady,referralIdentityReviews,referralSchema,ReferralError,useReferralReward} from './referrals.js';
 
 export async function reconcileReferralCampaign(){
   if(!storage.getStatus().databaseConfigured)return;
   await storage.commitTop15Offer(sql=>processReferralEvents(sql));
+  await storage.commitTop15Offer(autoUseSimpleReferralRewards,updates=>{for(const v of updates){const m=db.top15Memberships.get(v.membershipId);if(m)m.expiresAt=v.expiresAt;}});
 }
 function failure(res:Response,error:unknown){
   if(error instanceof ReferralError)return res.status(error.status).json({code:error.code});
@@ -40,7 +42,7 @@ export function mountReferralRoutes(router:Router,deps:{
     if(!limit(req,res,'preview',20))return;
     try{res.set('Cache-Control','no-store').json(await storage.readTop15OfferData(async sql=>{
       const value=await previewReferral(sql,req.params.code),lang=req.query.lang==='ru'?'ru':req.query.lang==='en'?'en':'ka';
-      return {...value,eligibleCategories:value.eligibleCategories.map((s:{cityId:string;professionId:string})=>({...s,cityName:db.cities.find(c=>c.id===s.cityId)?.name[lang]||'',professionName:db.professions.find(p=>p.id===s.professionId)?.name[lang]||'',amountMinor:db.top15Prices.get(s.cityId+':'+s.professionId)?.amountMinor}))};
+      return {...value,eligibleCategories:value.eligibleCategories.map((s:{cityId:string;professionId:string})=>({...s,cityName:db.cities.find(c=>c.id===s.cityId)?.name[lang]||'',professionName:db.professions.find(p=>p.id===s.professionId)?.name[lang]||'',amountMinor:value.discountPercent===30?Math.max(1,Math.ceil((db.top15Prices.get(s.cityId+':'+s.professionId)?.amountMinor||0)*70/100)):db.top15Prices.get(s.cityId+':'+s.professionId)?.amountMinor}))};
     },null));}
     catch(error){failure(res,error);}
   });
@@ -61,9 +63,9 @@ export function mountReferralRoutes(router:Router,deps:{
   router.post('/craftsmen/me/referrals/join',deps.requireCraftsman,async(req,res)=>{
     res.locals.runtimeSnapshotHandled=true;if(!limit(req,res,'join',5))return;
     try{
-      if(req.body?.termsVersion!==REFERRAL_TERMS||req.body?.accepted!==true)throw new ReferralError('REFERRAL_TERMS_REQUIRED',422);
+      if(req.body?.termsVersion!==REFERRAL_TERMS&&req.body?.termsVersion!=='master-boy-referrals-simple-v1'||req.body?.accepted!==true)throw new ReferralError('REFERRAL_TERMS_REQUIRED',422);
       const {user,c}=mine(req);
-      await storage.commitTop15Offer(sql=>joinReferralCampaign(sql,user.id,c.id));
+      await storage.commitTop15Offer(sql=>joinReferralCampaign(sql,user.id,c.id,req.body.termsVersion));
       res.json(await storage.readTop15OfferData(sql=>ownReferralSummary(sql,user.id,c.id),{available:false,canJoin:false}));
     }catch(error){failure(res,error);}
   });
@@ -81,9 +83,13 @@ export function mountReferralRoutes(router:Router,deps:{
     if(!limit(req,res,'admin',30))return;
     try{res.set('Cache-Control','no-store').json(await storage.readTop15OfferData(async sql=>({
       migrationReady:await referralSchema(sql),identityReady:referralIdentityReady(),smsEnabled:await deps.smsEnabled(),
-      campaigns:await listReferralCampaigns(sql),reviews:await referralIdentityReviews(sql),groups:await referralGroups(sql),
-    }),{migrationReady:false,identityReady:false,smsEnabled:false,campaigns:[],reviews:[],groups:[]}));}
+      simple:await simpleReferralState(sql),campaigns:await listReferralCampaigns(sql),reviews:await referralIdentityReviews(sql),groups:await referralGroups(sql),
+    }),{simple:{ready:false,enabled:false,version:0,participants:0,limit:10,discountPercent:30,rewardDays:30},migrationReady:false,identityReady:false,smsEnabled:false,campaigns:[],reviews:[],groups:[]}));}
     catch(error){failure(res,error);}
+  });
+  router.post('/admin/top15/referrals/simple',deps.requireSuperAdmin,deps.checkConfigLock,async(req,res)=>{
+    res.locals.runtimeSnapshotHandled=true;if(!limit(req,res,'simple-toggle',10))return;
+    try{const user=(req as Request&{user:User}).user;res.json(await storage.commitTop15Offer(sql=>toggleSimpleReferral(sql,user.id,req.body?.enabled)));}catch(e){failure(res,e);}
   });
   router.post('/admin/top15/referrals',deps.requireSuperAdmin,deps.checkConfigLock,async(req,res)=>{
     res.locals.runtimeSnapshotHandled=true;if(!limit(req,res,'create',5))return;

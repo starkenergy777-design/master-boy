@@ -1,0 +1,127 @@
+// Isolated PostgreSQL-compatible database and loopback HTTP. No real bank, SMS, AI or production database.
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+for(const key of Object.keys(process.env))if(/DATABASE|SUPABASE|PGHOST|PGPASSWORD|BOG_|TBC_/.test(key))delete process.env[key];
+process.env.NODE_ENV='test';delete process.env.PAYMENTS_SIMULATION;
+process.env.PAYMENT_CREDENTIAL_ENCRYPTION_KEY=Buffer.alloc(32,47).toString('base64');
+const [{default:express},{apiRouter},{db},{storage},ref,terms]=await Promise.all([
+ import('express'),import('../.audit-build/routes.js'),import('../.audit-build/db.js'),import('../.audit-build/storage.js'),import('../.audit-build/referrals.js'),import('../.audit-build/financial.js')
+]);
+const pg=await PGlite.create();let tail=Promise.resolve(),failSql=()=>false;
+async function connect(){const previous=tail;let release;tail=new Promise(r=>release=r);await previous;return {query:async(sql,args)=>{
+ if(failSql(sql,args))throw Error('Synthetic referral transaction failure');
+ const values=args?.map(v=>Array.isArray(v)?'{'+v.map(x=>JSON.stringify(String(x))).join(',')+'}':v);
+ const result=await pg.query(sql,values);return {...result,rowCount:result.affectedRows??result.rows.length};
+},release};}
+const pool={connect,query:async(q,args)=>{const c=await connect();try{return await c.query(q,args);}finally{c.release();}}};
+storage.pool=pool;
+const nativeFetch=globalThis.fetch;let externalCalls=0;
+globalThis.fetch=(url,options)=>{if(String(url).startsWith('http://127.0.0.1:'))return nativeFetch(url,options);externalCalls++;throw Error('External calls disabled');};
+let server,base,counter=0,serial=0;
+const now=Date.now(),day=86400000,iso=t=>new Date(t).toISOString();
+const pass=message=>console.log('PASS: '+message);
+async function request(path,body,{user,expected=200,method=body===undefined?'GET':'POST'}={}){
+ const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json','X-Forwarded-For':`127.${++counter%240}.2.${counter%240+1}`,...(user?{Authorization:'Bearer token-'+user.id}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const value=await r.json();assert.equal(r.status,expected,path+' '+JSON.stringify(value));return value;
+}
+const transaction=fn=>storage.commitTop15Offer(fn);
+function memoryUser(id,role='CRAFTSMAN',phone){const user={id,phone:phone||'+995555'+String(++serial).padStart(6,'0'),password:'synthetic-unused-hash',roles:[role],status:'ACTIVE',createdAt:iso(now-10*day)};db.users.set(id,user);db.sessions.set('token-'+id,{userId:id,createdAt:Date.now()});return user;}
+async function person(label,{member=false,phone}={}){
+ const user=memoryUser('user-'+label,'CRAFTSMAN',phone),c={id:'craft-'+label,userId:user.id,name:'Fixture '+label,phone:user.phone,status:'ACTIVE',cityId:city,professionId:profession,description:'',phoneVisible:true,photos:[],workingHours:{},bankAccount:null,createdAt:iso(now-10*day),updatedAt:iso(now)};
+ const listing={id:'list-'+label,craftsmanId:c.id,cityId:city,professionId:profession,status:'ACTIVE',startsAt:iso(now-10*day),expiresAt:iso(now+200*day),createdAt:iso(now-10*day),updatedAt:iso(now)};
+ await pool.query("INSERT INTO users(id,phone,password_hash,roles,status) VALUES($1,$2,'synthetic',ARRAY['CRAFTSMAN']::user_role[],'ACTIVE')",[user.id,user.phone]);
+ await pool.query("INSERT INTO craftsmen(id,user_id,name,phone,city_id,profession_id,status) VALUES($1,$2,$3,$4,$5,$6,'ACTIVE')",[c.id,user.id,c.name,user.phone,city,profession]);
+ await pool.query("INSERT INTO craftsman_listings(id,craftsman_id,city_id,profession_id,status,starts_at,expires_at) VALUES($1,$2,$3,$4,'ACTIVE',$5,$6)",[listing.id,c.id,city,profession,listing.startsAt,listing.expiresAt]);
+ db.craftsmen.set(c.id,c);db.craftsmanListings.set(c.id,listing);
+ if(member){const m={id:'member-'+label,craftsmanId:c.id,cityId:city,professionId:profession,status:'ACTIVE',startsAt:iso(now-10*day),expiresAt:iso(now+20*day)};await pool.query("INSERT INTO top15_memberships(id,craftsman_id,city_id,profession_id,status,starts_at,expires_at) VALUES($1,$2,$3,$4,'ACTIVE',$5,$6)",[m.id,c.id,city,profession,m.startsAt,m.expiresAt]);db.top15Memberships.set(m.id,m);}
+ return {user,c,listing};
+}
+let city,profession,otherProfession,admin,ordinaryAdmin;
+async function paid(p,{discount=null,amount=discount?.amountMinor??1000,environment='live',needsReview=false,offer=null,age=8,member=true}={}){
+ const id='receipt-'+(++serial),start=iso(now-age*day),end=iso(now+(30-age)*day);
+ const intent={id,craftsmanId:p.c.id,reservationId:'',providerId:'prov-bog',amountMinor:amount,currency:'GEL',idempotencyKey:id,status:'PENDING',createdAt:start,productType:'TOP15',providerCheckout:{kind:'TOP15',environment,needsReview,specialOffer:offer,referralDiscount:discount}};
+ await storage.saveBogPayment(intent,{},()=>db.paymentIntents.set(id,intent));
+ const success={...intent,status:'SUCCEEDED',bankPaymentId:'bank-'+id,serviceStartsAt:start,serviceEndsAt:end};
+ const m={id:'member-'+id,craftsmanId:p.c.id,cityId:city,professionId:profession,status:'ACTIVE',startsAt:start,expiresAt:end,specialOffer:offer};
+ await storage.saveBogPayment(success,member?{membership:m}:{},()=>{db.paymentIntents.set(id,success);if(member)db.top15Memberships.set(m.id,m);});
+ return {intent:success,m};
+}
+async function bindFixture(code,label){
+ const p=await person(label);p.c.createdAt=iso(Date.now());await transaction(sql=>ref.bindRegistrationReferral(sql,p.user,p.c,{code,phoneVerified:true}));await pool.query("UPDATE referral_bindings SET accepted_at=now()-interval '10 days' WHERE craftsman_id=$1",[p.c.id]);return p;
+}
+const simple=await import('../.audit-build/simple-referrals.js');
+const offers=await import('../.audit-build/top15-offers.js');
+const pricing=await import('../.audit-build/top15-pricing.js');
+const {openBogCheckout}=await import('../.audit-build/bog-checkout-flow.js');
+try{
+ await pg.exec('CREATE ROLE anon; CREATE ROLE authenticated;');
+ await pg.exec((await readFile(new URL('../migrations/001_initial_schema.sql',import.meta.url),'utf8')).replace('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";',''));
+ for(const file of ['003_advertisements_schema.sql','004_runtime_storage.sql','008_ai_provider_secrets.sql','009_superadmin_provider_config_secrets.sql','011_hard_delete_craftsmen_and_reconcile_top15.sql','012_admin_share_percentage.sql','014_top15_candidate_reservations.sql','015_financial_terms_and_cases.sql','016_unipay_terms_consent.sql','017_bog_payment_checkout.sql','019_deployment_writer_fence.sql','020_top15_special_offers.sql','20261129092233_staff_group_chat.sql','20261129094725_staff_chat_three_day_cleanup.sql','20261216000100_top15_referrals.sql','20261217000200_referral_agent_governance.sql','20261217000300_simple_referral_discount.sql'])await pg.exec(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ city=db.cities[0].id;profession=db.professions[0].id;otherProfession=db.professions[1].id;
+ const ci=db.cities[0];await pool.query('INSERT INTO cities(id,name_ka,name_ru,name_en,lat,lng,is_active) VALUES($1,$2,$3,$4,$5,$6,true)',[ci.id,ci.name.ka,ci.name.ru,ci.name.en,ci.lat,ci.lng]);
+ for(const p of db.professions.slice(0,2))await pool.query('INSERT INTO professions(id,name_ka,name_ru,name_en,is_active) VALUES($1,$2,$3,$4,true)',[p.id,p.name.ka,p.name.ru,p.name.en]);
+ admin=memoryUser('simple-super','SUPER_ADMIN');ordinaryAdmin=memoryUser('simple-admin','ADMIN');
+ for(const u of [admin,ordinaryAdmin])await pool.query("INSERT INTO users(id,phone,password_hash,roles,status) VALUES($1,$2,'synthetic',$3::user_role[],'ACTIVE')",[u.id,u.phone,u.roles]);
+ for(const id of [profession,otherProfession]){await pool.query("INSERT INTO top15_prices(id,city_id,profession_id,amount_minor,currency,updated_by) VALUES($1,$2,$3,500,'GEL',$4)",[city+':'+id,city,id,admin.id]);db.top15Prices.set(city+':'+id,{cityId:city,professionId:id,amountMinor:500,currency:'GEL'});}
+ await pool.query("INSERT INTO system_config(id,standard_listing_price_minor) VALUES('global_config',0)");db.listingPrice.amountMinor=0;db.configLock.locked=false;
+ const app=express();app.use(express.json());app.use('/api/v1',apiRouter);server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port+'/api/v1';
+ await request('/admin/prices',{cityId:city,professionId:profession,amountMinor:1000},{user:admin,method:'PUT'});
+ assert.equal(db.top15Prices.get(city+':'+profession).amountMinor,1000);assert.equal((await pool.query('SELECT amount_minor FROM top15_prices WHERE city_id=$1 AND profession_id=$2',[city,profession])).rows[0].amount_minor,1000);
+ assert.equal((await storage.loadRuntimeCollection('top15Prices'))[city+':'+profession].amountMinor,1000);
+ assert.equal((await pricing.quoteTop15(city,otherProfession)).amountMinor,500,'Other categories retain their own tariff');
+ failSql=q=>q.startsWith('INSERT INTO public.top15_prices');await request('/admin/prices',{cityId:city,professionId:profession,amountMinor:2000},{user:admin,method:'PUT',expected:503});failSql=()=>false;
+ assert.equal(db.top15Prices.get(city+':'+profession).amountMinor,1000);assert.equal((await pricing.quoteTop15(city,profession)).amountMinor,1000);
+ pass('category price commits to SQL before memory, survives hydration, rolls back failure and does not rewrite other tariffs');
+ const owner=await person('simple-owner',{member:true});const original=(await pool.query('SELECT expires_at FROM top15_memberships WHERE craftsman_id=$1',[owner.c.id])).rows[0].expires_at;
+ const freeId=await transaction(sql=>offers.saveTop15Offer(sql,admin.id,{cityId:null,professionId:null,amountMinor:0,limit:50,durationMonths:1}));
+ await transaction(sql=>offers.changeTop15OfferStatus(sql,admin.id,freeId,1,'ACTIVE'));
+ await request('/admin/top15/referrals/simple',{enabled:true},{user:ordinaryAdmin,expected:403});
+ await request('/admin/top15/referrals/simple',{enabled:true},{user:admin});
+ assert.equal((await pool.query('SELECT status FROM top15_offers WHERE id=$1',[freeId])).rows[0].status,'PAUSED');
+ assert.equal(new Date((await pool.query('SELECT expires_at FROM top15_memberships WHERE craftsman_id=$1',[owner.c.id])).rows[0].expires_at).toISOString(),new Date(original).toISOString());
+ const campaign=(await pool.query("SELECT * FROM referral_campaigns WHERE program='SIMPLE_V1'")).rows[0];assert.equal(campaign.group_limit,10);assert.equal(campaign.discount_bps,3000);
+ const outsiders=await person('simple-outsider');await assert.rejects(transaction(sql=>ref.joinReferralCampaign(sql,outsiders.user.id,outsiders.c.id)),e=>e.code==='REFERRAL_TOP15_REQUIRED');
+ const inviterIds=[];for(let n=0;n<11;n++){const p=n===0?owner:await person('simple-inviter-'+n,{member:true});inviterIds.push(p);}
+ const joins=await Promise.allSettled(inviterIds.map(p=>transaction(sql=>ref.joinReferralCampaign(sql,p.user.id,p.c.id))));assert.equal(joins.filter(x=>x.status==='fulfilled').length,10);
+ const group=(await pool.query('SELECT * FROM referral_groups WHERE user_id=$1',[owner.user.id])).rows[0];
+ assert.equal((await simple.simpleReferralState(pool)).participants,10);
+ pass('superadmin-only toggle, free-offer mutual exclusion, existing timers preserved, TOP15-only enrollment and hard cap 10 under concurrent joins');
+ const invited=[];for(let n=0;n<3;n++){
+  const p=await bindFixture(group.code,'simple-invite-'+n);invited.push(p);
+  const q=await pricing.quoteTop15(city,profession,p.user.id);assert.equal(q.amountMinor,700);assert.equal(q.referralDiscount.percent,30);
+ }
+ let q=await pricing.quoteTop15(city,profession,invited[0].user.id);
+ await request('/admin/prices',{cityId:city,professionId:profession,amountMinor:2000},{user:admin,method:'PUT'});assert.equal((await pricing.quoteTop15(city,profession,invited[0].user.id)).amountMinor,1400);
+ await request('/admin/prices',{cityId:city,professionId:profession,amountMinor:1000},{user:admin,method:'PUT'});
+ const reservation={id:'discount-reservation',craftsmanId:invited[0].c.id,cityId:city,professionId:profession,amountMinor:700,currency:'GEL',expiresAt:Date.now()+180000,status:'CANDIDATE',referralDiscount:q.referralDiscount};
+ await storage.saveTop15Candidate(reservation,()=>{});assert.equal((await storage.loadRuntimeCollection('top15Reservations'))[reservation.id].referralDiscount.amountMinor,700);
+ await request('/admin/top15/referrals/simple',{enabled:false},{user:admin});assert.equal((await pricing.quoteTop15(city,profession,invited[0].user.id)).amountMinor,700,'Accepted promise survives pause');
+ await assert.rejects(transaction(sql=>ref.previewReferral(sql,group.code)),e=>e.code==='REFERRAL_CODE_UNAVAILABLE');
+ await request('/admin/top15/referrals/simple',{enabled:true},{user:admin});assert.equal((await simple.simpleReferralState(pool)).participants,10,'Pausing never resets quota');
+ for(const p of invited){q=await pricing.quoteTop15(city,profession,p.user.id);await paid(p,{discount:q.referralDiscount});}
+ await transaction(sql=>ref.processReferralEvents(sql));
+ assert.equal((await pool.query('SELECT status FROM referral_groups WHERE id=$1',[group.id])).rows[0].status,'AVAILABLE');
+ const changes=await transaction(ref.autoUseSimpleReferralRewards);assert.equal(changes.length,1);assert.equal(Date.parse(changes[0].expiresAt),new Date(original).getTime()+30*day);
+ assert.equal((await transaction(ref.autoUseSimpleReferralRewards)).length,0);assert.equal((await pricing.quoteTop15(city,profession,invited[0].user.id)).referralDiscount,undefined,'Discount is first-purchase-only');
+ assert.equal((await pool.query('SELECT expires_at FROM craftsman_listings WHERE craftsman_id=$1',[owner.c.id])).rows[0].expires_at.toISOString(),owner.listing.expiresAt);
+ assert.equal(Number((await pool.query("SELECT count(*) AS n FROM payment_intents WHERE amount_minor=700 AND service_ends_at-service_starts_at=interval '30 days'")).rows[0].n),3);
+ pass('current tariff drives 30% discount, restart retains receipt quote, pause preserves promises, three confirmed payments extend exactly 30 days once, listing/refund dates untouched');
+ const currentFree=(await pool.query('SELECT version FROM top15_offers WHERE id=$1',[freeId])).rows[0];await transaction(sql=>offers.changeTop15OfferStatus(sql,admin.id,freeId,currentFree.version,'ACTIVE'));assert.equal((await simple.simpleReferralState(pool)).enabled,false);
+
+ const governance=await import('../.audit-build/referral-agent.js');
+ let state=await simple.simpleReferralState(pool);
+ const plan=await transaction(sql=>governance.createReferralProposal(sql,ordinaryAdmin.id,{kind:'SIMPLE_STATUS',enabled:true,version:state.version},true));
+ const proposal=(await pool.query('SELECT id FROM referral_agent_proposals WHERE code=$1',[plan])).rows[0];
+ await transaction(sql=>governance.voteReferralProposal(sql,ordinaryAdmin.id,proposal.id,'APPROVE',true,()=>true,false));
+ assert.equal((await simple.simpleReferralState(pool)).enabled,true,'Verified majority can execute only the fixed toggle');
+ process.env.BOG_PAYMENT_ENV='sandbox';process.env.APP_ORIGIN='https://master-boy-fixture.test';process.env.BOG_SANDBOX_CLIENT_ID='fixture-client';process.env.BOG_SANDBOX_CLIENT_SECRET='fixture-secret';db.providerConfig.payment=[{id:'prov-bog',name:'Bank fixture',isActive:true}];outsiders.c.financialTermsVersion=terms.FINANCIAL_TERMS_VERSION;outsiders.c.financialTermsAcceptedAt=iso(now);
+ const forged=await request('/top15/reserve',{cityId:city,professionId:profession,expectedAmountMinor:1,specialOffer:null},{user:outsiders.user,expected:409});assert.equal(forged.code,'TOP15_PRICE_CHANGED');
+ pass('shared majority uses immutable fixed toggles and client-forged prices cannot reach a bank');
+ db.listingPrice.amountMinor=1000;
+ const registration={phone:'+995599778899',password:'Fixture-password-123',name:'bankfixture',cityId:city,professionId:profession,paid:true,providerId:'prov-bog'};
+ await request('/auth/register',registration,{expected:422});
+ await assert.rejects(openBogCheckout({kind:'REGISTRATION',amountMinor:1000,currency:'GEL',registration:{user:{phone:registration.phone},craftsman:{bankAccount:null}}}),e=>e.code==='BANK_ACCOUNT_REQUIRED');
+ assert.equal(externalCalls,0);pass('opposite free/referral activation is atomic; paid registration and bank entry reject missing IBAN before any external bank call');
+ console.log('ALL SIMPLE REFERRAL AND PAYMENT/PPRICE FIX CHECKS PASSED');
+}finally{globalThis.fetch=nativeFetch;if(server)await new Promise(r=>server.close(r));await pg.close();}
