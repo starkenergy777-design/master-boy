@@ -1,10 +1,11 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {createReferralCampaign,referralCampaignStatus,topUpReferralBudget,validateReferralCampaign,listReferralCampaigns,referralFundingGap,referralIdentityReady,ReferralError} from './referrals.js';
+import {simpleReferralState,toggleSimpleReferral} from './simple-referrals.js';
 import {referralAgentKnowledge} from './referral-agent-knowledge.js';
 import type {ReferralCampaignInput} from './referral-types.js';
 type Sql=Pick<Pool|PoolClient,'query'>;
-type Action={kind:'CREATE';config:ReferralCampaignInput}|{kind:'UPDATE_DRAFT';id:string;version:number;config:ReferralCampaignInput}|{kind:'STATUS';id:string;version:number;status:'ACTIVE'|'PAUSED'}|{kind:'BUDGET';id:string;version:number;budgetMinor:number};
+type Action={kind:'SIMPLE_STATUS';enabled:boolean;version:number}|{kind:'CREATE';config:ReferralCampaignInput}|{kind:'UPDATE_DRAFT';id:string;version:number;config:ReferralCampaignInput}|{kind:'STATUS';id:string;version:number;status:'ACTIVE'|'PAUSED'}|{kind:'BUDGET';id:string;version:number;budgetMinor:number};
 const error=(code:string,status=409):never=>{throw new ReferralError(code,status);};
 const digest=(payload:unknown)=>createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 async function actor(sql:Sql,id:string){
@@ -17,6 +18,7 @@ async function roster(sql:Sql):Promise<string[]>{return (await sql.query("SELECT
 export async function referralAgentSchema(sql:Sql){return !!(await sql.query("SELECT to_regclass('public.referral_agent_proposals') AS name")).rows[0]?.name;}
 export function normalizeReferralAction(input:any):Action{
  if(!input||typeof input!=='object'||Array.isArray(input))return error('REFERRAL_AGENT_INVALID',422);
+ if(input.kind==='SIMPLE_STATUS'&&typeof input.enabled==='boolean'&&Number.isSafeInteger(input.version)&&input.version>=0)return {kind:'SIMPLE_STATUS',enabled:input.enabled,version:input.version};
  if(input.kind==='CREATE')return {kind:'CREATE',config:{...validateReferralCampaign(input.config),costsConfirmed:false}};
  if(typeof input.id!=='string'||!input.id||input.id.length>64||!Number.isSafeInteger(input.version)||input.version<1)return error('REFERRAL_AGENT_INVALID',422);
  if(input.kind==='UPDATE_DRAFT')return {kind:'UPDATE_DRAFT',id:input.id,version:input.version,config:{...validateReferralCampaign(input.config),costsConfirmed:false}};
@@ -43,6 +45,7 @@ export async function createReferralProposal(sql:Sql,actorId:string,input:unknow
  return code;
 }
 async function execute(sql:Sql,u:any,payload:Action,smsEnabled:boolean){
+ if(payload.kind==='SIMPLE_STATUS')return toggleSimpleReferral(sql,u.id,payload.enabled,!superadmin(u));
  if(payload.kind==='CREATE')return {campaignId:await createReferralCampaign(sql,u.id,{...payload.config,costsConfirmed:true})};
  const current=(await sql.query('SELECT status,version FROM public.referral_campaigns WHERE id=$1 FOR UPDATE',[payload.id])).rows[0];
  if(!current||current.version!==payload.version)return error('REFERRAL_AGENT_STALE');
@@ -57,6 +60,7 @@ async function execute(sql:Sql,u:any,payload:Action,smsEnabled:boolean){
 }
 export async function voteReferralProposal(sql:Sql,actorId:string,id:string,decision:unknown,acknowledged:unknown,unlocked:()=>boolean,smsEnabled:boolean,sharedOnly=false){
  if(!['APPROVE','REJECT'].includes(decision as string)||decision==='APPROVE'&&acknowledged!==true)return error('REFERRAL_AGENT_ACK_REQUIRED',422);
+ await sql.query("SELECT pg_advisory_xact_lock(hashtext('masterboy.top15.offer-control'))");
  // Keep the same lock order as the existing campaign status controls.
  await sql.query("SELECT pg_advisory_xact_lock(hashtext('masterboy.referrals.control'))");
  await sql.query("SELECT pg_advisory_xact_lock(hashtext('masterboy.referral-agent.votes'))");
@@ -75,7 +79,9 @@ export async function voteReferralProposal(sql:Sql,actorId:string,id:string,deci
  if(!superadmin(u)&&JSON.stringify(members)!==JSON.stringify(p.electorate)){await sql.query("UPDATE public.referral_agent_proposals SET status='STALE' WHERE id=$1",[id]);return {status:'STALE'};}
  if(!superadmin(u)&&(!members.length||!members.includes(actorId)||p.audience!=='SHARED'))return error('REFERRAL_AGENT_FORBIDDEN',403);
  if(digest(normalizeReferralAction(p.payload))!==p.digest)return error('REFERRAL_AGENT_INVALID',422);
- if(p.payload.kind!=='CREATE'){
+ if(p.payload.kind==='SIMPLE_STATUS'){
+  const current=await simpleReferralState(sql);if(current.version!==p.payload.version){await sql.query("UPDATE public.referral_agent_proposals SET status='STALE' WHERE id=$1",[id]);return {status:'STALE'};}
+ }else if(p.payload.kind!=='CREATE'){
   const current=(await sql.query('SELECT version,status FROM public.referral_campaigns WHERE id=$1 FOR UPDATE',[p.payload.id])).rows[0];
   if(!current||current.version!==p.payload.version||p.payload.kind==='UPDATE_DRAFT'&&current.status!=='DRAFT'){
    await sql.query("UPDATE public.referral_agent_proposals SET status='STALE' WHERE id=$1",[id]);return {status:'STALE'};
@@ -99,13 +105,14 @@ export async function listReferralProposals(sql:Sql,actorId:string,shared:boolea
  if(!await referralAgentSchema(sql))return [];
  const u=await actor(sql,actorId),members=await roster(sql);
  const campaigns=await listReferralCampaigns(sql);
+ const simple=await simpleReferralState(sql);
  const rows=(await sql.query(`SELECT p.id,p.code,p.actor_id,p.audience,p.payload,p.status,p.expires_at,p.electorate,
   (SELECT count(*) FROM public.referral_agent_votes v WHERE v.proposal_id=p.id AND v.decision='APPROVE' AND v.acknowledged=true AND v.user_id=ANY($2::text[])) AS approved,
   (SELECT decision FROM public.referral_agent_votes v WHERE v.proposal_id=p.id AND v.user_id=$1) AS my_vote
   FROM public.referral_agent_proposals p WHERE p.expires_at>now() AND ${shared?"p.audience='SHARED'":"(p.audience='SHARED' OR p.actor_id=$1)"} ORDER BY p.created_at DESC LIMIT 30`,[actorId,members])).rows;
  return rows.filter(p=>p.audience!=='PRIVATE'||superadmin(u)&&p.actor_id===actorId).map(({actor_id,electorate,...p})=>{
-  const campaign=p.payload.kind==='CREATE'?null:campaigns.find(c=>c.id===p.payload.id);
-  return {...p,campaign,approved:Number(p.approved),required:Math.floor(members.length/2)+1,totalAdministrators:members.length,rosterChanged:JSON.stringify(electorate)!==JSON.stringify(members),versionChanged:p.payload.kind!=='CREATE'&&campaign?.version!==p.payload.version,canDirect:superadmin(u)};
+  const campaign=['CREATE','SIMPLE_STATUS'].includes(p.payload.kind)?null:campaigns.find(c=>c.id===p.payload.id);
+  return {...p,campaign,approved:Number(p.approved),required:Math.floor(members.length/2)+1,totalAdministrators:members.length,rosterChanged:JSON.stringify(electorate)!==JSON.stringify(members),versionChanged:p.payload.kind==='SIMPLE_STATUS'?simple.version!==p.payload.version:p.payload.kind!=='CREATE'&&campaign?.version!==p.payload.version,canDirect:superadmin(u)};
  });
 }
 export async function referralConsultationContext(sql:Sql,actorId:string){

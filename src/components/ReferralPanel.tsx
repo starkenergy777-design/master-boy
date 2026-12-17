@@ -3,9 +3,9 @@ import {api} from '../api.js';
 import type {Language,City,Profession} from '../types.js';
 import type {ReferralSummary} from '../../server/referral-types.js';
 import {REFERRAL_TERMS} from '../../server/referral-types.js';
-import {referralCopy,referralError,referralState} from './referralCopy.js';
+import {simpleReferralCopy,referralCopy,referralError,referralState} from './referralCopy.js';
 
-export const referralButton='min-h-11 w-full min-w-0 whitespace-normal break-words rounded-xl border-2 border-slate-500 bg-sky-100 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50';
+export const referralButton='min-h-11 w-full min-w-0 whitespace-normal break-words rounded-xl border-2 border-slate-500 bg-sky-100 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50 active:translate-y-px active:brightness-95';
 export const referralField='min-h-11 w-full min-w-0 rounded-xl border-2 border-slate-500 bg-white px-3 py-2 text-base text-slate-950';
 // App normalizes public URLs before a registration form mounts. Capture the
 // public invitation in this page's memory, without cookies or persistent storage.
@@ -19,7 +19,7 @@ type NamedScope={cityId:string;professionId:string;cityName:string;professionNam
 export function ReferralRegistrationField({lang,value,onChange}:{lang:Language;value:string;onChange:(value:string)=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
   const t=referralCopy[lang];const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const [preview,setPreview]=useState<{eligibleCategories:NamedScope[];deadline:string}|null>(null);
+  const [preview,setPreview]=useState<{eligibleCategories:NamedScope[];deadline:string;discountPercent?:number}|null>(null);
   const [active,setActive]=useState(false);
   useEffect(()=>{let live=true;api.request<{active:boolean}>('/public/referral-campaign').then(v=>{if(live)setActive(v.active);}).catch(()=>{});return()=>{live=false;};},[]);
   async function check(){setBusy(true);setError('');setPreview(null);try{setPreview(await api.request('/public/referrals/'+encodeURIComponent(value)+'?lang='+lang));}catch(e:any){setError(referralError(lang,e.code));}finally{setBusy(false);}}
@@ -31,7 +31,7 @@ export function ReferralRegistrationField({lang,value,onChange}:{lang:Language;v
       <h3 className="break-words text-base font-bold">{t.optional}</h3>
       <input aria-label={t.code} className={referralField} value={value} maxLength={8} autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={e=>{onChange(e.target.value.toUpperCase());setPreview(null);setError('');}}/>
       <button type="button" className={referralButton} disabled={busy||value.length!==8} onClick={()=>void check()}>{busy?'…':t.check}</button>
-      <p className="break-words">{t.newUser}</p>
+      <p className="break-words">{preview?.discountPercent===30?({ka:'კოდით თქვენი პირველი TOP 15 შეძენა მიმდინარე ტარიფზე 30%-ით იაფია. ადგილი მოქმედი წესებით ნაწილდება.',ru:'Первая покупка TOP 15 по коду на 30% дешевле текущего тарифа. Места распределяются по действующим правилам.',en:'Your first TOP 15 purchase with this code is 30% below the current tariff. Existing capacity rules apply.'}[lang]):preview?t.newUser:({ka:'კოდის მოქმედება და პირობები გადაამოწმეთ კოდის შემოწმების ღილაკით.',ru:'Проверьте действие и условия кода кнопкой проверки.',en:'Use the check button to verify the code and its terms.'}[lang])}</p>
       {preview&&<div role="status" className="space-y-1"><p>{t.valid}</p><ul className="list-inside list-disc break-words">{preview.eligibleCategories.map(s=><li key={s.cityId+s.professionId}>{s.cityName} · {s.professionName}{s.amountMinor!==undefined?` · ${(s.amountMinor/100).toFixed(2)} GEL`:''}</li>)}</ul><p>{t.deadline}: {new Date(preview.deadline).toLocaleString(lang==='ka'?'ka-GE':lang==='ru'?'ru-RU':'en-GB',{timeZone:'Asia/Tbilisi'})}</p></div>}
       {error&&<p role="alert" className="break-words text-red-800">{error}</p>}
       <button type="button" className={referralButton} onClick={()=>dialog.current?.close()}>{lang==='ka'?'დახურვა':lang==='ru'?'Закрыть':'Close'}</button>
@@ -52,10 +52,10 @@ export function ReferralPanel({lang,onUsed}:{lang:Language;onUsed:()=>void|Promi
   return <details className="mb-referral-panel min-w-0 rounded-2xl border-2 border-slate-400 bg-slate-50 p-3 text-slate-950" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer whitespace-normal break-words text-base font-bold">{t.title}</summary>
     <div className="mt-3 min-w-0 space-y-3 text-sm leading-relaxed">
-      <p>{t.terms}</p>
+      <p>{data.program==='SIMPLE_V1'?simpleReferralCopy[lang].terms:t.terms}</p>
       {data.code&&<><div className="flex min-w-0 flex-wrap items-center justify-between gap-2"><span>{t.code}: <strong className="break-all font-mono text-lg">{data.code}</strong></span><span>{referralState(lang,data.status)}</span></div><p>{t.progress}: <strong>{data.progress||0}/3</strong> · {t.pending}: {data.pending||0}</p>{data.canShare&&<button type="button" className={referralButton} onClick={()=>void copy()}>{t.copy}</button>}</>}
       {!!categories.length&&<div><p className="font-semibold">{t.eligible}</p><ul className="list-inside list-disc break-words">{categories.map(s=><li key={s.cityId+s.professionId}>{s.cityName} · {s.professionName}</li>)}</ul></div>}
-      {data.canJoin&&<><label className="flex min-w-0 items-start gap-2"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/><span>{t.accept}</span></label><button type="button" disabled={!accepted||busy} className={referralButton} onClick={()=>void act('/craftsmen/me/referrals/join',{accepted,termsVersion:REFERRAL_TERMS})}>{busy?'…':t.join}</button></>}
+      {data.canJoin&&<><label className="flex min-w-0 items-start gap-2"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/><span>{t.accept}</span></label><button type="button" disabled={!accepted||busy} className={referralButton} onClick={()=>void act('/craftsmen/me/referrals/join',{accepted,termsVersion:data!.termsVersion||REFERRAL_TERMS})}>{busy?'…':t.join}</button></>}
       {data.rewardExpiresAt&&<p>{t.expires}: {new Date(data.rewardExpiresAt).toLocaleDateString(lang==='ka'?'ka-GE':lang==='ru'?'ru-RU':'en-GB')}</p>}
       {data.status==='AVAILABLE'&&<button type="button" disabled={busy} className={referralButton} onClick={()=>void act('/craftsmen/me/referrals/'+data.rewardId+'/use',{})}>{busy?'…':t.use}</button>}
       {!!data.history?.length&&<div className="space-y-2">{data.history.map(g=><div key={g.rewardId} className="min-w-0 space-y-1 rounded-xl border border-slate-400 p-2"><p className="break-words">{t.code}: {g.code} · {referralState(lang,g.status)} · {g.progress}/3</p>{g.rewardExpiresAt&&<p>{t.expires}: {new Date(g.rewardExpiresAt).toLocaleDateString(lang)}</p>}{g.status==='AVAILABLE'&&<button type="button" className={referralButton} disabled={busy} onClick={()=>void act('/craftsmen/me/referrals/'+g.rewardId+'/use',{})}>{t.use}</button>}</div>)}</div>}

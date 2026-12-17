@@ -162,7 +162,9 @@ export interface Top15Price {
   updatedBy: string;
 }
 
+export type ReferralDiscount={bindingId:string;campaignId:string;baseAmountMinor:number;amountMinor:number;percent:30};
 export interface Top15Reservation {
+  referralDiscount?: ReferralDiscount | null;
   specialOffer?: Top15OfferSnapshot | null;
   id: string;
   craftsmanId: string;
@@ -235,6 +237,7 @@ export interface PaymentIntent {
 }
 
 export interface BogCheckout {
+  referralDiscount?: ReferralDiscount | null;
   specialOffer?: Top15OfferSnapshot | null;
   kind: 'REGISTRATION' | 'LISTING' | 'TOP15' | 'ADDITIONAL_PROFESSION';
   professionId?: string;

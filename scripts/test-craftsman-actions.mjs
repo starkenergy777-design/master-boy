@@ -70,7 +70,7 @@ async function action(label,path,{method='POST',body={},token=owner.token,status
   if(!baseline&&bounded){assert.equal(measurement.snapshots,0,`${label} must not rewrite unrelated business data`);assert.ok(measurement.queries<25,`${label} must use bounded SQL`);}
   return data;
 }
-const registration = suffix=>({phone:`+9955557${suffix}`,password:'Isolated-password-123',name:'Test registration',cityId:'city-tbilisi',professionId:'prof-plumber',paid:true,providerId:'prov-bog',checkoutProof:'a'.repeat(64),financialTermsAccepted:true,financialTermsVersion:FINANCIAL_TERMS_VERSION});
+const registration = suffix=>({phone:`+9955557${suffix}`,password:'Isolated-password-123',name:'Test registration',cityId:'city-tbilisi',professionId:'prof-plumber',paid:true,bankAccount:'GE29NB0000000101904917',providerId:'prov-bog',checkoutProof:'a'.repeat(64),financialTermsAccepted:true,financialTermsVersion:FINANCIAL_TERMS_VERSION});
 try {
   await action('wizard draft','/craftsmen/me/draft',{method:'PUT',body:{step:2,data:{name:'Draft'}}});
   await action('phone visibility','/craftsmen/me',{method:'PUT',body:{phoneVisible:false}});assert.equal(owner.c.phoneVisible,false);

@@ -66,6 +66,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
 
   // Form State
   const [formData, setFormData] = useState({
+    bankAccount:'',
     name: '',
     referralCode:initialReferralCode(),
     phone: '+9955',
@@ -164,7 +165,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
   const autoSaveDraft = async (newStep: number, updatedData: any) => {
     if (!api.getToken()) return;
     try {
-      const {password: _password, ...draftFields} = updatedData;
+      const {password: _password, bankAccount:_bankAccount, ...draftFields} = updatedData;
       await api.saveDraft(newStep, draftFields);
     } catch (err) {
       console.warn('Draft auto-save warning:', err);
@@ -207,6 +208,9 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
     }
     try {
       setLoading(true);
+      const currentPrice=await api.getCraftsmanRegistrationPrice();
+      if(currentPrice.amountMinor!==registrationPrice?.amountMinor){setRegistrationPrice(currentPrice);setFinancialTermsAccepted(false);setErrorMsg(lang==='ka'?'რეგისტრაციის ფასი შეიცვალა. გადაამოწმეთ მონაცემები.':lang==='ru'?'Цена регистрации изменилась. Проверьте данные.':'The registration price changed. Review your details.');return;}
+      if(!isFreeRegistration&&!/^GE\d{2}[A-Z0-9]{18}$/.test(formData.bankAccount.toUpperCase().replace(/\s/g,''))){setErrorMsg(lang==='ka'?'შეიყვანეთ თქვენი საბანკო ანგარიშის ნომერი (IBAN).':lang==='ru'?'Укажите ваш банковский счёт (IBAN).':'Enter your bank account number (IBAN).');return;}
       const providers = isFreeRegistration ? [] : await api.getPaymentProviders();
       const providerId = providers[0]?.id;
       if (!isFreeRegistration) {
@@ -488,29 +492,24 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
           <div className="mb-registration-subscription space-y-4">
             <ReferralRegistrationField lang={lang} value={formData.referralCode} onChange={referralCode=>setFormData(previous=>({...previous,referralCode}))}/>
             {priceError && <div className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-xs text-rose-300">{priceError}</div>}
-            <div className="mb-registration-notice flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-950/30 p-3 text-xs text-sky-200">
+            {isFreeRegistration && <div className="mb-registration-notice flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-950/30 p-3 text-xs text-sky-200">
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>{isFreeRegistration
-                ? (lang === 'ka'
+              <span>{lang === 'ka'
                   ? 'ტარიფი 0 ლარია: რეგისტრაცია უფასოა და საბანკო გადახდა არ შესრულდება.'
                   : lang === 'ru'
                     ? 'Тариф составляет 0 GEL: регистрация бесплатна, банковская операция не выполняется.'
-                    : 'The price is 0 GEL: registration is free and no bank payment will be made.')
-                : lang === 'ka'
-                  ? 'რეგისტრაციისას SMS კოდი არ მოითხოვება. ანგარიში შეიქმნება გამოწერის გადახდის დადასტურების შემდეგ.'
-                  : lang === 'ru'
-                    ? 'Для регистрации SMS-код не требуется. Аккаунт будет создан после подтверждения оплаты подписки.'
-                    : 'No SMS code is required to register. Your account is created after subscription payment is confirmed.'}</span>
-            </div>
+                    : 'The price is 0 GEL: registration is free and no bank payment will be made.'}</span>
+            </div>}
             <div className="mb-registration-summary bg-gradient-to-br from-amber-500/20 via-slate-900 to-slate-900 border border-amber-500/40 rounded-3xl p-5 shadow-lg space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                  {lang === 'ka' ? 'ხელოსნის 6-თვიანი გამოწერა' : lang === 'ru' ? 'Размещение мастера на 6 месяцев' : '6-Month Craftsman Listing'}
+                  {isFreeRegistration?(lang === 'ka' ? 'ხელოსნის 6-თვიანი გამოწერა' : lang === 'ru' ? 'Размещение мастера на 6 месяцев' : '6-Month Craftsman Listing'):(lang==='ka'?'განთავსება — 180 დღე':lang==='ru'?'Размещение — 180 дней':'Listing — 180 days')}
                 </span>
                 <span className="text-lg font-black text-white font-mono">
                   {registrationPriceLabel}
                 </span>
               </div>
+              {isFreeRegistration&&<>
               <p className="text-xs text-slate-300 leading-relaxed">
                 {lang === 'ka'
                   ? 'გამოწერა მოიცავს 180 დღიან ხილვადობას "სხვა ხელოსნების" სიაში თქვენი ქალაქისა და პროფესიის მიხედვით.'
@@ -528,6 +527,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
                       : 'Guaranteed 180 days server timer. Can be renewed anytime.'}
                 </span>
               </div>
+              </>}
             </div>
 
             {!isFreeRegistration && registrationPrice && paymentProviders.length === 0 && (
@@ -535,6 +535,11 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
                 {lang === 'ka' ? 'გადახდის მეთოდი ჯერ არ არის ხელმისაწვდომი.' : lang === 'ru' ? 'Способ оплаты пока недоступен.' : 'No payment method is available yet.'}
               </p>
             )}
+            {!isFreeRegistration && <label className="block min-w-0 space-y-1 rounded-xl border-2 border-slate-500 bg-slate-50 p-3 text-sm text-slate-950">
+              <span>{lang==='ka'?'საბანკო ანგარიშის ნომერი (IBAN)':lang==='ru'?'Банковский счёт (IBAN)':'Bank account number (IBAN)'}</span>
+              <input name="bankAccount" required autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={32} value={formData.bankAccount} onChange={e=>setFormData(old=>({...old,bankAccount:e.target.value.toUpperCase().replace(/\s/g,'')}))} className="min-h-11 w-full min-w-0 rounded-xl border-2 border-slate-500 bg-white p-3 text-base text-slate-950"/>
+              <span className="block break-words text-xs">{lang==='ka'?'საქართველოში არსებული ნებისმიერი ბანკის თქვენი IBAN.':lang==='ru'?'Ваш IBAN любого банка Грузии.':'Your IBAN from any bank in Georgia.'}</span>
+            </label>}
             {!isFreeRegistration && <div className="rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs text-slate-300 space-y-2">
               <button type="button" onClick={onOpenFinancialTerms} className="text-amber-400 underline text-left">{lang === 'ka' ? 'გადახდისა და დაბრუნების სრული წესები' : lang === 'ru' ? 'Полные правила оплаты и возврата' : 'Full payment and refund terms'}</button>
               <label className="flex items-center gap-2 text-slate-200">
@@ -562,7 +567,8 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
             <button
               type="button"
               onClick={handleSubmit}
-            disabled={(sms.enabled&&!sms.proof) || loading || priceLoading || !registrationPrice || (!isFreeRegistration && (!paymentAvailable || !financialTermsAccepted))}
+            aria-busy={loading}
+            disabled={(!isFreeRegistration&&!/^GE\d{2}[A-Z0-9]{18}$/.test(formData.bankAccount)) || (sms.enabled&&!sms.proof) || loading || priceLoading || !registrationPrice || (!isFreeRegistration && (!paymentAvailable || !financialTermsAccepted))}
               className="w-full bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 text-slate-950 font-bold py-3.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 text-sm transition-all active:scale-[0.98] disabled:opacity-50"
             >
               {loading ? (

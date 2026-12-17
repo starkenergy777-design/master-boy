@@ -41,7 +41,7 @@ export function validateReferralCampaign(value:any):ReferralCampaignInput{
   return {startsAt:stamp(start),endsAt:stamp(end),budgetMinor:value.budgetMinor,groupLimit:value.groupLimit,costBps:value.costBps,fixedCostMinor:value.fixedCostMinor,bonusCostMinor:value.bonusCostMinor,riskBps:value.riskBps,costsConfirmed:value.costsConfirmed,manualReview:value.manualReview,scopes};
 }
 function campaign(r:any):ReferralCampaign{
-  return {id:r.id,status:r.status,version:r.version,startsAt:stamp(r.starts_at),endsAt:stamp(r.ends_at),budgetMinor:r.budget_minor,committedMinor:r.committed_minor,groupLimit:r.group_limit,costBps:r.cost_bps,fixedCostMinor:r.fixed_cost_minor,bonusCostMinor:r.bonus_cost_minor,riskBps:r.risk_bps,costsConfirmed:r.costs_confirmed,manualReview:r.manual_review,scopes:r.scopes,termsVersion:r.terms_version,groups:Number(r.groups||0),rewards:Number(r.rewards||0),used:Number(r.used||0),contributionMinor:Number(r.contribution||0),refundedMinor:Number(r.refunded||0)};
+  return {program:r.program,discountBps:r.discount_bps,id:r.id,status:r.status,version:r.version,startsAt:stamp(r.starts_at),endsAt:stamp(r.ends_at),budgetMinor:r.budget_minor,committedMinor:r.committed_minor,groupLimit:r.group_limit,costBps:r.cost_bps,fixedCostMinor:r.fixed_cost_minor,bonusCostMinor:r.bonus_cost_minor,riskBps:r.risk_bps,costsConfirmed:r.costs_confirmed,manualReview:r.manual_review,scopes:r.scopes,termsVersion:r.terms_version,groups:Number(r.groups||0),rewards:Number(r.rewards||0),used:Number(r.used||0),contributionMinor:Number(r.contribution||0),refundedMinor:Number(r.refunded||0)};
 }
 async function audit(sql:Sql,actor:string,action:string,id:string,metadata:unknown={}){
   await sql.query(`INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,metadata,created_at) VALUES($1,'USER',$2,$3,'REFERRAL',$4,$5::jsonb,now())`,[randomUUID(),actor,action,id,JSON.stringify(metadata)]);
@@ -89,28 +89,40 @@ export async function referralCampaignStatus(sql:Sql,actor:string,id:string,vers
   await sql.query('UPDATE public.referral_campaigns SET status=$2,version=version+1 WHERE id=$1',[id,status]);
   await audit(sql,actor,'REFERRAL_CAMPAIGN_STATUS',id,{status});
 }
-async function eligibleInviter(sql:Sql,craftsmanId:string){
-  return (await sql.query(`SELECT c.*,u.status AS user_status FROM public.craftsmen c JOIN public.users u ON u.id=c.user_id
+async function eligibleInviter(sql:Sql,craftsmanId:string,membershipId?:string){
+  return (await sql.query(`SELECT c.*,u.status AS user_status,l.expires_at AS listing_expires_at,
+    (SELECT max(m.expires_at) FROM public.top15_memberships m WHERE m.craftsman_id=c.id AND m.city_id=c.city_id AND m.profession_id=c.profession_id AND m.status='ACTIVE' AND ($2::text IS NULL OR m.id=$2)) AS top15_expires_at
+    FROM public.craftsmen c JOIN public.users u ON u.id=c.user_id
     JOIN public.craftsman_listings l ON l.craftsman_id=c.id AND l.status='ACTIVE' AND l.expires_at>now()
-    WHERE c.id=$1 AND c.status='ACTIVE' AND u.status='ACTIVE' AND EXISTS(SELECT 1 FROM public.top15_memberships m WHERE m.craftsman_id=c.id AND m.city_id=c.city_id AND m.profession_id=c.profession_id AND m.status='ACTIVE' AND m.expires_at>now())`,[craftsmanId])).rows[0];
+    WHERE c.id=$1 AND c.status='ACTIVE' AND u.status='ACTIVE' AND EXISTS(SELECT 1 FROM public.top15_memberships m WHERE m.craftsman_id=c.id AND m.city_id=c.city_id AND m.profession_id=c.profession_id AND m.status='ACTIVE' AND m.expires_at>now() AND ($2::text IS NULL OR m.id=$2))`,[craftsmanId,membershipId||null])).rows[0];
 }
+const invitationOpen=(g:any)=>g.snapshot.program==='SIMPLE_V1'?g.invitation_active&&['RESERVED','AVAILABLE','USED'].includes(g.status):g.status==='RESERVED';
 const codeAlphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function randomCode(){return Array.from(randomBytes(8),byte=>codeAlphabet[byte%codeAlphabet.length]).join('');}
-export async function joinReferralCampaign(sql:Sql,userId:string,craftsmanId:string){
+export async function joinReferralCampaign(sql:Sql,userId:string,craftsmanId:string,acceptedTerms?:string,selectedMembershipId?:string){
   if(!referralIdentityReady())return fail('REFERRAL_IDENTITY_UNAVAILABLE',503);
   const row=(await sql.query("SELECT * FROM public.referral_campaigns WHERE status='ACTIVE' AND starts_at<=now() AND ends_at>now() FOR UPDATE")).rows[0];
   if(!row)return fail('REFERRAL_NOT_ACTIVE');
-  const found=(await sql.query('SELECT id FROM public.referral_groups WHERE campaign_id=$1 AND user_id=$2',[row.id,userId])).rows[0];
-  if(found)return found.id;
+  if(acceptedTerms&&acceptedTerms!==row.terms_version)return fail('REFERRAL_TERMS_REQUIRED',422);
+  const found=(await sql.query('SELECT * FROM public.referral_groups WHERE campaign_id=$1 AND user_id=$2',[row.id,userId])).rows[0];
+  if(found){
+    if(row.program==='SIMPLE_V1'){
+      if(selectedMembershipId)await sql.query('UPDATE public.referral_groups SET invitation_active=true,invitation_membership_id=$2 WHERE id=$1',[found.id,selectedMembershipId]);
+      else if(!invitationOpen(found)||!await eligibleInviter(sql,craftsmanId,found.invitation_membership_id))return fail('REFERRAL_TOP15_REQUIRED');
+    }
+    return found.id;
+  }
+  if(row.program==='SIMPLE_V1'&&!selectedMembershipId)return fail('REFERRAL_TOP15_REQUIRED');
   const owner=await eligibleInviter(sql,craftsmanId);
   if(!owner||owner.user_id!==userId)return fail('REFERRAL_TOP15_REQUIRED');
   const c=campaign(row),prices=await categoryPrices(sql,c.scopes);
   const own=prices.find(p=>p.city_id===owner.city_id&&p.profession_id===owner.profession_id);
   if(!own)return fail('REFERRAL_CATEGORY_INVALID');
-  const reserve=rewardReserve(own.amount_minor,c),minimum=Math.ceil(2*reserve/3);
-  const eligible=prices.filter(p=>contribution(p.amount_minor,c)>=minimum).map(p=>({cityId:p.city_id,professionId:p.profession_id}));
+  const reserve=rewardReserve(own.amount_minor,c),minimum=c.program==='SIMPLE_V1'?1:Math.ceil(2*reserve/3);
+  const simple=c.program==='SIMPLE_V1';
+  const eligible=prices.filter(p=>simple||contribution(p.amount_minor,c)>=minimum).map(p=>({cityId:p.city_id,professionId:p.profession_id}));
   if(!eligible.length)return fail('REFERRAL_MARGIN_TOO_LOW');
-  const count=Number((await sql.query('SELECT count(*) AS total FROM public.referral_groups WHERE campaign_id=$1',[c.id])).rows[0].total);
+  const count=Number((await sql.query('SELECT count(*) AS total FROM public.referral_groups WHERE campaign_id=$1'+(simple?' AND invitation_active':''),[c.id])).rows[0].total);
   if(count>=c.groupLimit||c.committedMinor+reserve+await referralFundingGap(sql,c.id)>c.budgetMinor)return fail('REFERRAL_BUDGET_FULL');
   await sql.query('UPDATE public.referral_campaigns SET committed_minor=committed_minor+$2 WHERE id=$1',[c.id,reserve]);
   const id=randomUUID();let code='';
@@ -118,18 +130,53 @@ export async function joinReferralCampaign(sql:Sql,userId:string,craftsmanId:str
   if(!code)return fail('REFERRAL_CODE_UNAVAILABLE',503);
   await sql.query(`INSERT INTO public.referral_groups(id,campaign_id,user_id,craftsman_id,code,city_id,profession_id,base_minor,reserve_minor,minimum_net_minor,eligible_categories,snapshot)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb)`,[id,c.id,userId,craftsmanId,code,owner.city_id,owner.profession_id,own.amount_minor,reserve,minimum,JSON.stringify(eligible),JSON.stringify(c)]);
+  if(simple)await sql.query('UPDATE public.referral_groups SET invitation_active=true,invitation_membership_id=$2 WHERE id=$1',[id,selectedMembershipId]);
   await audit(sql,userId,'REFERRAL_JOINED',id,{reserveMinor:reserve});return id;
+}
+// Runs within the existing fenced transaction and minute reconciliation worker.
+// Historical groups/bindings are retained; only the right to create NEW invitations rotates.
+export async function maintainSimpleReferralInviters(sql:Sql){
+  if(!(await sql.query("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='referral_groups' AND column_name='invitation_active'")).rows.length)return;
+  await sql.query("SELECT pg_advisory_xact_lock(hashtext('masterboy.referrals.control'))");
+  const c=(await sql.query("SELECT * FROM public.referral_campaigns WHERE program='SIMPLE_V1' AND status='ACTIVE' AND starts_at<=now() AND ends_at>now() FOR UPDATE")).rows[0];
+  if(!c)return;
+  const released=(await sql.query(`UPDATE public.referral_groups g SET invitation_active=false WHERE g.campaign_id=$1 AND g.invitation_active AND (
+    g.status NOT IN ('RESERVED','AVAILABLE','USED') OR NOT EXISTS(
+      SELECT 1 FROM public.craftsmen p JOIN public.users u ON u.id=p.user_id AND u.status='ACTIVE'
+      JOIN public.craftsman_listings l ON l.craftsman_id=p.id AND l.status='ACTIVE' AND l.expires_at>now()
+      JOIN public.top15_memberships m ON m.id=g.invitation_membership_id AND m.craftsman_id=p.id AND m.city_id=g.city_id AND m.profession_id=g.profession_id AND m.status='ACTIVE' AND m.expires_at>now()
+      WHERE p.id=g.craftsman_id AND p.status='ACTIVE' AND p.city_id=g.city_id AND p.profession_id=g.profession_id)) RETURNING g.id`,[c.id])).rows;
+  for(const g of released)await audit(sql,c.created_by,'REFERRAL_INVITATION_RELEASED',g.id,{reason:'MEMBERSHIP_EXPIRED_OR_INELIGIBLE'});
+  const total=Number((await sql.query('SELECT count(*) AS n FROM public.referral_groups WHERE campaign_id=$1 AND invitation_active',[c.id])).rows[0].n);
+  if(total>=10)return;
+  const candidates=(await sql.query(`SELECT p.id,p.user_id,g.id AS group_id,
+    (SELECT m.id FROM public.top15_memberships m WHERE m.craftsman_id=p.id AND m.city_id=p.city_id AND m.profession_id=p.profession_id AND m.status='ACTIVE' AND m.expires_at>now() ORDER BY m.expires_at DESC,m.id LIMIT 1) AS membership_id
+    FROM public.craftsmen p JOIN public.users u ON u.id=p.user_id AND u.status='ACTIVE'
+    JOIN public.craftsman_listings l ON l.craftsman_id=p.id AND l.status='ACTIVE' AND l.expires_at>now()
+    JOIN public.top15_prices price ON price.city_id=p.city_id AND price.profession_id=p.profession_id AND price.currency='GEL' AND price.amount_minor>0
+    LEFT JOIN public.referral_groups g ON g.campaign_id=$1 AND g.craftsman_id=p.id
+    WHERE p.status='ACTIVE' AND (g.id IS NULL OR NOT g.invitation_active AND g.status IN ('RESERVED','AVAILABLE','USED') AND g.city_id=p.city_id AND g.profession_id=p.profession_id)
+    AND $2::jsonb @> jsonb_build_array(jsonb_build_object('cityId',p.city_id,'professionId',p.profession_id))
+    AND EXISTS(SELECT 1 FROM public.top15_memberships m WHERE m.craftsman_id=p.id AND m.city_id=p.city_id AND m.profession_id=p.profession_id AND m.status='ACTIVE' AND m.expires_at>now())
+    ORDER BY (g.id IS NOT NULL),random() LIMIT $3`,[c.id,JSON.stringify(c.scopes),10-total])).rows;
+  for(const p of candidates){
+    const id=await joinReferralCampaign(sql,p.user_id,p.id,undefined,p.membership_id);
+    await audit(sql,c.created_by,'REFERRAL_INVITATION_ASSIGNED',id,{automatic:true,membershipId:p.membership_id});
+  }
 }
 export async function previewReferral(sql:Sql,rawCode:unknown){
   const code=referralCode(rawCode);if(!code)return fail('REFERRAL_CODE_INVALID',422);
   if(!await referralSchema(sql))return fail('REFERRAL_NOT_ACTIVE');
   const g=(await sql.query(`SELECT g.*,c.ends_at FROM public.referral_groups g JOIN public.referral_campaigns c ON c.id=g.campaign_id
-    WHERE g.code=$1 AND g.status='RESERVED' AND c.status='ACTIVE' AND c.starts_at<=now() AND c.ends_at>now()`,[code])).rows[0];
-  if(!g||!await eligibleInviter(sql,g.craftsman_id))return fail('REFERRAL_CODE_UNAVAILABLE');
+    WHERE g.code=$1 AND c.status='ACTIVE' AND c.starts_at<=now() AND c.ends_at>now()`,[code])).rows[0];
+  if(!g||!invitationOpen(g))return fail('REFERRAL_CODE_UNAVAILABLE');
+  const owner=await eligibleInviter(sql,g.craftsman_id,g.snapshot.program==='SIMPLE_V1'?g.invitation_membership_id:undefined);
+  if(!owner)return fail('REFERRAL_CODE_UNAVAILABLE');
   const prices=await categoryPrices(sql,g.eligible_categories);
-  const eligible=prices.filter(p=>contribution(p.amount_minor,g.snapshot)>=g.minimum_net_minor).map(p=>({cityId:p.city_id,professionId:p.profession_id}));
+  const eligible=prices.filter(p=>g.snapshot.program==='SIMPLE_V1'||contribution(p.amount_minor,g.snapshot)>=g.minimum_net_minor).map(p=>({cityId:p.city_id,professionId:p.profession_id}));
   if(!eligible.length)return fail('REFERRAL_MARGIN_TOO_LOW');
-  return {termsVersion:REFERRAL_TERMS,deadline:stamp(g.ends_at),eligibleCategories:eligible,minimumNetMinor:g.minimum_net_minor};
+  const deadline=g.snapshot.program==='SIMPLE_V1'?Math.min(new Date(g.ends_at).getTime(),new Date(owner.top15_expires_at).getTime(),new Date(owner.listing_expires_at).getTime()):g.ends_at;
+  return {termsVersion:g.snapshot.termsVersion||REFERRAL_TERMS,deadline:stamp(deadline),eligibleCategories:eligible,minimumNetMinor:g.minimum_net_minor,discountPercent:g.snapshot.program==='SIMPLE_V1'?30:0};
 }
 // Called inside both existing registration transactions, never from client claims.
 export async function bindRegistrationReferral(sql:Sql,user:User,c:Craftsman,referral:ReferralRegistration|undefined,pending=false,paymentId?:string){
@@ -140,11 +187,11 @@ export async function bindRegistrationReferral(sql:Sql,user:User,c:Craftsman,ref
   if(previous){if(!pending)await sql.query("UPDATE public.referral_bindings SET status='REGISTERED' WHERE id=$1 AND status='PENDING'",[previous.id]);return;}
   const g=(await sql.query(`SELECT g.*,p.status AS campaign_status,p.starts_at,p.ends_at FROM public.referral_groups g JOIN public.referral_campaigns p ON p.id=g.campaign_id WHERE g.code=$1 FOR UPDATE OF g`,[code])).rows[0];
   const accepted=Date.parse(c.createdAt);
-  if(!g||g.status!=='RESERVED'||g.campaign_status!=='ACTIVE'||accepted<new Date(g.starts_at).getTime()||accepted>=new Date(g.ends_at).getTime()||!await eligibleInviter(sql,g.craftsman_id))return fail('REFERRAL_CODE_UNAVAILABLE');
+  if(!g||!invitationOpen(g)||g.campaign_status!=='ACTIVE'||accepted<new Date(g.starts_at).getTime()||accepted>=new Date(g.ends_at).getTime()||!await eligibleInviter(sql,g.craftsman_id,g.snapshot.program==='SIMPLE_V1'?g.invitation_membership_id:undefined))return fail('REFERRAL_CODE_UNAVAILABLE');
   if(g.user_id===user.id||identity(user.phone)===identity((await sql.query('SELECT phone FROM public.users WHERE id=$1',[g.user_id])).rows[0]?.phone||''))return fail('REFERRAL_SELF_INVITE',422);
   if(!g.eligible_categories.some((s:ReferralScope)=>s.cityId===c.cityId&&s.professionId===c.professionId))return fail('REFERRAL_CATEGORY_INVALID',422);
   const price=(await categoryPrices(sql,[{cityId:c.cityId,professionId:c.professionId}]))[0];
-  if(!price||contribution(price.amount_minor,g.snapshot)<g.minimum_net_minor)return fail('REFERRAL_CATEGORY_INVALID',422);
+  if(!price||g.snapshot.program!=='SIMPLE_V1'&&contribution(price.amount_minor,g.snapshot)<g.minimum_net_minor)return fail('REFERRAL_CATEGORY_INVALID',422);
   const tag=identity(user.phone);
   const duplicate=(await sql.query('SELECT * FROM public.referral_bindings WHERE identity_tag=$1 OR user_id=$2 FOR UPDATE',[tag,user.id])).rows[0];
   if(duplicate){
@@ -163,15 +210,16 @@ export async function bindRegistrationReferral(sql:Sql,user:User,c:Craftsman,ref
 export async function ownReferralSummary(sql:Sql,userId:string,craftsmanId:string):Promise<ReferralSummary>{
   if(!await referralSchema(sql))return {available:false,canJoin:false};
   const groups=(await sql.query("SELECT g.*,c.ends_at,c.status AS campaign_status FROM public.referral_groups g JOIN public.referral_campaigns c ON c.id=g.campaign_id WHERE g.user_id=$1 AND g.status<>'EXPIRED' ORDER BY g.created_at DESC,g.id",[userId])).rows;
-  const active=(await sql.query("SELECT id,scopes FROM public.referral_campaigns WHERE status='ACTIVE' AND starts_at<=now() AND ends_at>now() LIMIT 1")).rows[0];
+  const active=(await sql.query("SELECT * FROM public.referral_campaigns WHERE status='ACTIVE' AND starts_at<=now() AND ends_at>now() LIMIT 1")).rows[0];
   const owner=await eligibleInviter(sql,craftsmanId);
-  const canJoin=!!active&&!!owner&&active.scopes.some((s:ReferralScope)=>s.cityId===owner.city_id&&s.professionId===owner.profession_id)&&!groups.some(g=>g.campaign_id===active.id);
-  if(!groups.length)return {available:canJoin,canJoin,campaignId:active?.id};
+  const canJoin=active?.program!=='SIMPLE_V1'&&!!active&&!!owner&&active.scopes.some((s:ReferralScope)=>s.cityId===owner.city_id&&s.professionId===owner.profession_id)&&!groups.some(g=>g.campaign_id===active.id);
+  if(!groups.length)return {available:canJoin,canJoin,campaignId:active?.id,termsVersion:active?.terms_version,program:active?.program};
   const g=groups.find(g=>g.campaign_id===active?.id)||groups.find(g=>g.status==='AVAILABLE')||groups[0];
   const counts=(await sql.query(`SELECT b.group_id,count(*) FILTER(WHERE v.status IN ('ELIGIBLE','SPENT')) AS progress,count(*) FILTER(WHERE v.status IN ('PENDING','REVIEW')) AS pending
     FROM public.referral_conversions v JOIN public.referral_bindings b ON b.id=v.binding_id JOIN public.referral_groups g ON g.id=b.group_id WHERE g.user_id=$1 GROUP BY b.group_id`,[userId])).rows;
   const summary=(r:any)=>{const n=counts.find(n=>n.group_id===r.id);return {rewardId:r.id,code:r.code,status:r.status,progress:Math.min(3,Number(n?.progress||0)),pending:Number(n?.pending||0),rewardExpiresAt:r.reward_expires_at?stamp(r.reward_expires_at):null};};
-  return {available:true,canJoin,...summary(g),canShare:!!owner&&g.campaign_id===active?.id&&g.status==='RESERVED',history:groups.filter(r=>r.id!==g.id).map(summary),minimumNetMinor:g.minimum_net_minor,eligibleCategories:g.eligible_categories,deadline:stamp(g.ends_at),termsVersion:REFERRAL_TERMS};
+  const canShare=!!owner&&g.campaign_id===active?.id&&invitationOpen(g)&&!!await eligibleInviter(sql,craftsmanId,g.snapshot.program==='SIMPLE_V1'?g.invitation_membership_id:undefined);
+  return {available:true,canJoin,program:g.snapshot.program,...summary(g),canShare,history:groups.filter(r=>r.id!==g.id).map(summary),minimumNetMinor:g.minimum_net_minor,eligibleCategories:g.eligible_categories,deadline:stamp(g.ends_at),termsVersion:canJoin?active?.terms_version:g.snapshot.termsVersion||REFERRAL_TERMS};
 }
 
 export async function incomingReferral(sql:Sql,craftsmanId:string,quote:{amountMinor:number;currency:string;specialOffer?:unknown}|null,cityId:string,professionId:string){
@@ -185,8 +233,8 @@ export async function incomingReferral(sql:Sql,craftsmanId:string,quote:{amountM
 export async function processReferralEvents(sql:Sql){
   if(!await referralSchema(sql))return;
   await sql.query("UPDATE public.referral_campaigns SET status='PAUSED',version=version+1 WHERE status='ACTIVE' AND ends_at<=now()");
-  const funding=(await sql.query("SELECT id,budget_minor,committed_minor FROM public.referral_campaigns WHERE status='ACTIVE' FOR UPDATE")).rows;
-  for(const c of funding)if(c.committed_minor+await referralFundingGap(sql,c.id)>c.budget_minor){
+  const funding=(await sql.query("SELECT * FROM public.referral_campaigns WHERE status='ACTIVE' FOR UPDATE")).rows;
+  for(const c of funding)if(c.program!=='SIMPLE_V1'&&c.committed_minor+await referralFundingGap(sql,c.id)>c.budget_minor){
     // Preserve promised terms; pause new enrollment when tariff changes exceed provision.
     await sql.query("UPDATE public.referral_campaigns SET status='PAUSED',version=version+1 WHERE id=$1",[c.id]);
   }
@@ -205,7 +253,9 @@ export async function processReferralEvents(sql:Sql){
           AND m.city_id=$2 AND m.profession_id=$3 ORDER BY m.starts_at,x.created_at,x.id LIMIT 1`,[p.craftsman_id,p.registered_city,p.registered_profession])).rows[0];
       const checkout=p.provider_checkout;
       const age=new Date(p.service_ends_at).getTime()-new Date(p.service_starts_at).getTime();
-      const qualifies=first?.id===p.id&&p.status==='SUCCEEDED'&&p.product_type==='TOP15'&&p.currency==='GEL'&&p.amount_minor>0&&p.provider==='prov-bog'&&!!p.provider_transaction_id&&checkout?.environment==='live'&&checkout.kind==='TOP15'&&!checkout.needsReview&&!checkout.specialOffer&&!p.special_offer&&age===30*DAY&&new Date(p.activated_at).getTime()>=new Date(p.accepted_at).getTime()&&new Date(p.activated_at).getTime()<new Date(p.deadline).getTime()&&p.city_id===p.registered_city&&p.profession_id===p.registered_profession;
+      const discount=checkout?.referralDiscount;
+      const discountValid=p.snapshot.program!=='SIMPLE_V1'||discount?.bindingId===p.binding_id&&discount.campaignId===p.snapshot.id&&discount.percent===30&&discount.amountMinor===p.amount_minor&&discount.amountMinor===Math.max(1,Math.ceil(discount.baseAmountMinor*70/100));
+      const qualifies=discountValid&&first?.id===p.id&&p.status==='SUCCEEDED'&&p.product_type==='TOP15'&&p.currency==='GEL'&&p.amount_minor>0&&p.provider==='prov-bog'&&!!p.provider_transaction_id&&checkout?.environment==='live'&&checkout.kind==='TOP15'&&!checkout.needsReview&&!checkout.specialOffer&&!p.special_offer&&age===30*DAY&&new Date(p.activated_at).getTime()>=new Date(p.accepted_at).getTime()&&new Date(p.activated_at).getTime()<new Date(p.deadline).getTime()&&p.city_id===p.registered_city&&p.profession_id===p.registered_profession;
       if(qualifies){
         await sql.query(`INSERT INTO public.referral_conversions(id,binding_id,payment_id,membership_id,activated_at,mature_at,status) VALUES($1,$2,$3,$4,$5,$6,'PENDING') ON CONFLICT DO NOTHING`,[randomUUID(),p.binding_id,p.id,p.membership_id,p.activated_at,new Date(new Date(p.activated_at).getTime()+7*DAY).toISOString()]);reason='CAPTURED';
       }
@@ -227,7 +277,7 @@ export async function processReferralEvents(sql:Sql){
       await sql.query('UPDATE public.referral_conversions SET net_minor=$2,refunded_minor=$3,updated_at=now() WHERE id=$1',[v.id,net,refunded]);continue;
     }
     let status='ELIGIBLE',reason:string|null=null;
-    if(!p||p.status!=='SUCCEEDED'||p.provider_checkout?.needsReview||!account||['BLOCKED','DELETED','PURGED'].includes(account.status)||account.user_status!=='ACTIVE'||net<v.minimum_net_minor){status='INVALID';reason='PAYMENT_OR_MARGIN';}
+    if(!p||p.status!=='SUCCEEDED'||p.provider_checkout?.needsReview||!account||['BLOCKED','DELETED','PURGED'].includes(account.status)||account.user_status!=='ACTIVE'||(v.snapshot.program==='SIMPLE_V1'?refunded>0:net<v.minimum_net_minor)){status='INVALID';reason='PAYMENT_OR_MARGIN';}
     else if(Number(cases.pending)>0){status='REVIEW';reason='DISPUTE';}
     else if(!v.phone_verified&&!v.identity_reviewed_by){status='REVIEW';reason='IDENTITY';}
     else if(new Date(v.mature_at).getTime()>Date.now()){status='PENDING';reason='HOLD';}
@@ -238,7 +288,7 @@ export async function processReferralEvents(sql:Sql){
     const owner=(await sql.query('SELECT c.status,u.status AS user_status FROM public.craftsmen c JOIN public.users u ON u.id=c.user_id WHERE c.id=$1',[g.craftsman_id])).rows[0];
     if(!owner||owner.user_status!=='ACTIVE'||['BLOCKED','PURGED','DELETED'].includes(owner.status))continue;
     const three=(await sql.query(`SELECT v.id,v.net_minor FROM public.referral_conversions v JOIN public.referral_bindings b ON b.id=v.binding_id WHERE b.group_id=$1 AND v.status='ELIGIBLE' ORDER BY v.activated_at,v.id LIMIT 3 FOR UPDATE OF v`,[g.id])).rows;
-    if(three.length!==3||three.reduce((sum:number,v:any)=>sum+v.net_minor,0)<2*g.reserve_minor)continue;
+    if(three.length!==3||g.snapshot.program!=='SIMPLE_V1'&&three.reduce((sum:number,v:any)=>sum+v.net_minor,0)<2*g.reserve_minor)continue;
     for(const v of three)await sql.query("UPDATE public.referral_conversions SET status='SPENT',updated_at=now() WHERE id=$1",[v.id]);
     const current=(await sql.query("SELECT id FROM public.top15_memberships WHERE craftsman_id=$1 AND city_id=$2 AND profession_id=$3 AND status='ACTIVE' AND expires_at>now() ORDER BY expires_at DESC LIMIT 1",[g.craftsman_id,g.city_id,g.profession_id])).rows[0];
     await sql.query("UPDATE public.referral_groups SET status='AVAILABLE',earned_at=now(),earned_membership_id=$2,reward_expires_at=now()+interval '180 days' WHERE id=$1",[g.id,current?.id||null]);
@@ -285,6 +335,18 @@ export async function referralIdentityReviews(sql:Sql){
   return (await sql.query(`SELECT b.id,c.name,u.phone,v.payment_id,v.activated_at,v.net_minor,v.reason FROM public.referral_bindings b
     JOIN public.referral_conversions v ON v.binding_id=b.id JOIN public.craftsmen c ON c.id=b.craftsman_id JOIN public.users u ON u.id=b.user_id
     WHERE v.status='REVIEW' AND v.reason='IDENTITY' ORDER BY v.activated_at,b.id LIMIT 100`)).rows;
+}
+export async function autoUseSimpleReferralRewards(sql:Sql){
+  if(!await referralSchema(sql))return [];
+  const ready=(await sql.query("SELECT id,user_id,craftsman_id FROM public.referral_groups WHERE status='AVAILABLE' AND snapshot->>'program'='SIMPLE_V1' AND reward_expires_at>now() ORDER BY id LIMIT 10")).rows;
+  const updates:Array<{membershipId:string;expiresAt:string}>=[];
+  for(const g of ready){
+    // A listing renewal or dispute review can be required; preserve the earned reward.
+    await sql.query('SAVEPOINT referral_auto_reward');
+    try{updates.push(await useReferralReward(sql,g.user_id,g.craftsman_id,g.id));await sql.query('RELEASE SAVEPOINT referral_auto_reward');}
+    catch(e){await sql.query('ROLLBACK TO SAVEPOINT referral_auto_reward');if(!(e instanceof ReferralError))throw e;}
+  }
+  return updates;
 }
 export async function approveReferralIdentity(sql:Sql,actor:string,id:string,note:unknown){
   if(typeof note!=='string'||note.trim().length<10||note.length>300)return fail('REFERRAL_REVIEW_NOTE_REQUIRED',422);

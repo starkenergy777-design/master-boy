@@ -127,7 +127,7 @@ try{
   const positive=await prepare();assert.equal(positive.price.amountMinor,3000);assert.equal(positive.token,null);
   for(const state of ['rejected','completed']){
     const checkoutProof=(state==='completed'?'b':'c').repeat(64);
-    const order=await request('/auth/craftsman/register',{...fields(),paid:true,providerId:'prov-bog',checkoutProof,financialTermsAccepted:true},{expected:202});
+    const order=await request('/auth/craftsman/register',{...fields(),paid:true,bankAccount:'GE29NB0000000101904917',providerId:'prov-bog',checkoutProof,financialTermsAccepted:true},{expected:202});
     assert.equal(order.status,'PENDING');assert.equal((await pool.query('SELECT count(*)::int AS n FROM top15_memberships')).rows[0].n,0);
     const intent=db.paymentIntents.get(order.paymentIntentId);states.set(intent.bankPaymentId,state);
     const settled=await request('/payments/bog/'+intent.id+'/status',{checkoutProof});assert.equal(settled.status,state==='completed'?'SUCCEEDED':'FAILED');
@@ -135,10 +135,10 @@ try{
     assert.equal((await pool.query('SELECT used_count FROM top15_offers WHERE id=$1',[offerId])).rows[0].used_count,0);
   }
   pass('paid ordinary registration with free offer/capacity: pending, rejected and successful sandbox settlement never activate automatic TOP 15 or consume quota');
-  const nicknameOrderData={...fields(),name:'master558payment',paid:true,providerId:'prov-bog',checkoutProof:'d'.repeat(64),financialTermsAccepted:true};
+  const nicknameOrderData={...fields(),name:'master558payment',paid:true,bankAccount:'GE29NB0000000101904917',providerId:'prov-bog',checkoutProof:'d'.repeat(64),financialTermsAccepted:true};
   const nicknameOrder=await request('/auth/craftsman/register',nicknameOrderData,{expected:202});
   const retryOrder=await request('/auth/craftsman/register',nicknameOrderData,{expected:202});assert.equal(retryOrder.paymentIntentId,nicknameOrder.paymentIntentId);
-  const orderCount=orders.size;const taken=await request('/auth/craftsman/register',{...nicknameOrderData,...fields(),name:'MASTER558PAYMENT',paid:true,providerId:'prov-bog',checkoutProof:'e'.repeat(64),financialTermsAccepted:true},{expected:409});assert.equal(taken.code,'NICKNAME_TAKEN');assert.equal(orders.size,orderCount,'A nickname conflict cannot create a bank order');
+  const orderCount=orders.size;const taken=await request('/auth/craftsman/register',{...nicknameOrderData,...fields(),name:'MASTER558PAYMENT',paid:true,bankAccount:'GE29NB0000000101904917',providerId:'prov-bog',checkoutProof:'e'.repeat(64),financialTermsAccepted:true},{expected:409});assert.equal(taken.code,'NICKNAME_TAKEN');assert.equal(orders.size,orderCount,'A nickname conflict cannot create a bank order');
   const nicknameIntent=db.paymentIntents.get(nicknameOrder.paymentIntentId);states.set(nicknameIntent.bankPaymentId,'completed');assert.equal((await request('/payments/bog/'+nicknameIntent.id+'/status',{checkoutProof:nicknameOrderData.checkoutProof})).status,'SUCCEEDED');
   await price(0);const nicknameTickets=[await prepare(),await prepare()],nicknameData=[{...fields(),name:'master559race',top15TermsAccepted:false},{...fields(),name:'MASTER559RACE',top15TermsAccepted:false}];
   const competing=await Promise.all(nicknameData.map(async(data,i)=>{const response=await fetch(base+'/auth/craftsman/register',{method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':'127.5.1.'+(i+1),'X-Master-Boy-Registration':nicknameTickets[i].token},body:JSON.stringify(data)});return {status:response.status,body:await response.json()};}));

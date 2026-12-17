@@ -118,6 +118,7 @@ export async function openBogCheckout(input: {
   registration?: BogCheckout['registration']; proofHash?: string; requestKey?: string;
   professionId?: string;
 }) {
+  if(input.kind==='REGISTRATION'&&!/^GE\d{2}[A-Z0-9]{18}$/.test((input.registration?.craftsman.bankAccount||'').toUpperCase().replace(/\s/g,'')))throw new BogCheckoutError(422,'BANK_ACCOUNT_REQUIRED');
   const phone = input.registration?.user.phone;
   const owner = input.craftsman?.id || phone;
   if (!owner || !Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0 || input.currency !== 'GEL') {
@@ -149,7 +150,7 @@ export async function openBogCheckout(input: {
         providerId: 'prov-bog', amountMinor: input.amountMinor, currency: input.currency, idempotencyKey: scopedKey || `bog:${id}`,
         status: 'PENDING', createdAt: now, financialTermsVersion: FINANCIAL_TERMS_VERSION,
         financialTermsAcceptedAt: now, productType: input.kind === 'TOP15' ? 'TOP15' : 'LISTING',
-        providerCheckout: { kind: input.kind, environment: connection.environment, phone, proofHash: input.proofHash, registration: input.registration, specialOffer: input.reservation?.specialOffer, professionId: input.professionId },
+        providerCheckout: { kind: input.kind, environment: connection.environment, phone, proofHash: input.proofHash, registration: input.registration, specialOffer: input.reservation?.specialOffer, referralDiscount:input.reservation?.referralDiscount, professionId: input.professionId },
       };
       const reservation = input.reservation ? { ...input.reservation, expiresAt: Date.now() + CHECKOUT_HOLD_MS } : undefined;
       await persist(existing, { reservation });
