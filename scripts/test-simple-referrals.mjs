@@ -86,6 +86,14 @@ try{
  const joins=await Promise.allSettled(inviterIds.map(p=>transaction(sql=>ref.joinReferralCampaign(sql,p.user.id,p.c.id))));assert.equal(joins.filter(x=>x.status==='fulfilled').length,10);
  const group=(await pool.query('SELECT * FROM referral_groups WHERE user_id=$1',[owner.user.id])).rows[0];
  assert.equal((await simple.simpleReferralState(pool)).participants,10);
+ await pool.query("UPDATE top15_memberships SET expires_at=now()-interval '1 second' WHERE craftsman_id=$1",[owner.c.id]);
+ assert.equal((await transaction(sql=>ref.ownReferralSummary(sql,owner.user.id,owner.c.id))).canShare,false);
+ await assert.rejects(transaction(sql=>ref.previewReferral(sql,group.code)),e=>e.code==='REFERRAL_CODE_UNAVAILABLE');
+ const late=await person('expired-invitation');late.c.createdAt=iso(Date.now());
+ await assert.rejects(transaction(sql=>ref.bindRegistrationReferral(sql,late.user,late.c,{code:group.code,phoneVerified:true})),e=>e.code==='REFERRAL_CODE_UNAVAILABLE');
+ await pool.query('UPDATE top15_memberships SET expires_at=$2 WHERE craftsman_id=$1',[owner.c.id,original]);
+ await transaction(sql=>ref.previewReferral(sql,group.code));
+ pass('new invitations stop when the inviter TOP15 timer expires, including copied links and server-side registration attribution');
  pass('superadmin-only toggle, free-offer mutual exclusion, existing timers preserved, TOP15-only enrollment and hard cap 10 under concurrent joins');
  const invited=[];for(let n=0;n<3;n++){
   const p=await bindFixture(group.code,'simple-invite-'+n);invited.push(p);

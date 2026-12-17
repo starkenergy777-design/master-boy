@@ -5,7 +5,9 @@ ordinary TOP 15 tariffs separately for each city/profession. No campaign price,
 budget, fee, date or category inputs are required.
 
 - Only active primary TOP 15 members can join as inviters: at most 10 per campaign.
-  Pausing and re-enabling does not recycle the quota.
+  Pausing and re-enabling does not recycle the quota. New invitations and code
+  registrations are rejected once the inviter TOP 15 timer expires, including
+  previously copied links. Accepted referral rights remain protected.
 - A newly referred craftsman's first eligible primary TOP 15 purchase pays 70%
   of its CURRENT ordinary tariff, rounded up to a tetri. At 10 GEL it is 7 GEL.
   The server derives the discount from immutable registration attribution;
