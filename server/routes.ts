@@ -40,6 +40,7 @@ import {consultReferralAgent,mountReferralAgentRoutes} from './referral-agent-ch
 import {simpleReferralDiscount,sameReferralDiscount} from './simple-referrals.js';
 import {markStaffRead, notifyStaffChat, parseStaffPushEndpoint, parseStaffPushSubscription, registerStaffPush, staffPushKey, staffUnread} from './staff-push.js';
 import { StaffCabinetPresence } from './staff-chat-presence.js';
+import { recordCraftsmanVisit, readCraftsmanVisits } from './craftsman-presence.js';
 import { SitePresence } from './site-presence.js';
 import { BankApiError, verifyBogCallback, verifyBogCredentials } from './bank-gateway.js';
 import { BogCheckoutError, checkoutResponse, findPendingBogOrder, hasPendingBogRegistration, isBogCheckoutAvailable, openBogCheckout, reconcileBogPayment, registrationProofHash } from './bog-checkout-flow.js';
@@ -3697,6 +3698,42 @@ apiRouter.post('/public/site-presence', (req, res) => {
 });
 apiRouter.get('/admin/site-presence', requireSuperAdmin, (_req, res) => {
   res.set('Cache-Control', 'no-store').json(sitePresence.count());
+});
+
+// Craftsman presence is separate from public visitor counts and staff chat.
+const craftsmanSitePresence = new StaffCabinetPresence();
+apiRouter.post('/craftsmen/me/site-presence', (_req,res,next)=>{
+  res.locals.runtimeSnapshotHandled=true;
+  next();
+}, requireCraftsman, async (req:AuthRequest,res)=>{
+  const user=req.user!;
+  const c=getMyCraftsman(user.id);
+  if(!c||c.status==='BLOCKED'||c.status==='PURGED'||user.status!=='ACTIVE'||user.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN'))return res.status(403).json({code:'FORBIDDEN'});
+  const {viewId,visible}=req.body||{};
+  if(typeof viewId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(viewId)||typeof visible!=='boolean')return res.status(400).json({code:'INVALID_CABINET_PRESENCE'});
+  if(!rateLimit(`craftsman-presence:${user.id}`,120,60_000))return res.status(429).json({code:'PRESENCE_RATE_LIMIT'});
+  craftsmanSitePresence.update(req.sessionToken!,viewId,visible);
+  if(visible){
+    try{await recordCraftsmanVisit(storage.extensionDatabase(),c.id,user.id);}
+    catch{return res.status(503).json({code:'CRAFTSMAN_PRESENCE_UNAVAILABLE'});}
+  }
+  return res.json({ok:true});
+});
+
+apiRouter.get('/admin/craftsmen/presence', requireAdmin, async(req:AuthRequest,res)=>{
+  const raw=req.query.ids;
+  if(typeof raw!=='string'||raw.length>3250)return res.status(400).json({code:'INVALID_PRESENCE_IDS'});
+  const ids=[...new Set(raw.split(','))];
+  if(!ids.length||ids.length>50||ids.some(id=>! /^[A-Za-z0-9_-]{1,64}$/.test(id)))return res.status(400).json({code:'INVALID_PRESENCE_IDS'});
+  if(!rateLimit(`craftsman-presence-read:${req.user!.id}`,240,60_000))return res.status(429).json({code:'PRESENCE_RATE_LIMIT'});
+  try {
+    const rows=await readCraftsmanVisits(storage.extensionDatabase(),ids);
+    const online=craftsmanSitePresence.onlineUsers(db.sessions,SESSION_TTL_MS);
+    return res.json(rows.map(row=>{
+      const c=db.craftsmen.get(row.id),u=c&&db.users.get(c.userId);
+      return {...row,online:!!(c&&u&&c.status!=='BLOCKED'&&c.status!=='DELETED'&&c.status!=='PURGED'&&u.status==='ACTIVE'&&u.roles.includes('CRAFTSMAN')&&!u.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN')&&!linkedCraftsmanBlocked(u)&&online.has(u.id))};
+    }));
+  } catch {return res.status(503).json({code:'CRAFTSMAN_PRESENCE_UNAVAILABLE'});}
 });
 
 // GET /admin/audit-log

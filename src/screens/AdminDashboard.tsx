@@ -1,3 +1,5 @@
+import { useCraftsmanPresenceCards } from '../craftsmanSitePresence.js';
+import { CraftsmanPresenceIndicator } from '../components/CraftsmanPresenceIndicator.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import {CraftsmanBlockModeOptions} from '../components/CraftsmanBlockModeOptions.js';
@@ -138,6 +140,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [craftsmen, setCraftsmen] = useState<any[]>([]);
   const [prices, setPrices] = useState<any[]>([]);
   const [top15Members, setTop15Members] = useState<AdminTop15Member[]>([]);
+  const presenceIds=[...new Set<string>(activeTab==='craftsmen'?craftsmen.map(c=>c.id):activeTab==='top15'?top15Members.map(m=>m.craftsmanId):[])].sort().join(',');
+  const craftsmanPresence=useCraftsmanPresenceCards(presenceIds,currentUser.id,refreshVersion);
   const [reports, setReports] = useState<AiReport[]>([]);
   const [loading, setLoading] = useState(false);
   const [reportGenerating, setReportGenerating] = useState(false);
@@ -785,6 +789,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {lang === 'ka' ? 'აქტიური' : lang === 'ru' ? 'Активно' : 'Active'}
                       </span>
                     </div>
+                    <CraftsmanPresenceIndicator lang={lang} presence={craftsmanPresence[member.craftsmanId]} />
                     <p className="mt-1.5 text-sm text-slate-300">
                       {member.cityName[lang]} · {member.professionName[lang]}
                     </p>
@@ -939,6 +944,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           {c.status}
                         </span>
                       </div>
+                      <CraftsmanPresenceIndicator lang={lang} presence={craftsmanPresence[c.id]} />
                       <p className="text-[11px] text-slate-400 font-mono mt-0.5">
                         {!isSuperAdmin && <>{c.phone} • </>}{c.cityId?.replace('city-', '').toUpperCase()}
                       </p>

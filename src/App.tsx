@@ -23,6 +23,7 @@ import { termsFor } from './financialTerms.js';
 import { City, Language, User, CraftsmanPublic } from './types.js';
 import { api } from './api.js';
 import { useSitePresence } from './sitePresence.js';
+import { useCraftsmanSitePresence } from './craftsmanSitePresence.js';
 import { MobileBack, usePhoneBackEnabled } from './mobileBack.js';
 import { PageRefresh } from './pageRefresh.js';
 import { usePullToRefresh } from './pullToRefresh.js';
@@ -85,6 +86,7 @@ export default function App() {
   });
   const [lang, setLang] = useState<Language>(api.getLanguage());
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  useCraftsmanSitePresence(currentUser?.roles.includes('CRAFTSMAN')&&!currentUser.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN')?currentUser.id:undefined);
   const [top15Focus, setTop15Focus] = useState(false);
   const [top15ProfessionId,setTop15ProfessionId]=useState<string|undefined>();
   const [currentTab, setCurrentTab] = useState<NavTab>('search');
