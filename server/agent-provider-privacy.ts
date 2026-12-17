@@ -10,6 +10,15 @@ const fields = new Set([
   'registrationdrafts','pendingregistration','supportmessages','content','reason','reviewreason','photos','description',
 ]);
 
+// Exact internal UUIDs in known identifier fields can coincidentally match
+// the broad international IBAN pattern. Never exempt arbitrary free text,
+// private fields or values which match a known provider secret.
+const technicalUuidFields = new Set([
+  'id','userid','owneruserid','restaurantid','craftsmanid','cityid','professionid',
+  'lastpaymentid','actorid','targetid',
+]);
+const technicalUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export function providerText(text:string,secrets:readonly string[]=[]):string {
   return redactAgentText(text,secrets)
     .replace(/(?<![\p{L}\d])(?:\+?995[ .()-]*)?5(?:[ .()-]*\d){8}(?!\d)/gu,'[private phone]')
@@ -20,12 +29,15 @@ export function providerText(text:string,secrets:readonly string[]=[]):string {
 }
 
 export function providerInput(input:string,secrets:readonly string[]=[]):string {
-  const scrub=(value:unknown):unknown=>{
-    if(typeof value==='string')return providerText(value,secrets);
-    if(Array.isArray(value))return value.map(scrub);
+  const scrub=(value:unknown,key=''):unknown=>{
+    if(typeof value==='string'){
+      if(technicalUuidFields.has(key)&&technicalUuid.test(value)&&redactAgentText(value,secrets)===value)return value;
+      return providerText(value,secrets);
+    }
+    if(Array.isArray(value))return value.map(item=>scrub(item));
     if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value)
       .filter(([key])=>!fields.has(key.toLowerCase().replace(/[^a-z0-9]/g,'')))
-      .map(([key,item])=>[key,scrub(item)]));
+      .map(([key,item])=>[key,scrub(item,key.toLowerCase().replace(/[^a-z0-9]/g,''))]));
     return value;
   };
   let parsed:unknown;

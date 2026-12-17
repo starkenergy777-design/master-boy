@@ -38,7 +38,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
   const professionDisplayNumber = getProfessionDisplayNumber(professions, professionId);
 
   // Flow State
-  const [availability, setAvailability] = useState<{ freeSlots: number; amountMinor: number; currency: string; specialOffer?:Top15OfferSnapshot|null } | null>(null);
+  const [availability, setAvailability] = useState<{ freeSlots: number; amountMinor: number; currency: string; specialOffer?:Top15OfferSnapshot|null; alreadyActive?:boolean } | null>(null);
   const [reservation, setReservation] = useState<{ reservationId: string; ttlSeconds: number; amountMinor: number; currency: string; specialOffer?:Top15OfferSnapshot|null } | null>(null);
   const [freeMembership,setFreeMembership]=useState<{startsAt:string;expiresAt:string}|null>(null);
   const [countdown, setCountdown] = useState<number>(0);
@@ -148,7 +148,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
 
   // Reserve Slot (§4.2 step 3 & 4)
   const handleReserve = async () => {
-    if (loading || !availability) return;
+    if (loading || !availability || availability.alreadyActive || availability.freeSlots<=0) return;
     if (needsBankAccount && !bankAccount.trim()) { setErrorMsg(bankAccountMessage); return; }
     setErrorMsg('');
     try {
@@ -187,7 +187,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
 
   // Pay Slot with Idempotency Key (§4.2 step 5)
   const handlePay = async () => {
-    if (!reservation || loading) return;
+    if (!reservation || loading || availability?.alreadyActive) return;
     setErrorMsg('');
     try {
       setLoading(true);
@@ -355,7 +355,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
                   </span>
                 </div>
 
-                {availability.freeSlots > 0 && needsBankAccount && (
+                {!availability.alreadyActive && availability.freeSlots > 0 && needsBankAccount && (
                   <label className="block space-y-1.5">
                     <span className="block text-xs font-semibold text-slate-200">{bankAccountMessage}</span>
                     <input
@@ -369,7 +369,9 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
                     />
                   </label>
                 )}
-                {availability.freeSlots > 0 ? (
+                {availability.alreadyActive ? (
+                  <p role="status" className="rounded-xl bg-emerald-950/60 p-3 text-emerald-300 text-xs">{lang==='ka'?'ამ ქალაქსა და პროფესიაში უკვე აქტიური TOP 15 გაქვთ.':lang==='ru'?'В этом городе и профессии у вас уже есть активный TOP 15.':'You already have active TOP 15 in this city and profession.'}</p>
+                ) : availability.freeSlots > 0 ? (
                   <button
                     onClick={handleReserve}
                     disabled={loading}
@@ -420,10 +422,11 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
               {reservation.specialOffer&&<p>{offerText.offerTerms} {period(reservation.specialOffer)}</p>}
               <button type="button" onClick={onOpenFinancialTerms} className="text-amber-400 underline text-left">{lang === 'ka' ? 'Top 15-ის გადახდისა და დაბრუნების წესები' : lang === 'ru' ? 'Правила оплаты и возврата Top 15' : 'Top 15 payment and refund terms'}</button>
             </div>
+            {availability?.alreadyActive && <p role="status" className="rounded-xl bg-emerald-950/60 p-3 text-emerald-300 text-xs">{lang==='ka'?'ამ ქალაქსა და პროფესიაში უკვე აქტიური TOP 15 გაქვთ.':lang==='ru'?'В этом городе и профессии у вас уже есть активный TOP 15.':'You already have active TOP 15 in this city and profession.'}</p>}
             <button
               onClick={handlePay}
               aria-busy={loading}
-              disabled={loading || countdown <= 0 || (availability?.freeSlots ?? 0) <= 0}
+              disabled={loading || countdown <= 0 || availability?.alreadyActive || (availability?.freeSlots ?? 0) <= 0}
               className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-400 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-emerald-950/40 text-xs transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
               <ShieldCheck className="w-4 h-4" />

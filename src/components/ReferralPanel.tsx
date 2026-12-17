@@ -16,21 +16,43 @@ export function initialReferralCode(){
   return /^[a-z2-9]{8}$/i.test(code)?code.toUpperCase():'';
 }
 type NamedScope={cityId:string;professionId:string;cityName:string;professionName:string;amountMinor?:number};
+type ReferralPreview={eligibleCategories:NamedScope[];deadline:string;discountPercent?:number};
+type ReferralLookup={code:string;lang:Language;busy:boolean;preview?:ReferralPreview;error?:string};
 export function ReferralRegistrationField({lang,value,onChange}:{lang:Language;value:string;onChange:(value:string)=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
-  const t=referralCopy[lang];const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const [preview,setPreview]=useState<{eligibleCategories:NamedScope[];deadline:string;discountPercent?:number}|null>(null);
+  const t=referralCopy[lang];
+  const [lookup,setLookup]=useState<ReferralLookup|null>(null);
+  const latestRequest=useRef<symbol|null>(null);
+  const validCode=/^[A-Z2-9]{8}$/.test(value);
+  const current=validCode&&lookup?.code===value&&lookup.lang===lang?lookup:null;
+  const busy=current?.busy??false,preview=current?.preview,error=current?.error;
   const [active,setActive]=useState(false);
   useEffect(()=>{let live=true;api.request<{active:boolean}>('/public/referral-campaign').then(v=>{if(live)setActive(v.active);}).catch(()=>{});return()=>{live=false;};},[]);
-  async function check(){setBusy(true);setError('');setPreview(null);try{setPreview(await api.request('/public/referrals/'+encodeURIComponent(value)+'?lang='+lang));}catch(e:any){setError(referralError(lang,e.code));}finally{setBusy(false);}}
+  useEffect(()=>{
+    latestRequest.current=null;
+    setLookup(null);
+    return()=>{latestRequest.current=null;};
+  },[value,lang]);
+  async function check(){
+    if(!validCode||busy)return;
+    const request=Symbol();
+    latestRequest.current=request;
+    setLookup({code:value,lang,busy:true});
+    try{
+      const result=await api.request<ReferralPreview>('/public/referrals/'+encodeURIComponent(value)+'?lang='+lang);
+      if(latestRequest.current===request)setLookup({code:value,lang,busy:false,preview:result});
+    }catch(e:any){
+      if(latestRequest.current===request)setLookup({code:value,lang,busy:false,error:referralError(lang,e.code)});
+    }
+  }
   if(!active&&!value)return null;
   return <div className="mb-referral-registration min-w-0 text-sm">
     <button type="button" className={referralButton} aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>{t.optional}{value?' · '+value:''}</button>
     <dialog ref={dialog} aria-label={t.optional} className="mb-referral-code-dialog fixed inset-0 m-auto max-h-[calc(100dvh-32px)] w-[min(480px,calc(100vw-24px))] min-w-0 overflow-y-auto rounded-2xl border-2 border-slate-500 bg-slate-50 p-4 text-slate-950 shadow-2xl">
     <div className="min-w-0 space-y-3">
       <h3 className="break-words text-base font-bold">{t.optional}</h3>
-      <input aria-label={t.code} className={referralField} value={value} maxLength={8} autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={e=>{onChange(e.target.value.toUpperCase());setPreview(null);setError('');}}/>
-      <button type="button" className={referralButton} disabled={busy||value.length!==8} onClick={()=>void check()}>{busy?'…':t.check}</button>
+      <input aria-label={t.code} className={referralField} value={value} maxLength={8} autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={e=>{latestRequest.current=null;setLookup(null);onChange(e.target.value.toUpperCase());}}/>
+      <button type="button" className={referralButton} disabled={busy||!validCode} onClick={()=>void check()}>{busy?'…':t.check}</button>
       <p className="break-words">{preview?.discountPercent===30?({ka:'კოდით თქვენი პირველი TOP 15 შეძენა მიმდინარე ტარიფზე 30%-ით იაფია. ადგილი მოქმედი წესებით ნაწილდება.',ru:'Первая покупка TOP 15 по коду на 30% дешевле текущего тарифа. Места распределяются по действующим правилам.',en:'Your first TOP 15 purchase with this code is 30% below the current tariff. Existing capacity rules apply.'}[lang]):preview?t.newUser:({ka:'კოდის მოქმედება და პირობები გადაამოწმეთ კოდის შემოწმების ღილაკით.',ru:'Проверьте действие и условия кода кнопкой проверки.',en:'Use the check button to verify the code and its terms.'}[lang])}</p>
       {preview&&<div role="status" className="space-y-1"><p>{t.valid}</p><ul className="list-inside list-disc break-words">{preview.eligibleCategories.map(s=><li key={s.cityId+s.professionId}>{s.cityName} · {s.professionName}{s.amountMinor!==undefined?` · ${(s.amountMinor/100).toFixed(2)} GEL`:''}</li>)}</ul><p>{t.deadline}: {new Date(preview.deadline).toLocaleString(lang==='ka'?'ka-GE':lang==='ru'?'ru-RU':'en-GB',{timeZone:'Asia/Tbilisi'})}</p></div>}
       {error&&<p role="alert" className="break-words text-red-800">{error}</p>}

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { ADDITIONAL_PROFESSION_PRICE_MINOR, ADDITIONAL_PROFESSION_DAYS, DAY_MS } from './additional-professions.js';
-import { BogProcessedAmountMismatch, createBankCheckout, getBankPaymentState, type BankCredentials, type BogEnvironment } from './bank-gateway.js';
+import { BogProcessedAmountMismatch, createBankCheckout, getBankPaymentState, readBogReceipt, type BankCredentials, type BogEnvironment } from './bank-gateway.js';
 import { db } from './db.js';
 import { FINANCIAL_TERMS_VERSION } from './financial.js';
 import { storage } from './storage.js';
@@ -166,7 +166,31 @@ export async function reconcileBogPayment(id: string, callbackBankId?: string) {
     const checkout = intent?.providerCheckout;
     if (!intent || !checkout) throw new BogCheckoutError(404, 'NOT_FOUND');
     if (callbackBankId && intent.bankPaymentId && callbackBankId !== intent.bankPaymentId) throw new BogCheckoutError(404, 'NOT_FOUND');
-    if (intent.status !== 'PENDING') return checkoutResponse(intent);
+    if (intent.status !== 'PENDING') {
+      // A signed callback can arrive long after settlement. Re-read the bank
+      // receipt; never re-run service activation or trust the callback amount.
+      if (intent.status === 'SUCCEEDED' && callbackBankId && intent.bankPaymentId === callbackBankId && intent.providerId === 'prov-bog' && intent.currency === 'GEL') {
+        const connection = config(checkout.environment, false);
+        if (!connection) throw new BogCheckoutError(503, 'PAYMENT_PROVIDER_NOT_READY');
+        const receipt = await readBogReceipt(connection.credentials, checkout.environment,
+          callbackBankId, intent.id, intent.amountMinor);
+        if (receipt.status === 'refunded' || receipt.status === 'refunded_partially') {
+          const refunded = receipt.refundedMinor;
+          const transferred = receipt.settledMinor;
+          // As in the restaurant ledger, BOG may report either gross transfer
+          // or remaining transfer. Require a completely consistent receipt.
+          if (refunded === null || transferred === null || refunded <= 0 || refunded > intent.amountMinor ||
+              (transferred !== intent.amountMinor && transferred + refunded !== intent.amountMinor) ||
+              (receipt.status === 'refunded' && refunded !== intent.amountMinor) ||
+              (receipt.status === 'refunded_partially' && refunded >= intent.amountMinor)) {
+            throw new Error('BOG refund amount does not match the local order.');
+          }
+          const verified = await storage.saveBogVerifiedRefund(intent, refunded);
+          db.paymentIntents.set(intent.id, { ...intent, providerCheckout: verified });
+        }
+      }
+      return checkoutResponse(intent);
+    }
     const bankId = intent.bankPaymentId || callbackBankId;
     if (!bankId) {
       if (Date.now() - Date.parse(intent.createdAt) < UNLINKED_ORDER_TIMEOUT_MS) return startStoredBogOrder(intent);

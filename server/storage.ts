@@ -205,6 +205,45 @@ export class StorageService {
     return result.rows;
   }
 
+  // Store independent receipt evidence without reopening a settled order.
+  async saveBogVerifiedRefund(intent: PaymentIntent, refundedMinor: number): Promise<NonNullable<PaymentIntent['providerCheckout']>> {
+    if (!intent.providerCheckout || intent.status !== 'SUCCEEDED' || intent.providerId !== 'prov-bog' ||
+        intent.currency !== 'GEL' || !intent.bankPaymentId || !Number.isSafeInteger(refundedMinor) ||
+        refundedMinor <= 0 || refundedMinor > intent.amountMinor) throw new Error('Invalid verified refund.');
+    const next = this.saveQueue.then(async () => {
+      const client = await this.db().connect();
+      try {
+        await client.query('BEGIN');
+        const row = (await client.query(`SELECT status, provider, amount_minor, currency, provider_transaction_id, provider_checkout, craftsman_id
+          FROM public.payment_intents WHERE id=$1 FOR UPDATE`, [intent.id])).rows[0];
+        if (!row || row.status !== 'SUCCEEDED' || row.provider !== 'prov-bog' || row.currency !== 'GEL' ||
+            Number(row.amount_minor) !== intent.amountMinor || row.provider_transaction_id !== intent.bankPaymentId ||
+            row.provider_checkout?.environment !== intent.providerCheckout!.environment) throw new Error('Bank order changed.');
+        const checkout = row.provider_checkout as NonNullable<PaymentIntent['providerCheckout']>;
+        if ((checkout.verifiedRefundMinor ?? 0) < refundedMinor) {
+          checkout.verifiedRefundMinor = refundedMinor;
+          await client.query('UPDATE public.payment_intents SET provider_checkout=$2::jsonb,updated_at=now() WHERE id=$1',
+            [intent.id, JSON.stringify(checkout)]);
+          if (row.craftsman_id) {
+            // This is evidence of an already completed bank refund, NOT an
+            // instruction or approval to send another refund.
+            const caseId = 'bank-refund-' + (await import('node:crypto')).createHash('sha256').update(intent.id+':'+refundedMinor).digest('hex').slice(0,48);
+            await client.query(`INSERT INTO public.financial_cases(id,craftsman_id,payment_intent_id,reason,description,requested_refund_minor)
+              VALUES($1,$2,$3,'OTHER',$4,0) ON CONFLICT(id) DO NOTHING`, [caseId,row.craftsman_id,intent.id,
+              'BOG receipt confirms a cumulative refund of '+refundedMinor+' tetri. Already refunded by the bank; do not issue a duplicate refund. Review financial evidence.']);
+          }
+        }
+        await client.query('COMMIT');
+        return checkout;
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally { client.release(); }
+    });
+    this.saveQueue = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
   async getFinancialCase(id: string): Promise<any | null> {
     const result = await this.db().query('SELECT * FROM public.financial_cases WHERE id=$1', [id]);
     return result.rows[0] || null;
