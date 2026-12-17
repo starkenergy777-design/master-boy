@@ -530,8 +530,8 @@ class ApiClient {
     return this.request<{rules: import('../server/agent-rules.js').AgentRoleRules}>(`/admin/agent/rules/${role}`, {method:'PUT',body:JSON.stringify({rules})});
   }
 
-  sendAdministratorAssistantMessage(message: string) {
-    return this.request<{message:string;role:'ADMIN'}>('/admin/assistant/chat', {method:'POST',body:JSON.stringify({message})});
+  sendAdministratorAssistantMessage(message: string,history?:Array<{role:string;content:string}>) {
+    return this.request<{message:string;role:'ADMIN'}>('/admin/assistant/chat', {method:'POST',body:JSON.stringify({message,history})});
   }
 
   updateSuperAdminAgent(settings: { enabled?: boolean; rules?: string }) {

@@ -7,6 +7,8 @@ import type {JarvisInvocation, JarvisConversation} from './staff-chat.js';
 import {adminAccessDenied, adminDiscussionInstructions, adminDiscussionRecords, filterAdminDiscussion, parseAdminDiscussionReply, requestsRestrictedStaffAccess} from './staff-jarvis-admin.js';
 import type {Language, User} from './types.js';
 import {hideStaffFixtureContact, includeStaffCraftsman, readStaffCraftsmanFacts, staffCraftsmanFactIntent, staffCraftsmanView} from './staff-craftsmen.js';
+import {consultReferralAgent} from './referral-agent-chat.js';
+import {referralAgentIntent} from './referral-agent-knowledge.js';
 
 export const invokesJarvis = (text:string) => /(?:^|[^\p{L}\p{N}_])(?:ჯარვის|jarvis|ჯარვი|ჯარ|jar)(?=$|[^\p{L}\p{N}_])/iu.test(text);
 const sharedAudience:User={id:'jarvis-shared-audience',phone:'',roles:['ADMIN'],status:'ACTIVE',createdAt:'1970-01-01T00:00:00.000Z'};
@@ -58,6 +60,7 @@ export function createStaffJarvis(dependencies:{
   publish:(invocation:JarvisInvocation,body:string)=>Promise<unknown>;
   guidance?:(lang:Language)=>Promise<unknown>;
   readCraftsmanFacts?:(question:string,lang:Language)=>Promise<string|null>;
+  referral?:(invocation:JarvisInvocation,conversation:JarvisConversation,lang:Language)=>Promise<string|null>;
   enabled:()=>Promise<boolean>;
   rules:()=>Promise<string>;
   generate:(input:string,instructions:string)=>Promise<string>;
@@ -72,10 +75,15 @@ export function createStaffJarvis(dependencies:{
       const conversation=await dependencies.read(invocation);
       if(!conversation||!invokesJarvis(conversation.question))return;
       if([...active.values()].filter(role=>role===invocation.actorRole).length>2||!dependencies.allowed(invocation.actorId)){await dependencies.publish(invocation,busy[lang]);return;}
-      if(invocation.actorRole==='ADMIN'&&requestsRestrictedStaffAccess(conversation.question)){
+      if(invocation.actorRole==='ADMIN'&&requestsRestrictedStaffAccess(conversation.question)&&!referralAgentIntent(conversation.question)){
         await dependencies.publish(invocation,adminAccessDenied[lang]);return;
       }
       if(!await dependencies.enabled()){await dependencies.publish(invocation,failure[lang]);return;}
+      const referralReply=await dependencies.referral?.(invocation,conversation,lang);
+      if(referralReply!=null){await dependencies.publish(invocation,filterSharedReply(referralReply).slice(0,2000));return;}
+      if(invocation.actorRole==='ADMIN'&&requestsRestrictedStaffAccess(conversation.question)){
+        await dependencies.publish(invocation,adminAccessDenied[lang]);return;
+      }
       // Facts about staff-visible craftsman records must not be composed by the model.
       // Authorization/denial has already used the verified, persisted role above.
       if(dependencies.readCraftsmanFacts && staffCraftsmanFactIntent(conversation.question)){
@@ -122,6 +130,11 @@ function allowInvocation(actorId:string):boolean {
   limit.count++;invocationLimits.set(actorId,limit);return true;
 }
 export const staffJarvis=createStaffJarvis({
+  referral:async(invocation,conversation,lang)=>{
+    if(!referralAgentIntent(conversation.question))return null;
+    const discussion=invocation.actorRole==='SUPER_ADMIN'?await jarvisHistory(conversation,(input,instructions)=>generateAIText(input,instructions,true,{reliableChat:true}),lang):undefined;
+    return consultReferralAgent(invocation.actorId,conversation.question,lang,true,[],discussion);
+  },
   guidance:registrationGuidance,
   readCraftsmanFacts:(question,lang)=>readStaffCraftsmanFacts(storage.extensionDatabase(),question,lang),
   read:invocation=>storage.readJarvisConversation(invocation),
