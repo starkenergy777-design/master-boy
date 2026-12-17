@@ -115,7 +115,7 @@ export function RestaurantOwnerCabinet({cities,lang,onBack,onLogout}:{
   return <section className="w-full min-w-0 space-y-4 p-3 text-base text-slate-100" aria-labelledby="restaurant-owner-heading">
     <div className="flex flex-wrap justify-between gap-2">
       <button type="button" className={buttonClass} onClick={onBack}>{t.back}</button>
-      {onLogout&&<button type="button" className={buttonClass} onClick={onLogout}>{t.logout}</button>}
+      {onLogout&&<button type="button" className={buttonClass+' mb-logout-action'} onClick={onLogout}>{t.logout}</button>}
     </div>
     <h1 className="text-2xl font-bold" id="restaurant-owner-heading">{t.ownerCabinet}</h1>
     {error&&<p role="alert" className="text-rose-300">{error}</p>}

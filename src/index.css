@@ -919,3 +919,45 @@
 @media (hover: none) and (pointer: coarse) {
   html, body, .mb-screen-viewport { overscroll-behavior-y: none; }
 }
+
+/* Explicit action colors in both existing themes; paint only, no layout changes. */
+#root .mb-application .mb-site-frame :is(.mb-call-action, a[href^="tel:"]) {
+  background-color: #15803d !important;
+  background-image: none !important;
+  border-color: #166534 !important;
+  color: #fff !important;
+}
+#root .mb-application .mb-site-frame :is(.mb-call-action, a[href^="tel:"]):hover {
+  background-color: #166534 !important;
+}
+#root .mb-application .mb-site-frame .mb-home-register-trigger {
+  background-color: #166534 !important;
+  background-image: linear-gradient(180deg, #15803d, #166534) !important;
+  border-color: #14532d !important;
+  color: #fff !important;
+  box-shadow: inset 0 1px 0 #ffffff66, inset 0 -4px 0 #14532d, 0 3px 7px #14532d55 !important;
+}
+#root .mb-application .mb-site-frame .mb-home-register-trigger:active {
+  box-shadow: inset 0 1px 0 #ffffff33, inset 0 -1px 0 #14532d, 0 1px 3px #14532d55 !important;
+}
+#root .mb-application .mb-site-frame :is(.mb-home-login-trigger, .mb-home-login-color, .mb-mobile-home-login) {
+  background-color: #7dd3fc !important;
+  background-image: none !important;
+  border-color: #0284c7 !important;
+  color: #0c3656 !important;
+}
+#root .mb-application .mb-site-frame :is(.mb-home-login-trigger, .mb-home-login-color, .mb-mobile-home-login):hover {
+  background-color: #bae6fd !important;
+}
+#root .mb-application .mb-site-frame :is(.mb-home-logout, .mb-logout-action) {
+  background-color: #b91c1c !important;
+  background-image: none !important;
+  border-color: #991b1b !important;
+  color: #fff !important;
+}
+#root .mb-application .mb-site-frame :is(.mb-home-logout, .mb-logout-action):hover {
+  background-color: #991b1b !important;
+}
+#root .mb-application .mb-site-frame :is(.mb-call-action, a[href^="tel:"], .mb-home-register-trigger, .mb-home-login-trigger, .mb-home-login-color, .mb-mobile-home-login, .mb-home-logout, .mb-logout-action) :is(svg, span) {
+  color: inherit !important;
+}

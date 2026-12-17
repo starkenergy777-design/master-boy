@@ -355,7 +355,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
         {craftsman.phoneVisible && craftsman.phone ? (
           <button
             onClick={() => onCall(craftsman)}
-            className="flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold py-2.5 px-6 rounded-2xl shadow-lg shadow-emerald-900/40 active:scale-95 transition-all text-sm"
+            className="mb-call-action flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold py-2.5 px-6 rounded-2xl shadow-lg shadow-emerald-900/40 active:scale-95 transition-all text-sm"
           >
             <Phone className="w-4 h-4 fill-white" />
             <span>{t.call}</span>

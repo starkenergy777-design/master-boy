@@ -205,7 +205,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
 
         <button
           onClick={onLogout}
-          className="text-xs bg-slate-900 hover:bg-slate-800 border border-slate-700/80 px-2.5 py-1.5 rounded-xl text-slate-300 flex items-center gap-1.5 transition-colors"
+          className="mb-logout-action text-xs bg-slate-900 hover:bg-slate-800 border border-slate-700/80 px-2.5 py-1.5 rounded-xl text-slate-300 flex items-center gap-1.5 transition-colors"
           title="გამოსვლა"
         >
           <LogOut className="w-3.5 h-3.5" />
