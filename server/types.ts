@@ -248,6 +248,7 @@ export interface BogCheckout {
   registration?: { user: User; craftsman: Craftsman; existingUser?: boolean; referral?: import('./referral-types.js').ReferralRegistration };
   needsReview?: boolean;
   processedAmountMinor?: number;
+  verifiedRefundMinor?: number;
 }
 
 export interface ChatMessage {

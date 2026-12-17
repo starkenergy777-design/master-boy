@@ -891,7 +891,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     : st === 'ACTIVE'
                     ? 'აქტიური'
                     : st === 'UNPAID_DRAFT'
-                    ? 'გადასახდელი (10₾)'
+                    ? (lang === 'ka' ? 'გადასახდელი' : lang === 'ru' ? 'К оплате' : 'Payment due')
                     : 'დაბლოკილი'}
                 </button>
               ))}
@@ -1045,8 +1045,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-slate-700/60 bg-slate-950/40 p-3">
-                <p className="text-[11px] text-slate-400">{lang === 'ka' ? 'ხელოსნები' : lang === 'ru' ? 'Мастера' : 'Craftsmen'}</p>
-                <p className="mt-1 text-lg font-bold text-white">{analytics?.totalCraftsmen ?? 0}</p>
+                <p className="text-[11px] text-slate-400">{lang === 'ka' ? 'ხელოსნები სულ (დაბლოკილების გარეშე)' : lang === 'ru' ? 'Всего мастеров (без заблокированных)' : 'Total craftsmen (excluding blocked)'}</p>
+                <p className="mt-1 text-lg font-bold text-white">{analytics?.unblockedCraftsmen ?? 0}</p>
+              </div>
+              <div className="rounded-xl border border-slate-700/60 bg-slate-950/40 p-3">
+                <p className="text-[11px] text-slate-400">{lang === 'ka' ? 'დაბლოკილი ხელოსნები' : lang === 'ru' ? 'Заблокированные мастера' : 'Blocked craftsmen'}</p>
+                <p className="mt-1 text-lg font-bold text-rose-400">{analytics?.blockedCraftsmen ?? 0}</p>
               </div>
               <div className="rounded-xl border border-slate-700/60 bg-slate-950/40 p-3">
                 <p className="text-[11px] text-slate-400">{lang === 'ka' ? 'აქტიური Top 15 წევრობები' : lang === 'ru' ? 'Активные членства Top 15' : 'Active Top 15 memberships'}</p>

@@ -41,7 +41,12 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
   const [memberships, setMemberships] = useState<Top15Membership[]>([]);
   const [top15FocusRequired, setTop15FocusRequired] = useState(false);
   const [loading, setLoading] = useState(true);
-  const top15Focus = !loading && top15FocusRequired && memberships.length === 0;
+  const [focusFreeSlots, setFocusFreeSlots] = useState<number | null>(null);
+  // A full/unavailable category must not trap a new craftsman in a purchase-only cabinet.
+  // Once released, don't interrupt work by re-locking on a background refresh.
+  const [focusDeferred, setFocusDeferred] = useState(false);
+  const top15Focus = !loading && top15FocusRequired && memberships.length === 0 && !focusDeferred
+    && focusFreeSlots !== null && focusFreeSlots > 0;
   const [updating, setUpdating] = useState(false);
   const [top15Now, setTop15Now] = useState(() => Date.now());
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
@@ -204,17 +209,34 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     if (!cityId || !professionId) { setTop15PriceLoading(false); return; }
     let cancelled = false;
     setTop15PriceLoading(true);
-    const loadPrice=()=>api.getTop15Price(cityId, professionId).then(price => {
-      if (!cancelled && Number.isSafeInteger(price?.amountMinor) && price.amountMinor >= 0 && typeof price.currency === 'string' && price.currency.trim()) {
-        setTop15Price({ amountMinor: price.amountMinor, currency: price.currency, specialOffer: price.specialOffer });
-      }
-    }).catch(() => {}).finally(() => {
-      if (!cancelled) setTop15PriceLoading(false);
-    });
+    const loadPrice=async()=>{
+      try {
+        let price;
+        if (top15FocusRequired) {
+          try {
+            const quote=await api.getTop15Availability(cityId,professionId);
+            if(cancelled)return;
+            if(!Number.isSafeInteger(quote?.freeSlots)||quote.freeSlots<0||!Number.isSafeInteger(quote?.amountMinor)||quote.amountMinor<0||!quote.currency)throw new Error('Availability not verified');
+            setFocusFreeSlots(quote.freeSlots);
+            if(quote.freeSlots===0||quote.alreadyActive===true)setFocusDeferred(true);
+            price=quote;
+          } catch {
+            if(cancelled)return;
+            setFocusFreeSlots(null);
+            setFocusDeferred(true);
+            price=await api.getTop15Price(cityId,professionId);
+          }
+        } else price=await api.getTop15Price(cityId,professionId);
+        if (!cancelled && Number.isSafeInteger(price?.amountMinor) && price.amountMinor >= 0 && typeof price.currency === 'string' && price.currency.trim()) {
+          setTop15Price({ amountMinor: price.amountMinor, currency: price.currency, specialOffer: price.specialOffer });
+        }
+      } catch { /* Keep the cabinet usable when a quote is unavailable. */ }
+      finally { if(!cancelled)setTop15PriceLoading(false); }
+    };
     void loadPrice();
     const timer=window.setInterval(()=>{if(!document.hidden)void loadPrice();},15000);
     return () => { cancelled = true;window.clearInterval(timer); };
-  }, [craftsman?.cityId, craftsman?.professionId, refreshVersion]);
+  }, [craftsman?.cityId, craftsman?.professionId, top15FocusRequired, refreshVersion]);
 
   useLayoutEffect(() => {
     onTop15FocusChange?.(top15Focus);
@@ -288,6 +310,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     && Date.parse(membership.startsAt) <= top15Now
     && Date.parse(membership.expiresAt) > top15Now,
   );
+  const primaryTop15Active=activeTop15.some(m=>m.cityId===craftsman?.cityId&&m.professionId===craftsman?.professionId);
   const top15Label = lang === 'ka' ? 'აქტიურია TOP 15-ში' : lang === 'ru' ? 'Активен в TOP 15' : 'Active in TOP 15';
   const top15RemainingLabel = lang === 'ka' ? 'დარჩენილი დრო' : lang === 'ru' ? 'Осталось' : 'Time remaining';
 
@@ -440,10 +463,12 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
           <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
           <h3 id={top15Focus ? "craftsman-top15-focus-title" : undefined} className="text-sm font-black text-white">{t.top15Badge}</h3>
         </div>
-        {activeTop15.length > 0 ? (
+        {primaryTop15Active ? (
           <p className="text-xs text-emerald-400 leading-relaxed">
             {lang === 'ka' ? 'თქვენ რჩეული ხელოსნების სიაში ხართ' : lang === 'ru' ? 'Вы в списке избранных мастеров' : 'You are on the featured craftspeople list'}
           </p>
+        ) : top15FocusRequired&&focusFreeSlots===0 ? (
+          <p role="status" className="text-xs text-amber-300">{lang==='ka'?'ამ კატეგორიაში TOP 15 შევსებულია. კაბინეტის დანარჩენი ფუნქციები ხელმისაწვდომია.':lang==='ru'?'TOP 15 в этой категории заполнен. Остальные функции кабинета доступны.':'TOP 15 in this category is full. The rest of your cabinet is available.'}</p>
         ) : top15Price && (
           <p className="text-xs text-red-400 leading-relaxed">
             {top15Price.amountMinor === 0 ? (
@@ -461,13 +486,15 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         <p className="text-sm font-bold text-amber-300">
           {top15Price && `${t.price}: `}{top15PriceLabel}{top15Price && ` / ${top15Price.specialOffer ? top15Price.specialOffer.durationMonths : 30} ${top15Price.specialOffer ? t.top15Offer.monthUnit : t.top15Offer.dayUnit}`}
         </p>
+        {!primaryTop15Active && (
         <button
           onClick={()=>onOpenTop15Purchase()}
           className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 text-xs transition-all active:scale-95"
         >
           <Plus className="w-4 h-4 stroke-[3]" />
-          <span>{t.buyTop15}{top15Price && ` • ${top15PriceLabel}`}</span>
+          <span>{top15FocusRequired&&focusFreeSlots===0 ? (lang==='ka'?'თავისუფალი ადგილის შემოწმება':lang==='ru'?'Проверить доступность':'Check availability') : <>{t.buyTop15}{top15Price && ` • ${top15PriceLabel}`}</>}</span>
         </button>
+        )}
         {top15Focus && listingNeedsRenewal && (
           <button type="button" onClick={() => setShowRenewalModal(true)} className="w-full rounded-xl px-4 py-2 text-xs font-bold">
             {lang === 'ka' ? 'TOP 15-ისთვის განაახლე განთავსება' : lang === 'ru' ? 'Продлите размещение для TOP 15' : 'Renew listing for TOP 15'}

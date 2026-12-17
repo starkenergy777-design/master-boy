@@ -307,7 +307,7 @@ class Database {
     return Array.from(this.top15Memberships.values()).filter((membership) => {
       const craftsman = this.craftsmen.get(membership.craftsmanId);
       const expiresAt = Date.parse(membership.expiresAt);
-      const eligibleCraftsman = craftsman?.status === 'ACTIVE' || craftsman?.status === 'EXPIRED';
+      const eligibleCraftsman = !!craftsman && this.isPublicCraftsmanEligible(craftsman);
 
       return membership.status === 'ACTIVE'
         && Number.isFinite(expiresAt)
@@ -385,9 +385,13 @@ class Database {
       : this.additionalProfessionListings.get(`${c.id}:${professionId}`);
   }
 
+  isPublicCraftsmanEligible(c: Craftsman): boolean {
+    return ['ACTIVE', 'EXPIRED'].includes(c.status) && this.users.get(c.userId)?.status === 'ACTIVE';
+  }
+
   hasActiveProfession(c: Craftsman, professionId: string): boolean {
     const listing = this.getProfessionListing(c, professionId);
-    return ['ACTIVE', 'EXPIRED'].includes(c.status) && !!listing && listing.status === 'ACTIVE'
+    return this.isPublicCraftsmanEligible(c) && !!listing && listing.status === 'ACTIVE'
       && !!listing.expiresAt && Date.parse(listing.expiresAt) > Date.now();
   }
 
@@ -397,14 +401,21 @@ class Database {
     const nowIso = new Date(nowTime).toISOString();
 
     for (const [craftsmanId, listing] of this.craftsmanListings.entries()) {
+      const cm = this.craftsmen.get(craftsmanId);
+      const accountBlocked = !!cm && this.users.get(cm.userId)?.status === 'BLOCKED';
+      // Repair any blocked profile whose status was overwritten by an earlier expiry worker.
+      if (accountBlocked && cm && ['ACTIVE', 'EXPIRED'].includes(cm.status)) cm.status = 'BLOCKED';
+      const blocked = cm?.status === 'BLOCKED' || accountBlocked;
       // 1. Expiry Worker: Transition ACTIVE -> EXPIRED when expiresAt passed
       if (listing.status === 'ACTIVE' && listing.expiresAt && new Date(listing.expiresAt).getTime() <= nowTime) {
         listing.status = 'EXPIRED';
         listing.graceEndsAt = new Date(new Date(listing.expiresAt).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
         listing.updatedAt = nowIso;
-        const cm = this.craftsmen.get(craftsmanId);
-        if (cm) cm.status = 'EXPIRED';
+        if (cm && !blocked) cm.status = 'EXPIRED';
       }
+
+      // Preserve blocked-account evidence for authorized staff. Timers still expire normally.
+      if (blocked) continue;
 
       // 2. Purge Worker: Transition EXPIRED -> PURGED when grace window (30d) passed (§24.4, §24.7)
       if (listing.status === 'EXPIRED' && listing.graceEndsAt && new Date(listing.graceEndsAt).getTime() <= nowTime) {

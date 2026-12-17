@@ -138,6 +138,15 @@ try{
  const late=await bindFixture(g2.code,'late');await pool.query("UPDATE referral_bindings SET deadline=now()-interval '1 day' WHERE craftsman_id=$1",[late.c.id]);await paid(late,{age:0});await transaction(ref.processReferralEvents);
  assert.equal(Number((await pool.query('SELECT count(*) AS n FROM referral_conversions v JOIN referral_bindings b ON b.id=v.binding_id WHERE b.craftsman_id=$1',[late.c.id])).rows[0].n),0);
  const fullRefund=receipts[0].intent;
+ await storage.saveBogVerifiedRefund(fullRefund,300);await transaction(ref.processReferralEvents);
+ const partial=(await pool.query('SELECT status,net_minor,refunded_minor FROM referral_conversions WHERE payment_id=$1',[fullRefund.id])).rows[0];
+ assert.equal(partial.status,'SPENT');assert.equal(partial.net_minor,500);assert.equal(partial.refunded_minor,300);
+ await pool.query("INSERT INTO financial_cases(id,craftsman_id,payment_intent_id,reason,description,status,approved_refund_minor) VALUES('duplicate-evidence',$1,$2,'OTHER','Synthetic manually confirmed same bank refund','APPROVED',300)",[people[0].c.id,fullRefund.id]);
+ await transaction(ref.processReferralEvents);
+ assert.equal((await pool.query('SELECT refunded_minor FROM referral_conversions WHERE payment_id=$1',[fullRefund.id])).rows[0].refunded_minor,300,'bank and manual records of same refund do not double-count');
+ await storage.saveBogVerifiedRefund(fullRefund,1000);await transaction(ref.processReferralEvents);
+ assert.equal((await pool.query('SELECT refunded_minor FROM referral_conversions WHERE payment_id=$1',[fullRefund.id])).rows[0].refunded_minor,1000);
+ await pool.query("DELETE FROM financial_cases WHERE id='duplicate-evidence'");
  await pool.query("INSERT INTO financial_cases(id,craftsman_id,payment_intent_id,reason,description,status,approved_refund_minor) VALUES('late-refund',$1,$2,'OTHER','Synthetic late refund fixture','APPROVED',1000)",[people[0].c.id,fullRefund.id]);await transaction(ref.processReferralEvents);
  assert.equal((await request('/craftsmen/me/referrals',undefined,{user:inviter.user})).status,'USED');
  const spent=(await pool.query('SELECT status,net_minor,refunded_minor FROM referral_conversions WHERE payment_id=$1',[fullRefund.id])).rows[0];assert.equal(spent.status,'SPENT');assert.equal(spent.net_minor,-200);assert.equal(spent.refunded_minor,1000);

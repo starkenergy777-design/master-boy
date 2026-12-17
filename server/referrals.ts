@@ -270,8 +270,12 @@ export async function processReferralEvents(sql:Sql){
     const cases=(await sql.query(`SELECT COALESCE(sum(approved_refund_minor) FILTER(WHERE status IN ('APPROVED','CLOSED')),0) AS refunds,
       count(*) FILTER(WHERE status IN ('OPEN','REVIEWING','AWAITING_PROVIDER')) AS pending FROM public.financial_cases WHERE payment_intent_id=$1`,[v.payment_id])).rows[0];
     const account=(await sql.query(`SELECT c.status,u.status AS user_status FROM public.craftsmen c JOIN public.users u ON u.id=c.user_id WHERE c.id=$1`,[v.craftsman_id])).rows[0];
-    const net=p?contribution(p.amount_minor,v.snapshot,Math.min(p.amount_minor,Number(cases.refunds))):0;
-    const refunded=p?Math.min(p.amount_minor,Number(cases.refunds)):Number(cases.refunds);
+    // Manual financial cases may describe the same refund as the bank's
+    // cumulative receipt. Use the larger amount, never add both.
+    const bankRefund=Number(p?.provider_checkout?.verifiedRefundMinor ?? 0);
+    const verifiedRefund=Number.isSafeInteger(bankRefund)&&bankRefund>0?bankRefund:0;
+    const refunded=p?Math.min(p.amount_minor,Math.max(Number(cases.refunds),verifiedRefund)):Number(cases.refunds);
+    const net=p?contribution(p.amount_minor,v.snapshot,refunded):0;
     if(v.status==='SPENT'){
       // Later refunds change financial reporting, not the innocent inviter's earned entitlement.
       await sql.query('UPDATE public.referral_conversions SET net_minor=$2,refunded_minor=$3,updated_at=now() WHERE id=$1',[v.id,net,refunded]);continue;

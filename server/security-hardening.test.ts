@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {providerInput} from './agent-provider-privacy.js';
+import {providerInput,providerText} from './agent-provider-privacy.js';
 import {publicDraftFields} from './private-craftsman-draft.js';
 
 test('provider keeps operational facts while omitting private fields and text',()=>{
@@ -14,6 +14,26 @@ test('provider keeps operational facts while omitting private fields and text',(
     name:'Fixture',status:'ACTIVE',expiresAt:'2030-01-01T10:00:00Z',notes:'[private phone], [private account], [private email]',
   });
   assert.equal(JSON.parse(input).overview.activeCraftsmen,1);
+});
+
+test('provider preserves exact technical UUID fields without weakening private value redaction',()=>{
+  const first='e30f84ce-ff78-4916-83f4-ef92d0578c3b';
+  const second='c2e19304-2f6b-4541-ad72-40d0907346b4';
+  const secret='ae2f1934-2f6b-4541-ad72-40d0907346b4';
+  const parsed=JSON.parse(providerInput(JSON.stringify({
+    restaurants:{items:[{id:first,ownerUserId:second,restaurant_id:first,bankId:second,sessionToken:first,notes:first}]},
+    id:'GE00BG0000000000000001',userId:secret,
+    records:[{id:'555012345'},{id:'test@example.invalid'},{id:'sk-FIXTURESECRET-12345678901234567890'}],
+    other:'GE00 BG00 0000 0000 0000 01',
+  }),[secret]));
+  assert.deepEqual(parsed.restaurants.items[0],{
+    id:first,ownerUserId:second,restaurant_id:first,notes:providerText(first),
+  });
+  assert.notEqual(parsed.restaurants.items[0].notes,first);
+  assert.equal(parsed.id,'[private account]');
+  assert.equal(parsed.userId,'[hidden]');
+  assert.deepEqual(parsed.records,[{id:'[private phone]'},{id:'[private email]'},{id:'[hidden]'}]);
+  assert.equal(parsed.other,'[private account]');
 });
 
 test('draft only preserves resumable profile inputs, never passwords or payment/OTP proofs',()=>{

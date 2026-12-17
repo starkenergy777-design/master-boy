@@ -1064,7 +1064,7 @@ apiRouter.get('/search', (req, res) => {
 
   db.runListingWorkers();
   let activeCraftsmen = Array.from(db.craftsmen.values()).filter(c => {
-    if (!['ACTIVE','EXPIRED'].includes(c.status)) return false;
+    if (!db.isPublicCraftsmanEligible(c)) return false;
     return professionId ? db.hasActiveProfession(c, professionId) : db.hasActiveProfession(c,c.professionId) ||
       [...db.additionalProfessionListings.values()].some(extra => extra.craftsmanId === c.id && db.hasActiveProfession(c,extra.professionId));
   });
@@ -1112,15 +1112,9 @@ apiRouter.get('/search', (req, res) => {
 
   // User Rule: Other craftsmen ordering reshuffles randomly every 30 minutes!
   const epoch30Min = Math.floor(Date.now() / (30 * 60 * 1000));
-  function get30MinHash(id: string, epoch: number): number {
-    let hash = 0;
-    const str = `${id}:${epoch}`;
-    for (let i = 0; i < str.length; i++) {
-      hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0;
-    }
-    return hash;
-  }
-  regularList.sort((a, b) => get30MinHash(a.id, epoch30Min) - get30MinHash(b.id, epoch30Min) || a.id.localeCompare(b.id));
+  const regularRanks = new Map(regularList.map(c => [c.id,
+    crypto.createHash('sha256').update(`${epoch30Min}:${c.id}`).digest().readUInt32BE(0)]));
+  regularList.sort((a, b) => regularRanks.get(a.id)! - regularRanks.get(b.id)! || a.id.localeCompare(b.id));
 
   const offset = (page - 1) * size;
   const paginatedItems = regularList.slice(offset, offset + size);
@@ -1158,10 +1152,14 @@ apiRouter.get(['/craftsmen/:id', '/craftsman/:id'], (req, res, next) => {
   }
   const lang = getLang(req);
   const c = db.craftsmen.get(req.params.id);
-  if (!c || c.status === 'DELETED') {
+  if (!c || !db.isPublicCraftsmanEligible(c)) {
     return res.status(404).json({ code: 'NOT_FOUND', message: 'Craftsman not found' });
   }
-  const pub = db.toPublicCraftsman(c, lang);
+  const visibleProfession = [c.professionId,...[...db.additionalProfessionListings.values()]
+    .filter(extra=>extra.craftsmanId===c.id).map(extra=>extra.professionId)]
+    .find(professionId=>db.hasActiveProfession(c,professionId));
+  if(!visibleProfession)return res.status(404).json({code:'NOT_FOUND',message:'Craftsman not found'});
+  const pub = db.toPublicCraftsman(c, lang, visibleProfession);
   res.json(pub);
 });
 
@@ -2488,7 +2486,10 @@ apiRouter.get('/top15/availability', requireCraftsman, async (req: AuthRequest, 
   try {
     const quote=await quoteTop15(cityId,professionId,req.user!.id);
     if(!quote)return res.status(404).json({code:'PRICE_NOT_SET'});
-    res.set('Cache-Control','no-store').json({freeSlots,...quote});
+    const c = getMyCraftsman(req.user!.id);
+    const alreadyActive = !!c && db.getActiveTop15Memberships(cityId,professionId)
+      .some(membership => membership.craftsmanId === c.id);
+    res.set('Cache-Control','no-store').json({freeSlots,...quote,alreadyActive});
   }
   catch(error) { return top15OfferFailure(res,error); }
 });
