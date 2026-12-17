@@ -12,8 +12,8 @@ const roles=[new URLSearchParams(location.search).get('role')==='admin'?'ADMIN':
 const profiles=[{id:'cm-one',name:'One',phone:'+995555000001',status:'ACTIVE',cityId:'city-tbilisi'},{id:'cm-two',name:'Two',phone:'+995555000002',status:'ACTIVE',cityId:'city-tbilisi'}];
 const label={ka:'თბილისი',ru:'Тбилиси',en:'Tbilisi'};
 const status=[{id:'cm-one',online:true,lastSeenAt:'2026-12-17T08:15:00.000Z'},{id:'cm-two',online:false,lastSeenAt:'2026-12-17T08:15:00.000Z'}];
-window.fetch=(input,options)=>{const url=new URL(String(input instanceof Request?input.url:input),location.href);
- const p=url.pathname;let body=null;
+const nativeFetch=window.fetch.bind(window);window.fetch=(input,options)=>{const url=new URL(String(input instanceof Request?input.url:input),location.href);
+ const p=url.pathname;if(!p.startsWith('/api/'))return nativeFetch(input,options);let body=null;
  if(p.endsWith('/admin/craftsmen'))body={content:profiles,totalPages:1};
  if(p.endsWith('/admin/craftsmen/presence'))body=status;
  if(p.endsWith('/admin/top15/prices'))body=[];
@@ -23,7 +23,7 @@ window.fetch=(input,options)=>{const url=new URL(String(input instanceof Request
 const {AdminDashboard}=await import('/src/screens/AdminDashboard.tsx');
 createRoot(document.getElementById('root')).render(<AdminDashboard lang="ka" currentUser={{id:'staff',roles,phone:'+995555000000',status:'ACTIVE'}} onOpenSuperAdmin={()=>{}}/>);
 `;
-const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'isolated-presence',resolveId(id){if(id==='/__presence.tsx'||id===entryId)return entryId;},load(id){if(id===entryId)return entry;},configureServer(server){server.middlewares.use('/__presence',async(req,res)=>{res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__presence','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/__presence.tsx"></script></body></html>'));});}}]});
+const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'isolated-presence',resolveId(id){if(id==='/__presence.tsx'||id===entryId)return entryId;},load(id){if(id===entryId)return entry;},configureServer(server){server.middlewares.use('/__presence',async(req,res,next)=>{if(!['/',''].includes((req.url||'').split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__presence','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/__presence.tsx"></script></body></html>'));});}}]});
 await preview.listen();const origin='http://127.0.0.1:'+preview.httpServer.address().port;
 const profile=await fs.mkdtemp(path.join(os.tmpdir(),'master-boy-presence-'));
 const chrome=spawn(process.env.CHROME_BIN||'/usr/bin/google-chrome',['--headless=new','--no-sandbox','--disable-gpu','--disable-extensions','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
@@ -33,7 +33,7 @@ try{
  assert.ok(port,'Chromium startup');
  const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
  ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
- let seq=0; const requests=new Map();ws.onmessage=({data})=>{const m=JSON.parse(data);if(m.id){const r=requests.get(m.id);requests.delete(m.id);if(m.error)r?.reject(Error(JSON.stringify(m.error)));else r?.resolve(m.result);}};
+ let seq=0; const requests=new Map();ws.onmessage=({data})=>{const m=JSON.parse(data);if(m.method==='Runtime.exceptionThrown')console.error('Browser error:',m.params.exceptionDetails.exception?.description??m.params.exceptionDetails.text);if(m.id){const r=requests.get(m.id);requests.delete(m.id);if(m.error)r?.reject(Error(JSON.stringify(m.error)));else r?.resolve(m.result);}};
  const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;requests.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
  const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
  const wait=async expression=>{for(let n=0;n<100;n++){if(await evaluate('Boolean('+expression+')'))return;await delay(100);}throw Error('UI timeout: '+expression+' '+await evaluate('document.body.innerText'));};
