@@ -1,5 +1,8 @@
 import {nicknameTaken,NicknameTaken} from './craftsman-nicknames.js';
 import {hourlySix} from './home-top15.js';
+import {mountReferralRoutes} from './referral-routes.js';
+import {bindRegistrationReferral,referralCode,ReferralError} from './referrals.js';
+import type {ReferralRegistration} from './referral-types.js';
 import {createRegistrationSms,georgianSmsPhone,registrationSmsRouter,RegistrationSmsError} from './registration-sms.js';
 import {createGuidedTickets,finishGuidedRegistration,readGuidedOutcome,validGuidedToken,GuidedRegistrationError,type GuidedTicket} from './guided-registration.js';
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
@@ -214,6 +217,7 @@ function requireRealPaymentIntegration(res: Response): boolean {
 }
 
 function sendBogResult(res: Response, error: unknown) {
+  if(error instanceof ReferralError)return res.status(error.status).json({code:error.code});
   if(error instanceof NicknameTaken)return res.status(409).json({code:error.code,message:error.message});
   const reference = crypto.randomUUID();
   // Keep only classified diagnostics. Raw bank responses can contain credentials or personal data.
@@ -920,6 +924,7 @@ const registrationSms = createRegistrationSms({
     (purpose !== 'restaurant' || process.env.RESTAURANTS_ENABLED === 'true'),
 });
 apiRouter.use(registrationSmsRouter(registrationSms,requireSuperAdmin,getClientIp, (req,res,next) => req.body?.enabled===false && req.body?.apiKey===undefined ? next() : checkConfigLock(req,res,next),rateLimit));
+mountReferralRoutes(apiRouter,{requireSuperAdmin,requireCraftsman,checkConfigLock,rateLimit,clientIp:getClientIp,smsEnabled:async()=>(await registrationSms.getStatus()).enabled});
 apiRouter.use(restaurantOwnerRouter(requireAuth,requireSuperAdmin,rateLimit,retireManagedDishPhoto,getClientIp,
   async (phone, proof) => { await registrationSms.requireProof(phone,'restaurant',proof); }));
 apiRouter.use(managedPhotoRouter(requireAuth,rateLimit,getClientIp));
@@ -1536,8 +1541,13 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
     }
   }
 
-  try { await registrationSms.requireProof(normalizedPhone,'craftsman',body.registrationSmsProof); }
+  let referral:ReferralRegistration|undefined;
+  try {
+    const proof=await registrationSms.requireProof(normalizedPhone,'craftsman',body.registrationSmsProof);
+    const code=referralCode(body.referralCode);if(code)referral={code,phoneVerified:!!proof};
+  }
   catch (error) {
+    if(error instanceof ReferralError)return res.status(error.status).json({code:error.code});
     if (error instanceof RegistrationSmsError) return res.status(error.status).json({code:error.code});
     return res.status(503).json({code:'REGISTRATION_SMS_UNAVAILABLE'});
   }
@@ -1620,7 +1630,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
   if (bogRegistration) {
     try {
       res.locals.runtimeSnapshotHandled = true;
-      return res.status(202).json(await openBogCheckout({ kind: 'REGISTRATION', registration: { user, craftsman: newCraftsman },
+      return res.status(202).json(await openBogCheckout({ kind: 'REGISTRATION', registration: { user, craftsman: newCraftsman,referral },
         proofHash, amountMinor: db.listingPrice.amountMinor, currency: db.listingPrice.currency }));
     } catch (error) { return sendBogResult(res, error); }
   }
@@ -1674,7 +1684,9 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
         db.craftsmanListings.set(craftsmanId, registrationListing);
         if(guidedResult?.membership)db.top15Memberships.set(guidedResult.membership.id,guidedResult.membership);
         if(guided){guided.finished=true;guided.busy=false;}
-      },guided?async client=>{
+      },guided||referral?async client=>{
+        await bindRegistrationReferral(client,user!,newCraftsman,referral);
+        if(!guided)return;
         const accepted=body.top15TermsAccepted===true&&hasMerchantDisclosure();
         if(hasMerchantDisclosure()){
           await client.query('UPDATE public.craftsmen SET financial_terms_version=$2,financial_terms_accepted_at=$3 WHERE id=$1',[newCraftsman.id,FINANCIAL_TERMS_VERSION,startsAt]);
@@ -1683,6 +1695,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
         guidedResult=await finishGuidedRegistration(client,guided!,newCraftsman,accepted);
       }:undefined);
     } catch(error) {
+      if(error instanceof ReferralError)return res.status(error.status).json({code:error.code});
       if(error instanceof NicknameTaken)return res.status(409).json({code:error.code,message:error.message});
       if(error instanceof GuidedRegistrationError)return res.status(error.status).json({code:error.code});
       return res.status(503).json({ code: 'REGISTRATION_SAVE_FAILED', message: 'Registration could not be saved. Please retry.' });
@@ -1862,8 +1875,13 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
     }
   }
 
-  try { await registrationSms.requireProof(req.user!.phone,'craftsman',incoming.registrationSmsProof); }
+  let referral:ReferralRegistration|undefined;
+  try {
+    const proof=await registrationSms.requireProof(req.user!.phone,'craftsman',incoming.registrationSmsProof);
+    const code=referralCode(incoming.referralCode);if(code)referral={code,phoneVerified:!!proof};
+  }
   catch (error) {
+    if(error instanceof ReferralError)return res.status(error.status).json({code:error.code});
     if (error instanceof RegistrationSmsError) return res.status(error.status).json({code:error.code});
     return res.status(503).json({code:'REGISTRATION_SMS_UNAVAILABLE'});
   }
@@ -1914,7 +1932,7 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
       res.locals.runtimeSnapshotHandled = true;
       const user = req.user!;
       const existingUser = { id: user.id, phone: user.phone, roles: user.roles, status: user.status, createdAt: user.createdAt };
-      return res.status(202).json(await openBogCheckout({ kind: 'REGISTRATION', registration: { user: existingUser, craftsman: newCraftsman, existingUser: true },
+      return res.status(202).json(await openBogCheckout({ kind: 'REGISTRATION', registration: { user: existingUser, craftsman: newCraftsman, existingUser: true,referral },
         proofHash, amountMinor: db.listingPrice.amountMinor, currency: db.listingPrice.currency }));
     } catch (error) { return sendBogResult(res, error); }
   }
@@ -1939,8 +1957,8 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
         db.craftsmen.set(craftsmanId, newCraftsman);
         db.craftsmanDrafts.delete(req.user!.id);
         db.craftsmanListings.set(craftsmanId, registrationListing);
-      });
-    } catch(error) { if(error instanceof NicknameTaken)return res.status(409).json({code:error.code,message:error.message});return res.status(503).json({ code: 'REGISTRATION_SAVE_FAILED', message: 'Registration could not be saved. Please retry.' }); }
+      },referral?client=>bindRegistrationReferral(client,registrationUser,newCraftsman,referral):undefined);
+    } catch(error) { if(error instanceof ReferralError)return res.status(error.status).json({code:error.code});if(error instanceof NicknameTaken)return res.status(409).json({code:error.code,message:error.message});return res.status(503).json({ code: 'REGISTRATION_SAVE_FAILED', message: 'Registration could not be saved. Please retry.' }); }
   } else {
     db.craftsmen.set(craftsmanId, newCraftsman);
     db.craftsmanDrafts.delete(req.user!.id);

@@ -33,6 +33,7 @@ jobs:
       - run: node --test scripts/test-desktop-mode.mjs
       - run: node --import tsx --test server/registration-sms.test.ts server/sms-budget.test.ts server/security-hardening.test.ts server/ai-credentials.test.ts
       - run: npm run audit
+      - run: npm run test:referrals
       - run: node --import tsx scripts/test-additional-professions.mjs
       - run: npm run test:restaurants
       - run: node --import tsx scripts/test-browser-session.mjs

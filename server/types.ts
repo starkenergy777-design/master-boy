@@ -242,7 +242,7 @@ export interface BogCheckout {
   redirectUrl?: string;
   phone?: string;
   proofHash?: string;
-  registration?: { user: User; craftsman: Craftsman; existingUser?: boolean };
+  registration?: { user: User; craftsman: Craftsman; existingUser?: boolean; referral?: import('./referral-types.js').ReferralRegistration };
   needsReview?: boolean;
   processedAmountMinor?: number;
 }

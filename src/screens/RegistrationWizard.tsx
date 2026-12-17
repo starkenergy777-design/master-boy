@@ -1,4 +1,6 @@
 import {CraftsmanNameChoices,nameChoiceCopy} from '../components/CraftsmanNameChoices.js';
+import {initialReferralCode,ReferralRegistrationField} from '../components/ReferralPanel.js';
+import {referralError} from '../components/referralCopy.js';
 import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from '../components/RegistrationSms.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
 import { localizeTree } from '../i18n.js';
@@ -65,6 +67,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
   // Form State
   const [formData, setFormData] = useState({
     name: '',
+    referralCode:initialReferralCode(),
     phone: '+9955',
     password: '',
     description: '',
@@ -237,6 +240,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
       }
       onComplete();
     } catch (err: any) {
+      if(err.code?.startsWith('REFERRAL_')){setStep(3);setErrorMsg(referralError(lang,err.code));return;}
       if(err.code==='NICKNAME_TAKEN'){setStep(1);setErrorMsg(nameChoiceCopy[lang].taken);return;}
       sms.handleError(err);
       setErrorMsg(registrationSmsError(lang,err) ?? (err.code === 'BOG_ORDER_REJECTED'
@@ -482,6 +486,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
         {/* Step 3: Subscription Payment (§3.11, §4.2, §24) */}
         {step === 3 && (
           <div className="mb-registration-subscription space-y-4">
+            <ReferralRegistrationField lang={lang} value={formData.referralCode} onChange={referralCode=>setFormData(previous=>({...previous,referralCode}))}/>
             {priceError && <div className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-xs text-rose-300">{priceError}</div>}
             <div className="mb-registration-notice flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-950/30 p-3 text-xs text-sky-200">
               <ShieldCheck className="h-4 w-4 shrink-0" />

@@ -1,4 +1,6 @@
 import {CraftsmanNameChoices,nameChoiceCopy} from './CraftsmanNameChoices.js';
+import {initialReferralCode,ReferralRegistrationField} from './ReferralPanel.js';
+import {referralError} from './referralCopy.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {Eye,EyeOff} from 'lucide-react';
 import type {City,Language,Profession} from '../types.js';
@@ -27,7 +29,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
   lang:Language;step:number;onStep:(step:number)=>void;onStandard:(fields:Record<string,unknown>)=>void;onComplete:()=>void;onLogin:()=>void;
 }){
   const c=guidedCopy[lang];
-  const [data,setData]=useState<RegistrationFields>(registrationDefaults);
+  const [data,setData]=useState<RegistrationFields>(()=>({...registrationDefaults(),referralCode:initialReferralCode()}));
   const [repeat,setRepeat]=useState('');
   const [cities,setCities]=useState<City[]>([]),[professions,setProfessions]=useState<Profession[]>([]);
   const [catalogError,setCatalogError]=useState(false),[catalogLoading,setCatalogLoading]=useState(true);
@@ -105,6 +107,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
       if(result.sessionEstablished!==true){setError(c.saved);return;}
       api.setBrowserSession(true);await onComplete();
     }catch(err:any){
+      if(err.code?.startsWith('REFERRAL_')){setError(referralError(lang,err.code));return;}
       if(err.code==='NICKNAME_TAKEN'){setNicknameError(nameChoiceCopy[lang].taken);onStep(0);return;}
       sms.handleError(err);
       if(err.code==='GUIDED_REGISTRATION_PRICE_CHANGED'){setPreparation(null);setError(c.paid);}
@@ -135,6 +138,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
         {step===6&&<><label className="flex items-center gap-3"><input type="checkbox" checked={data.phoneVisible} onChange={e=>update('phoneVisible',e.target.checked)}/>{c.visible}</label>{Object.entries(data.workingHours).map(([day,hours],i)=><div key={day} className="space-y-2 rounded-xl border border-slate-700 p-2"><label className="flex items-center gap-2"><input type="checkbox" checked={hours!==null} onChange={e=>update('workingHours',{...data.workingHours,[day]:e.target.checked?'09:00-18:00':null})}/>{c.days[i]}{hours===null&&` · ${c.closed}`}</label>{hours!==null&&<div className="grid grid-cols-2 gap-2"><input aria-label={`${c.days[i]} ${c.hours} 1`} type="time" className={field} value={hours.slice(0,5)} onChange={e=>update('workingHours',{...data.workingHours,[day]:e.target.value+'-'+hours.slice(6)})}/><input aria-label={`${c.days[i]} ${c.hours} 2`} type="time" className={field} value={hours.slice(6)} onChange={e=>update('workingHours',{...data.workingHours,[day]:hours.slice(0,5)+'-'+e.target.value})}/></div>}</div>)}</>}
         {step===7&&(smsStatus===null?<><p>{c.unavailable}</p><button type="button" className={button} onClick={()=>void loadSms()}>{c.retry}</button></>:(smsStatus||sms.enabled)?<RegistrationSmsControl key={data.phone} lang={lang} phone={data.phone} purpose="craftsman" proof={sms.proof} onProof={sms.setProof} disabled={busy}/>:<p>{c.smsOff}</p>)}
         {step===8&&<>
+          <ReferralRegistrationField lang={lang} value={data.referralCode} onChange={value=>update('referralCode',value)}/>
           <div className="space-y-2">{c.steps.slice(0,8).map((label,i)=><div key={label} className="flex min-w-0 items-start justify-between gap-2 border-b border-slate-700 pb-2"><div className="min-w-0"><p className="font-semibold">{label}</p><p className="break-words text-sm text-slate-300">{i===0?data.name:i===1?data.phone:i===2?'••••••••••••':i===3?cities.find(x=>x.id===data.cityId)?.name:i===4?professions.find(x=>x.id===data.professionId)?.name:i===5?`${data.description} ${data.photoUrl}`:i===6?Object.values(data.workingHours).map((v,j)=>`${c.days[j]}: ${v||c.closed}`).join(' · '):'✓'}</p></div><button type="button" className={button} onClick={()=>edit(i)}>{c.edit}</button></div>)}</div>
           {preparing?<p role="status">{c.busy}</p>:preparation?<>
             <p className="font-bold">{c.price}: {(preparation.price.amountMinor/100).toFixed(2)} {preparation.price.currency}</p>
