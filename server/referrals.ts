@@ -148,7 +148,7 @@ export async function maintainSimpleReferralInviters(sql:Sql){
       WHERE p.id=g.craftsman_id AND p.status='ACTIVE' AND p.city_id=g.city_id AND p.profession_id=g.profession_id)) RETURNING g.id`,[c.id])).rows;
   for(const g of released)await audit(sql,c.created_by,'REFERRAL_INVITATION_RELEASED',g.id,{reason:'MEMBERSHIP_EXPIRED_OR_INELIGIBLE'});
   const total=Number((await sql.query('SELECT count(*) AS n FROM public.referral_groups WHERE campaign_id=$1 AND invitation_active',[c.id])).rows[0].n);
-  if(total>=10)return;
+  if(total>=c.group_limit)return;
   const candidates=(await sql.query(`SELECT p.id,p.user_id,g.id AS group_id,
     (SELECT m.id FROM public.top15_memberships m WHERE m.craftsman_id=p.id AND m.city_id=p.city_id AND m.profession_id=p.profession_id AND m.status='ACTIVE' AND m.expires_at>now() ORDER BY m.expires_at DESC,m.id LIMIT 1) AS membership_id
     FROM public.craftsmen p JOIN public.users u ON u.id=p.user_id AND u.status='ACTIVE'
@@ -158,7 +158,7 @@ export async function maintainSimpleReferralInviters(sql:Sql){
     WHERE p.status='ACTIVE' AND (g.id IS NULL OR NOT g.invitation_active AND g.status IN ('RESERVED','AVAILABLE','USED') AND g.city_id=p.city_id AND g.profession_id=p.profession_id)
     AND $2::jsonb @> jsonb_build_array(jsonb_build_object('cityId',p.city_id,'professionId',p.profession_id))
     AND EXISTS(SELECT 1 FROM public.top15_memberships m WHERE m.craftsman_id=p.id AND m.city_id=p.city_id AND m.profession_id=p.profession_id AND m.status='ACTIVE' AND m.expires_at>now())
-    ORDER BY (g.id IS NOT NULL),random() LIMIT $3`,[c.id,JSON.stringify(c.scopes),10-total])).rows;
+    ORDER BY (g.id IS NOT NULL),random() LIMIT $3`,[c.id,JSON.stringify(c.scopes),c.group_limit-total])).rows;
   for(const p of candidates){
     const id=await joinReferralCampaign(sql,p.user_id,p.id,undefined,p.membership_id);
     await audit(sql,c.created_by,'REFERRAL_INVITATION_ASSIGNED',id,{automatic:true,membershipId:p.membership_id});

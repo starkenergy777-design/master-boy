@@ -76,23 +76,44 @@ try{
  const owner=await person('simple-owner',{member:true});const original=(await pool.query('SELECT expires_at FROM top15_memberships WHERE craftsman_id=$1',[owner.c.id])).rows[0].expires_at;
  const freeId=await transaction(sql=>offers.saveTop15Offer(sql,admin.id,{cityId:null,professionId:null,amountMinor:0,limit:50,durationMonths:1}));
  await transaction(sql=>offers.changeTop15OfferStatus(sql,admin.id,freeId,1,'ACTIVE'));
+ // The previous production schema requires exactly 10. Seed the existing
+ // campaign and its original code holders before applying the new migration.
+ await pool.query(`INSERT INTO referral_campaigns(id,status,terms_version,starts_at,ends_at,budget_minor,group_limit,cost_bps,fixed_cost_minor,bonus_cost_minor,risk_bps,costs_confirmed,manual_review,scopes,created_by,program,discount_bps)
+ VALUES('existing-simple','PAUSED','master-boy-referrals-simple-v1',now(),now()+interval '100 years',2147483647,10,0,0,0,0,false,true,$1::jsonb,$2,'SIMPLE_V1',3000)`,[JSON.stringify([profession,otherProfession].map(professionId=>({cityId:city,professionId}))),admin.id]);
+ const inviterIds=[owner];
  await request('/admin/top15/referrals/simple',{enabled:true},{user:ordinaryAdmin,expected:403});
  await request('/admin/top15/referrals/simple',{enabled:true},{user:admin});
+ for(let n=1;n<15;n++)inviterIds.push(await person('simple-inviter-'+n,{member:true}));
+ await transaction(ref.maintainSimpleReferralInviters);
+ const originalCodes=(await pool.query("SELECT id,code,craftsman_id FROM referral_groups WHERE invitation_active ORDER BY id")).rows;
+ assert.equal(originalCodes.length,10);
+ const originalCampaign=(await pool.query("SELECT * FROM referral_campaigns WHERE id='existing-simple'")).rows[0];
+ const migration=await readFile(new URL('../migrations/20261218000200_referral_inviter_limit_14.sql',import.meta.url),'utf8');
+ await pg.exec(migration);
+ await pg.exec(migration); // retry does not increment version twice
+ const changedCampaign=(await pool.query("SELECT * FROM referral_campaigns WHERE id='existing-simple'")).rows[0];
+ assert.deepEqual(changedCampaign,{...originalCampaign,group_limit:14,version:originalCampaign.version+1});
+ await assert.rejects(pool.query("UPDATE referral_campaigns SET group_limit=15 WHERE id='existing-simple'"),e=>e.code==='23514');
+ await Promise.all(Array.from({length:5},()=>transaction(ref.maintainSimpleReferralInviters)));
+ const upgradedCodes=(await pool.query("SELECT id,code,craftsman_id FROM referral_groups WHERE invitation_active ORDER BY id")).rows;
+ assert.equal(upgradedCodes.length,14);
+ assert.deepEqual(upgradedCodes.filter(g=>originalCodes.some(old=>old.id===g.id)),originalCodes,'All ten prior codes and identities survive the upgrade');
+ pass('live-schema migration raises limit to 14, keeps existing ten codes and all other campaign fields and remains safe on retry');
  assert.equal((await pool.query('SELECT status FROM top15_offers WHERE id=$1',[freeId])).rows[0].status,'PAUSED');
  assert.equal(new Date((await pool.query('SELECT expires_at FROM top15_memberships WHERE craftsman_id=$1',[owner.c.id])).rows[0].expires_at).toISOString(),new Date(original).toISOString());
- const campaign=(await pool.query("SELECT * FROM referral_campaigns WHERE program='SIMPLE_V1'")).rows[0];assert.equal(campaign.group_limit,10);assert.equal(campaign.discount_bps,3000);
+ const campaign=(await pool.query("SELECT * FROM referral_campaigns WHERE program='SIMPLE_V1'")).rows[0];assert.equal(campaign.group_limit,14);assert.equal(campaign.discount_bps,3000);
  const outsiders=await person('simple-outsider');await assert.rejects(transaction(sql=>ref.joinReferralCampaign(sql,outsiders.user.id,outsiders.c.id)),e=>e.code==='REFERRAL_TOP15_REQUIRED');
- const inviterIds=[];for(let n=0;n<11;n++){const p=n===0?owner:await person('simple-inviter-'+n,{member:true});inviterIds.push(p);}
  await Promise.all(Array.from({length:5},()=>transaction(ref.maintainSimpleReferralInviters)));
- const joins=await Promise.allSettled(inviterIds.map(p=>transaction(sql=>ref.joinReferralCampaign(sql,p.user.id,p.c.id))));assert.equal(joins.filter(x=>x.status==='fulfilled').length,10);
+ const joins=await Promise.allSettled(inviterIds.map(p=>transaction(sql=>ref.joinReferralCampaign(sql,p.user.id,p.c.id))));assert.equal(joins.filter(x=>x.status==='fulfilled').length,14);
  const group=(await pool.query('SELECT * FROM referral_groups WHERE user_id=$1',[owner.user.id])).rows[0];
  assert.equal(Date.parse((await transaction(sql=>ref.previewReferral(sql,group.code))).deadline),new Date(original).getTime(),'Code deadline follows inviter TOP15 timer');
- assert.equal((await simple.simpleReferralState(pool)).participants,10);
+ assert.equal((await simple.simpleReferralState(pool)).participants,14);assert.equal((await simple.simpleReferralState(pool)).limit,14);
+ assert.ok(!upgradedCodes.some(g=>g.craftsman_id===outsiders.c.id));
  const visible=await request('/admin/top15/members',undefined,{user:admin});
- assert.equal(visible.filter(m=>m.referralInvitationActive).length,10);
+ assert.equal(visible.filter(m=>m.referralInvitationActive).length,14);
  const ordinary=await request('/admin/top15/members',undefined,{user:ordinaryAdmin});assert.ok(ordinary.every(m=>!Object.hasOwn(m,'referralInvitationActive')));
  await request('/admin/top15/members',undefined,{expected:401});
- pass('superadmin-only invitation badges, automatic eligible selection, free-offer mutual exclusion and exactly 10 concurrent invitation holders');
+ pass('superadmin-only invitation badges, automatic eligible selection, free-offer mutual exclusion and exactly 14 concurrent invitation holders');
  const invited=[];for(let n=0;n<3;n++){
   const p=await bindFixture(group.code,'simple-invite-'+n);invited.push(p);
   const q=await pricing.quoteTop15(city,profession,p.user.id);assert.equal(q.amountMinor,700);assert.equal(q.referralDiscount.percent,30);
@@ -103,7 +124,7 @@ try{
  const late=await person('expired-invitation');late.c.createdAt=iso(Date.now());
  await assert.rejects(transaction(sql=>ref.bindRegistrationReferral(sql,late.user,late.c,{code:group.code,phoneVerified:true})),e=>e.code==='REFERRAL_CODE_UNAVAILABLE');
  await Promise.all(Array.from({length:4},()=>transaction(ref.maintainSimpleReferralInviters)));
- assert.equal((await simple.simpleReferralState(pool)).participants,10,'A randomly selected eligible member fills the vacated slot');
+ assert.equal((await simple.simpleReferralState(pool)).participants,14,'A randomly selected eligible member fills the vacated slot');
  assert.equal((await pool.query('SELECT invitation_active FROM referral_groups WHERE id=$1',[group.id])).rows[0].invitation_active,false);
  assert.equal(Number((await pool.query('SELECT count(*) AS n FROM referral_bindings WHERE group_id=$1',[group.id])).rows[0].n),3,'Rotation preserves accepted bindings');
  const replacement=(await pool.query('SELECT * FROM referral_groups WHERE invitation_active AND craftsman_id<>$1 ORDER BY created_at DESC LIMIT 1',[owner.c.id])).rows[0];
@@ -114,8 +135,8 @@ try{
  assert.equal((await pricing.quoteTop15(city,profession,invited[0].user.id)).amountMinor,700,'Accepted discount survives replacement');
  const afterRotation=await request('/admin/top15/members',undefined,{user:admin});
  assert.equal(afterRotation.find(m=>m.craftsmanId===owner.c.id).referralInvitationActive,false);
- assert.equal(afterRotation.filter(m=>m.referralInvitationActive).length,10);
- pass('expiry blocks copied codes and registration; random replacement maintains 10, preserves accepted discounts and updates superadmin badges');
+ assert.equal(afterRotation.filter(m=>m.referralInvitationActive).length,14);
+ pass('expiry blocks copied codes and registration; random replacement maintains 14, preserves accepted discounts and updates superadmin badges');
  let q=await pricing.quoteTop15(city,profession,invited[0].user.id);
  await request('/admin/prices',{cityId:city,professionId:profession,amountMinor:2000},{user:admin,method:'PUT'});assert.equal((await pricing.quoteTop15(city,profession,invited[0].user.id)).amountMinor,1400);
  await request('/admin/prices',{cityId:city,professionId:profession,amountMinor:1000},{user:admin,method:'PUT'});
@@ -123,7 +144,7 @@ try{
  await storage.saveTop15Candidate(reservation,()=>{});assert.equal((await storage.loadRuntimeCollection('top15Reservations'))[reservation.id].referralDiscount.amountMinor,700);
  await request('/admin/top15/referrals/simple',{enabled:false},{user:admin});assert.equal((await pricing.quoteTop15(city,profession,invited[0].user.id)).amountMinor,700,'Accepted promise survives pause');
  await assert.rejects(transaction(sql=>ref.previewReferral(sql,group.code)),e=>e.code==='REFERRAL_CODE_UNAVAILABLE');
- await request('/admin/top15/referrals/simple',{enabled:true},{user:admin});assert.equal((await simple.simpleReferralState(pool)).participants,10,'Re-enabling maintains ten active slots without duplicating holders');
+ await request('/admin/top15/referrals/simple',{enabled:true},{user:admin});assert.equal((await simple.simpleReferralState(pool)).participants,14,'Re-enabling maintains fourteen active slots without duplicating holders');
  for(const p of invited){q=await pricing.quoteTop15(city,profession,p.user.id);await paid(p,{discount:q.referralDiscount});}
  await transaction(sql=>ref.processReferralEvents(sql));
  assert.equal((await pool.query('SELECT status FROM referral_groups WHERE id=$1',[group.id])).rows[0].status,'AVAILABLE');
@@ -141,7 +162,7 @@ try{
  await transaction(sql=>ref.previewReferral(sql,activeGroup.code));
  const further=await bindFixture(activeGroup.code,'after-reward');await paid(further,{discount:(await pricing.quoteTop15(city,profession,further.user.id)).referralDiscount});
  await transaction(ref.processReferralEvents);assert.equal((await transaction(ref.autoUseSimpleReferralRewards)).length,0,'Continued invitations do not duplicate an already issued reward');
- assert.equal((await simple.simpleReferralState(pool)).participants,10);
+ assert.equal((await simple.simpleReferralState(pool)).participants,14);
  pass('successful inviter retains rights through extended timer; ongoing invitations preserve discount without duplicating the one earned reward');
  const currentFree=(await pool.query('SELECT version FROM top15_offers WHERE id=$1',[freeId])).rows[0];await transaction(sql=>offers.changeTop15OfferStatus(sql,admin.id,freeId,currentFree.version,'ACTIVE'));assert.equal((await simple.simpleReferralState(pool)).enabled,false);
 

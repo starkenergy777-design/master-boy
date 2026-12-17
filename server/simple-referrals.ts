@@ -1,14 +1,15 @@
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {ReferralError,referralIdentityReady,maintainSimpleReferralInviters} from './referrals.js';
+import {SIMPLE_REFERRAL_INVITER_LIMIT} from './referral-types.js';
 import type {ReferralDiscount} from './types.js';
 type Sql=Pick<Pool|PoolClient,'query'>;
 export const SIMPLE_REFERRAL='SIMPLE_V1';
 export async function simpleReferralReady(sql:Sql){return !!(await sql.query("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='referral_campaigns' AND column_name='program'")).rows.length;}
 export async function simpleReferralState(sql:Sql){
- if(!await simpleReferralReady(sql))return {ready:false,enabled:false,version:0,participants:0,limit:10,discountPercent:30,rewardDays:30};
- const c=(await sql.query("SELECT status,version FROM public.referral_campaigns WHERE program='SIMPLE_V1'")).rows[0];
- return {ready:true,enabled:c?.status==='ACTIVE',version:c?.version??0,participants:(await simpleReferralInviters(sql)).length,limit:10,discountPercent:30,rewardDays:30};
+ if(!await simpleReferralReady(sql))return {ready:false,enabled:false,version:0,participants:0,limit:SIMPLE_REFERRAL_INVITER_LIMIT,discountPercent:30,rewardDays:30};
+ const c=(await sql.query("SELECT status,version,group_limit FROM public.referral_campaigns WHERE program='SIMPLE_V1'")).rows[0];
+ return {ready:true,enabled:c?.status==='ACTIVE',version:c?.version??0,participants:(await simpleReferralInviters(sql)).length,limit:c?.group_limit??SIMPLE_REFERRAL_INVITER_LIMIT,discountPercent:30,rewardDays:30};
 }
 // Private superadmin metadata. Never added to public craftsman profiles.
 export async function simpleReferralInviters(sql:Sql){
@@ -38,7 +39,7 @@ export async function toggleSimpleReferral(sql:Sql,actorId:string,enabled:unknow
    if(!scopes.length)throw new ReferralError('REFERRAL_CATEGORY_INVALID',422);
    const id=randomUUID();
    await sql.query(`INSERT INTO public.referral_campaigns(id,status,terms_version,starts_at,ends_at,budget_minor,group_limit,cost_bps,fixed_cost_minor,bonus_cost_minor,risk_bps,costs_confirmed,manual_review,scopes,created_by,program,discount_bps)
-    VALUES($1,'ACTIVE','master-boy-referrals-simple-v1',now(),now()+interval '100 years',2147483647,10,0,0,0,0,false,true,$2::jsonb,$3,'SIMPLE_V1',3000)`,[id,JSON.stringify(scopes),actorId]);
+    VALUES($1,'ACTIVE','master-boy-referrals-simple-v1',now(),now()+interval '100 years',2147483647,$4,0,0,0,0,false,true,$2::jsonb,$3,'SIMPLE_V1',3000)`,[id,JSON.stringify(scopes),actorId,SIMPLE_REFERRAL_INVITER_LIMIT]);
    c={id,status:'ACTIVE'};
   }else await sql.query("UPDATE public.referral_campaigns SET status='ACTIVE',version=version+1 WHERE id=$1 AND status<>'ACTIVE'",[c.id]);
  }else if(c)await sql.query("UPDATE public.referral_campaigns SET status='PAUSED',version=version+1 WHERE id=$1 AND status<>'PAUSED'",[c.id]);

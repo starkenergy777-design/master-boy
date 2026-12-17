@@ -12,7 +12,7 @@ const qs=new URLSearchParams(location.search),lang=qs.get('lang')||'ka',view=qs.
 const cities=[{id:'city',name:'Tbilisi',isActive:true}],professions=[{id:'profession',name:'Profession'}];let enabled=false,free='ACTIVE',version=1;
 globalThis.fetch=async(url,options={})=>{const p=new URL(url,location.origin).pathname.replace('/api/v1','');const reply=v=>Promise.resolve(Response.json(v));
  if(options.method&&options.method!=='GET'){const body=JSON.parse(options.body||'{}');window.__posts.push({p,body});await new Promise(r=>setTimeout(r,200));if(p.endsWith('/simple')){enabled=body.enabled;if(enabled)free='PAUSED';return reply({enabled});}if(p.endsWith('/status')){free=body.status;if(free==='ACTIVE')enabled=false;version++;return reply({success:true});}return reply({sessionEstablished:true});}
- if(p==='/admin/top15/referrals')return reply({simple:{ready:true,enabled,participants:0,limit:10},migrationReady:true,identityReady:true,smsEnabled:false,campaigns:[],reviews:[],groups:[]});
+ if(p==='/admin/top15/referrals')return reply({simple:{ready:true,enabled,participants:0,limit:14},migrationReady:true,identityReady:true,smsEnabled:false,campaigns:[],reviews:[],groups:[]});
  if(p==='/admin/analytics')return reply(null);if(p==='/admin/craftsmen'||p==='/admin/reports')return reply({content:[],totalPages:1});if(p==='/admin/top15/prices')return reply([]);
  if(p==='/admin/top15/members')return reply([true,false].map((active,i)=>({id:'membership-'+i,craftsmanId:'craft-'+i,craftsmanName:'master123a — გრძელი სახელი',phone:'+995555000001',bankAccount:'GE29NB0000000101904917',cityName:{ka:'თბილისი',ru:'Тбилиси',en:'Tbilisi'},professionName:{ka:'სანტექნიკოსი',ru:'Сантехник',en:'Plumber'},startsAt:'2026-12-17T00:00:00Z',expiresAt:'2027-01-17T00:00:00Z',referralInvitationActive:active})));
  if(p==='/admin/top15/offers')return reply([{id:'free',version,status:free,amountMinor:0,currency:'GEL',limit:50,used:0,pending:0,remaining:50,durationMonths:1,cityId:null,professionId:null,createdAt:'2026-12-17T00:00:00Z',updatedAt:'2026-12-17T00:00:00Z'}]);
@@ -43,6 +43,7 @@ try{
   for(const lang of ['ka','ru','en']){
    await cdp('Page.navigate',{url:origin+'/__simple-referral-ui?lang='+lang});await wait('document.querySelector("[data-campaign] summary")');await tap('[data-campaign] summary');await wait('document.querySelector("[data-campaign] button[aria-pressed]")');
    assert.equal(await evaluate('document.querySelectorAll("[data-campaign] input,[data-campaign] select").length'),0,'No campaign parameter fields');
+   assert.ok(await evaluate('document.querySelector("[data-campaign] [role=status]").textContent.includes("0/14")'),'UI shows the new invitation limit');
    await tap('[data-campaign] button');await wait('document.querySelector("[data-campaign] button").disabled');await tap('[data-campaign] button');await wait('!document.querySelector("[data-campaign] button").disabled');
    assert.equal(await evaluate('window.__posts.filter(p=>p.p.endsWith("/simple")).length'),1,'Busy blocks double tap');assert.equal(await evaluate('document.querySelector("[data-campaign] button").getAttribute("aria-pressed")'),'true');
    await wait('document.querySelectorAll("[data-free] button[aria-pressed]")[1]?.getAttribute("aria-pressed")==="true"');await layout();

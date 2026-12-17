@@ -93,6 +93,7 @@ async function runMigrations() {
     '20261217000200_referral_agent_governance.sql',
     '20261217000300_simple_referral_discount.sql',
     '20261218000100_craftsman_last_seen.sql',
+    '20261218000200_referral_inviter_limit_14.sql',
     ...(process.env.MB_RESTAURANT_MIGRATIONS==='true'&&process.env.NODE_ENV!=='production' ? [
       '20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql','20261207144500_managed_photos.sql',
     ]:[]),

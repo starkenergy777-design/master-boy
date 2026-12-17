@@ -1,4 +1,5 @@
 export const REFERRAL_TERMS = 'master-boy-referrals-v2';
+export const SIMPLE_REFERRAL_INVITER_LIMIT = 14;
 export const REFERRAL_DAY = 86_400_000;
 export type ReferralScope = {cityId:string;professionId:string};
 export type ReferralCampaignInput = {
