@@ -5,13 +5,14 @@ import {storage} from './storage.js';
 import type {User} from './types.js';
 import {REFERRAL_TERMS} from './referral-types.js';
 import {quoteTop15} from './top15-pricing.js';
-import {autoUseSimpleReferralRewards,incomingReferral,referralGroups,controlReferralGroup,topUpReferralBudget,compensateReferralWindow} from './referrals.js';
+import {maintainSimpleReferralInviters,autoUseSimpleReferralRewards,incomingReferral,referralGroups,controlReferralGroup,topUpReferralBudget,compensateReferralWindow} from './referrals.js';
 import {approveReferralIdentity,createReferralCampaign,joinReferralCampaign,listReferralCampaigns,ownReferralSummary,previewReferral,processReferralEvents,referralCampaignStatus,referralIdentityReady,referralIdentityReviews,referralSchema,ReferralError,useReferralReward} from './referrals.js';
 
 export async function reconcileReferralCampaign(){
   if(!storage.getStatus().databaseConfigured)return;
   await storage.commitTop15Offer(sql=>processReferralEvents(sql));
   await storage.commitTop15Offer(autoUseSimpleReferralRewards,updates=>{for(const v of updates){const m=db.top15Memberships.get(v.membershipId);if(m)m.expiresAt=v.expiresAt;}});
+  await storage.commitTop15Offer(maintainSimpleReferralInviters);
 }
 function failure(res:Response,error:unknown){
   if(error instanceof ReferralError)return res.status(error.status).json({code:error.code});

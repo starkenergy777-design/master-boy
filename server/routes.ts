@@ -30,6 +30,7 @@ import { isIP } from 'node:net';
 import { db, verifyPassword, hashPassword } from './db.js';
 import { activateFreeOffer, activeTop15Offer, changeTop15OfferStatus, listTop15Offers, offerSnapshot, sameOffer, saveTop15Offer, top15ServiceEnd, Top15OfferError, validateOfferInput } from './top15-offers.js';
 import { quoteTop15 } from './top15-pricing.js';
+import {simpleReferralInviters} from './simple-referrals.js';
 import { ADDITIONAL_PROFESSION_PRICE_MINOR, ADDITIONAL_PROFESSION_DAYS, hasAdditionalProfessionTable } from './additional-professions.js';
 import { platformInformationHandler } from './platformInformation.js';
 import { storage } from './storage.js';
@@ -3577,9 +3578,12 @@ apiRouter.get(['/admin/top15/prices', '/admin/prices'], requireAdmin, (req, res)
   res.json(list);
 });
 
-apiRouter.get('/admin/top15/members', requireAdmin, (req: AuthRequest, res) => {
+apiRouter.get('/admin/top15/members', requireAdmin, async (req: AuthRequest, res) => {
+  try{
   const isSuperAdmin = req.user!.roles.includes('SUPER_ADMIN');
   if (isSuperAdmin) res.set('Cache-Control', 'no-store');
+  const inviters=isSuperAdmin?await storage.readTop15OfferData(simpleReferralInviters,[]):[];
+  const invitationMemberships=new Set(inviters.map(v=>v.membershipId));
   const members = db.getActiveTop15Memberships()
     .flatMap(membership => {
       const craftsman = db.craftsmen.get(membership.craftsmanId);
@@ -3590,7 +3594,7 @@ apiRouter.get('/admin/top15/members', requireAdmin, (req: AuthRequest, res) => {
         id: membership.id,
         craftsmanId: craftsman.id,
         craftsmanName: craftsman.name,
-        ...(isSuperAdmin ? { phone: craftsman.phone, bankAccount: craftsman.bankAccount || '' } : {}),
+        ...(isSuperAdmin ? { phone: craftsman.phone, bankAccount: craftsman.bankAccount || '',referralInvitationActive:invitationMemberships.has(membership.id) } : {}),
         cityName: {
           ka: city ? db.getLocalizedName(city, 'ka') : membership.cityName,
           ru: city ? db.getLocalizedName(city, 'ru') : membership.cityName,
@@ -3607,6 +3611,7 @@ apiRouter.get('/admin/top15/members', requireAdmin, (req: AuthRequest, res) => {
     })
     .sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt));
   res.json(members);
+  }catch{return res.status(503).json({code:'TOP15_MEMBERS_UNAVAILABLE'});}
 });
 
 // PUT /admin/top15/prices & /admin/prices (Protected by config lock!)

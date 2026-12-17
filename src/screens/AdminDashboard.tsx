@@ -357,6 +357,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     loadData();
   }, [refreshVersion]);
+  useEffect(()=>{
+    if(!isSuperAdmin||activeTab!=='top15')return;
+    let live=true;
+    const refresh=()=>void api.getAdminTop15Members().then(rows=>{if(live)setTop15Members(rows);}).catch(()=>{});
+    refresh();const timer=setInterval(refresh,60_000);
+    window.addEventListener('mb-promotion-changed',refresh);
+    return()=>{live=false;clearInterval(timer);window.removeEventListener('mb-promotion-changed',refresh);};
+  },[isSuperAdmin,activeTab]);
 
   const handleBlockUser = async (craftsmanId: string, isBlocked: boolean, mode?:AccessBlockMode) => {
     if (!craftsmanId || craftsmanActionsInProgress.has(craftsmanId)) return;
@@ -781,6 +789,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       {member.cityName[lang]} · {member.professionName[lang]}
                     </p>
                     <SuperAdminCraftsmanContact lang={lang} isSuperAdmin={isSuperAdmin} phone={member.phone} bankAccount={member.bankAccount} />
+                    {isSuperAdmin&&<p data-referral-invitation={member.referralInvitationActive?'active':'inactive'} className="mt-2 w-fit max-w-full break-words rounded-xl border-2 border-slate-500 bg-sky-100 px-2 py-1 text-xs font-semibold text-slate-950">
+                      {member.referralInvitationActive
+                        ?(lang==='ka'?'კოდით მოწვევა: აქვს უფლება':lang==='ru'?'Приглашение по коду: разрешено':'Code invitations: enabled')
+                        :(lang==='ka'?'კოდით მოწვევა: არ აქვს უფლება':lang==='ru'?'Приглашение по коду: недоступно':'Code invitations: not enabled')}
+                    </p>}
                     <p className="mt-2 text-xs text-slate-400">
                       {lang === 'ka' ? 'იწურება:' : lang === 'ru' ? 'Истекает:' : 'Expires:'} {formatLocalizedDateTime(lang, member.expiresAt)}
                     </p>

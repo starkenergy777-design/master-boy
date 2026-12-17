@@ -1,14 +1,25 @@
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
-import {ReferralError,referralIdentityReady} from './referrals.js';
+import {ReferralError,referralIdentityReady,maintainSimpleReferralInviters} from './referrals.js';
 import type {ReferralDiscount} from './types.js';
 type Sql=Pick<Pool|PoolClient,'query'>;
 export const SIMPLE_REFERRAL='SIMPLE_V1';
 export async function simpleReferralReady(sql:Sql){return !!(await sql.query("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='referral_campaigns' AND column_name='program'")).rows.length;}
 export async function simpleReferralState(sql:Sql){
  if(!await simpleReferralReady(sql))return {ready:false,enabled:false,version:0,participants:0,limit:10,discountPercent:30,rewardDays:30};
- const c=(await sql.query("SELECT c.status,c.version,(SELECT count(*)::int FROM public.referral_groups g WHERE g.campaign_id=c.id) AS participants FROM public.referral_campaigns c WHERE c.program='SIMPLE_V1'")).rows[0];
- return {ready:true,enabled:c?.status==='ACTIVE',version:c?.version??0,participants:c?.participants??0,limit:10,discountPercent:30,rewardDays:30};
+ const c=(await sql.query("SELECT status,version FROM public.referral_campaigns WHERE program='SIMPLE_V1'")).rows[0];
+ return {ready:true,enabled:c?.status==='ACTIVE',version:c?.version??0,participants:(await simpleReferralInviters(sql)).length,limit:10,discountPercent:30,rewardDays:30};
+}
+// Private superadmin metadata. Never added to public craftsman profiles.
+export async function simpleReferralInviters(sql:Sql){
+ if(!await simpleReferralReady(sql))return [];
+ return (await sql.query(`SELECT g.craftsman_id AS "craftsmanId",m.id AS "membershipId",g.code,m.expires_at AS "expiresAt"
+  FROM public.referral_groups g JOIN public.referral_campaigns c ON c.id=g.campaign_id AND c.program='SIMPLE_V1' AND c.status='ACTIVE' AND c.starts_at<=now() AND c.ends_at>now()
+  JOIN public.craftsmen p ON p.id=g.craftsman_id AND p.status='ACTIVE' AND p.city_id=g.city_id AND p.profession_id=g.profession_id
+  JOIN public.users u ON u.id=p.user_id AND u.status='ACTIVE'
+  JOIN public.craftsman_listings l ON l.craftsman_id=p.id AND l.status='ACTIVE' AND l.expires_at>now()
+  JOIN public.top15_memberships m ON m.id=g.invitation_membership_id AND m.craftsman_id=p.id AND m.city_id=g.city_id AND m.profession_id=g.profession_id AND m.status='ACTIVE' AND m.expires_at>now()
+  WHERE g.invitation_active AND g.status IN ('RESERVED','AVAILABLE','USED') ORDER BY g.id`)).rows;
 }
 export async function toggleSimpleReferral(sql:Sql,actorId:string,enabled:unknown,verifiedMajority=false){
  if(typeof enabled!=='boolean')throw new ReferralError('REFERRAL_CONFIG_INVALID',422);
@@ -32,6 +43,7 @@ export async function toggleSimpleReferral(sql:Sql,actorId:string,enabled:unknow
   }else await sql.query("UPDATE public.referral_campaigns SET status='ACTIVE',version=version+1 WHERE id=$1 AND status<>'ACTIVE'",[c.id]);
  }else if(c)await sql.query("UPDATE public.referral_campaigns SET status='PAUSED',version=version+1 WHERE id=$1 AND status<>'PAUSED'",[c.id]);
  if(c)await sql.query("INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,metadata,created_at) VALUES($1,'USER',$2,'REFERRAL_SIMPLE_TOGGLE','REFERRAL',$3,$4::jsonb,now())",[randomUUID(),actorId,c.id,JSON.stringify({enabled})]);
+ if(enabled)await maintainSimpleReferralInviters(sql);
  return simpleReferralState(sql);
 }
 // Derived exclusively from the immutable registration binding and CURRENT tariff.

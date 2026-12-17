@@ -11,4 +11,7 @@ ALTER TABLE public.referral_campaigns ADD CONSTRAINT referral_campaign_term CHEC
 ALTER TABLE public.referral_campaigns ADD CONSTRAINT referral_simple_terms CHECK(program<>'SIMPLE_V1' OR (group_limit=10 AND discount_bps=3000));
 CREATE UNIQUE INDEX referral_single_simple_program ON public.referral_campaigns(program) WHERE program='SIMPLE_V1';
 ALTER TABLE public.top15_reservations ADD COLUMN referral_discount jsonb;
+ALTER TABLE public.referral_groups ADD COLUMN invitation_active boolean NOT NULL DEFAULT false;
+ALTER TABLE public.referral_groups ADD COLUMN invitation_membership_id text;
+CREATE INDEX referral_active_inviters ON public.referral_groups(campaign_id) WHERE invitation_active;
 COMMIT;

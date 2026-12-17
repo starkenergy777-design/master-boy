@@ -126,6 +126,7 @@ export interface AdminTop15Member {
   craftsmanName: string;
   phone?: string;
   bankAccount?: string;
+  referralInvitationActive?: boolean;
   cityName: { ka: string; ru: string; en: string };
   professionName: { ka: string; ru: string; en: string };
   startsAt: string;
