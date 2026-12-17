@@ -3,7 +3,7 @@ import {simpleReferralState,toggleSimpleReferral} from './simple-referrals.js';
 import {db} from './db.js';
 import {storage} from './storage.js';
 import type {User} from './types.js';
-import {REFERRAL_TERMS} from './referral-types.js';
+import {REFERRAL_TERMS,SIMPLE_REFERRAL_INVITER_LIMIT} from './referral-types.js';
 import {quoteTop15} from './top15-pricing.js';
 import {maintainSimpleReferralInviters,autoUseSimpleReferralRewards,incomingReferral,referralGroups,controlReferralGroup,topUpReferralBudget,compensateReferralWindow} from './referrals.js';
 import {approveReferralIdentity,createReferralCampaign,joinReferralCampaign,listReferralCampaigns,ownReferralSummary,previewReferral,processReferralEvents,referralCampaignStatus,referralIdentityReady,referralIdentityReviews,referralSchema,ReferralError,useReferralReward} from './referrals.js';
@@ -85,7 +85,7 @@ export function mountReferralRoutes(router:Router,deps:{
     try{res.set('Cache-Control','no-store').json(await storage.readTop15OfferData(async sql=>({
       migrationReady:await referralSchema(sql),identityReady:referralIdentityReady(),smsEnabled:await deps.smsEnabled(),
       simple:await simpleReferralState(sql),campaigns:await listReferralCampaigns(sql),reviews:await referralIdentityReviews(sql),groups:await referralGroups(sql),
-    }),{simple:{ready:false,enabled:false,version:0,participants:0,limit:10,discountPercent:30,rewardDays:30},migrationReady:false,identityReady:false,smsEnabled:false,campaigns:[],reviews:[],groups:[]}));}
+    }),{simple:{ready:false,enabled:false,version:0,participants:0,limit:SIMPLE_REFERRAL_INVITER_LIMIT,discountPercent:30,rewardDays:30},migrationReady:false,identityReady:false,smsEnabled:false,campaigns:[],reviews:[],groups:[]}));}
     catch(error){failure(res,error);}
   });
   router.post('/admin/top15/referrals/simple',deps.requireSuperAdmin,deps.checkConfigLock,async(req,res)=>{

@@ -4,8 +4,8 @@ The production campaign has only enable/disable controls. The owner still sets
 ordinary TOP 15 tariffs separately for each city/profession. No campaign price,
 budget, fee, date or category inputs are required.
 
-- The system maintains ten concurrent randomly selected active primary TOP 15
-  invitation holders, or all eligible members when fewer than ten exist. Vacated
+- The system maintains fourteen concurrent randomly selected active primary TOP 15
+  invitation holders, or all eligible members when fewer than fourteen exist. Vacated
   rights rotate randomly through the existing minute worker; enabling fills
   vacancies immediately. Historical groups are not counted as active slots. New invitations and code
   registrations are rejected once the inviter TOP 15 timer expires, including
