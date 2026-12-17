@@ -38,7 +38,7 @@ export function FinancialTermsGate({ lang, onExit }: { lang: Language; onExit: (
         {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
         {state === 'required' && <button type="button" disabled={busy} onClick={accept} className="w-full rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-60">{busy ? '…' : ka ? 'გავეცანი წესებს და ვეთანხმები' : ru ? 'Я ознакомился(-ась) с правилами и согласен(-на)' : 'I have read and agree to the terms'}</button>}
         {(state === 'unavailable' || state === 'load-error') && <button type="button" onClick={load} className="w-full rounded-xl border border-amber-400/50 px-4 py-2 text-sm font-semibold text-amber-300">{ka ? 'ხელახლა შემოწმება' : ru ? 'Проверить снова' : 'Check again'}</button>}
-        <button type="button" onClick={onExit} className="w-full rounded-xl border border-slate-600 px-4 py-2 text-sm text-slate-300">{ka ? 'უკან / გამოსვლა' : ru ? 'Назад / выйти' : 'Back / exit'}</button>
+        <button type="button" onClick={onExit} className="mb-logout-action w-full rounded-xl border border-slate-600 px-4 py-2 text-sm text-slate-300">{ka ? 'უკან / გამოსვლა' : ru ? 'Назад / выйти' : 'Back / exit'}</button>
       </footer>
     </section>
   </div>;

@@ -63,7 +63,7 @@ if(view){
  const common={lang,currentUser:{...user,roles:[view==='superadmin'?'SUPER_ADMIN':view==='admin'?'ADMIN':'CRAFTSMAN']},onBack:noop,onLogout:noop,onOpenSuperAdmin:noop,onOpenTop15Purchase:noop,onOpenSupportChat:noop,onOpenFinancialTerms:noop,cities:[{id:'fixture-city',name:'თბილისი'}]};
  const views={detail:['/src/screens/CraftsmanDetailScreen.tsx','CraftsmanDetailScreen'],top15:['/src/screens/Top15Screen.tsx','Top15Screen'],craftsman:['/src/screens/CraftsmanDashboard.tsx','CraftsmanDashboard'],admin:['/src/screens/AdminDashboard.tsx','AdminDashboard'],superadmin:['/src/screens/SuperAdminScreen.tsx','SuperAdminScreen'],support:['/src/screens/SupportChatScreen.tsx','SupportChatScreen'],restaurant:['/src/restaurants/RestaurantOwnerCabinet.tsx','RestaurantOwnerCabinet'],staff:['/src/components/StaffGroupChat.tsx','StaffGroupChat']};
  const [modulePath,name]=views[view];const Component=(await import(/* @vite-ignore */ modulePath))[name];
- createRoot(document.getElementById('root')).render(<AndroidFrame><div className="mb-app-layout flex min-h-0 flex-1 flex-col"><Component {...common} {...(view==='detail'?{craftsman:{...craft,cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true,primaryPhotoUrl:'/icons/icon-192.jpg',photos:[]},onCall:noop}:{})} initialProfessionId={qs.has('secondary')?'fixture-long-prof':undefined}/></div></AndroidFrame>);
+ createRoot(document.getElementById('root')).render(<AndroidFrame><div className="mb-app-layout flex min-h-0 flex-1 flex-col"><Component {...common} {...(view==='detail'?{craftsman:{...craft,phoneVisible:true,cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true,primaryPhotoUrl:'/icons/icon-192.jpg',photos:[]},onCall:noop}:{})} initialProfessionId={qs.has('secondary')?'fixture-long-prof':undefined}/></div></AndroidFrame>);
 }else{const {default:App}=await import('/src/App.tsx');createRoot(document.getElementById('root')).render(<App/>);}`;
 await fs.mkdir('.audit-guided',{recursive:true});await fs.writeFile('.audit-guided/mobile-theme-ui.tsx',entry);
 const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'guided-registration-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{if(!['','/','/__theme-ui'].includes((req.url||'').split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__theme-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script id="mb-public-page" type="application/json">{"screen":"wizard"}</script><div id="root"></div><script type="module" src="/.audit-guided/mobile-theme-ui.tsx"></script></body></html>'.replace('{"screen":"wizard"}',JSON.stringify({screen:new URL(req.url,'http://localhost').searchParams.get('screen')||'main'}))));});}}]});
@@ -92,10 +92,16 @@ try{
   const screenshot=async(name)=>{await evaluate('document.fonts.ready');await delay(200);await fs.writeFile(out+'/'+phase+'-'+name+'.png',Buffer.from((await cdp('Page.captureScreenshot',{format:'png'})).data,'base64'));};
   const probe=()=>evaluate("(()=>{const sels=['.mb-application','.mb-topbar','.mb-home-hero','.mb-home-selector','.mb-home-account-trigger','.mb-registration-fields input'];return sels.map(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect(),c=getComputedStyle(e);return {s,x:r.x,y:r.y,w:r.width,h:r.height,color:c.color,bg:c.backgroundColor,border:c.borderColor,font:c.fontSize,display:c.display};});})()");
   const results=[];
+  const paint=async(selector,bg,fg)=>{await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});await wait('document.querySelector('+JSON.stringify(selector)+')');const c=await evaluate('(()=>{const s=getComputedStyle(document.querySelector('+JSON.stringify(selector)+'));return {bg:s.backgroundColor,fg:s.color,shadow:s.boxShadow};})()');assert.equal(c.bg,bg,selector+' background');assert.equal(c.fg,fg,selector+' text');return c;};
   if(!process.env.MB_THEME_VIEWS_ONLY)for(const [width,height] of [[390,844],[1366,768]]){
     await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
     for(const screen of ['main','wizard']){
       await cdp('Page.navigate',{url:origin+'/__theme-ui?screen='+screen+'&lang=ka'});await wait(screen==='main'?"document.querySelector('.mb-home-selector')":"document.querySelector('.mb-registration-fields input')");await delay(400);
+      if(phase==='after'&&screen==='main'){
+        const register=await paint('.mb-home-register-trigger','rgb(22, 101, 52)','rgb(255, 255, 255)');assert.match(register.shadow,/inset.*inset/,'Registration is visibly raised');
+        await paint(width<980?'.mb-mobile-home-login':'.mb-home-login-trigger','rgb(125, 211, 252)','rgb(12, 54, 86)');
+        if(width>=980)await paint('.mb-home-login-color','rgb(125, 211, 252)','rgb(12, 54, 86)');
+      }
       await screenshot(screen+'-'+width);const metrics=await probe();results.push({width,height,screen,metrics});
       if(phase==='after'&&width<980){
         assert.equal(await evaluate("getComputedStyle(document.querySelector('.mb-application')).backgroundColor"),'rgb(28, 62, 96)');
@@ -112,11 +118,10 @@ try{
   if(phase==='after'){
     let before;try{before=JSON.parse(await fs.readFile(out+'/before-metrics.json','utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
     if(before&&results.length){
-      const geometry=rows=>rows.filter(r=>r.width<980&&r.screen==='main').map(r=>({width:r.width,height:r.height,screen:r.screen,metrics:r.metrics.map(m=>m&&({s:m.s,x:m.x,y:m.y,w:m.w,h:m.h,font:m.font,display:m.display}))}));
+      const geometry=rows=>rows.filter(r=>r.screen==='main').map(r=>({width:r.width,height:r.height,screen:r.screen,metrics:r.metrics.map(m=>m&&({s:m.s,x:m.x,y:m.y,w:m.w,h:m.h,font:m.font,display:m.display}))}));
       assert.deepEqual(geometry(results),geometry(before),'Mobile paint changes preserve existing control bounds and text sizes');
 
-      assert.deepEqual(results.filter(r=>r.width>=980&&r.screen==='main'),before.filter(r=>r.width>=980&&r.screen==='main'),'Desktop layout and colors must be identical');
-      for(const screen of ['main'])assert.deepEqual(await fs.readFile(out+'/after-'+screen+'-1366.png'),await fs.readFile(out+'/before-'+screen+'-1366.png'),'Desktop screenshot unchanged: '+screen);
+      // Desktop action colors intentionally change, while tested dimensions stay identical.
     }else if(results.length)assert.equal(results.find(r=>r.width===1366&&r.screen==='main').metrics[0].bg,'rgb(244, 247, 245)','Desktop retains its existing palette');
     for(const [width,height] of [[980,600],[1036,606],[1366,768],[1920,1080]])for(const lang of ['ka','ru','en']){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
@@ -178,12 +183,14 @@ try{
       if(screen==='wizard'){await tap('.mb-standard-registration-switch');await wait("document.querySelector('.mb-guided-registration')");await contrastAudit('guided registration');}
       if(screen==='tools')for(const tab of ['currency','calculator']){await tap('#tool-tab-'+tab);await delay(100);await contrastAudit('tools '+tab);}
     }
-    for(const view of ['craftsman','admin','superadmin','support','restaurant','staff']){
+    for(const view of ['detail','craftsman','admin','superadmin','support','restaurant','staff']){
       await cdp('Page.navigate',{url:origin+'/__theme-ui?view='+view+'&lang=ka'});await wait("document.querySelector('.mb-application button')");await delay(500);
       if(view==='staff'){await tap('[aria-controls=staff-group-chat-panel]');await wait("document.body.innerText.includes('Synthetic staff reply')");}
       await contrastAudit(view);await screenshot(view+'-390');
-      const buttons=await evaluate("[...document.querySelectorAll('.mb-application button')].filter(b=>b.getClientRects().length&&!b.classList.contains('bg-green-600!')&&!b.classList.contains('bg-black!')).map(b=>({label:b.textContent.slice(0,40),destructive:b.dataset.destructive==='true',bg:getComputedStyle(b).backgroundColor,shadow:getComputedStyle(b).boxShadow}))");
-      for(const b of buttons){assert.ok(b.destructive?b.bg==='rgb(254, 226, 226)':['rgb(229, 240, 248)','rgb(213, 232, 245)'].includes(b.bg),JSON.stringify({view,b}));assert.match(b.shadow,/inset/,'Raised highlight stays inside button bounds');}
+      if(view==='detail')await paint('.mb-call-action','rgb(21, 128, 61)','rgb(255, 255, 255)');
+      if(view==='craftsman'||view==='restaurant')await paint('.mb-logout-action','rgb(185, 28, 28)','rgb(255, 255, 255)');
+      const buttons=await evaluate("[...document.querySelectorAll('.mb-application button')].filter(b=>b.getClientRects().length&&!b.classList.contains('bg-green-600!')&&!b.classList.contains('bg-black!')).map(b=>({label:b.textContent.slice(0,40),destructive:b.dataset.destructive==='true',call:b.classList.contains('mb-call-action'),logout:b.classList.contains('mb-logout-action'),bg:getComputedStyle(b).backgroundColor,shadow:getComputedStyle(b).boxShadow}))");
+      for(const b of buttons){assert.ok(b.destructive?b.bg==='rgb(254, 226, 226)':b.call?b.bg==='rgb(21, 128, 61)':b.logout?b.bg==='rgb(185, 28, 28)':['rgb(229, 240, 248)','rgb(213, 232, 245)'].includes(b.bg),JSON.stringify({view,b}));assert.match(b.shadow,/inset/,'Raised highlight stays inside button bounds');}
 
       console.log('PASS: readable '+view+' preview');
       if(view==='superadmin'){
@@ -213,7 +220,7 @@ try{
     console.log('PASS: additional-profession form, explicit terms, single-submit and selected paid TOP 15 category on mobile/desktop in three languages');
     console.log('PASS: three-language mobile search/menu/pickers, public Jarvis portal and every role cabinet retain readable contrast');
   }
-  await fs.writeFile(out+'/'+phase+'-metrics.json',JSON.stringify(results,null,2));console.log('PASS: '+phase+' mobile previews and desktop reference captured'+(phase==='after'?'; same-row selectors, main registration entry, menu behavior and identical desktop screenshots verified':''));
+  await fs.writeFile(out+'/'+phase+'-metrics.json',JSON.stringify(results,null,2));console.log('PASS: '+phase+' mobile previews and desktop reference captured'+(phase==='after'?'; same-row selectors, main registration entry, menu behavior and desktop control geometry verified':''));
 }finally{
   ws?.close();chrome.kill();await preview.close();await new Promise(r=>chrome.exitCode!==null||chrome.signalCode!==null?r():chrome.once('exit',r));
   const resolved=path.resolve(profile),root=path.resolve(os.tmpdir())+path.sep;if(!resolved.startsWith(root))throw Error('Unexpected profile cleanup path');

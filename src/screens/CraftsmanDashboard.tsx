@@ -630,7 +630,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         <button
           onClick={onLogout}
           title={t.logout}
-          className="shrink-0 p-2 rounded-xl bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-rose-400 transition-colors"
+          className="mb-logout-action shrink-0 p-2 rounded-xl bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-rose-400 transition-colors"
         >
           <LogOut className="w-4 h-4" />
         </button>

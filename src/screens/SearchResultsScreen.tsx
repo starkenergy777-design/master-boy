@@ -174,7 +174,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
           <button
             type="button"
             onClick={() => onCall(c)}
-            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl shadow-md shadow-emerald-900/30 transition-transform active:scale-95"
+            className="mb-call-action flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl shadow-md shadow-emerald-900/30 transition-transform active:scale-95"
           >
             <Phone className="w-3.5 h-3.5 fill-white" />
             <span>{t.call} ({c.phone})</span>
