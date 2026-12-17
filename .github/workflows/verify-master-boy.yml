@@ -33,7 +33,6 @@ jobs:
       - run: node --test scripts/test-desktop-mode.mjs
       - run: node --import tsx --test server/registration-sms.test.ts server/sms-budget.test.ts server/security-hardening.test.ts server/ai-credentials.test.ts
       - run: npm run audit
-      - run: npm run test:referrals
       - run: node --import tsx scripts/test-additional-professions.mjs
       - run: npm run test:restaurants
       - run: node --import tsx scripts/test-browser-session.mjs
@@ -54,3 +53,19 @@ jobs:
         run: |
           docker build -t master-boy-seo-runtime .
           docker run --rm -e NODE_ENV=test --entrypoint node master-boy-seo-runtime --import tsx --input-type=module -e "await import('./server/seo.ts'); console.log('SEO runtime imports resolved');"
+
+  referral-pilot:
+    name: Referral pilot
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:referrals
