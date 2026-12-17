@@ -5,6 +5,7 @@ import { formatLocalizedDate, formatLocalizedTime, localizeTree } from '../i18n.
 import React, { useState, useEffect } from 'react';
 import { Top15OfferPanel } from '../components/Top15OfferPanel.js';
 import { ReferralAdminPanel } from '../components/ReferralAdminPanel.js';
+import {ReferralAgentProposals} from '../components/ReferralAgentProposals.js';
 import {AgentRulesPanel} from '../components/AgentRulesPanel.js';
 import { StaffGroupChat } from '../components/StaffGroupChat.js';
 import { SuperAdminLiveSessions } from '../components/SuperAdminLiveSessions.js';
@@ -1165,6 +1166,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
               {agentBusy ? superAdminAgentCopy[lang].waiting : superAdminAgentCopy[lang].send}
             </button>
           </form>
+          <ReferralAgentProposals lang={lang}/>
           {agentError && <p role="alert" className="text-xs text-rose-300">{agentError}</p>}
           {agentNotice && <p role="status" className="text-xs text-emerald-300">{agentNotice}</p>}
           <p className="text-[10px] leading-relaxed text-slate-500">{superAdminAgentCopy[lang].privacy}</p>

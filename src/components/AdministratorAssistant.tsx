@@ -2,6 +2,7 @@ import { usePhoneView } from '../mobileBack.js';
 import React,{useState} from 'react';
 import {api} from '../api.js';
 import type {Language} from '../types.js';
+import {ReferralAgentProposals} from './ReferralAgentProposals.js';
 
 const copy={
   ka:{title:'ჩატი AI ასისტენტთან',hint:'ასისტენტი პასუხობს თქვენი ადმინისტრატორის დაშვების ფარგლებში. ჩატის ტექსტი და შესაბამისი მონაცემები არჩეულ AI პროვაიდერს ეგზავნება.',send:'გაგზავნა',waiting:'ამუშავებს…',input:'დაწერეთ კითხვა',error:'პასუხი ვერ მომზადდა. გადაამოწმეთ ასისტენტის ჩართვა და AI-ის პარამეტრები სუპერ ადმინისტრატორთან.'},
@@ -21,7 +22,7 @@ export const AdministratorAssistant:React.FC<{lang:Language;restaurantOwner?:boo
   const send=async(event:React.FormEvent)=>{
     event.preventDefault();const message=text.trim();if(!message||busy)return;
     setBusy(true);setError('');
-    try{const reply=await (restaurantOwner?api.request<{message:string}>('/restaurants/me/assistant/chat',{method:'POST',body:JSON.stringify({message})}):api.sendAdministratorAssistantMessage(message));setMessages(old=>[...old,{role:'user' as const,text:message},{role:'assistant' as const,text:reply.message}].slice(-50));setText('');}
+    try{const reply=await (restaurantOwner?api.request<{message:string}>('/restaurants/me/assistant/chat',{method:'POST',body:JSON.stringify({message})}):api.sendAdministratorAssistantMessage(message,messages.slice(-8).map(m=>({role:m.role,content:m.text}))));setMessages(old=>[...old,{role:'user' as const,text:message},{role:'assistant' as const,text:reply.message}].slice(-50));setText('');}
     catch{setError(t.error);}finally{setBusy(false);}
   };
   return <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3" data-administrator-assistant={restaurantOwner?undefined:"true"} data-restaurant-assistant={restaurantOwner?"true":undefined}>
@@ -34,6 +35,7 @@ export const AdministratorAssistant:React.FC<{lang:Language;restaurantOwner?:boo
         <button type="submit" disabled={busy||!text.trim()} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busy?t.waiting:t.send}</button>
       </form>
       {error&&<p role="alert" className="text-xs text-rose-300">{error}</p>}
+      {open&&!restaurantOwner&&<ReferralAgentProposals lang={lang}/>}
     </div>
   </section>;
 };

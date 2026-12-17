@@ -7,6 +7,7 @@ import { Language } from '../types.js';
 import { acceptStaffChatWindow, StaffChatDeadline, StaffChatWindow } from '../staffChatRetention.js';
 import { clearStaffChatLink, currentStaffPush, disableStaffPush, enableStaffPush, readStaffPushThrough, reflectStaffBadge, staffChatOpenedFromPush, staffPushStatus, supportsStaffPush } from '../staffChatPush.js';
 import { useStaffCabinetPresence } from '../staffCabinetPresence.js';
+import {ReferralAgentProposals} from './ReferralAgentProposals.js';
 import { StaffChatAdministrator, StaffChatAdministratorContact, StaffChatAdministrators } from './StaffChatAdministrators.js';
 
 interface Message { id: string; senderName: string; body: string; createdAt: string }
@@ -159,6 +160,7 @@ function StaffChatRoom({ lang, onRead }: { lang: Language; onRead: (id:string) =
     <p className="text-xs text-slate-400">{jarvisCopy[lang]}</p>
     {selfName && <p className="text-sm text-emerald-200">{t.identity} <strong>{selfName}</strong></p>}
     {denied ? <p role="alert" className="text-sm text-rose-200">{t.denied}</p> : <>
+      <ReferralAgentProposals lang={lang} shared/>
       {error && <p role="alert" className="text-sm text-rose-200">{t.error} <button type="button" onClick={() => setReload(value => value + 1)} className="underline">{t.retry}</button></p>}
       <div ref={scroll} onScroll={() => { const el = scroll.current; if (el) stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}
         className="h-72 min-w-0 space-y-3 overflow-y-auto rounded-xl bg-slate-950 p-3" aria-label={t.title}>

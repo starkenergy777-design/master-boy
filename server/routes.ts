@@ -35,6 +35,7 @@ import { platformInformationHandler } from './platformInformation.js';
 import { storage } from './storage.js';
 import { StaffChatAccessError, StaffChatConflictError } from './staff-chat.js';
 import {invokesJarvis,staffJarvis} from './staff-jarvis.js';
+import {consultReferralAgent,mountReferralAgentRoutes} from './referral-agent-chat.js';
 import {markStaffRead, notifyStaffChat, parseStaffPushEndpoint, parseStaffPushSubscription, registerStaffPush, staffPushKey, staffUnread} from './staff-push.js';
 import { StaffCabinetPresence } from './staff-chat-presence.js';
 import { SitePresence } from './site-presence.js';
@@ -925,6 +926,7 @@ const registrationSms = createRegistrationSms({
 });
 apiRouter.use(registrationSmsRouter(registrationSms,requireSuperAdmin,getClientIp, (req,res,next) => req.body?.enabled===false && req.body?.apiKey===undefined ? next() : checkConfigLock(req,res,next),rateLimit));
 mountReferralRoutes(apiRouter,{requireSuperAdmin,requireCraftsman,checkConfigLock,rateLimit,clientIp:getClientIp,smsEnabled:async()=>(await registrationSms.getStatus()).enabled});
+mountReferralAgentRoutes(apiRouter,{requireAdmin,requireSuperAdmin,limit:rateLimit,smsEnabled:async()=>(await registrationSms.getStatus()).enabled});
 apiRouter.use(restaurantOwnerRouter(requireAuth,requireSuperAdmin,rateLimit,retireManagedDishPhoto,getClientIp,
   async (phone, proof) => { await registrationSms.requireProof(phone,'restaurant',proof); }));
 apiRouter.use(managedPhotoRouter(requireAuth,rateLimit,getClientIp));
@@ -3844,6 +3846,8 @@ apiRouter.post('/admin/assistant/chat', requireStaffAdmin, async (req:AuthReques
     if(!settings.enabled)return res.status(409).json({code:'AGENT_DISABLED'});
     const rules=await storage.loadAgentRoleRules();
     const secrets=agentSecrets();
+    const referralReply=await consultReferralAgent(user.id,message,getLang(req),false,req.body?.history);
+    if(referralReply!==null)return res.json({message:referralReply,role:'ADMIN'});
     const aliases=(await storage.agentAdministratorAliases()).filter(x=>x.userId===user.id);
     const snapshot=buildAgentContext(user,message,aliases);
     const raw=await generateAIText(JSON.stringify({message:redactAgentText(message,secrets),snapshot,registrationGuidance:await registrationGuidance(getLang(req),user,message)}),
@@ -3939,9 +3943,10 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     const userMessage = {role:'user' as const,content:redactAgentText(message,secrets),createdAt:new Date().toISOString()};
     const conversation = [...settings.messages.slice(-10).map(item=>({...item,content:redactAgentText(item.content,secrets)})),userMessage];
     failedTranscript = conversation;
-    if (directReply !== null) {
+    const referralReply=directReply===null?await consultReferralAgent(userId,message,responseLanguage,false,conversation):null;
+    if (directReply !== null || referralReply !== null) {
       const updated = await storage.patchSuperAdminAgentSettings({
-        messages: [...conversation, {role:'assistant' as const,content:directReply,createdAt:new Date().toISOString()}].slice(-50),
+        messages: [...conversation, {role:'assistant' as const,content:directReply??referralReply!,createdAt:new Date().toISOString()}].slice(-50),
       });
       return res.json(updated);
     }
