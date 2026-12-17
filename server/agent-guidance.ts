@@ -7,6 +7,8 @@ import {agentSecrets} from './agent-context.js';
 import {redactAgentText} from './agent-rules.js';
 import type {Language,User} from './types.js';
 import {restaurantAgentContext} from './restaurant-agent-context.js';
+import {referralSchema} from './referrals.js';
+import {REFERRAL_TERMS} from './referral-types.js';
 
 // Product knowledge is shared by every chat. Restaurant records default to
 // PUBLIC; private restaurant projections require an explicit verified actor.
@@ -18,9 +20,22 @@ export async function registrationGuidance(lang:Language,actor:User|null=null,re
 
   let smsVerification:'ENABLED'|'DISABLED'|'UNKNOWN'='UNKNOWN';
   try{smsVerification=(await storage.loadRegistrationSmsSettings()).enabled?'ENABLED':'DISABLED';}catch{/* Do not guess when settings cannot be read. */}
+  let referrals:unknown={state:'UNKNOWN'};
+  try{referrals=await storage.readTop15OfferData(async sql=>{
+    if(!await referralSchema(sql))return {state:'OFF'};
+    const c=(await sql.query("SELECT starts_at,ends_at,scopes FROM public.referral_campaigns WHERE status='ACTIVE' AND starts_at<=now() AND ends_at>now() LIMIT 1")).rows[0];
+    return c?{state:'ACTIVE',termsVersion:REFERRAL_TERMS,registerUntil:c.ends_at,scopes:c.scopes,
+      rules:'One pilot reward: 3 NEW referred craftsmen with first qualifying ordinary PAID primary 30-day TOP15 activation earn the inviter 30 bonus days, after at least 7 days of checks. Earlier free TOP15 does not exclude the first later paid activation. Invitees must activate within 180 days of registration. Price bands and funded eligibility are server-checked; not every tariff qualifies. Referral code is optional, supplied at first registration only in either form. It gives the invitee no discount or guaranteed slot. Primary listing must cover the full bonus term; no free 180-day listing reset. Expired TOP15 needs the next ordinary paid activation with capacity, then bonus redemption. Bonus expires 180 days after issue, primary category only; never restaurants or additional professions. Never invent codes, change attribution, mark payments successful, redeem rewards or bypass capacity from chat. The logged-in craftsman cabinet shows their own verified progress; no other participant private data is public.'}:{state:'OFF'};
+  },{state:'OFF'});
+    // Keep the optional extension fail-closed even if a storage adapter returns
+    // an unexpected record: never pass arbitrary promotion/config data to AI.
+    const checked=referrals as any;
+    if(!checked||!['OFF','ACTIVE'].includes(checked.state)||checked.state==='ACTIVE'&&checked.termsVersion!==REFERRAL_TERMS)referrals={state:'UNKNOWN'};
+  }catch{/* Unknown is not permission to advertise an offer. */}
 
   return {
     checkedAt:new Date().toISOString(),
+    referrals,
     restaurants:await restaurantAgentContext(actor,request),
     catalog:publicJarvisCatalog({cities:db.cities,professions:db.professions,prices:[...db.top15Prices.values()]},lang),
     registration:{amountMinor:db.listingPrice.amountMinor,currency:db.listingPrice.currency,listingDurationDays:180,passwordMinimumCharacters:12,smsVerification,

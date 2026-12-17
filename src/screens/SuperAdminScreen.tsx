@@ -4,6 +4,7 @@ import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import { formatLocalizedDate, formatLocalizedTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
 import { Top15OfferPanel } from '../components/Top15OfferPanel.js';
+import { ReferralAdminPanel } from '../components/ReferralAdminPanel.js';
 import {AgentRulesPanel} from '../components/AgentRulesPanel.js';
 import { StaffGroupChat } from '../components/StaffGroupChat.js';
 import { SuperAdminLiveSessions } from '../components/SuperAdminLiveSessions.js';
@@ -1393,6 +1394,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           </button>
         </form>
         <Top15OfferPanel lang={lang} cities={top15Cities} professions={top15Professions} locked={configLock.locked} />
+        <ReferralAdminPanel lang={lang} cities={top15Cities} professions={top15Professions} locked={configLock.locked} />
       </div>
       </CabinetPanel>
 

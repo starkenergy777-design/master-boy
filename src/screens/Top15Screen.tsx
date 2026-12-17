@@ -1,4 +1,5 @@
 import { useOnPageRefresh } from '../pageRefresh.js';
+import {ReferralPurchaseNotice} from '../components/ReferralPanel.js';
 import { localizeTree } from '../i18n.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { Star, Clock, ShieldCheck, CheckCircle2, AlertCircle, ChevronRight } from 'lucide-react';
@@ -436,6 +437,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
         )}
       </div>
 
+      <ReferralPurchaseNotice lang={lang} cityId={cityId} professionId={professionId} amountMinor={reservation?.amountMinor??availability?.amountMinor}/>
       {availability?.amountMinor!==0&&<p className="text-center text-[11px] text-slate-500 pt-4">
         {lang === 'ka'
           ? 'გადახდის მოთხოვნების 10-წამიანი რიგი • გამარჯვებულს დაეკავება ადგილი'

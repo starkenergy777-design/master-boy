@@ -10,6 +10,7 @@ import { photoPreviewUrl } from '../photo-url.js';
 import { redirectToBog } from '../bogCheckout.js';
 import {GuidedRegistrationResult} from '../components/GuidedRegistrationResult.js';
 import { AdditionalProfessionPanel } from '../components/AdditionalProfessionPanel.js';
+import { ReferralPanel } from '../components/ReferralPanel.js';
 import type { CraftsmanListing } from '../../server/types.js';
 
 interface CraftsmanDashboardProps {
@@ -632,6 +633,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
 
 
       {!top15Focus && top15PurchaseCard}
+      {!top15Focus && <ReferralPanel lang={lang} onUsed={loadProfile}/>}
       <AdditionalProfessionPanel lang={lang} craftsman={craftsman} listings={additionalProfessions}
         onTop15={professionId=>onOpenTop15Purchase(professionId)} onTerms={onOpenFinancialTerms}/>
 

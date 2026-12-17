@@ -1,4 +1,5 @@
 import {assertNicknameAvailable,isCraftsmanNickname} from './craftsman-nicknames.js';
+import {bindRegistrationReferral} from './referrals.js';
 import {reserveSmsBudget,type SmsSpend} from './sms-budget.js';
 import { additionalProfessionListing, hasAdditionalProfessionTable, ADDITIONAL_PROFESSION_PRICE_MINOR } from './additional-professions.js';
 import type { SmsSettings } from './registration-sms.js';
@@ -1021,12 +1022,21 @@ export class StorageService {
           await lockTop15Category(client,category.rows[0].city_id,category.rows[0].profession_id);
           await client.query('SELECT id FROM public.top15_offers WHERE id=$1 FOR UPDATE',[intent.providerCheckout.specialOffer.id]);
         }
-        const previous = await client.query('SELECT status, provider_transaction_id FROM public.payment_intents WHERE id=$1 FOR UPDATE', [intent.id]);
+        const previous = await client.query('SELECT status, provider_transaction_id, provider_checkout FROM public.payment_intents WHERE id=$1 FOR UPDATE', [intent.id]);
         if (previous.rows[0] && (previous.rows[0].status !== 'PENDING' ||
             (previous.rows[0].provider_transaction_id && previous.rows[0].provider_transaction_id !== intent.bankPaymentId))) {
           throw new Error('Bank order was already finalized or does not match.');
         }
         const registration = changes.registration;
+        const pendingRegistration=intent.providerCheckout?.registration;
+        if(pendingRegistration?.referral && intent.status==='PENDING') {
+          await bindRegistrationReferral(client,pendingRegistration.user,pendingRegistration.craftsman,pendingRegistration.referral,true,intent.id);
+        }
+        const acceptedReferral=previous.rows[0]?.provider_checkout?.registration;
+        if(acceptedReferral?.referral && intent.status!=='PENDING') {
+          await client.query('UPDATE public.referral_bindings SET status=$2 WHERE craftsman_id=$1 AND status=\'PENDING\'',
+            [acceptedReferral.craftsman.id,registration?'REGISTERED':'CANCELLED']);
+        }
         if (registration) {
           const { user, craftsman: c } = registration;
           if (registration.existingUser) {
