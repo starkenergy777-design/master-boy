@@ -12,6 +12,7 @@ export default defineConfig({
     {find:/^(?:\.\.?\/)+top15Checkout\.js$/,replacement:src('blockedCheckout.ts')},
     {find:/^(?:\.\.?\/)+staffChatPush\.js$/,replacement:src('blockedPush.ts')},
   ]},
+  define:{"process.env.NODE_ENV":JSON.stringify("production")},
   publicDir:false,
   build:{
     outDir:'dist/cabinet-preview',emptyOutDir:false,
