@@ -43,6 +43,15 @@ try {
   else{await cdp('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...rect});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...rect});}
   await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
  };
+ const assertJarvisLayout=async()=>{
+  const layout=await evaluate(`(()=>{const p=document.getElementById('superadmin-adviser-panel'),history=p.querySelector('[aria-live="polite"]'),input=p.querySelector('textarea[placeholder]'),send=input.form.querySelector('button[type="submit"]'),title=document.getElementById('superadmin-agent-title'),rect=e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height}};return {history:rect(history),input:rect(input),form:rect(input.form),send:rect(send),title:rect(title),rows:input.rows,settings:['superadmin-agent-rules-toggle','superadmin-ai-toggle'].map(id=>{const e=document.getElementById(id);return {text:e.textContent.trim(),visible:e.getClientRects().length>0,...rect(e)}}),otherVisible:[...document.querySelectorAll('.superadmin-dashboard button[data-cabinet-tab=true]')].filter(e=>e.getClientRects().length>0).map(e=>e.id),width:innerWidth};})()`);
+  assert.ok(layout.history.height>0&&layout.history.bottom<=layout.input.top&&layout.input.bottom<=layout.send.top&&layout.send.bottom<=layout.title.top,'History, input and send precede management: '+JSON.stringify(layout));
+  assert.ok(layout.rows>=4&&Math.abs(layout.input.width-layout.form.width)<2&&Math.abs(layout.send.width-layout.input.width)<2&&Math.abs(layout.send.left-layout.input.left)<2&&layout.input.left>=0&&layout.input.right<=layout.width,'Input and send span the same available width: '+JSON.stringify(layout));
+  assert.deepEqual(layout.settings.map(b=>b.text),['აგენტის წესები და დაშვების დონეები','აგენტის API და AI მოდელი']);
+  assert.ok(layout.settings.every(b=>b.visible&&b.top>=layout.send.bottom),'Management panels follow the chat composer');
+  assert.deepEqual(layout.otherVisible,['superadmin-adviser-toggle','superadmin-agent-rules-toggle','superadmin-ai-toggle']);
+  console.log('PASS: Jarvis chat-first layout, full-width vertical composer and settings below');
+ };
  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');
  await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
  for(const [width,height,mobile] of [[390,844,true],[320,568,true],[1440,900,false]]){
@@ -71,6 +80,11 @@ try {
   await evaluate("window.dispatchEvent(new Event('masterboy-open-staff-chat'))");
   await wait("document.getElementById('superadmin-administrators-toggle').getAttribute('aria-expanded')==='true' && document.querySelector('button[aria-controls=\"staff-group-chat-panel\"]').getAttribute('aria-expanded')==='true'");
   console.log('PASS: administrator group touch/click, exactly two initial buttons, management, chat, collapse and push opening at '+width+'x'+height);
+  if(!mobile){
+    await tap('#superadmin-administrators-toggle',mobile);
+    await tap('#superadmin-adviser-toggle',mobile);
+    await assertJarvisLayout();
+  }
   // Every nested cabinet view must consume exactly one native Back step.
   if(mobile){
     await tap('#superadmin-administrators-toggle',mobile);
@@ -88,10 +102,7 @@ try {
     await back("document.getElementById('superadmin-administrators-toggle')?.getAttribute('aria-expanded')==='false'");
     await tap('#superadmin-adviser-toggle',mobile);
     assert.equal(await evaluate("document.getElementById('superadmin-adviser-panel').contains(document.getElementById('superadmin-agent-rules-toggle')) && document.getElementById('superadmin-adviser-panel').contains(document.getElementById('superadmin-ai-toggle'))"),true);
-    const jarvisMenu=await evaluate("(()=>{const ids=['superadmin-agent-rules-toggle','superadmin-ai-toggle'];const chat=document.getElementById('superadmin-agent-title');return {buttons:ids.map(id=>{const e=document.getElementById(id),r=e.getBoundingClientRect();return {text:e.textContent.trim(),visible:e.getClientRects().length>0,top:r.top,bottom:r.bottom};}),height:innerHeight,chatTop:chat.getBoundingClientRect().top,otherVisible:[...document.querySelectorAll('.superadmin-dashboard button[data-cabinet-tab=true]')].filter(e=>e.getClientRects().length>0).map(e=>e.id)};})()");
-    assert.deepEqual(jarvisMenu.buttons.map(b=>b.text),['აგენტის წესები და დაშვების დონეები','აგენტის API და AI მოდელი']);
-    assert.ok(jarvisMenu.buttons.every(b=>b.visible&&b.top>=0&&b.bottom<=jarvisMenu.height&&b.bottom<jarvisMenu.chatTop),'Both settings buttons must appear immediately above the chat without scrolling: '+JSON.stringify(jarvisMenu));
-    assert.deepEqual(jarvisMenu.otherVisible,['superadmin-adviser-toggle','superadmin-agent-rules-toggle','superadmin-ai-toggle']);
+    await assertJarvisLayout();
 
     await tap('#superadmin-agent-rules-toggle',mobile);
     await back("document.getElementById('superadmin-adviser-toggle')?.getAttribute('aria-expanded')==='true' && document.getElementById('superadmin-agent-rules-toggle')?.getAttribute('aria-expanded')==='false'");
