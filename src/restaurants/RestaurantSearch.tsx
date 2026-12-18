@@ -71,17 +71,17 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
   },[selected,retry,refreshVersion]);
 
   const colorNow=useCardColorClock(rows);
-  return <section className="w-full min-w-0 space-y-4 p-3 text-base text-slate-100 [overflow-wrap:anywhere]">
+  return <section className="mb-restaurant-search w-full min-w-0 space-y-4 p-3 text-base text-slate-100 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <button type="button" className="min-h-11 rounded-lg border border-slate-500 px-4 py-2" onClick={()=>selected?setSelected(null):onBack()}>{t.back}</button>
       {!selected&&<div className="flex flex-wrap gap-2">
-        {onCabinet&&<button type="button" className="min-h-11 rounded-lg border border-emerald-600 px-4 py-2" onClick={onCabinet}>{t.owner}</button>}
-        {onRegister&&<button type="button" className="min-h-11 rounded-lg border border-amber-500 px-4 py-2" onClick={onRegister}>{t.register}</button>}
+        {onCabinet&&<button type="button" className="mb-restaurant-owner-entry min-h-11 rounded-lg border border-emerald-600 px-4 py-2" onClick={onCabinet}>{t.owner}</button>}
+        {onRegister&&<button type="button" className="mb-restaurant-register-entry min-h-11 rounded-lg border border-amber-500 px-4 py-2" onClick={onRegister}>{t.register}</button>}
       </div>}
     </div>
     {selected?<h1 className="text-2xl font-black">{selected.name} — {t.menu}</h1>:<>
       <h1 className="text-2xl font-black">{t.title}</h1>
-      <label className="block font-semibold">{t.city}
+      <label className="mb-restaurant-city-picker block font-semibold">{t.city}
         <select className="mt-2 block min-h-12 w-full rounded-lg border border-slate-500 bg-slate-900 p-3 text-lg"
           value={city} onChange={e=>{rankingWindow.current=undefined;setRows([]);setMore(false);setOffset(0);setCity(e.target.value);setState(e.target.value?'loading':'ready');}}>
           <option value="">{t.city}</option>
