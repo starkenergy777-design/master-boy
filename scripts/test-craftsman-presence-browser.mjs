@@ -54,8 +54,9 @@ try{
      assert.ok(await evaluate('document.querySelector("[data-top15-color=on]").textContent.includes("One")'));
      if(tab===1){
        await wait('document.querySelector("[data-top15-color=on].ring-rose-400")');
-       const shadow=await evaluate('getComputedStyle(document.querySelector("[data-top15-color=on].ring-rose-400")).boxShadow');
-       assert.ok(shadow.includes('34, 197, 94')&&shadow.includes('251, 113, 133'),shadow);
+       // The existing CRM transition animates the warning ring into place.
+       // Wait for the real settled green/red paint, not an intermediate blend.
+       await wait('(()=>{const e=document.querySelector("[data-top15-color=on].ring-rose-400");if(!e)return false;const s=getComputedStyle(e).boxShadow;return s.includes("34, 197, 94")&&s.includes("251, 113, 133");})()');
      }
      await evaluate('window.__staffHighlight=false;window.dispatchEvent(new Event("mb-card-color-changed"))');
      await wait('!document.querySelector("[data-top15-color=on]")');
