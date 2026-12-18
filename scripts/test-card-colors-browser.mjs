@@ -13,16 +13,17 @@ import {MobileHomeTop15} from '/src/components/MobileHomeTop15.tsx';
 import {SearchResultsScreen} from '/src/screens/SearchResultsScreen.tsx';
 import {RestaurantSearch} from '/src/restaurants/RestaurantSearch.tsx';
 import {CardColorAdmin,CardColorOwner,CardColorPrice} from '/src/components/CardColor.tsx';
+import {PageRefresh} from '/src/pageRefresh.ts';
 const lang=new URLSearchParams(location.search).get('lang')||'ka',view=new URLSearchParams(location.search).get('view')||'home';
-const end=new Date(Date.now()+4000).toISOString(),longEnd=new Date(Date.now()+3600000).toISOString();
+const end=new Date(Date.now()+6500).toISOString(),longEnd=new Date(Date.now()+3600000).toISOString();
 const card={id:'first',name:'Colored',description:'Fixture',phoneVisible:false,workingHours:null,cityId:'city',cityName:'City',professionId:'prof-plumber',professionName:'Trade',status:'ACTIVE',photos:[],isTop15:true,highlightUntil:end};
 const plain={...card,id:'second',name:'Plain',highlightUntil:undefined};
 const venue={id:'r1',cityId:'city',name:'Colored restaurant',address:'Address',phone:'+995555123123',latitude:42,longitude:42,description:'Fixture',isTop15:true,highlightUntil:end};
-const original=fetch.bind(window);let granted=false;window.__writes=[];
+const original=fetch.bind(window);let granted=false;window.__writes=[];window.__homeColor=true;window.__homeReads=0;
 window.fetch=(url,init)=>{if(!String(url).includes('/api/v1/'))return original(url,init);
  const p=String(url).split('/api/v1')[1].split('?')[0],method=init?.method||'GET';
  if(method==='PUT'||method==='POST')window.__writes.push({p,body:JSON.parse(init.body||'{}')});
- if(p==='/public/home-top15')return Promise.resolve(Response.json({cards:[card,plain],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+3600000).toISOString()}));
+ if(p==='/public/home-top15'){window.__homeReads++;return Promise.resolve(Response.json({cards:[{...card,highlightUntil:window.__homeColor?card.highlightUntil:undefined},plain],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+3600000).toISOString()}));}
  if(p==='/cities')return Promise.resolve(Response.json([{id:'city',name:'City',isActive:true,lat:42,lng:42}]));
  if(p==='/professions')return Promise.resolve(Response.json([{id:'prof-plumber',name:'Trade'}]));
  if(p==='/search')return Promise.resolve(Response.json({top15:[card,plain],items:{content:[],totalPages:1}}));
@@ -35,7 +36,8 @@ window.fetch=(url,init)=>{if(!String(url).includes('/api/v1/'))return original(u
  if(p.startsWith('/card-colors/'))return Promise.resolve(Response.json({granted:false,paid:false,highlighted:false,endsAt:longEnd,amountMinor:p.includes('restaurant')?900:500,paidCheckoutAvailable:true}));
  return Promise.resolve(Response.json({enabled:false}));
 };
-createRoot(document.getElementById('root')).render(<AndroidFrame><div className="mb-screen-viewport flex-1 overflow-y-auto"><div className="mb-home min-w-0 p-2">{view==='home'?<MobileHomeTop15 lang={lang} onSelect={()=>{}}/>:view==='search'?<SearchResultsScreen lang={lang} initialCityId="city" initialProfessionId="prof-plumber" onBack={()=>{}} onSelectCraftsman={()=>{}} onCall={()=>{}}/>:view==='restaurant'?<RestaurantSearch lang={lang} onBack={()=>{}}/>:<><CardColorAdmin lang={lang} kind="craftsman" id="member"/><CardColorPrice lang={lang} kind="craftsman"/><CardColorPrice lang={lang} kind="restaurant"/><CardColorOwner lang={lang} kind="craftsman" id="member"/><CardColorOwner lang={lang} kind="restaurant" id="venue"/></>}</div></div></AndroidFrame>);
+function Fixture(){const [version,setVersion]=React.useState(0);window.__refreshHome=()=>setVersion(v=>v+1);return <PageRefresh.Provider value={version}><AndroidFrame><div className="mb-screen-viewport flex-1 overflow-y-auto"><div className="mb-home min-w-0 p-2">{view==='home'?<MobileHomeTop15 lang={lang} onSelect={()=>{}}/>:view==='search'?<SearchResultsScreen lang={lang} initialCityId="city" initialProfessionId="prof-plumber" onBack={()=>{}} onSelectCraftsman={()=>{}} onCall={()=>{}}/>:view==='restaurant'?<RestaurantSearch lang={lang} onBack={()=>{}}/>:<><CardColorAdmin lang={lang} kind="craftsman" id="member"/><CardColorPrice lang={lang} kind="craftsman"/><CardColorPrice lang={lang} kind="restaurant"/><CardColorOwner lang={lang} kind="craftsman" id="member"/><CardColorOwner lang={lang} kind="restaurant" id="venue"/></>}</div></div></AndroidFrame></PageRefresh.Provider>;}
+createRoot(document.getElementById('root')).render(<Fixture/>);
 `;
 const id=path.resolve('.mb-card-color-fixture.tsx');
 const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'card-color-fixture',resolveId(src){if(src==='/__card_color_fixture.tsx'||src===id)return id;},load(src){if(src===id)return entry;},configureServer(server){server.middlewares.use('/__card_color',async(req,res)=>{res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__card_color','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="/desktop-business.css"></head><body><div id="root"></div><script src="/app-bootstrap.js"></script><script type="module" src="/__card_color_fixture.tsx"></script></body></html>'));});}}]});
@@ -63,13 +65,22 @@ try {
     await wait('document.querySelector("[data-top15-color=on]")');
     assert.equal(await evaluate('document.querySelectorAll("[data-top15-color=on]").length'),1);
     const shadow=await evaluate('getComputedStyle(document.querySelector("[data-top15-color=on]")).boxShadow');
-    assert.ok(shadow.includes('168, 85, 247'),shadow);
-    const motion = await evaluate(`(()=>{const e=document.querySelector('[data-top15-color=on]'),style=getComputedStyle(e),animation=e.getAnimations().find(a=>a.animationName==='mb-top15-color-pulse'),before=e.getBoundingClientRect();if(!animation)return null;const duration=style.animationDuration;animation.pause();animation.currentTime=0;const start=getComputedStyle(e).boxShadow;animation.currentTime=1200;const peak=getComputedStyle(e).boxShadow;const after=e.getBoundingClientRect();animation.play();return {duration,start,peak,stable:before.width===after.width&&before.height===after.height};})()`);
-    assert.ok(motion,'highlight animation missing');
-    assert.equal(motion.duration,'2.4s');assert.ok(motion.start.includes('3px'));assert.notEqual(motion.start,motion.peak);assert.ok(motion.stable,'pulse changed card layout');
+    assert.ok(shadow.includes('34, 197, 94'),shadow);
+    const motion=await evaluate(`(()=>{const e=document.querySelector('[data-top15-color=on]'),style=getComputedStyle(e,'::after'),animation=e.getAnimations({subtree:true}).find(a=>a.animationName==='mb-top15-color-pulse'),before=e.getBoundingClientRect();if(!animation)return null;const duration=style.animationDuration;animation.pause();animation.currentTime=0;const start=getComputedStyle(e,'::after').opacity;animation.currentTime=250;const peak=getComputedStyle(e,'::after').opacity;const after=e.getBoundingClientRect();animation.play();return {duration,start,peak,stable:before.width===after.width&&before.height===after.height};})()`);
+    assert.ok(motion,'highlight animation missing');assert.equal(motion.duration,'0.5s');assert.notEqual(motion.start,motion.peak);assert.ok(motion.stable,'pulse changed card layout');
     await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-    assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-top15-color=on]")).animationName'),'none');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-top15-color=on]"),"::after").animationName'),'none');
+    assert.ok((await evaluate('getComputedStyle(document.querySelector("[data-top15-color=on]")).boxShadow')).includes('34, 197, 94'));
     await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+    if(view==='home'){
+      const order=await evaluate('[...document.querySelectorAll(".mb-home-featured-card strong")].map(x=>x.textContent)');
+      const reads=await evaluate('window.__homeReads');
+      await evaluate('window.__homeColor=false;window.__refreshHome()');
+      await wait('window.__homeReads>'+reads+'&&!document.querySelector("[data-top15-color=on]")');
+      await evaluate('window.__homeColor=true;window.__refreshHome()');
+      await wait('window.__homeReads>'+ (reads+1) +'&&document.querySelector("[data-top15-color=on]")');
+      assert.deepEqual(await evaluate('[...document.querySelectorAll(".mb-home-featured-card strong")].map(x=>x.textContent)'),order);
+    }
     await wait('!document.querySelector("[data-top15-color=on]")');
    }else{
     await wait('document.querySelector("[data-card-color-admin] button") && document.querySelectorAll("input[type=number]").length===2 && document.querySelectorAll("input[type=checkbox]").length===2');
