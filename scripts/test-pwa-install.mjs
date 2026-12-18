@@ -3,72 +3,62 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const source = readFileSync('public/app-bootstrap.js', 'utf8');
-
-function scenario({ standalone = false, dismiss = false } = {}) {
-  const listeners = new Map();
-  const elements = [];
-  const registered = [];
-  const makeElement = () => ({
-    style: {},
-    children: [],
-    listeners: {},
-    setAttribute() {},
-    append(...nodes) { this.children.push(...nodes); },
-    addEventListener(name, fn) { this.listeners[name] = fn; },
-    remove() { const index = elements.indexOf(this); if (index >= 0) elements.splice(index, 1); },
-  });
-  const document = {
-    readyState: 'complete',
-    body: { appendChild(el) { elements.push(el); } },
-    createElement: makeElement,
-    getElementById() { return null; },
-  };
-  const window = {
-    navigator: {},
-    addEventListener(name, fn) { listeners.set(name, fn); },
-    matchMedia() { return { matches: standalone, addEventListener() {} }; },
-    setTimeout() {},
-    location: { reload() {} },
-  };
-  const context = {
-    window, document, navigator: { serviceWorker: { register(url) { registered.push(url); return Promise.resolve(); } } },
-    localStorage: { getItem() { return 'ka'; } },
-    console,
-  };
-  runInNewContext(source, context, { timeout: 2000 });
-  assert.deepEqual(registered, ['/sw.js']);
-  const event = {
-    prevented: false,
-    preventDefault() { this.prevented = true; },
-    promptCalls: 0,
-    prompt() { this.promptCalls++; return Promise.resolve(); },
-    userChoice: Promise.resolve({ outcome: 'accepted' }),
-  };
-  listeners.get('beforeinstallprompt')(event);
-  if (standalone) {
-    assert.equal(elements.length, 0);
-    assert.equal(event.prevented, false);
-  } else {
-    assert.equal(event.prevented, true);
-    assert.equal(elements.length, 1);
-    assert.equal(elements[0].children.length, 2);
-    if (dismiss) {
-      elements[0].children[1].listeners.click();
-      assert.equal(elements.length, 0);
-      listeners.get('beforeinstallprompt')(event);
-      assert.equal(elements.length, 1);
-      assert.equal(elements[0].children.length, 2);
-    }
-  }
-  return { listeners, elements, event };
+const moduleSource = readFileSync('src/pwaInstall.ts','utf8');
+function scenario(standalone=false) {
+  const handlers = new Map(), registered=[];
+  const mode={matches:standalone,addEventListener(name,fn){handlers.set('mode-'+name,[fn]);}};
+  const document={readyState:'complete',getElementById(){return null;}};
+  const navigator={serviceWorker:{register(path){registered.push(path);return Promise.resolve();}}};
+  const window={navigator,matchMedia(){return mode;},setTimeout(){},location:{reload(){}},
+    addEventListener(name,fn){handlers.set(name,[...(handlers.get(name)||[]),fn]);}};
+  runInNewContext(source,{window,document,navigator,console},{timeout:2000});
+  assert.deepEqual(registered,['/sw.js']);
+  return {window,mode,handlers,emit(name,event){for(const fn of handlers.get(name)||[])fn(event);}};
 }
-
-scenario({ standalone: true });
-scenario({ dismiss: true });
-const normal = scenario();
-await normal.elements[0].children[0].listeners.click();
-assert.equal(normal.event.promptCalls, 1);
-assert.equal(normal.elements.length, 0);
-normal.listeners.get('appinstalled')();
-assert.equal(normal.elements.length, 0);
-console.log('PWA interaction checks passed: eligibility, re-offer after dismissal, install click, installed state.');
+function promptEvent(outcome='dismissed',fail=false) {
+  return {calls:0,prevented:false,preventDefault(){this.prevented=true;},
+    async prompt(){assert.equal(++this.calls,1,'native prompt is single-use');if(fail)throw Error('not supported');},
+    userChoice:Promise.resolve({outcome})};
+}
+const normal=scenario();
+assert.equal(normal.handlers.get('beforeinstallprompt').length,1);
+assert.doesNotMatch(moduleSource,/addEventListener\s*\(\s*['"]beforeinstallprompt/);
+assert.doesNotMatch(source,/createElement|9999/,'no overlay over login or registration');
+const early=promptEvent();
+normal.emit('beforeinstallprompt',early);
+// Late React subscriber must observe the prompt captured before it mounted.
+const bridge=normal.window.__mbPwaInstall;
+const states=[];
+const unsubscribe=bridge.subscribe(state=>states.push(state));
+assert.equal(bridge.getState(),'available');
+assert.deepEqual(states,['available']);
+assert.ok(early.prevented);
+const primary=bridge.prompt(), second=bridge.prompt();
+assert.equal(await primary,'dismissed');
+assert.equal(await second,'unavailable');
+assert.equal(early.calls,1);
+assert.equal(bridge.getState(),'unavailable');
+// Even if the browser/event mock sends the same event again, it is consumed.
+normal.emit('beforeinstallprompt',early);
+assert.equal(await bridge.prompt(),'unavailable');
+const broken=promptEvent('dismissed',true);
+normal.emit('beforeinstallprompt',broken);
+assert.equal(await bridge.prompt(),'unavailable');
+assert.equal(broken.calls,1);
+const accepted=promptEvent('accepted');
+normal.emit('beforeinstallprompt',accepted);
+assert.equal(await bridge.prompt(),'accepted');
+assert.equal(bridge.getState(),'installed');
+normal.emit('appinstalled');
+assert.equal(await bridge.prompt(),'unavailable');
+unsubscribe();
+const count=states.length;
+normal.emit('appinstalled');
+assert.equal(states.length,count);
+const installed=scenario(true);
+const native=promptEvent();
+installed.emit('beforeinstallprompt',native);
+assert.equal(native.prevented,false);
+assert.equal(installed.window.__mbPwaInstall.getState(),'installed');
+assert.equal(await installed.window.__mbPwaInstall.prompt(),'unavailable');
+console.log('PASS install: early prompt retained, one owner, concurrent/replayed click, dismiss/error fallback, appinstalled, no overlay, installed mode, unsubscribe.');

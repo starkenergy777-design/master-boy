@@ -291,8 +291,8 @@
 .mb-home-share .mb-share-description, .mb-home-share .mb-share-link-row input { display: none; }
 .mb-home-share .mb-share-link-row { display: contents; }
 .mb-home-share button { min-width: 0; padding: 8px 6px; font-size: 11px; }
-.mb-home-share [data-share-instructions] { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 85; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 48px); overflow-y: auto; margin: 0; padding: 38px 14px 14px; box-shadow: 0 10px 30px rgb(0 0 0 / 30%); }
-.mb-home-share button.mb-share-close { position: absolute; width: 28px; height: 28px; min-height: 28px; padding: 0; font-size: 20px; }
+.mb-home-share [data-share-instructions] { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 85; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 48px); overflow-y: auto; margin: 0; padding: 58px 14px 14px; box-shadow: 0 10px 30px rgb(0 0 0 / 30%); }
+.mb-home-share button.mb-share-close { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 24px; }
 .mb-home-share > p[role="status"] { grid-column: 1 / -1; }
 .mb-home-share:has(> p[role="status"]) input { display: block; grid-column: 1 / -1; width: 100%; }
 @media (max-width: 480px) {

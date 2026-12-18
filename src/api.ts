@@ -188,10 +188,11 @@ class ApiClient {
     });
   }
 
-  loginWithPassword(phone: string, password: string) {
+  loginWithPassword(phone: string, password: string, autoSignIn?: {userId:string;signal?:AbortSignal}) {
     return this.request('/auth/password/login', {
       method: 'POST',
-      body: JSON.stringify({ phone, password }),
+      body: JSON.stringify({ phone, password, ...(autoSignIn?{craftsmanAutoSignIn:true,expectedUserId:autoSignIn.userId}:{}) }),
+      ...(autoSignIn?.signal?{signal:autoSignIn.signal}:{}),
     });
   }
 

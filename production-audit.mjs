@@ -80,7 +80,7 @@ check('unauthenticated registration cannot reset an existing account', () => {
   assert.match(routes, /PHONE_ALREADY_REGISTERED/);
 });
 check('registration frontend enforces the server 12-character password minimum', () => {
-  assert.match(wizard, /formData\.password\.length < 12/);
+  assert.match(wizard, /details\.password\.length < 12/);
   assert.match(wizard, /minLength=\{12\}/);
 });
 check('SMS login does not claim to send an undelivered code', () => {

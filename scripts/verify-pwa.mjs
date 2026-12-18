@@ -16,6 +16,7 @@ assert.equal(manifest.scope, '/');
 assert.equal(manifest.display, 'standalone');
 assert.equal(manifest.prefer_related_applications, false);
 assert.equal(manifest.id, '/');
+assert.doesNotMatch(html,/user-scalable=no|maximum-scale=1\.0/);
 for (const icon of manifest.icons) {
   assert.equal(icon.type, 'image/png');
   assert.ok(icon.src.startsWith('/icons/'));
@@ -33,23 +34,48 @@ assert.ok(manifest.icons.some((icon) => icon.purpose.split(/\s+/).includes('any'
 const workerHandlers = new Map();
 let precached;
 let installation;
+let networkFailure=false;
+const deleted=[];
+const cacheWrites=[];
 runInNewContext(worker, {
-  self: { addEventListener: (type, fn) => workerHandlers.set(type, fn), skipWaiting() {} },
-  caches: { async open() { return { async addAll(paths) { precached = [...paths]; } }; } },
-  console,
+  self: { addEventListener: (type, fn) => workerHandlers.set(type, fn), skipWaiting() {}, location:{origin:'https://master-boy.example'}, clients:{async claim(){}} },
+  caches: { async keys(){return ['master-boy-v5','master-boy-v6','unrelated-cache'];}, async delete(key){deleted.push(key);}, async open() { return { async addAll(paths) { precached = [...paths];cacheWrites.push(...paths); }, async match(){return undefined;} }; } },
+  URL, Response, fetch:async request=>{if(networkFailure)throw Error('offline');return new Response('live');}, console,
 }, { timeout: 2000 });
 workerHandlers.get('install')({ waitUntil(work) { installation = work; } });
 await installation;
 const manifestIconPaths = [...new Set(manifest.icons
   .filter(({ purpose }) => purpose.split(/\s+/).includes('any'))
   .map(({ src }) => src))];
-assert.deepEqual(precached, ['/', '/manifest.json', ...manifestIconPaths]);
+assert.deepEqual(precached, ['/manifest.json', ...manifestIconPaths]);
 const iconBytes = manifestIconPaths.reduce((total, src) => total + read('public' + src).length, 0);
 assert.ok(iconBytes <= 500_000, 'Precached manifest icons must stay under 500 kB total');
-workerHandlers.get('fetch')({
-  request: { url: 'https://master-boy.example/api/v1/health' },
-  respondWith() { assert.fail('API requests must bypass the PWA cache'); },
-});
+const activation=workerHandlers.get('activate');
+let activated;activation({waitUntil(p){activated=p;}});
+await activated;
+assert.deepEqual(deleted,['master-boy-v5']);
+const send=(path,mode='cors',method='GET')=>{
+  let result;
+  workerHandlers.get('fetch')({request:{url:new URL(path,'https://master-boy.example').href,mode,method},respondWith(p){result=p;}});
+  return result;
+};
+assert.equal(send('/api/v1/auth/me'),undefined,'private APIs bypass cache');
+assert.equal(send('/api/v1/auth/login','cors','POST'),undefined,'password submissions bypass cache');
+assert.equal(send('/api/v1/restaurants/me/dishes/x/photo-view'),undefined,'private photos bypass cache');
+assert.equal(send('/assets/index-a1.js'),undefined,'bundle uses browser network: no missing Response fallback');
+assert.equal(send('/unknown-private.png'),undefined,'arbitrary image requests bypass cache');
+assert.equal(send('https://other.example/icons/pwa-192.png'),undefined,'external requests bypass cache');
+assert.equal(await (await send('/','navigate')).text(),'live');
+networkFailure=true;
+const offline=await send('/ru/?secret=DO-NOT-CACHE','navigate');
+assert.equal(offline.status,503);
+assert.equal(offline.headers.get('Cache-Control'),'no-store');
+const body=await offline.text();
+assert.match(body,/Нет подключения/);
+assert.match(body,/href=""/);
+assert.doesNotMatch(body,/DO-NOT-CACHE|<script/);
+assert.equal((await send('/icons/pwa-192.png')).type,'error');
+assert.deepEqual(cacheWrites,precached,'no navigational, credential, API or arbitrary content stored');
 assert.match(bootstrap, /serviceWorker\.register\('\/sw\.js'\)/);
 assert.match(bootstrap, /beforeinstallprompt/);
 assert.match(bootstrap, /appinstalled/);

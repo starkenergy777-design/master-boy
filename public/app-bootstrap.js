@@ -12,76 +12,72 @@
     window.addEventListener('load', registerServiceWorker, { once: true });
   }
 
-  // Optional PWA install invitation: never block browsing or force an install.
-  // The browser owns the final confirmation dialog and decides eligibility.
-  let deferredInstallPrompt = null;
-  let installInvitation = null;
-  const installedMode = () => window.matchMedia('(display-mode: standalone)').matches ||
-    window.navigator.standalone === true;
-
-  const removeInstallInvitation = () => {
-    installInvitation?.remove();
-    installInvitation = null;
-  };
-
-  const showInstallInvitation = () => {
-    if (installedMode() || installInvitation) return;
-    const lang = localStorage.getItem('mb_lang') || 'ka';
-    const labels = lang === 'ru'
-      ? ['Установить Master Boy', 'Закрыть']
-      : lang === 'en'
-        ? ['Install Master Boy', 'Dismiss']
-        : ['დააყენე Master Boy', 'დახურვა'];
-
-    const panel = document.createElement('div');
-    panel.setAttribute('role', 'region');
-    panel.setAttribute('aria-label', labels[0]);
-    panel.style.cssText = 'position:fixed;bottom:16px;left:16px;right:16px;max-width:370px;margin:0 auto;z-index:9999;display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:#0f172a;color:#f8fafc;border:1px solid #475569;box-shadow:0 10px 30px #0008;font:600 14px system-ui,sans-serif';
-
-    const install = document.createElement('button');
-    install.type = 'button';
-    install.textContent = labels[0];
-    install.style.cssText = 'flex:1;padding:11px 12px;border:0;border-radius:9px;background:#f59e0b;color:#020617;font:700 14px system-ui,sans-serif;cursor:pointer';
-    install.addEventListener('click', async () => {
-      const promptEvent = deferredInstallPrompt;
-      if (!promptEvent) return;
-      deferredInstallPrompt = null;
-      removeInstallInvitation();
-      try {
-        await promptEvent.prompt();
-        await promptEvent.userChoice;
-      } catch (error) {
-        console.warn('PWA install prompt unavailable:', error);
+  // Capture the browser-owned installation event before the React bundle runs.
+  // One shared controller owns the event; no floating banner competes with the
+  // app's existing install button or overlays a sign-in/registration form.
+  if (!window.__mbPwaInstall) {
+    const mode = window.matchMedia('(display-mode: standalone)');
+    const installedMode = () => mode.matches || window.navigator.standalone === true;
+    const listeners = new Set();
+    const consumed = new WeakSet();
+    let deferred = null;
+    let busy = false;
+    let installed = installedMode();
+    const getState = () => installedMode() || installed ? 'installed' : deferred && !busy ? 'available' : 'unavailable';
+    const publish = () => listeners.forEach(listener => listener(getState()));
+    window.__mbPwaInstall = {
+      getState,
+      subscribe(listener) {
+        listeners.add(listener);
+        listener(getState());
+        return () => listeners.delete(listener);
+      },
+      async prompt() {
+        const event = deferred;
+        if (!event || busy || getState() !== 'available') return 'unavailable';
+        // Consume before awaiting, not afterward, so rapid taps cannot reuse it.
+        deferred = null;
+        consumed.add(event);
+        busy = true;
+        publish();
+        try {
+          await event.prompt();
+          const choice = await event.userChoice;
+          if (choice.outcome === 'accepted') {
+            installed = true;
+            deferred = null;
+          }
+          return choice.outcome === 'accepted' ? 'accepted' : 'dismissed';
+        } catch (error) {
+          console.warn('PWA install prompt unavailable:', error);
+          return 'unavailable';
+        } finally {
+          busy = false;
+          publish();
+        }
+      },
+    };
+    window.addEventListener('beforeinstallprompt', event => {
+      if (installedMode()) return;
+      event.preventDefault();
+      if (consumed.has(event)) return;
+      installed = false;
+      deferred = event;
+      publish();
+    });
+    window.addEventListener('appinstalled', () => {
+      installed = true;
+      deferred = null;
+      publish();
+    });
+    mode.addEventListener?.('change', () => {
+      if (installedMode()) {
+        installed = true;
+        deferred = null;
       }
+      publish();
     });
-
-    const dismiss = document.createElement('button');
-    dismiss.type = 'button';
-    dismiss.textContent = '×';
-    dismiss.setAttribute('aria-label', labels[1]);
-    dismiss.style.cssText = 'border:0;background:transparent;color:#cbd5e1;font:24px system-ui,sans-serif;cursor:pointer;padding:5px';
-    dismiss.addEventListener('click', () => {
-      removeInstallInvitation();
-    });
-
-    panel.append(install, dismiss);
-    document.body.appendChild(panel);
-    installInvitation = panel;
-  };
-
-  window.addEventListener('beforeinstallprompt', (event) => {
-    if (installedMode()) return;
-    event.preventDefault();
-    deferredInstallPrompt = event;
-    showInstallInvitation();
-  });
-  window.addEventListener('appinstalled', () => {
-    deferredInstallPrompt = null;
-    removeInstallInvitation();
-  });
-  window.matchMedia('(display-mode: standalone)').addEventListener?.('change', () => {
-    if (installedMode()) removeInstallInvitation();
-  });
+  }
 
   const showConnectionNotice = () => {
     window.setTimeout(() => {

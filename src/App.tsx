@@ -1,3 +1,5 @@
+import { isRejectedSession } from './sessionRestore.js';
+import {forgetCraftsmanAutoSignIn,getRememberedCraftsmanCredential,rememberedCraftsman} from './craftsmanAutoSignIn.js';
 import { localizedCraftPath } from './craftSeo.js';
 import {disableStaffPush, staffChatOpenedFromPush} from './staffChatPush.js';
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
@@ -86,6 +88,7 @@ export default function App() {
   });
   const [lang, setLang] = useState<Language>(api.getLanguage());
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const sessionRestoreEpoch=useRef(0);
   useCraftsmanSitePresence(currentUser?.roles.includes('CRAFTSMAN')&&!currentUser.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN')?currentUser.id:undefined);
   const [top15Focus, setTop15Focus] = useState(false);
   const [top15ProfessionId,setTop15ProfessionId]=useState<string|undefined>();
@@ -325,20 +328,66 @@ export default function App() {
     }
   },[restaurantReturn,restaurantsEnabled,currentUser]);
 
-  // Check existing session
+  // Restore an existing cookie first. Only an explicitly opted-in craftsman on
+  // the homepage may then ask the native credential manager for silent sign-in.
   useEffect(() => {
-    async function checkSession() {
-      if (api.getToken()) {
-        try {
-          const user = await api.getMe();
-          setCurrentUser(user);
-        } catch (err) {
-          api.setToken(null);
-          setCurrentUser(null);
-        }
+    let active=true, inFlight=false, autoAttempted=false;
+    let retry: ReturnType<typeof setTimeout>|undefined;
+    const epoch=sessionRestoreEpoch.current;
+    const controller=new AbortController();
+    const onHome=activeScreen==='main'&&!bogOrderId&&!restaurantReturn&&!staffChatOpenedFromPush();
+    const isCurrent=()=>active&&epoch===sessionRestoreEpoch.current;
+    const autoCurrent=()=>isCurrent()&&onHome&&!controller.signal.aborted;
+    const cancelAuto=()=>controller.abort();
+    const storageChanged=(event: StorageEvent)=>{if(event.key===null||!rememberedCraftsman())cancelAuto();};
+    window.addEventListener('storage',storageChanged);
+    // Do not interrupt a visitor who begins searching or manually signing in.
+    window.addEventListener('pointerdown',cancelAuto,{capture:true,once:true});
+    window.addEventListener('keydown',cancelAuto,{capture:true,once:true});
+    async function autoSignIn(){
+      if(autoAttempted||!autoCurrent()||!rememberedCraftsman())return;
+      autoAttempted=true;
+      const saved=await getRememberedCraftsmanCredential(controller.signal);
+      if(!saved||!autoCurrent()||api.getToken()||!rememberedCraftsman({id:saved.userId,roles:['CRAFTSMAN']}))return;
+      try{
+        const res=await api.loginWithPassword(saved.phone,saved.password,{userId:saved.userId,signal:controller.signal});
+        if(!autoCurrent()||res.sessionEstablished!==true||res.user?.id!==saved.userId||!rememberedCraftsman(res.user))return;
+        api.setBrowserSession(true);
+        handleLoginSuccess(res.user,res.isNewUser||false);
+      }catch(err:any){
+        // No repeated password attempts; a changed password, blocked account,
+        // wrong credential or revoked opt-in requires ordinary user sign-in.
+        if(isCurrent()&&(err?.status===401||err?.status===403))forgetCraftsmanAutoSignIn();
       }
     }
-    checkSession();
+    async function checkSession() {
+      if(!isCurrent()||inFlight)return;
+      inFlight=true;
+      if(retry!==undefined){clearTimeout(retry);retry=undefined;}
+      try {
+        if(!api.getToken()){await autoSignIn();return;}
+        const user = await api.getMe();
+        if(!isCurrent())return;
+        if(rememberedCraftsman()&&!rememberedCraftsman(user))forgetCraftsmanAutoSignIn();
+        if(autoCurrent()&&rememberedCraftsman(user))handleLoginSuccess(user,false);
+        else setCurrentUser(user);
+      } catch (err) {
+        if(!isCurrent()||!api.getToken())return;
+        if(isRejectedSession(err)){
+          api.setToken(null);
+          setCurrentUser(null);
+          const code=(err as {code?:string}).code;
+          if(code==='USER_BLOCKED'||code==='ACCESS_RESTRICTED'||code==='USER_DELETED'||code==='USER_NOT_FOUND')forgetCraftsmanAutoSignIn();
+          else await autoSignIn();
+        }else{
+          retry=setTimeout(()=>void checkSession(),15000);
+        }
+      } finally {inFlight=false;}
+    }
+    const reconnect=()=>{if(retry!==undefined)void checkSession();};
+    window.addEventListener('online',reconnect);
+    void checkSession();
+    return ()=>{active=false;controller.abort();if(retry!==undefined)clearTimeout(retry);window.removeEventListener('online',reconnect);window.removeEventListener('storage',storageChanged);window.removeEventListener('pointerdown',cancelAuto,true);window.removeEventListener('keydown',cancelAuto,true);};
   }, []);
 
   const staffNavigation = useRef(pushScreen);
@@ -428,6 +477,8 @@ export default function App() {
   };
 
   const handleLoginSuccess = (user: User, isNewUser: boolean) => {
+    sessionRestoreEpoch.current++;
+    if(rememberedCraftsman()&&!rememberedCraftsman(user))forgetCraftsmanAutoSignIn();
     setCurrentUser(user);
     if (user.roles.includes('SUPER_ADMIN')) {
       pushScreen('superadmin', 'craftsman');
@@ -445,6 +496,8 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    sessionRestoreEpoch.current++;
+    forgetCraftsmanAutoSignIn(true);
     if(currentUser?.roles.some(role=>role==='ADMIN'||role==='SUPER_ADMIN'))await disableStaffPush().catch(()=>{});
     try {
       await api.logout();
@@ -546,7 +599,7 @@ export default function App() {
                       step={wizardStep}
                       onStepChange={changeWizardStep}
                       onCancel={goBack}
-                      onComplete={async () => { const user = await api.getMe(); setCurrentUser(user); pushScreen('dashboard', 'craftsman'); }}
+                      onComplete={async () => { sessionRestoreEpoch.current++; const user = await api.getMe(); if(rememberedCraftsman()&&!rememberedCraftsman(user))forgetCraftsmanAutoSignIn(); setCurrentUser(user); pushScreen('dashboard', 'craftsman'); }}
                     />
                   )}
                 </HomeAccountPanel>

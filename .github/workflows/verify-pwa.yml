@@ -12,6 +12,14 @@ on:
       - 'public/icons/pwa-*.png'
       - 'scripts/verify-pwa.mjs'
       - 'scripts/test-pwa-install.mjs'
+      - 'scripts/test-pwa-login-browser.mjs'
+      - 'scripts/test-password-manager-session.mjs'
+      - 'src/sessionRestore.ts'
+      - 'src/craftsmanAutoSignIn.ts'
+      - 'scripts/test-craftsman-auto-sign-in.mjs'
+      - 'src/pwaInstall.ts'
+      - 'src/components/AppSharePanel.tsx'
+      - 'src/screens/LoginScreen.tsx'
       - '.github/workflows/verify-pwa.yml'
   pull_request:
     paths:
@@ -22,6 +30,14 @@ on:
       - 'public/icons/pwa-*.png'
       - 'scripts/verify-pwa.mjs'
       - 'scripts/test-pwa-install.mjs'
+      - 'scripts/test-pwa-login-browser.mjs'
+      - 'scripts/test-password-manager-session.mjs'
+      - 'src/sessionRestore.ts'
+      - 'src/craftsmanAutoSignIn.ts'
+      - 'scripts/test-craftsman-auto-sign-in.mjs'
+      - 'src/pwaInstall.ts'
+      - 'src/components/AppSharePanel.tsx'
+      - 'src/screens/LoginScreen.tsx'
       - '.github/workflows/verify-pwa.yml'
 
 permissions:
@@ -37,3 +53,7 @@ jobs:
           node-version: '22'
       - run: node scripts/verify-pwa.mjs
       - run: node scripts/test-pwa-install.mjs
+      - run: npm ci
+      - run: node --import tsx scripts/test-password-manager-session.mjs
+      - run: node --import tsx scripts/test-craftsman-auto-sign-in.mjs
+      - run: node scripts/test-pwa-login-browser.mjs

@@ -6,6 +6,7 @@ import { Phone, Lock, Eye, EyeOff, UserPlus, AlertCircle } from 'lucide-react';
 import { translations } from '../i18n.js';
 import { Language, User } from '../types.js';
 import { api } from '../api.js';
+import {offerCraftsmanAutoSignIn,supportsCraftsmanAutoSignIn} from '../craftsmanAutoSignIn.js';
 
 interface LoginScreenProps {
   titleOverride?: string;
@@ -26,7 +27,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   
   // Craftsman and administrator sign-in uses phone number and password.
   const [phone, setPhone] = useState('+9955');
-  const [password, setPassword] = useState('');
+  const formRef = React.useRef<HTMLFormElement>(null);
   const [showPassword, setShowPassword] = useState(false);
 
   const [errorMsg, setErrorMsg] = useState('');
@@ -35,9 +36,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [loading, setLoading] = useState(false);
 
   // 1. Password Login (Craftsman & Admin Phone + Password)
-  const handlePasswordLogin = async (e: React.FormEvent) => {
+  const handlePasswordLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMsg('');
+    const values = new FormData(e.currentTarget);
+    const phone = String(values.get('username') ?? '');
+    const password = String(values.get('password') ?? '');
 
     if (!phone || phone.trim().length < 8) {
       setErrorMsg(lang === 'ka' ? 'შეიყვანეთ ვალიდური ტელეფონის ნომერი' : 'Enter valid phone number');
@@ -53,6 +57,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       const res = await api.loginWithPassword(phone.trim(), password);
       if (res.sessionEstablished !== true) throw new Error('Sign-in was not confirmed. Please refresh and try again.');
       api.setBrowserSession(true);
+      void offerCraftsmanAutoSignIn(res.user,phone.trim(),password,values.has('remember-craftsman'));
       onLoginSuccess(res.user, res.isNewUser || false);
     } catch (err: any) {
       if (err.code === 'INVALID_CREDENTIALS') {
@@ -97,11 +102,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           {/* MAIN FORM: PHONE NUMBER + PASSWORD */}
           {showRecovery ? <PasswordRecovery lang={lang} initialPhone={phone}
             onBack={()=>setShowRecovery(false)}
-            onDone={()=>{setRecovered(true);setPassword('');setShowRecovery(false);}}/> : <form onSubmit={handlePasswordLogin} className="space-y-4">
+            onDone={()=>{setRecovered(true);setShowRecovery(false);}}/> : <form id="masterboy-sign-in" ref={formRef} autoComplete="on" onSubmit={handlePasswordLogin} className="space-y-4">
               {recovered&&<p role="status" className="text-emerald-300">{passwordRecoveryDone(lang)}</p>}
               {/* Phone input */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-slate-400 px-1">
+                <label htmlFor="masterboy-sign-in-phone" className="text-xs font-medium text-slate-400 px-1">
                   {t.phoneInput}
                 </label>
                 <div className="relative">
@@ -109,11 +114,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     <Phone className="w-4 h-4" />
                   </div>
                   <input
+                    id="masterboy-sign-in-phone"
+                    name="username"
                     type="tel"
-                    value={phone}
+                    inputMode="tel"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    defaultValue={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+995599000000"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-10 pr-4 py-3 text-sm text-white font-mono focus:outline-none focus:border-amber-500 transition-colors"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-10 pr-4 py-3 text-base text-white font-mono focus:outline-none focus:border-amber-500 transition-colors"
                     required
                   />
                 </div>
@@ -121,7 +131,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
               {/* Password input */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-slate-400 px-1 flex items-center justify-between">
+                <label htmlFor="masterboy-sign-in-password" className="text-xs font-medium text-slate-400 px-1 flex items-center justify-between">
                   <span>{t.passwordPlaceholder}</span>
                 </label>
                 <div className="relative">
@@ -129,11 +139,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     <Lock className="w-4 h-4" />
                   </div>
                   <input
+                    id="masterboy-sign-in-password"
+                    name="password"
                     type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    defaultValue=""
                     placeholder="••••••••"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-10 pr-10 py-3 text-sm text-white font-mono focus:outline-none focus:border-amber-500 transition-colors"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-10 pr-10 py-3 text-base text-white font-mono focus:outline-none focus:border-amber-500 transition-colors"
                     required
                   />
                   <button
@@ -142,14 +156,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       ? (lang === 'ka' ? 'პაროლის დამალვა' : lang === 'ru' ? 'Скрыть пароль' : 'Hide password')
                       : (lang === 'ka' ? 'პაროლის ჩვენება' : lang === 'ru' ? 'Показать пароль' : 'Show password')}
                     aria-pressed={showPassword}
+                    aria-controls="masterboy-sign-in-password"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white"
+                    className="absolute inset-y-0 right-0 min-w-11 flex items-center justify-center text-slate-400 hover:text-white"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
+              {supportsCraftsmanAutoSignIn()&&!titleOverride&&<label className="flex items-start gap-2 text-base text-slate-300"><input name="remember-craftsman" type="checkbox" className="mt-1 h-5 w-5 shrink-0"/> <span>{lang==='ka'?'ავტომატური შესვლა ამ მოწყობილობაზე (მხოლოდ ხელოსანი)':lang==='ru'?'Автоматический вход на этом устройстве (только мастер)':'Automatic sign-in on this device (craftsmen only)'}</span></label>}
               {/* Sign In Button */}
               <button
                 type="submit"
@@ -164,7 +180,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               </button>
 
               <button type="button" className="w-full text-center text-base text-amber-300 underline" disabled={loading}
-                onClick={()=>{setRecovered(false);setErrorMsg('');setShowRecovery(true);}}>{forgotPasswordTitle(lang)}</button>
+                onClick={()=>{setPhone(String(new FormData(formRef.current!).get('username')??phone));setRecovered(false);setErrorMsg('');setShowRecovery(true);}}>{forgotPasswordTitle(lang)}</button>
 
               {/* NOT REGISTERED? PROMINENT REGISTRATION BUTTON (§User Requirement) */}
               {onOpenRegister && (

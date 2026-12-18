@@ -85,6 +85,23 @@ try {
   assert.equal((await request('/auth/me',{token:apiLogin.data.sessionToken})).status,200);
   console.log('PASS: built-in browser session is cookie-only, Secure HttpOnly, authenticated reload and logout, same-origin scope, Super Admin and legacy bearer access unchanged.');
 
+  const craft={id:'fixture-craft-auto',phone:'+995555012311',password:hashPassword('synthetic-craft-pass-123'),roles:['CRAFTSMAN'],status:'ACTIVE',createdAt:new Date().toISOString()};
+  db.users.set(craft.id,craft);
+  const auto={phone:craft.phone,password:'synthetic-craft-pass-123',craftsmanAutoSignIn:true,expectedUserId:craft.id};
+  const blockedStaff=await request('/auth/password/login',{method:'POST',browser:true,body:{...credentials,craftsmanAutoSignIn:true,expectedUserId:fakeSuper.id}});
+  assert.equal(blockedStaff.status,401);assert.equal(blockedStaff.cookie,null);
+  const wrongAccount=await request('/auth/password/login',{method:'POST',browser:true,body:{...auto,expectedUserId:'different'}});
+  assert.equal(wrongAccount.status,401);assert.equal(wrongAccount.cookie,null);
+  const noBrowser=await request('/auth/password/login',{method:'POST',body:auto});
+  assert.equal(noBrowser.status,401);assert.equal(noBrowser.data.sessionToken,undefined);
+  const automatic=await request('/auth/password/login',{method:'POST',browser:true,body:auto});
+  assert.equal(automatic.status,200);assert.equal(automatic.data.sessionEstablished,true);assert.deepEqual(automatic.data.user.roles,['CRAFTSMAN']);
+  craft.status='BLOCKED';
+  const blockedCraft=await request('/auth/password/login',{method:'POST',browser:true,body:auto});
+  assert.equal(blockedCraft.status,401);assert.equal(blockedCraft.cookie,null);
+  assert.equal((await request('/auth/me',{browser:true,cookie:automatic.cookie.split(';')[0]})).status,403);
+  console.log('PASS: automatic native sign-in is restricted to the expected active ordinary craftsman, never staff or bearer, and blocked accounts remain blocked.');
+
   const syntheticPhone='555-fixture-phone';
   const attempts=await Promise.all(Array.from({length:12},()=>reserveDurableLoginAttempt(storage.extensionDatabase(),syntheticPhone,'127.0.0.2')));
   assert.equal(attempts.filter(n=>n===0).length,10);

@@ -108,7 +108,7 @@ try{
     const chat=await evaluate("window.__requests.filter(r=>r.p==='/public/jarvis/chat')");assert.equal(chat.length,1);assert.equal(chat[0].body.message,'What is your name?');
     assert.ok(!JSON.stringify(chat).includes('+995555123123'),'Registration phone is never attached to chat');assert.deepEqual(Object.keys(chat[0].body).sort(),['conversationId','history','message']);
     if(width<980)await evaluate('history.back()');else await tap('.mb-public-jarvis-dialog[open] .mb-jarvis-header button:last-child');await wait('document.querySelector(".mb-guided-registration input[type=tel]")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'+995555123123');
-    await tapText(c.next);await wait(title(2));await fill('#guided-password','Synthetic password 123');await fill('#guided-password-confirmation','Synthetic password 123');
+    await tapText(c.next);await wait(title(2));await evaluate(`(()=>{for(const id of ['guided-password','guided-password-confirmation']){const el=document.getElementById(id);Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'Synthetic password 123');}})()`); // No input event: native password-manager autofill simulation.
     assert.deepEqual(await evaluate("['guided-password','guided-password-confirmation'].map(id=>document.getElementById(id).type)"),['password','password']);
     for(const id of ['guided-password','guided-password-confirmation']){
       await tap(`button[aria-controls="${id}"]`);
@@ -132,6 +132,7 @@ try{
     await evaluate(`(()=>{const b=[...document.querySelectorAll('.mb-guided-registration button')].find(b=>b.textContent.trim()===${JSON.stringify(c.finish)});b.click();b.click();})()`);
     await wait("document.querySelector('.craftsman-dashboard')");
     assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/auth/craftsman/register').length"),1);
+    assert.equal(await evaluate("window.__requests.find(r=>r.p==='/auth/craftsman/register').body.password"),'Synthetic password 123','Silent autofill survives step navigation');
     assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/public/jarvis/chat').length"),1,'Only the explicitly typed question invokes AI; registration never does');
     assert.equal(await evaluate("JSON.stringify(history.state).includes('Synthetic')"),false);
     console.log('PASS: complete App registration, help/native Back, editing, real Jarvis help with private form isolation, double-click protection and '+(lost?'lost-response recovery':'cabinet entry')+' at '+width+'x'+height+' '+lang);

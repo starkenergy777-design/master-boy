@@ -5,7 +5,7 @@ import {localizeTree, translations} from '../i18n.js';
 import {Language} from '../types.js';
 import {getPwaInstallState, promptPwaInstall, subscribePwaInstallState, PwaInstallState} from '../pwaInstall.js';
 
-export const AppSharePanel: React.FC<{lang: Language; className?: string; compact?: boolean}> = ({lang, className = '', compact = false}) => {
+export const AppSharePanel: React.FC<{lang: Language; className?: string; compact?: boolean}> = ({lang, className = ''}) => {
   const t = translations[lang] || translations.ka;
   const appUrl = typeof window !== 'undefined'
     ? new URL('/', window.location.origin).toString()
@@ -13,16 +13,27 @@ export const AppSharePanel: React.FC<{lang: Language; className?: string; compac
   const [linkCopyStatus, setLinkCopyStatus] = React.useState<'idle' | 'copied' | 'error'>('idle');
   const [installState, setInstallState] = React.useState<PwaInstallState>(getPwaInstallState);
   const [showInstallInstructions, setShowInstallInstructions] = React.useState(false);
+  const [installing, setInstalling] = React.useState(false);
+  const installBusy = React.useRef(false);
 
   usePhoneDismiss(showInstallInstructions, () => setShowInstallInstructions(false));
-  React.useEffect(() => subscribePwaInstallState(setInstallState), []);
+  React.useEffect(() => subscribePwaInstallState(state => {
+    setInstallState(state);
+    if (state === 'installed') setShowInstallInstructions(false);
+  }), []);
 
   const handleInstallApp = async () => {
+    if (installBusy.current || getPwaInstallState() === 'installed') return;
+    installBusy.current = true;
+    setInstalling(true);
     try {
       const outcome = await promptPwaInstall();
-      setShowInstallInstructions(outcome === 'unavailable');
+      setShowInstallInstructions(outcome === 'unavailable' && getPwaInstallState() !== 'installed');
     } catch {
-      setShowInstallInstructions(true);
+      setShowInstallInstructions(getPwaInstallState() !== 'installed');
+    } finally {
+      installBusy.current = false;
+      setInstalling(false);
     }
   };
 
@@ -106,7 +117,9 @@ export const AppSharePanel: React.FC<{lang: Language; className?: string; compac
         <button
           type="button"
           onClick={handleInstallApp}
-          disabled={installState === 'installed'}
+          disabled={installState === 'installed' || installing}
+          aria-busy={installing}
+          aria-expanded={showInstallInstructions}
           className="w-full bg-slate-800 hover:bg-slate-700 disabled:bg-slate-800/60 disabled:text-slate-500 text-white font-bold py-2.5 px-4 rounded-xl border border-slate-700 flex items-center justify-center gap-2 text-xs transition-colors"
         >
           {installState === 'installed' ? <Check className="w-4 h-4 text-emerald-400" /> : <Download className="w-4 h-4 text-amber-400" />}
@@ -118,14 +131,14 @@ export const AppSharePanel: React.FC<{lang: Language; className?: string; compac
         </button>
 
         {showInstallInstructions && (
-          <div role="status" data-share-instructions="true" className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 space-y-2 text-[11px] leading-relaxed text-slate-300">
-            {compact && <button type="button" onClick={() => setShowInstallInstructions(false)} aria-label={t.close} className="mb-share-close absolute right-2 top-2 rounded-lg border border-slate-700 px-2 py-1">×</button>}
+          <div role="status" data-share-instructions="true" className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 space-y-2 text-base leading-relaxed text-slate-300">
+            <button type="button" onClick={() => setShowInstallInstructions(false)} aria-label={t.close} className="mb-share-close rounded-lg border border-slate-700 px-3 py-2">×</button>
             <p>
               {lang === 'ka'
-                ? 'Android / Chrome: გახსენით ⋮ მენიუ და აირჩიეთ „აპის ინსტალაცია“ ან „მთავარ ეკრანზე დამატება“.'
+                ? 'Android / Chrome: გახსენით საიტი Chrome-ში (თუ სხვა აპშია გახსნილი), შემდეგ ⋮ მენიუ და აირჩიეთ „აპის ინსტალაცია“ ან „მთავარ ეკრანზე დამატება“.'
                 : lang === 'ru'
-                  ? 'Android / Chrome: откройте меню ⋮ и выберите «Установить и создать ярлык» или «Добавить на главный экран».'
-                  : 'Android / Chrome: open the ⋮ menu and choose “Install app” or “Add to Home screen”.'}
+                  ? 'Android / Chrome: откройте сайт в Chrome (если он открыт в другом приложении), затем меню ⋮ и выберите «Установить и создать ярлык» или «Добавить на главный экран».'
+                  : 'Android / Chrome: open this site in Chrome if it is open inside another app, then open the ⋮ menu and choose “Install app” or “Add to Home screen”.'}
             </p>
             <p>
               {lang === 'ka'

@@ -1,88 +1,61 @@
-// MASTER_BOY Service Worker v2.1.1
-const CACHE_NAME = 'master-boy-v5';
+// MASTER_BOY Service Worker v2.2.0
+const CACHE_NAME = 'master-boy-v6';
 
-// Cache one app shell and the two default icon sizes. Maskable and legacy
-// icons retain their original URLs and are cached if the browser asks for them.
+// Only explicitly public, non-personal installation assets are precached.
+// Never retain app HTML (it may contain stale release references), API data,
+// authenticated pages, arbitrary images or credentials in Cache Storage.
 const STATIC_ASSETS = [
-  '/',
   '/manifest.json',
   '/icons/pwa-192.png',
   '/icons/pwa-512.png'
 ];
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS).catch((err) => {
-        console.warn('SW pre-caching non-fatal warning:', err);
-      });
-    })
-  );
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE_NAME).then(cache =>
+    cache.addAll(STATIC_ASSETS).catch(error => console.warn('SW pre-caching non-fatal warning:', error))
+  ));
   self.skipWaiting();
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-      );
-    })
-  );
-  self.clients.claim();
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys =>
+    Promise.all(keys.filter(key => /^master-boy-v\d+$/.test(key) && key !== CACHE_NAME).map(key => caches.delete(key)))
+  ).then(() => self.clients.claim()));
 });
 
-self.addEventListener('fetch', (event) => {
-  const url = event.request.url;
+function offlineResponse(url) {
+  const language = url.pathname.split('/')[1];
+  const copy = language === 'ru'
+    ? ['ru', 'Нет подключения к интернету', 'Проверьте подключение и попробуйте снова.', 'Повторить']
+    : language === 'en'
+      ? ['en', 'No internet connection', 'Check your connection and try again.', 'Retry']
+      : ['ka', 'ინტერნეტთან კავშირი არ არის', 'შეამოწმეთ ინტერნეტთან კავშირი და სცადეთ ხელახლა.', 'ხელახლა ცდა'];
+  // Static copy only; the request path or any request data is never embedded.
+  return new Response(`<!doctype html><html lang="${copy[0]}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Master Boy</title><main><h1>${copy[1]}</h1><p>${copy[2]}</p><p><a href="">${copy[3]}</a></p></main></html>`, {
+    status: 503, headers: {'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}
+  });
+}
 
-  // Let API requests go directly to network
-  if (url.includes('/api/')) {
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
+
+  // Let the browser use live HTML and scripts for every release. When the
+  // network is unavailable, show a usable static page instead of cached HTML
+  // referencing a missing JavaScript bundle.
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).catch(() => offlineResponse(url)));
     return;
   }
 
-  // Network-First for navigation (HTML pages) to ensure live server wake-up
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(async () => {
-          const cached = await caches.match(event.request);
-          if (cached) return cached;
-          const fallbackIndex = await caches.match('/');
-          if (fallbackIndex) return fallbackIndex;
-          throw new Error('Offline and no cached index available');
-        })
-    );
-    return;
+  // Cache fallback is limited to the explicit public precache allowlist.
+  if (!url.search && STATIC_ASSETS.includes(url.pathname)) {
+    event.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(CACHE_NAME);
+      return (await cache.match(request)) || Response.error();
+    }));
   }
-
-  // Cache-First for static images, icons, and fonts
-  if (url.includes('/icons/') || url.match(/\.(png|jpg|jpeg|svg|webp|woff2?)$/i)) {
-    event.respondWith(
-      caches.match(event.request).then((cachedResponse) => {
-        if (cachedResponse) return cachedResponse;
-        return fetch(event.request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return networkResponse;
-        });
-      })
-    );
-    return;
-  }
-
-  // Default: Network with cache fallback
-  event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
-  );
 });
 
 // Only generic alerts are carried in push payloads. The authenticated chat
