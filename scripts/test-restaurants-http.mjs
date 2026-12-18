@@ -146,7 +146,10 @@ try{
   assert.equal((await req('/restaurants?cityId='+catalog)).restaurants.length,0);
   assert.equal((await req('/restaurants/me',{token:one.sessionToken})).id,one.restaurant.id);
   await req('/admin/restaurants',{token:one.sessionToken,status:403});
-  await req('/admin/restaurants',{token:'admin',status:403});
+  assert.equal((await req('/admin/restaurants',{token:'admin'})).total,2);
+  await req('/admin/restaurants/top15',{token:'admin',status:403});
+  await req('/admin/restaurants/top15/'+catalog,{method:'PUT',token:'admin',json:{amountMinor:100,campaign:null},status:403});
+  await req('/admin/restaurants/'+one.restaurant.id+'/status',{method:'PATCH',token:'existing-craft',json:{status:'ACTIVE'},status:403});
   await req('/restaurants/me/dishes',{token:'existing-craft',status:403});
   // New restaurant assistant uses real HTTP authentication and real scoped SQL.
   await req('/restaurants/me/assistant/chat',{method:'POST',json:{message:'my restaurant'},status:401});
@@ -222,8 +225,8 @@ try{
   await req(crmPath+'&top15=NOT_A_FILTER',{token:'super',status:400});
   await req(crmPath+'&status[]=ACTIVE',{token:'super',status:400});
   await req(crmPath+'&top15=IN',{status:401});
-  await req(crmPath+'&top15=IN',{token:'admin',status:403});
-  await req('/admin/restaurants/'+one.restaurant.id+'/status',{method:'PATCH',token:'super',json:{status:'BLOCKED'}});
+  assert.equal((await req(crmPath+'&top15=IN',{token:'admin'})).total,1);
+  await req('/admin/restaurants/'+one.restaurant.id+'/status',{method:'PATCH',token:'admin',json:{status:'BLOCKED'}});
   assert.equal((await req('/restaurants?cityId='+catalog)).restaurants.length,0);
   assert.equal((await req(crmPath+'&top15=IN',{token:'super'})).total,0);
   const blocked=await req(crmPath+'&status=BLOCKED&top15=OUT',{token:'super'});
@@ -354,6 +357,15 @@ try{
   console.log('PASS: GoSMS mocked HTTP, encrypted persistence, Super Admin authorization, disabled compatibility, real registration gates and emergency off');
   if(process.env.RESTAURANT_PREVIEW==='true'){
     await req('/admin/restaurants/'+one.restaurant.id+'/status',{method:'PATCH',token:'super',json:{status:'ACTIVE'}});
+    // A loopback-only browser test session, never imported by production.
+    app.post('/__restaurant-test-session',(req,res)=>{
+      const role=req.body?.role;
+      if(!['admin','super'].includes(role))return res.sendStatus(400);
+      const token='mb_sess_'+randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','').slice(0,16);
+      db.sessions.set(token,{userId:role,createdAt:Date.now()});
+      res.cookie('mb_dev_session',token,{httpOnly:true,sameSite:'lax',path:'/'});
+      res.json({ok:true});
+    });
     app.post('/__restaurant-flag',(req,res)=>{process.env.RESTAURANTS_ENABLED=req.body.enabled===true?'true':'false';res.json({enabled:process.env.RESTAURANTS_ENABLED==='true'});});
     app.use(express.static(path.resolve('dist')));
     app.get('/',(_req,res)=>res.sendFile(path.resolve('dist/index.html')));

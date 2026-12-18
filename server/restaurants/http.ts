@@ -46,7 +46,7 @@ export const requireRestaurantOwner=(auth:RequestHandler):RequestHandler=> (req:
   });
 };
 
-export function restaurantOwnerRouter(auth:RequestHandler,superadmin:RequestHandler,limit:RateLimit,retirePhoto:RetirePhoto,clientIp:(req:Request)=>string, requireSmsProof?:(phone:string,proof:unknown)=>Promise<void>) {
+export function restaurantOwnerRouter(auth:RequestHandler,staffAdmin:RequestHandler,limit:RateLimit,retirePhoto:RetirePhoto,clientIp:(req:Request)=>string, requireSmsProof?:(phone:string,proof:unknown)=>Promise<void>) {
   const router=Router();
   const owner=requireRestaurantOwner(auth);
   const memberWrite:RequestHandler=(req:AuthRequest,res,next)=>limit('restaurant-owner-write:'+req.user!.id,45,60_000)?next():res.sendStatus(429);
@@ -56,16 +56,17 @@ export function restaurantOwnerRouter(auth:RequestHandler,superadmin:RequestHand
     if(!limit('restaurant-registration-ip:'+clientIp(req),8,60*60_000))return res.sendStatus(429);
     const phone=canonicalRestaurantPhone(req.body?.accountPhone);
     const password=req.body?.password;
-    if(!phone||typeof password!=='string'||password.length<12||password.length>1024)return res.status(400).json({code:'INVALID_RESTAURANT_CREDENTIALS'});
+    if(!phone||typeof password!=='string'||password.length<12||password.length>128)return res.status(400).json({code:'INVALID_RESTAURANT_CREDENTIALS'});
     if(!limit('restaurant-registration-phone:'+phone,4,60*60_000))return res.sendStatus(429);
     await respond(res,async()=>{
       const input=parseRestaurantInput(req.body);
-      try { await requireSmsProof?.(phone,req.body?.registrationSmsProof); }
-      catch (error) {
-        if (error instanceof RegistrationSmsError) throw new RestaurantOwnerError(error.status,error.code);
-        throw error;
-      }
       return storage.withRuntimeWriteLock(async()=>{
+        if(!db.cities.some(city=>city.id===input.cityId&&city.isActive))throw new RestaurantOwnerError(400,'INVALID_RESTAURANT_CITY');
+        try { await requireSmsProof?.(phone,req.body?.registrationSmsProof); }
+        catch (error) {
+          if (error instanceof RegistrationSmsError) throw new RestaurantOwnerError(error.status,error.code);
+          throw error;
+        }
         if(canonicalRestaurantPhone(db.bootstrap.phone)===phone||Array.from(db.users.values()).some(u=>canonicalRestaurantPhone(u.phone)===phone))
           throw new RestaurantOwnerError(409,'PHONE_ALREADY_USED');
         const credentials={userId:randomUUID(),restaurantId:randomUUID(),accountPhone:phone,passwordHash:hashPassword(password)};
@@ -94,14 +95,14 @@ export function restaurantOwnerRouter(auth:RequestHandler,superadmin:RequestHand
       return {success:true};
     });
   });
-  router.get('/admin/restaurants',restaurantGate,superadmin,(req:AuthRequest,res)=>{
+  router.get('/admin/restaurants',restaurantGate,staffAdmin,(req:AuthRequest,res)=>{
     const offset=req.query.offset??'0';
     if(typeof offset!=='string'||!/^\d{1,5}$/.test(offset))return res.sendStatus(400);
     return respond(res,()=>listManagedRestaurants(storage.extensionDatabase(),req.user!.id,Number(offset),{
       q:req.query.q,cityId:req.query.cityId,status:req.query.status,top15:req.query.top15,
     }));
   });
-  router.patch('/admin/restaurants/:id/status',restaurantGate,superadmin,moderatorWrite,(req:AuthRequest,res)=>{
+  router.patch('/admin/restaurants/:id/status',restaurantGate,staffAdmin,moderatorWrite,(req:AuthRequest,res)=>{
     const status=req.body?.status;
     if(!validId(req.params.id)||(status!=='ACTIVE'&&status!=='BLOCKED'))return res.sendStatus(400);
     return respond(res,()=>setManagedRestaurantStatus(storage.extensionDatabase(),req.user!.id,req.params.id,status));

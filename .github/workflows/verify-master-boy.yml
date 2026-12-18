@@ -35,6 +35,22 @@ jobs:
       - run: npm run audit
       - run: node --import tsx scripts/test-additional-professions.mjs
       - run: npm run test:restaurants
+      - name: Restaurant registration and cabinet browser regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          RESTAURANT_PREVIEW=true node --import tsx scripts/test-restaurants-http.mjs </dev/null >"$log" 2>&1 &
+          fixture=$!
+          trap 'kill "$fixture" 2>/dev/null || true; cat "$log"; rm -f "$log"' EXIT
+          for i in $(seq 1 120); do
+            if grep -q '^RESTAURANT_PREVIEW=' "$log"; then break; fi
+            kill -0 "$fixture" || exit 1
+            sleep 1
+          done
+          export RESTAURANT_PREVIEW_URL="$(grep '^RESTAURANT_PREVIEW=' "$log" | tail -1 | cut -d= -f2-)"
+          test -n "$RESTAURANT_PREVIEW_URL"
+          node scripts/test-restaurants-browser.mjs
       - run: node --import tsx scripts/test-browser-session.mjs
       - run: node scripts/test-home-nicknames.mjs
       - run: node scripts/test-agent-access.mjs

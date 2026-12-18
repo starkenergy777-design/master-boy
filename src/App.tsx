@@ -621,6 +621,7 @@ export default function App() {
                 onBack={goBack}
                 onOpenSuperAdmin={() => pushScreen('superadmin', 'craftsman')}
                 onUserUpdated={setCurrentUser}
+                restaurantPanel={restaurantsEnabled&&!currentUser.roles.includes('SUPER_ADMIN')&&currentUser.roles.includes('ADMIN')?<Suspense fallback={cabinetLoading}><RestaurantAdminPanel lang={lang} cities={restaurantCities} canManageFinances={false}/></Suspense>:undefined}
               />
             </Suspense>
           )}

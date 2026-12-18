@@ -19,6 +19,8 @@ const copy={
 export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:string;active:boolean}){
   const t=portalCopy[lang],c=copy[lang];
   const refreshVersion = usePageRefresh();
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
   const [quote,setQuote]=useState<Quote|null>(null),[order,setOrder]=useState<Order|null>(null);
   const [error,setError]=useState(''),[sending,setSending]=useState(false),[accepted,setAccepted]=useState(false),[reload,setReload]=useState(0);
   const pending=useRef(false),draft=useRef<{signature:string;requestKey:string}|null>(null);
@@ -63,20 +65,25 @@ export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:
         expectedAmountMinor:amount,...(!free?{acceptedTermsVersion:RESTAURANT_TOP15_TERMS_VERSION}:{})})});
       if(confirmed.amountMinor!==amount)throw new Error('RESTAURANT_PRICE_CHANGED');
       setOrder(confirmed);
+      if(confirmed.state==='ACTIVE')draft.current=null;
       if(confirmed.state==='PENDING'&&confirmed.redirectUrl)redirectRestaurantCheckout(confirmed);
       else if(confirmed.state!=='ACTIVE')setError(c.pending);
     }catch(error){setError(apiError(error,t));}
     finally{pending.current=false;setSending(false);}
   }
-  const activeOrder=order?.state==='ACTIVE'&&order.endsAt&&Number.isFinite(Date.parse(order.endsAt))&&Date.parse(order.endsAt)>Date.now();
+  useEffect(()=>{if(order?.state==='ACTIVE'&&order.endsAt&&Date.parse(order.endsAt)<=now&&Number.isFinite(Date.parse(order.endsAt))){draft.current=null;setReload(n=>n+1);}},[order?.state,order?.endsAt,now]);
+  const activeOrder=order?.state==='ACTIVE'&&order.endsAt&&Number.isFinite(Date.parse(order.endsAt))&&Date.parse(order.endsAt)>now;
   const endsAt=activeOrder?new Intl.DateTimeFormat(lang==='ka'?'ka-GE':lang==='ru'?'ru-RU':'en-GB',{
     dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tbilisi'}).format(new Date(order!.endsAt!)):null;
+  const remaining=endsAt?Math.max(0,Math.ceil((Date.parse(order!.endsAt!)-now)/1000)):0;
+  const timer=[Math.floor(remaining/3600)%24,Math.floor(remaining/60)%60,remaining%60].map(n=>String(n).padStart(2,'0')).join(':');
   return <section className={panelClass}><h2 className="text-xl font-bold">{t.top15}</h2>
-    {quote&&<p>{t.price}: {gelAmount(order?.state==='PENDING'?order.amountMinor:quote.amountMinor)} GEL · {c.days} · {t.vacant}: {quote.freeSlots}</p>}
-    {!free&&quote?.paidCheckoutAvailable&&(!order||resuming)&&<label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={accepted} onChange={event=>setAccepted(event.target.checked)}/><span><strong>{c.accept}</strong><br/>{restaurantTop15Terms[lang]}</span></label>}
-    {endsAt?<p role="status">{t.enabledUntil}: {endsAt} (UTC+4)</p>:order?.state==='PENDING'?<>
+    {!active&&<p className="text-slate-300">{t.top15Notice}</p>}
+    {quote&&<p>{t.price}: {gelAmount(order?.state==='PENDING'||activeOrder?order!.amountMinor:quote.amountMinor)} GEL · {c.days} · {t.vacant}: {quote.freeSlots}</p>}
+    {!free&&quote?.paidCheckoutAvailable&&(!order||resuming||order.state==='EXPIRED'||order.state==='ACTIVE'&&!activeOrder)&&<label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={accepted} onChange={event=>setAccepted(event.target.checked)}/><span><strong>{c.accept}</strong><br/>{restaurantTop15Terms[lang]}</span></label>}
+    {endsAt?<div className="font-semibold text-emerald-300"><p role="status">{t.enabledUntil}: {endsAt} (UTC+4)</p><p>{t.timeLeft}: {Math.floor(remaining/86400)} · {timer}</p></div>:order?.state==='PENDING'?<>
       <p role="status">{c.pending}</p>
-      {resuming&&<button type="button" className={primaryClass} disabled={!accepted||sending} onClick={activate}>{sending?t.loading:c.continue}</button>}
+      {resuming&&<button type="button" className={primaryClass} disabled={!purchasable||!free&&!accepted||sending} onClick={activate}>{sending?t.loading:c.continue}</button>}
       {order.redirectUrl&&<button type="button" className={primaryClass} onClick={()=>redirectRestaurantCheckout(order)}>{c.continue}</button>}
       <button type="button" className={buttonClass} disabled={sending} onClick={()=>setReload(n=>n+1)}>{c.check}</button>
     </>:order&&['REVIEW','REFUNDED','FAILED','STALE'].includes(order.state)?<>

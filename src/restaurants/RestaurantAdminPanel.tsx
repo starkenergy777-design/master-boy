@@ -8,9 +8,9 @@ import {apiError,buttonClass,cityLabel,inputClass,localizedStatus,panelClass,par
 import {gelAmount,tbilisiInputValue,tbilisiDate} from './portalMoney.js';
 
 type Campaign={id:string;limit:number;startsAt:string;endsAt:string};
-type CityStats={cityId:string;amountMinor:number;occupied:number;freeSlots:number;campaign:Campaign|null;netMinor:string};
+type CityStats={cityId:string;amountMinor:number;occupied:number;freeSlots:number;campaign:Campaign|null;netMinor:string;reviewCount?:number;campaignUsed?:number};
 type ManagedVenue=Venue & {createdAt:string;top15:{startsAt:string;endsAt:string}|null};
-type VenuesPage={restaurants:ManagedVenue[];hasMore:boolean;total:number};
+type VenuesPage={restaurants:ManagedVenue[];hasMore:boolean;total:number;statusCounts?:{active:number;draft:number;blocked:number}};
 const crmCopy={
   ka:{search:'ძიება სახელით, მისამართით ან ნომრით',allCities:'ყველა ქალაქი',allStatuses:'ყველა სტატუსი',allPlaces:'ყველა განთავსება',inTop:'TOP 15-ში',outside:'TOP 15-ის გარეშე',created:'რეგისტრაცია',started:'გააქტიურება',ends:'დასრულება',left:'დარჩენილი დრო',days:'დღე',found:'ნაპოვნი რესტორნები',confirm:(name:string,action:string)=>`${name} — დავადასტუროთ მოქმედება „${action}“?`},
   ru:{search:'Поиск по названию, адресу или телефону',allCities:'Все города',allStatuses:'Все статусы',allPlaces:'Все размещения',inTop:'В TOP 15',outside:'Вне TOP 15',created:'Регистрация',started:'Активация',ends:'Окончание',left:'Осталось',days:'дн.',found:'Найдено ресторанов',confirm:(name:string,action:string)=>`«${name}» — подтвердить действие «${action}»?`},
@@ -22,7 +22,7 @@ function countdown(ms:number,days:string){
   return `${Math.floor(seconds/86400)} ${days} ${time}`;
 }
 
-export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:Language}){
+export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{cities:CatalogCity[];lang:Language;canManageFinances?:boolean}){
   const t=portalCopy[lang], c=crmCopy[lang];
   const refreshVersion = usePageRefresh();
   const [search,setSearch]=useState(''),[query,setQuery]=useState('');
@@ -48,6 +48,7 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
   const firstPage=listPath();
   const date=(value:string)=>tbilisiInputValue(value).replace('T',' ');
   const [rows,setRows]=useState<ManagedVenue[]>([]),[stats,setStats]=useState<CityStats[]>([]);
+  const [counts,setCounts]=useState<{active:number;draft:number;blocked:number}|null>(null);
   const [total,setTotal]=useState(0),[more,setMore]=useState(false),[loading,setLoading]=useState(true);
   const [listFailed,setListFailed]=useState(false),[statsFailed,setStatsFailed]=useState(false),[retry,setRetry]=useState(0);
   const [city,setCity]=useState(''),[version,setVersion]=useState(0);
@@ -57,20 +58,21 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
     const controller=new AbortController();
     setLoadingRows(true);setListFailed(false);setRows([]);setMore(false);
     void api.request<VenuesPage>(firstPage,{signal:controller.signal}).then(result=>{
-      if(!controller.signal.aborted){setRows(result.restaurants);setTotal(result.total);setMore(result.hasMore);}
+      if(!controller.signal.aborted){setRows(result.restaurants);setTotal(result.total);setCounts(result.statusCounts??null);setMore(result.hasMore);}
     }).catch(()=>{if(!controller.signal.aborted)setListFailed(true);})
       .finally(()=>{if(!controller.signal.aborted)setLoadingRows(false);});
     return ()=>controller.abort();
   },[firstPage,retry,listVersion,refreshVersion]);
   useEffect(()=>{
     const controller=new AbortController();
+    if(!canManageFinances){setLoading(false);setStats([]);return;}
     setLoading(true);setStatsFailed(false);
     void api.request<CityStats[]>('/admin/restaurants/top15',{signal:controller.signal}).then(result=>{
       if(!controller.signal.aborted){setStats(result);setVersion(x=>x+1);}
     }).catch(()=>{if(!controller.signal.aborted)setStatsFailed(true);})
       .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
-  },[retry,refreshVersion]);
+  },[retry,refreshVersion,canManageFinances]);
   async function action(callback:()=>Promise<void>,notice=true){
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');setSuccess('');
@@ -85,12 +87,12 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
   function saveCity(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();
     const form=new FormData(event.currentTarget),amountMinor=parseTetri(String(form.get('amount')??''));
-    if(amountMinor===null){setError(t.invalidPrice);return;}
+    if(amountMinor===null||amountMinor<1||amountMinor>10_000_000){setError(t.invalidTariff);return;}
     const limitText=String(form.get('limit')??'').trim(),rawStart=String(form.get('startsAt')??''),rawEnd=String(form.get('endsAt')??'');
     let campaign:Campaign|null=null;
     if(limitText||rawStart||rawEnd){
       const startsAt=tbilisiDate(rawStart),endsAt=tbilisiDate(rawEnd),limit=Number(limitText);
-      if(!/^\d+$/.test(limitText)||!Number.isSafeInteger(limit)||limit<1||!startsAt||!endsAt||startsAt>=endsAt){setError(t.invalidCampaign);return;}
+      if(!/^\d+$/.test(limitText)||!Number.isSafeInteger(limit)||limit<1||limit>100000||!startsAt||!endsAt||startsAt>=endsAt){setError(t.invalidCampaign);return;}
       campaign={id:config?.campaign?.id??crypto.randomUUID(),limit,startsAt,endsAt};
     }
     void action(async()=>{
@@ -105,6 +107,7 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
     {loading?<p role="status">{t.loading}</p>:<>
       {(listFailed||statsFailed)&&<div className={panelClass}><p role="alert">{t.genericError}</p><button type="button" className={buttonClass} onClick={()=>setRetry(n=>n+1)}>{t.reload}</button></div>}
       <section className={panelClass}>
+        {counts&&<div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3"><p className="text-emerald-300">{t.active}: {counts.active}</p><p>{t.draft}: {counts.draft}</p><p className="text-rose-300">{t.blocked}: {counts.blocked}</p></div>}
         <h3 className="text-lg font-bold">{query||filterCity||status||placement?c.found:t.venueCount}{!loadingRows&&!listFailed?': '+total:''}</h3>
         <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-2 min-[480px]:grid-cols-2">
           <input type="search" value={search} maxLength={160} aria-label={c.search} placeholder={c.search} className={inputClass}
@@ -141,22 +144,22 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
               <div><dt className="inline">{c.left}: </dt><dd className="inline font-mono">{countdown(remaining,c.days)}</dd></div>
             </dl>}
             <div className="flex flex-wrap gap-2">
-              {venue.status!=='ACTIVE'&&<button type="button" className={primaryClass} disabled={busy} onClick={()=>moderate(venue,'ACTIVE')}>{t.activate}</button>}
+              {venue.status!=='ACTIVE'&&<button type="button" className={primaryClass} disabled={busy} onClick={()=>moderate(venue,'ACTIVE')}>{venue.status==='BLOCKED'?t.unblock:t.activate}</button>}
               {venue.status!=='BLOCKED'&&<button type="button" className={buttonClass} disabled={busy} onClick={()=>moderate(venue,'BLOCKED')}>{t.block}</button>}
             </div>
           </article>;
         })}
         {more&&!listFailed&&<button type="button" className={buttonClass} disabled={busy||search.trim()!==query} onClick={()=>void action(async()=>{
           const next=await api.request<VenuesPage>(listPath(rows.length));
-          setRows(previous=>[...previous,...next.restaurants.filter(item=>!previous.some(p=>p.id===item.id))]);setTotal(next.total);setMore(next.hasMore);
+          setRows(previous=>[...previous,...next.restaurants.filter(item=>!previous.some(p=>p.id===item.id))]);setTotal(next.total);setCounts(next.statusCounts??null);setMore(next.hasMore);
         },false)}>{t.more}</button>}
       </section>
-      {!statsFailed&&<section className={panelClass}>
+      {canManageFinances&&!statsFailed&&<section className={panelClass}>
         <h3 className="text-lg font-bold">{t.top15}</h3>
         <dl className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
           <div><dt>{t.occupied}</dt><dd className="font-semibold">{occupied}</dd></div>
           <div><dt>{t.vacant}</dt><dd className="font-semibold">{free}</dd></div>
-          <div><dt>{t.revenue}</dt><dd className="font-semibold">{gelAmount(net)} GEL</dd></div>
+          <div><dt>{t.revenue}</dt><dd className="font-semibold">{gelAmount(net)} GEL</dd></div><div><dt>{t.paymentReview}</dt><dd>{stats.reduce((n,x)=>n+(x.reviewCount??0),0)}</dd></div>
         </dl>
         <label className="block">{t.cityPrices}<select className={inputClass} value={city} onChange={event=>setCity(event.target.value)} disabled={busy}>
           <option value="">{t.selectCity}</option>
@@ -165,7 +168,7 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
         {city&&<form key={city+':'+version} className="space-y-3" onSubmit={saveCity}>
           <p>{t.occupied}: {config?.occupied??0} · {t.vacant}: {config?.freeSlots??15} · {t.revenue}: {gelAmount(config?.netMinor??'0')} GEL</p>
           <fieldset className="space-y-3 min-w-0" disabled={busy}>
-            <label className="block">{t.price}<input name="amount" inputMode="decimal" required className={inputClass} defaultValue={config?gelAmount(config.amountMinor):''}/></label>
+            <label className="block">{t.price}<input name="amount" inputMode="decimal" required className={inputClass} defaultValue={config?gelAmount(config.amountMinor):''} aria-describedby="restaurant-tariff-help"/></label><p id="restaurant-tariff-help" className="text-slate-300">{t.tariffHelp}</p>
             <label className="block">{t.campaignLimit}<input name="limit" type="number" min={1} step={1} className={inputClass} defaultValue={config?.campaign?.limit}/></label>
             <p className="text-slate-300">{t.campaignHelp}</p>
             <label className="block">{t.campaignStarts}<input name="startsAt" type="datetime-local" className={inputClass} defaultValue={tbilisiInputValue(config?.campaign?.startsAt)}/></label>
@@ -177,11 +180,11 @@ export function RestaurantAdminPanel({cities,lang}:{cities:CatalogCity[];lang:La
     </>}
   </section>;
   function moderate(venue:Venue,status:'ACTIVE'|'BLOCKED'){
-    if(!window.confirm(c.confirm(venue.name,status==='BLOCKED'?t.block:t.activate)))return;
+    if(!window.confirm(c.confirm(venue.name,status==='BLOCKED'?t.block:venue.status==='BLOCKED'?t.unblock:t.activate)))return;
     void action(async()=>{
       await api.request<Venue>('/admin/restaurants/'+encodeURIComponent(venue.id)+'/status',{method:'PATCH',body:JSON.stringify({status})});
       setListVersion(version=>version+1);
-      if(!statsFailed)setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));
+      if(canManageFinances&&!statsFailed)setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));
     });
   }
 }
