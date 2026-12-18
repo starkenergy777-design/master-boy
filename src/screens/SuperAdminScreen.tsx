@@ -1,3 +1,4 @@
+import {CardColorPrice} from '../components/CardColor.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
 import {RegistrationSmsAdmin,registrationSmsTitle} from '../components/RegistrationSms.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
@@ -1395,6 +1396,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
             {top15Busy ? '...' : 'Top 15-ის ფასის შენახვა'}
           </button>
         </form>
+        <CardColorPrice lang={lang} kind="craftsman" locked={configLock.locked}/>
         <Top15OfferPanel lang={lang} cities={top15Cities} professions={top15Professions} locked={configLock.locked} />
         <ReferralAdminPanel lang={lang} cities={top15Cities} professions={top15Professions} locked={configLock.locked} />
       </div>

@@ -1,3 +1,4 @@
+import {CardColorOwner} from '../components/CardColor.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {api} from '../api.js';
@@ -93,6 +94,7 @@ export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:
       {!purchasable&&<p>{quote?.freeSlots===0?t.soldOut:t.top15Notice}</p>}
       <button type="button" className={primaryClass} disabled={!purchasable||sending||!free&&!accepted} onClick={activate}>{sending?t.loading:free?t.activateFree:t.purchase}</button>
     </>}
+    {activeOrder&&order&&<CardColorOwner lang={lang} kind="restaurant" id={order.id}/>}
     {error&&<div role="alert"><p className="text-rose-300">{error}</p><button type="button" className={buttonClass} disabled={sending} onClick={()=>setReload(n=>n+1)}>{t.reload}</button></div>}
   </section>;
 }

@@ -5,6 +5,9 @@ import {bindRegistrationReferral,referralCode,ReferralError} from './referrals.j
 import type {ReferralRegistration} from './referral-types.js';
 import {createRegistrationSms,georgianSmsPhone,registrationSmsRouter,RegistrationSmsError} from './registration-sms.js';
 import {createGuidedTickets,finishGuidedRegistration,readGuidedOutcome,validGuidedToken,GuidedRegistrationError,type GuidedTicket} from './guided-registration.js';
+import {mountColorRoutes} from './card-color-routes.js';
+import {colorCallback} from './card-color.js';
+import {highlightedIds} from './card-color-public.js';
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
 import {accessBlocksEnabled,accessBlockIndex,activeSharedIpProfiles,denyBlockedAccess,getBlockReport,isWatchedCraftsmanConnection,observeWatchedCraftsmanAccess,recordCraftsmanAccess,releaseBlockCase,saveBlockCase,type AccessBlockMode} from './craftsman-access-blocks.js';
 import {canonicalRestaurantPhone,restaurantOwnerRouter,restaurantGate,requireRestaurantOwner} from './restaurants/http.js';
@@ -933,6 +936,7 @@ mountReferralAgentRoutes(apiRouter,{requireAdmin,requireSuperAdmin,limit:rateLim
 apiRouter.use(restaurantOwnerRouter(requireAuth,requireAdmin,rateLimit,retireManagedDishPhoto,getClientIp,
   async (phone, proof) => { await registrationSms.requireProof(phone,'restaurant',proof); }));
 apiRouter.use(managedPhotoRouter(requireAuth,rateLimit,getClientIp));
+mountColorRoutes(apiRouter,{requireAuth,requireSuperAdmin,checkConfigLock,rateLimit,merchantReady:(userId,kind)=>hasMerchantDisclosure()&&(kind!=='craftsman'||hasCurrentFinancialTermsAcceptance(userId))});
 mountRestaurantTop15OwnerRoutes(apiRouter,{
   enabled:restaurantGate,requireOwner:requireRestaurantOwner(requireAuth),
   pool:()=>storage.extensionDatabase(),getOwnedRestaurant,
@@ -1043,16 +1047,35 @@ apiRouter.get('/craftsmen/nicknames',async(req,res)=>{
   }return result;},null);if(!names)return res.status(503).json({code:'NICKNAMES_UNAVAILABLE'});res.json({names});}
   catch{res.status(503).json({code:'NICKNAMES_UNAVAILABLE'});}
 });
-apiRouter.get('/public/home-top15',(req,res)=>{
+async function craftColorDecorate(cards: {id:string;professionId:string;isTop15?:boolean;highlightUntil?:string}[],home=false){
+ const live=db.getActiveTop15Memberships().filter(m=>{
+  const c=db.craftsmen.get(m.craftsmanId);return !!c&&db.hasActiveProfession(c,m.professionId);
+ });
+ const selected=new Set(cards.filter(c=>c.isTop15).map(c=>home?c.id:c.id+':'+c.professionId));
+ const byCard=new Map<string,typeof live>();
+ for(const m of live){const key=home?m.craftsmanId:m.craftsmanId+':'+m.professionId;if(selected.has(key))byCard.set(key,[...(byCard.get(key)||[]),m]);}
+ const ids=[...byCard.values()].flat().map(m=>m.id);
+ if(!ids.length||!storage.getStatus().databaseConfigured)return;
+ try{
+  const highlighted=await highlightedIds(storage.extensionDatabase(),'craftsman',ids);
+  for(const c of cards){
+   const term=(byCard.get(home?c.id:c.id+':'+c.professionId)||[]).filter(m=>highlighted.has(m.id)&&Date.parse(m.expiresAt)>Date.now()).sort((a,b)=>Date.parse(b.expiresAt)-Date.parse(a.expiresAt))[0];
+   if(c.isTop15&&term)c.highlightUntil=term.expiresAt;
+  }
+ }catch{/* Optional decoration cannot disable search. */}
+}
+apiRouter.get('/public/home-top15',async(req,res)=>{
   res.set('Cache-Control','no-store');const now=Date.now(),hour=Math.floor(now/3600000),eligible=[];
   for(const m of db.getActiveTop15Memberships()){
     const c=db.craftsmen.get(m.craftsmanId);
     if(c&&db.users.get(c.userId)?.status==='ACTIVE'&&db.hasActiveProfession(c,m.professionId))eligible.push(db.toPublicCraftsman(c,getLang(req),m.professionId));
   }
-  res.json({cards:hourlySix(eligible,hour),serverNow:new Date(now).toISOString(),refreshAt:new Date((hour+1)*3600000).toISOString()});
+  const cards=hourlySix(eligible,hour);
+  await craftColorDecorate(cards,true);
+  res.json({cards,serverNow:new Date(now).toISOString(),refreshAt:new Date((hour+1)*3600000).toISOString()});
 });
 // GET /search?cityId=&professionId=&page=&size=
-apiRouter.get('/search', (req, res) => {
+apiRouter.get('/search', async (req, res) => {
   const lang = getLang(req);
   const cityId = req.query.cityId as string;
   const professionId = req.query.professionId as string;
@@ -1118,6 +1141,7 @@ apiRouter.get('/search', (req, res) => {
 
   const offset = (page - 1) * size;
   const paginatedItems = regularList.slice(offset, offset + size);
+  await craftColorDecorate(top15List);
 
   res.json({
     top15: top15List,
@@ -2862,7 +2886,7 @@ apiRouter.post('/payments/bog/callback/:environment', async (req, res) => {
   if (!event) return res.sendStatus(401);
   const intent = db.paymentIntents.get(event.externalOrderId);
   if (!intent) {
-    try {return res.sendStatus(await restaurantBogCallback(event.externalOrderId,event.bankPaymentId,environment)?200:404);}
+    try {return res.sendStatus(await colorCallback(event.externalOrderId,event.bankPaymentId,environment)||await restaurantBogCallback(event.externalOrderId,event.bankPaymentId,environment)?200:404);}
     catch (error) {return sendBogResult(res,error);}
   }
   if (intent.providerCheckout?.environment !== environment) return res.sendStatus(404);

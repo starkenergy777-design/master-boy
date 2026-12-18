@@ -961,3 +961,11 @@
 #root .mb-application .mb-site-frame :is(.mb-call-action, a[href^="tel:"], .mb-home-register-trigger, .mb-home-login-trigger, .mb-home-login-color, .mb-mobile-home-login, .mb-home-logout, .mb-logout-action) :is(svg, span) {
   color: inherit !important;
 }
+
+/* Optional TOP 15 highlight; normal cards, ranking and layout are unchanged.
+   In both themes use a visible purple accent and a text-safe subtle background. */
+#root [data-top15-color="on"] {
+  border-color: #9333ea !important;
+  box-shadow: inset 0 0 0 2px #a855f7, 0 3px 12px #9333ea30 !important;
+  background-image: linear-gradient(115deg,#a855f722,#a855f708) !important;
+}

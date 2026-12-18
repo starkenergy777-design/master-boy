@@ -1,3 +1,4 @@
+import {CardColorAdmin} from '../components/CardColor.js';
 import { useCraftsmanPresenceCards } from '../craftsmanSitePresence.js';
 import { CraftsmanPresenceIndicator } from '../components/CraftsmanPresenceIndicator.js';
 import { usePageRefresh } from '../pageRefresh.js';
@@ -803,6 +804,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         ?(lang==='ka'?'კოდით მოწვევა: აქვს უფლება':lang==='ru'?'Приглашение по коду: разрешено':'Code invitations: enabled')
                         :(lang==='ka'?'კოდით მოწვევა: არ აქვს უფლება':lang==='ru'?'Приглашение по коду: недоступно':'Code invitations: not enabled')}
                     </p>}
+                    {isSuperAdmin&&<CardColorAdmin lang={lang} kind="craftsman" id={member.id}/>}
                     <p className="mt-2 text-xs text-slate-400">
                       {lang === 'ka' ? 'იწურება:' : lang === 'ru' ? 'Истекает:' : 'Expires:'} {formatLocalizedDateTime(lang, member.expiresAt)}
                     </p>

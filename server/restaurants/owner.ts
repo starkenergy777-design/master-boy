@@ -249,7 +249,7 @@ export function listManagedRestaurants(pool: Pool, staffId: string, offset = 0, 
     // Match the public catalog's eligibility. A blocked restaurant can still
     // have an unexpired reservation in the billing ledger, but is not shown in TOP 15.
     const result = await client.query(`WITH filtered AS (
-      SELECT r.*, o.starts_at AS top15_starts_at, o.ends_at AS top15_ends_at
+      SELECT r.*, o.id::text AS top15_id, o.starts_at AS top15_starts_at, o.ends_at AS top15_ends_at
       FROM public.restaurants r
       JOIN public.cities c ON c.id=r.city_id
       LEFT JOIN public.users u ON u.id=r.owner_user_id
@@ -270,7 +270,7 @@ export function listManagedRestaurants(pool: Pool, staffId: string, offset = 0, 
     return { statusCounts: counts, restaurants: rows.slice(0,50).map(row => ({
       ...toRestaurant(row),
       createdAt: row.created_at,
-      top15: row.top15_ends_at ? { startsAt: row.top15_starts_at, endsAt: row.top15_ends_at } : null,
+      top15: row.top15_ends_at ? { id:row.top15_id, startsAt: row.top15_starts_at, endsAt: row.top15_ends_at } : null,
     })), hasMore: rows.length > 50, total: result.rows[0].total as number };
   }, 'staff');
 }

@@ -1,5 +1,6 @@
 import {photoUploadCspOrigin,startManagedPhotoCleanup} from './server/photos/http.js';
 import {reconcileReferralCampaign} from './server/referral-routes.js';
+import {reconcilePendingColors} from './server/card-color.js';
 import {reconcilePendingRestaurantOrders} from './server/restaurants/bog.js';
 import {startPublicChatRetention} from './server/public-chat-policy.js';
 import express from 'express';
@@ -173,6 +174,7 @@ async function startServer() {
     if (draining || persistenceFailed || reconciliation) return;
     reconciliation = storage.assertDeploymentWriter().then(async () => {
       await reconcilePendingBogOrders();await reconcilePendingRestaurantOrders();
+      await reconcilePendingColors().catch(()=>console.warn('[MASTER_BOY] Card color reconciliation unavailable.'));
       // Optional additive campaign cannot prevent bank reconciliation.
       await reconcileReferralCampaign().catch(()=>console.warn('[MASTER_BOY] Referral reconciliation unavailable.'));
     }).catch(error => {

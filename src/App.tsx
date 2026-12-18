@@ -1,3 +1,4 @@
+import {ColorPaymentReturn,getColorReturn} from './components/CardColor.js';
 import { isRejectedSession } from './sessionRestore.js';
 import {forgetCraftsmanAutoSignIn,getRememberedCraftsmanCredential,rememberedCraftsman} from './craftsmanAutoSignIn.js';
 import { localizedCraftPath } from './craftSeo.js';
@@ -82,6 +83,8 @@ type BrowserEntry = {
 export default function App() {
   useSitePresence();
   const [bogOrderId, setBogOrderId] = useState(currentBogOrder);
+  const [colorReturn,setColorReturn]=useState(getColorReturn);
+  const closeColorReturn=()=>{setColorReturn(null);const url=new URL(window.location.href);url.searchParams.delete("color_order");url.searchParams.delete("color_kind");window.history.replaceState(window.history.state,"",url);};
   const [publicPage] = useState(() => {
     try { return JSON.parse(document.getElementById('mb-public-page')?.textContent || '{}'); }
     catch { return {}; }
@@ -335,7 +338,7 @@ export default function App() {
     let retry: ReturnType<typeof setTimeout>|undefined;
     const epoch=sessionRestoreEpoch.current;
     const controller=new AbortController();
-    const onHome=activeScreen==='main'&&!bogOrderId&&!restaurantReturn&&!staffChatOpenedFromPush();
+    const onHome=activeScreen==='main'&&!bogOrderId&&!colorReturn&&!restaurantReturn&&!staffChatOpenedFromPush();
     const isCurrent=()=>active&&epoch===sessionRestoreEpoch.current;
     const autoCurrent=()=>isCurrent()&&onHome&&!controller.signal.aborted;
     const cancelAuto=()=>controller.abort();
@@ -714,6 +717,7 @@ export default function App() {
           currentUser={currentUser}
         />}
       {currentUser?.roles.includes('CRAFTSMAN') && <FinancialTermsGate key={currentUser.id} lang={lang} onExit={handleLogout} />}
+      {colorReturn&&<ColorPaymentReturn id={colorReturn.id} lang={lang} authenticated={!!currentUser} onClose={closeColorReturn} onCabinet={()=>{const kind=colorReturn.kind;closeColorReturn();if(kind==='restaurant'&&!currentUser)pushScreen('restaurant-login','craftsman');else handleTabChange('craftsman');}}/>}
       {bogOrderId && <BogPaymentReturn id={bogOrderId} lang={lang} onClose={() => setBogOrderId(null)} onCabinet={() => { setBogOrderId(null); handleTabChange('craftsman'); }} />}
 
       </div>
