@@ -1,5 +1,7 @@
 export const portalCopy = {
   ka: {
+    registrationNotice: 'TOP 15-ის გარეშე რეგისტრაცია მოქმედებს გააქტიურებიდან ან TOP 15-ის დასრულებიდან 7 დღე. ზუსტი ვადა იხილეთ TOP 15-ის განყოფილებაში.',
+    registrationExpired: 'უფასო რეგისტრაციის ვადა ამოიწურა.',
     stepInfo: "1. რესტორნის მონაცემები",
     stepLocation: "2. მდებარეობა",
     stepAccount: "3. ანგარიშის შექმნა",
@@ -40,7 +42,7 @@ export const portalCopy = {
     passwordHelp: 'გამოიყენეთ მინიმუმ 12 სიმბოლო.', city: 'ქალაქი', selectCity: 'აირჩიეთ ქალაქი', name: 'რესტორნის დასახელება',
     address: 'მისამართი', description: 'აღწერა', coordinates: 'კოორდინატები', mapsMethod: 'Google Maps-ის ბმული',
     latitude: 'განედი', longitude: 'გრძედი', mapsHelp: 'ჩასვით სრული Google Maps-ის ბმული, რომელშიც კოორდინატები ჩანს. მოკლე ბმული არ მიიღება.',
-    review: 'რესტორანი კატალოგში შემოწმების შემდეგ გამოჩნდება.', login: 'ანგარიშში შესვლა', logout: 'გასვლა', save: 'შენახვა', saved: 'შენახულია',
+    review: 'რესტორანი კატალოგში შემოწმების შემდეგ გამოჩნდება. გააქტიურებიდან 7 დღე რეგისტრაცია უფასოა. TOP 15-ის გარეშე ვადის ამოწურვის შემდეგ ანგარიში და მენიუ წაიშლება.', login: 'ანგარიშში შესვლა', logout: 'გასვლა', save: 'შენახვა', saved: 'შენახულია',
     register: 'რეგისტრაცია', back: 'უკან', loading: 'იტვირთება…', reload: 'ხელახლა ცდა', cancel: 'გაუქმება',
     genericError: 'მოქმედება ვერ დასრულდა. გადაამოწმეთ ველები და სცადეთ ხელახლა.',
     invalidLocation: 'მიუთითეთ მოქმედი კოორდინატები ან Google Maps-ის სრული ბმული.',
@@ -58,6 +60,8 @@ export const portalCopy = {
     invalidCampaign: 'კამპანიისთვის მიუთითეთ სწორი დროის შუალედი და დადებითი ლიმიტი.', signOutToRegister: 'ახალი რესტორნის ანგარიშის შესაქმნელად ჯერ გამოდით მიმდინარე ანგარიშიდან.',
   },
   ru: {
+    registrationNotice: 'Без TOP 15 регистрация действует 7 дней после активации или окончания TOP 15. Точный срок указан в разделе TOP 15.',
+    registrationExpired: 'Срок бесплатной регистрации истёк.',
     stepInfo: "1. Данные ресторана",
     stepLocation: "2. Местоположение",
     stepAccount: "3. Создание аккаунта",
@@ -98,7 +102,7 @@ export const portalCopy = {
     passwordHelp: 'Введите не менее 12 символов.', city: 'Город', selectCity: 'Выберите город', name: 'Название ресторана',
     address: 'Адрес', description: 'Описание', coordinates: 'Координаты', mapsMethod: 'Ссылка Google Maps',
     latitude: 'Широта', longitude: 'Долгота', mapsHelp: 'Вставьте полную ссылку Google Maps с координатами. Короткие ссылки не принимаются.',
-    review: 'Ресторан появится в каталоге после проверки.', login: 'Войти', logout: 'Выйти', save: 'Сохранить', saved: 'Сохранено',
+    review: 'Ресторан появится в каталоге после проверки. Регистрация бесплатна 7 дней после активации. Если не оформить TOP 15, по истечении срока аккаунт и меню будут удалены.', login: 'Войти', logout: 'Выйти', save: 'Сохранить', saved: 'Сохранено',
     register: 'Зарегистрировать', back: 'Назад', loading: 'Загрузка…', reload: 'Повторить', cancel: 'Отмена',
     genericError: 'Не удалось выполнить действие. Проверьте поля и попробуйте ещё раз.',
     invalidLocation: 'Введите действительные координаты или полную ссылку Google Maps.',
@@ -115,6 +119,8 @@ export const portalCopy = {
     invalidCampaign: 'Введите допустимый период и положительный лимит.', signOutToRegister: 'Выйдите из текущего аккаунта, чтобы создать новый аккаунт ресторана.',
   },
   en: {
+    registrationNotice: 'Without TOP 15, registration lasts 7 days after activation or after TOP 15 ends. Check the exact deadline in the TOP 15 section.',
+    registrationExpired: 'The free registration period has expired.',
     stepInfo: "1. Restaurant details",
     stepLocation: "2. Location",
     stepAccount: "3. Create account",
@@ -155,7 +161,7 @@ export const portalCopy = {
     passwordHelp: 'Use at least 12 characters.', city: 'City', selectCity: 'Choose a city', name: 'Restaurant name',
     address: 'Address', description: 'Description', coordinates: 'Coordinates', mapsMethod: 'Google Maps link',
     latitude: 'Latitude', longitude: 'Longitude', mapsHelp: 'Paste a full Google Maps link that contains coordinates. Short links are not accepted.',
-    review: 'The restaurant will appear in the directory after review.', login: 'Sign in', logout: 'Sign out', save: 'Save', saved: 'Saved',
+    review: 'The restaurant will appear in the directory after review. Registration is free for 7 days after activation. Without TOP 15, the account and menu will be deleted when the period ends.', login: 'Sign in', logout: 'Sign out', save: 'Save', saved: 'Saved',
     register: 'Register', back: 'Back', loading: 'Loading…', reload: 'Retry', cancel: 'Cancel',
     genericError: 'The action could not be completed. Check the fields and try again.',
     invalidLocation: 'Enter valid coordinates or a full Google Maps link.',

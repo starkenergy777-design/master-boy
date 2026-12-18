@@ -37,6 +37,7 @@ export function apiError(error: unknown, t: PortalCopy): string {
     case 'INVALID_RESTAURANT_TOP15_PRICE': return t.invalidTariff;
     case 'INVALID_RESTAURANT_TOP15_CAMPAIGN': case 'RESTAURANT_TOP15_CAMPAIGN_LIMIT_BELOW_USED': return t.invalidCampaign;
     case 'RESTAURANT_TOP15_CITY_FULL': return t.soldOut;
+    case 'RESTAURANT_REGISTRATION_EXPIRED': return t.registrationExpired;
     case 'RESTAURANT_TOP15_PRICE_CHANGED': return t.priceChanged;
     case 'RESTAURANT_TOP15_NOT_ELIGIBLE': case 'RESTAURANT_TOP15_CITY_NOT_CONFIGURED': case 'RESTAURANT_TOP15_PAID_CHECKOUT_UNAVAILABLE': return t.top15Notice;
   }
