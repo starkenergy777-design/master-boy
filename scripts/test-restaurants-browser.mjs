@@ -32,7 +32,7 @@ try{
  await cdp('Network.setBlockedURLs',{urls:['*://*.supabase.co/*','*://*.google.com/*','*://*.bog.ge/*']});
  await cdp('Page.navigate',{url:origin});await wait('document.querySelector(".mb-home")');
  const report=[];
- const labels={ka:{nav:'რესტორნები',register:'რესტორნის რეგისტრაცია',menu:'ჩვენი კერძები'},ru:{nav:'Рестораны',register:'Регистрация ресторана',menu:'Наши блюда'},en:{nav:'Restaurants',register:'Register a restaurant',menu:'Our dishes'}};
+ const labels={ka:{nav:'რესტორნები + საცხობები',register:'რესტორნის რეგისტრაცია',menu:'ჩვენი კერძები'},ru:{nav:'Рестораны + пекарни',register:'Регистрация ресторана',menu:'Наши блюда'},en:{nav:'Restaurants + Bakeries',register:'Register a restaurant',menu:'Our dishes'}};
  for(const [width,height]of [[390,844],[320,568],[1440,900]])for(const lang of ['ka','ru','en']){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});
   await cdp('Network.clearBrowserCookies');
