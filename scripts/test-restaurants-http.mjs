@@ -248,12 +248,25 @@ try{
   await req('/admin/restaurants/'+two.restaurant.id+'/status',{method:'PATCH',token:'super',json:{status:'ACTIVE'}});
   await req('/admin/restaurants/top15/'+catalog,{method:'PUT',token:'super',json:{amountMinor:500,campaign:null}});
   const quote=await req('/restaurants/me/top15',{token:two.sessionToken});assert.equal(quote.paidCheckoutAvailable,true);
-  const input={requestKey:randomUUID(),expectedAmountMinor:500,acceptedTermsVersion:quote.termsVersion};
+  const missing={requestKey:randomUUID(),expectedAmountMinor:500,acceptedTermsVersion:quote.termsVersion};
+  assert.equal(quote.bankAccount,null);
+  await req('/restaurants/me/top15',{method:'POST',token:two.sessionToken,json:missing,status:422});
+  await req('/restaurants/me/top15',{method:'POST',token:two.sessionToken,json:{...missing,bankAccount:'GE00ZZ0000000000000001'},status:422});
+  assert.equal(bankOrders.size,0);
+  const input={...missing,bankAccount:'GE71ZZ0000000000000001'};
   const paid=await req('/restaurants/me/top15',{method:'POST',token:two.sessionToken,json:input,status:201});
   assert.equal(paid.state,'PENDING');assert.equal(new URL(paid.redirectUrl).origin,'https://payment-sandbox.bog.ge');
   const again=await req('/restaurants/me/top15',{method:'POST',token:two.sessionToken,json:input,status:201});
   assert.equal(again.id,paid.id);assert.equal(bankOrders.size,1);
-  assert.equal((await req('/restaurants/me/top15',{token:two.sessionToken})).currentOrder.id,paid.id);
+  const bankQuote=await req('/restaurants/me/top15',{token:two.sessionToken});
+  assert.equal(bankQuote.currentOrder.id,paid.id);assert.equal(bankQuote.bankAccount,input.bankAccount);assert.equal(paid.bankAccount,undefined);
+  const editBank='/restaurants/me/top15/bank-account',changed='GE44ZZ0000000000000002';
+  await req(editBank,{method:'PUT',token:'admin',json:{bankAccount:changed},status:403});
+  await req(editBank,{method:'PUT',json:{bankAccount:changed},status:401});
+  await req(editBank,{method:'PUT',token:two.sessionToken,json:{bankAccount:'bad'},status:422});
+  assert.equal((await req(editBank,{method:'PUT',token:two.sessionToken,json:{bankAccount:changed}})).bankAccount,changed);
+  assert.equal((await req('/restaurants/me/top15',{token:two.sessionToken})).bankAccount,changed);
+  assert.ok(!JSON.stringify(await req('/admin/restaurants',{token:'admin'})).includes(changed));
   const reconcile='/restaurants/me/top15/'+paid.id+'/reconcile';
   await req(reconcile,{method:'POST',token:one.sessionToken,json:{},status:404});assert.equal(receiptReads,0);
   await req('/payments/bog/callback/sandbox',{method:'POST',json:{external_order_id:paid.id},status:401});assert.equal(receiptReads,0);
@@ -274,8 +287,8 @@ try{
   process.env.RESTAURANTS_ENABLED='true';
   // Check all additive tables inherit the existing production writer fence.
   const fences=await pg.query("SELECT count(*)::int AS n FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace ns ON ns.oid=c.relnamespace WHERE t.tgname='deployment_writer_fence' AND ((ns.nspname='public' AND c.relname IN ('restaurants','restaurant_dishes')) OR ns.nspname IN ('masterboy_photos','masterboy_restaurant_top15'))");
-  assert.equal(fences.rows[0].n,5);
-  console.log('PASS: full current schema, existing auth/persistence, restaurant ACL/menu/private photos, 15-slot free/paid checkout, idempotency, owner-only status, signature/mismatch rejection, fixed term, partial/full refunds, disabled-provider/feature-off reconciliation and five deployment fences; synthetic bank only');
+  assert.equal(fences.rows[0].n,6);
+  console.log('PASS: full current schema, existing auth/persistence, restaurant ACL/menu/private photos, 15-slot free/paid checkout, idempotency, owner-only status, signature/mismatch rejection, fixed term, partial/full refunds, disabled-provider/feature-off reconciliation and six deployment fences; synthetic bank only');
   const smsPath='/auth/registration-sms', adminSms='/admin/registration-sms';
   const restaurantSms='/admin/restaurants/registration-sms',restaurantSmsStatus=smsPath+'?purpose=restaurant';
   assert.deepEqual(await req(restaurantSmsStatus),{enabled:false});

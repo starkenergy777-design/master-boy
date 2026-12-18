@@ -30,6 +30,7 @@ try{
  // r2 = no paid history; r3 = expired more than 7 days; r4 = grace after TOP15;
  // r5 = active TOP15; r6 = unresolved bank; r7 = blocked, must preserve evidence.
  await pg.exec("UPDATE restaurants SET status='BLOCKED' WHERE id='r7'");
+ for(const n of [2,3,5,7,9])await pg.query("INSERT INTO masterboy_restaurant_top15.bank_accounts(restaurant_id,owner_user_id,iban) VALUES($1,$2,'GE71ZZ0000000000000001')",['r'+n,'u'+n]);
  async function order(n,state,end,slot,input={}) {
   const start=end?new Date(Date.parse(end)-30*86400000).toISOString():null;
   const id=randomUUID();
@@ -65,6 +66,8 @@ try{
  assert.equal(admin.statusCounts.active,5);
  await pg.exec('RESET ROLE');
  assert.equal(await scalar("SELECT count(*)::int n FROM users WHERE id='u2'"),0);
+ assert.equal(await scalar("SELECT count(*)::int n FROM masterboy_restaurant_top15.bank_accounts WHERE restaurant_id IN ('r2','r3','r9')"),0,'IBAN deleted even if ledger anchors retained');
+ assert.equal(await scalar("SELECT count(*)::int n FROM masterboy_restaurant_top15.bank_accounts WHERE restaurant_id IN ('r5','r7')"),2,'Active and blocked records preserved');
  assert.equal(await scalar("SELECT count(*)::int n FROM restaurants WHERE id='r2'"),0);
  assert.equal(await scalar("SELECT count(*)::int n FROM user_sessions WHERE token='fixture-session'"),0);
  assert.equal(await scalar("SELECT count(*)::int n FROM restaurant_dishes WHERE id IN ('d2','d3')"),0);

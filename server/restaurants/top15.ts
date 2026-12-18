@@ -1,9 +1,11 @@
+import {normalizedRestaurantIban} from './iban.js';
 import {highlightedIds} from '../card-color-public.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 
 const table = 'masterboy_restaurant_top15.orders';
 const configs = 'masterboy_restaurant_top15.city_config';
+const bankAccounts = 'masterboy_restaurant_top15.bank_accounts';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const bankId = /^[A-Za-z0-9_-]{1,128}$/;
 export type RestaurantBankEnvironment = 'sandbox' | 'live';
@@ -100,6 +102,27 @@ async function registrationDeadline(db:Query,venue:any,restaurantId:string) {
     FROM ${table} WHERE restaurant_id=$1`,[restaurantId,venue.registration_started_at]);
   return new Date(result.rows[0].deadline).toISOString();
 }
+async function ownedBankAccount(db:Query,ownerId:string,restaurantId:string):Promise<string|null>{
+  const result=await db.query(`SELECT iban FROM ${bankAccounts} WHERE restaurant_id=$1 AND owner_user_id=$2`,[restaurantId,ownerId]);
+  return result.rows[0]?.iban??null;
+}
+async function saveOwnedBankAccount(db:Query,ownerId:string,restaurantId:string,iban:string){
+  await db.query(`INSERT INTO ${bankAccounts}(restaurant_id,owner_user_id,iban) VALUES($1,$2,$3)
+    ON CONFLICT(restaurant_id) DO UPDATE SET iban=excluded.iban,updated_at=clock_timestamp()`,
+    [restaurantId,ownerId,iban]);
+}
+export async function updateRestaurantBankAccount(pool:Pool,ownerId:string,restaurantId:string,raw:unknown){
+  const iban=normalizedRestaurantIban(raw);
+  if(!iban)return fail(422,'INVALID_RESTAURANT_BANK_ACCOUNT');
+  return transaction(pool,async db=>{
+    const venue=await ownerVenue(db,ownerId,restaurantId);
+    await lockCity(db,venue.city_id);
+    const fresh=await ownerVenue(db,ownerId,restaurantId);
+    if(fresh.status!=='ACTIVE'||!fresh.is_active||fresh.city_id!==venue.city_id)fail(409,'RESTAURANT_TOP15_NOT_ELIGIBLE');
+    await saveOwnedBankAccount(db,ownerId,restaurantId,iban);
+    return {bankAccount:iban};
+  });
+}
 export async function quoteRestaurantTop15(pool: Pool, ownerId: string, restaurantId: string) {
   return transaction(pool,async db=>{
     const venue=await ownerVenue(db,ownerId,restaurantId);
@@ -112,13 +135,13 @@ export async function quoteRestaurantTop15(pool: Pool, ownerId: string, restaura
         OR (state='ACTIVE' AND ends_at>clock_timestamp()))`,[venue.city_id])).rows[0].occupied as number;
     const active=(await db.query(`SELECT * FROM ${table} WHERE restaurant_id=$1 AND city_id=$2
       AND ((state='ACTIVE' AND ends_at>clock_timestamp()) OR state='PENDING') ORDER BY created_at DESC LIMIT 1`,[restaurantId,venue.city_id])).rows[0];
-    return { ...offer, cityId:venue.city_id, currency:'GEL', durationDays:30, occupied, freeSlots:15-occupied, registrationGraceEndsAt:await registrationDeadline(db,venue,restaurantId),
+    return { ...offer, cityId:venue.city_id, currency:'GEL', durationDays:30, occupied, freeSlots:15-occupied, registrationGraceEndsAt:await registrationDeadline(db,venue,restaurantId),bankAccount:await ownedBankAccount(db,ownerId,restaurantId),
       ...(active?{currentOrder:orderView(active)}:{}) };
   });
 }
 export type StartRestaurantTop15Request = {
   ownerId:string; restaurantId:string; requestKey:string; expectedAmountMinor:number;
-  termsVersion?:string; environment?:RestaurantBankEnvironment;
+  termsVersion?:string; environment?:RestaurantBankEnvironment; bankAccount?:unknown;
 };
 export async function startRestaurantTop15(pool: Pool, input: StartRestaurantTop15Request) {
   if(!uuid.test(input.requestKey)||!Number.isSafeInteger(input.expectedAmountMinor)||input.expectedAmountMinor<0)
@@ -149,6 +172,12 @@ export async function startRestaurantTop15(pool: Pool, input: StartRestaurantTop
       SELECT 1 FROM ${table} o WHERE o.city_id=$1 AND o.slot=g.slot AND o.state IN ('PENDING','ACTIVE'))
       ORDER BY slot LIMIT 1`,[venue.city_id]);
     if(!slot.rows.length) fail(409,'RESTAURANT_TOP15_CITY_FULL');
+    if(isPaid){
+      const supplied=input.bankAccount!==undefined;
+      const iban=normalizedRestaurantIban(supplied?input.bankAccount:await ownedBankAccount(db,input.ownerId,input.restaurantId));
+      if(!iban)return fail(422,supplied?'INVALID_RESTAURANT_BANK_ACCOUNT':'RESTAURANT_BANK_ACCOUNT_REQUIRED');
+      if(supplied)await saveOwnedBankAccount(db,input.ownerId,input.restaurantId,iban);
+    }
     const result=await db.query(`WITH moment AS (SELECT clock_timestamp() AS ts)
       INSERT INTO ${table}(id,client_request_id,restaurant_id,city_id,slot,amount_minor,campaign_id,environment,terms_version,state,starts_at,ends_at)
       SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $6>0 THEN 'PENDING' ELSE 'ACTIVE' END,

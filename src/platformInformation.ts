@@ -94,7 +94,7 @@ const restaurantInformation = {
         'თანხის დაბრუნების ან საჩივრისთვის მოგვწერეთ საკონტაქტო ელფოსტაზე. მიუთითეთ რესტორნის დასახელება, ქალაქი, შეკვეთის ნომერი (თუ გაქვთ), გადახდის თარიღი, თანხა და მიზეზი. არ გამოგვიგზავნოთ პაროლი, ბარათის სრული ნომერი ან CVV. დადასტურებული სრული დაბრუნება TOP 15-ის ადგილს აუქმებს; ნაწილობრივი დაბრუნება უკვე აქტიურ ვადას არ ამოკლებს. მოთხოვნის განხილვა არ ზღუდავს კანონით მინიჭებულ უფლებებს.',
       ]],
       ['მონაცემები და კონფიდენციალურობა', [
-        'მონაცემთა დამუშავებაზე პასუხისმგებელია საკონტაქტო განყოფილებაში მითითებული ოპერატორი. ანგარიშისა და მომსახურების მართვისთვის გამოიყენება ანგარიშის ტელეფონი და ავტორიზაციის მონაცემები, რესტორნისა და მენიუს ინფორმაცია, გადახდის სტატუსი და თანხა, მხარდაჭერის მიმოწერა და უსაფრთხოებისათვის საჭირო ტექნიკური ჩანაწერები. საბარათე მონაცემები შეიყვანება ბანკის გვერდზე.',
+        'მონაცემთა დამუშავებაზე პასუხისმგებელია საკონტაქტო განყოფილებაში მითითებული ოპერატორი. ანგარიშისა და მომსახურების მართვისთვის გამოიყენება ანგარიშის ტელეფონი და ავტორიზაციის მონაცემები, რესტორნისა და მენიუს ინფორმაცია, ფასიანი TOP 15-ის შეძენისას მითითებული არასაჯარო საბანკო ანგარიში (IBAN), გადახდის სტატუსი და თანხა, მხარდაჭერის მიმოწერა და უსაფრთხოებისათვის საჭირო ტექნიკური ჩანაწერები. საბარათე მონაცემები შეიყვანება ბანკის გვერდზე.',
         'გამოქვეყნებამდე გაითვალისწინეთ, რომ აქტიური ობიექტის საკონტაქტო ნომერი, მისამართი, მდებარეობა, აღწერა და ხელმისაწვდომი მენიუ საჯაროა. პაროლი და გადახდის ჩანაწერები საჯარო ბარათზე არ ჩანს. მონაცემებზე ინფორმაციის, გასწორების ან წაშლის მოთხოვნისათვის მოგვწერეთ საკონტაქტო ელფოსტაზე.',
       ]],
     ],
@@ -123,7 +123,7 @@ const restaurantInformation = {
         'Для возврата или жалобы напишите на контактную почту. Укажите заведение, город, номер заказа при наличии, дату, сумму и причину. Не отправляйте пароль, полный номер карты или CVV. Подтверждённый полный возврат отменяет место, частичный не сокращает уже активный срок. Законные права сохраняются.',
       ]],
       ['Данные и конфиденциальность', [
-        'Ответственный за обработку указан в разделе контактов. Для управления аккаунтом и услугой используются телефон аккаунта и данные авторизации, данные заведения и меню, статус и сумма оплаты, переписка с поддержкой и технические записи безопасности. Реквизиты карты вводятся на странице банка.',
+        'Ответственный за обработку указан в разделе контактов. Для управления аккаунтом и услугой используются телефон аккаунта и данные авторизации, данные заведения и меню, непубличный номер банковского счёта (IBAN), указанный при покупке платного TOP 15, статус и сумма оплаты, переписка с поддержкой и технические записи безопасности. Реквизиты карты вводятся на странице банка.',
         'Публичны контактный телефон активного заведения, адрес, расположение, описание и доступное меню. Пароль и платёжные записи в карточке не отображаются. За информацией о данных, исправлением или удалением обращайтесь по контактной почте.',
       ]],
     ],
@@ -152,7 +152,7 @@ const restaurantInformation = {
         'For a refund or complaint, email the address listed in Contact information. Include the venue, city, order number if available, payment date, amount and reason. Do not send your password, full card number or CVV. A confirmed full refund cancels the TOP 15 placement; a partial refund does not shorten an already active term. Statutory rights are unaffected.',
       ]],
       ['Data and privacy', [
-        'The operator named in Contact information is responsible for data processing. Account and service administration uses the account phone and login data, venue and menu information, payment status and amount, support correspondence and technical security records. Card details are entered on the bank page.',
+        'The operator named in Contact information is responsible for data processing. Account and service administration uses the account phone and login data, venue and menu information, the private bank account number (IBAN) provided for paid TOP 15, payment status and amount, support correspondence and technical security records. Card details are entered on the bank page.',
         'An active venue’s contact number, address, location, description and available menu are public. Passwords and payment records do not appear on the public page. Contact the listed email address for data access, correction or deletion requests.',
       ]],
     ],
