@@ -11,7 +11,7 @@ import React,{useState} from 'react';import {createRoot} from 'react-dom/client'
 const qs=new URLSearchParams(location.search),mode=qs.get('mode'),active=mode==='active',full=mode==='full',open=mode==='open',future=new Date(Date.now()+180*86400000).toISOString();
 const user={id:'synthetic-user',roles:['CRAFTSMAN'],phone:'+995555000000',status:'ACTIVE'};
 let craft={id:'synthetic-profile',userId:user.id,name:'Synthetic',phone:user.phone,phoneVisible:true,bankAccount:'GE29NB0000000101904917',status:'ACTIVE',cityId:'city-fixture',professionId:'prof-fixture',workingHours:{},photos:[]};
-const native=fetch.bind(window);window.__writes=[];
+const native=fetch.bind(window);window.__writes=[];window.__colorActive=true;
 window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(!url.includes('/api/v1/'))return native(input,init);
 const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.body):null,reply=x=>Promise.resolve(Response.json(x));
 if(p==='/cities')return reply([{id:'city-fixture',name:'Fixture City',isActive:true}]);
@@ -19,7 +19,7 @@ if(p==='/professions')return reply([{id:'prof-fixture',name:'Fixture Trade',icon
 if(p==='/craftsmen/me'&&init?.method==='PUT'){window.__writes.push({p,body});craft={...craft,...body};return reply(craft);}
 if(p==='/craftsmen/me')return reply({registered:true,craftsman:craft,top15FocusRequired:full||open,additionalProfessions:[]});
 if(p==='/craftsmen/me/listing')return reply({status:'ACTIVE',expiresAt:future,secondsRemaining:15552000,price:{amountMinor:1000,currency:'GEL'}});
-if(p==='/top15/me/memberships')return reply(active?[{id:'membership',craftsmanId:craft.id,cityId:craft.cityId,professionId:craft.professionId,status:'ACTIVE',startsAt:new Date(Date.now()-86400000).toISOString(),expiresAt:new Date(Date.now()+29*86400000).toISOString()}]:[]);
+if(p==='/top15/me/memberships')return reply(active?[{id:'membership',craftsmanId:craft.id,cityId:craft.cityId,professionId:craft.professionId,status:'ACTIVE',startsAt:new Date(Date.now()-86400000).toISOString(),expiresAt:new Date(Date.now()+29*86400000).toISOString(),highlightUntil:window.__colorActive?new Date(Date.now()+29*86400000).toISOString():undefined}]:[]);
 if(p==='/top15/price')return reply({amountMinor:1000,currency:'GEL',specialOffer:null});
 if(p==='/top15/availability')return reply({freeSlots:full?0:14,alreadyActive:active,amountMinor:1000,currency:'GEL',specialOffer:null});
 if(p==='/top15/providers')return reply([{id:'prov-bog',name:'BOG'}]);
@@ -51,6 +51,12 @@ try{
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await cdp('Page.navigate',{url:origin+'/__presence?mode=active'});
  await wait('document.body?.innerText.includes("You are on the featured craftspeople list")');
+ await wait('document.querySelector("[data-top15-color=on]")');
+ assert.ok(await evaluate('document.querySelector("[data-top15-color=on]").textContent.includes("Synthetic")'));
+ await evaluate('window.__colorActive=false;window.dispatchEvent(new Event("mb-card-color-changed"))');
+ await wait('!document.querySelector("[data-top15-color=on]")');
+ await evaluate('window.__colorActive=true;window.dispatchEvent(new Event("mb-card-color-changed"))');
+ await wait('document.querySelector("[data-top15-color=on]")');
  assert.equal(await evaluate('[...document.querySelectorAll("button")].some(b=>b.textContent.includes("Purchase Top 15 Slot"))'),false);
  await cdp('Page.navigate',{url:origin+'/__presence?mode=active&screen=top'});
  await wait('document.body?.innerText.includes("You already have active TOP 15")');

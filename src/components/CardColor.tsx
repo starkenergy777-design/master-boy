@@ -41,10 +41,10 @@ export function CardColorOwner({lang,kind,id}:{lang:Language;kind:Kind;id:string
   await run(async()=>{
    const result=await api.request<Order>(path+'/purchase',{method:'POST',body:JSON.stringify({requestKey:purchase?.state==='PENDING'?purchase.request_key:request.current!.key,expectedAmountMinor:amount,termsVersion:COLOR_TERMS_VERSION})});
    if(result.redirectUrl&&result.state==='PENDING'){redirect(result);return;}
-   request.current=null;setReload(n=>n+1);
+   request.current=null;setReload(n=>n+1);if(kind==='craftsman')window.dispatchEvent(new Event('mb-card-color-changed'));
   });
  }
- async function check(){if(!purchase)return;await run(async()=>{await api.request('/card-color-orders/'+purchase.id+'/status',{method:'POST',body:'{}'});setReload(n=>n+1);});}
+ async function check(){if(!purchase)return;await run(async()=>{await api.request('/card-color-orders/'+purchase.id+'/status',{method:'POST',body:'{}'});setReload(n=>n+1);if(kind==='craftsman')window.dispatchEvent(new Event('mb-card-color-changed'));});}
  if(!quote)return error?<div className="mt-2 text-sm"><p role="alert">{error}</p><button type="button" className={btn} onClick={()=>setReload(n=>n+1)}>{t.retry}</button></div>:null;
  const pending=purchase?.state==='PENDING',review=purchase?.state==='REVIEW';
  const expiring=Date.parse(quote.endsAt)-Date.now()<300000;
@@ -66,7 +66,7 @@ export function CardColorAdmin({lang,kind,id}:{lang:Language;kind:Kind;id:string
  useEffect(()=>{const a=new AbortController();setQuote(null);setError(false);
   api.request<Quote>(path,{signal:a.signal}).then(q=>{if(!a.signal.aborted)setQuote(q);}).catch(()=>{if(!a.signal.aborted)setError(true);});return()=>a.abort();
  },[path,refresh]);
- async function toggle(){if(!quote||busy)return;setBusy(true);setError(false);try{setQuote(await api.request<Quote>(path,{method:'PUT',body:JSON.stringify({enabled:!quote.granted})}));}catch{setError(true);}finally{setBusy(false);}}
+ async function toggle(){if(!quote||busy)return;setBusy(true);setError(false);try{setQuote(await api.request<Quote>(path,{method:'PUT',body:JSON.stringify({enabled:!quote.granted})}));if(kind==='craftsman')window.dispatchEvent(new Event('mb-card-color-changed'));}catch{setError(true);}finally{setBusy(false);}}
  if(!quote)return error?<p className="text-xs" role="status">{t.error}</p>:null;
  const pending=['PENDING','REVIEW'].includes(quote.purchase?.state??'');
  return <div className="mt-2 space-y-1 min-w-0 break-words" data-card-color-admin={kind}>

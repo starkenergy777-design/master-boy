@@ -1,5 +1,8 @@
+import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
+import {api} from '../api.js';
+import {usePageRefresh} from '../pageRefresh.js';
 import { localizeTree } from '../i18n.js';
-import React, { useState } from 'react';
+import React, { useState,useEffect } from 'react';
 import { ArrowLeft, Phone, MapPin, Clock, ShieldCheck, Star, EyeOff, Info, Share2, MessageSquare, Check, MessageCircle } from 'lucide-react';
 import { translations } from '../i18n.js';
 import { Language, CraftsmanPublic } from '../types.js';
@@ -21,6 +24,24 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
   const [copiedLink, setCopiedLink] = useState(false);
   const [shareError, setShareError] = useState(false);
+  const [colorState,setColorState]=useState({id:craftsman.id,until:craftsman.highlightUntil});
+  const colorUntil=colorState.id===craftsman.id?colorState.until:craftsman.highlightUntil;
+  const refreshVersion=usePageRefresh();
+  useEffect(()=>{
+    let live=true,serial=0;
+    setColorState({id:craftsman.id,until:craftsman.highlightUntil});
+    const refresh=()=>{
+      if(document.hidden)return;
+      const current=++serial;
+      void api.getCraftsman(craftsman.id).then((profile:CraftsmanPublic)=>{
+        if(live&&current===serial&&profile?.id===craftsman.id)setColorState({id:profile.id,until:profile.highlightUntil});
+      }).catch(error=>{if(live&&current===serial&&error?.status===404)setColorState({id:craftsman.id,until:undefined});});
+    };
+    refresh();const timer=setInterval(refresh,60_000);
+    document.addEventListener('visibilitychange',refresh);
+    return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+  },[craftsman.id,craftsman.highlightUntil,refreshVersion]);
+  const colorNow=useCardColorClock([{highlightUntil:colorUntil}]);
 
   const photos = craftsman.photos && craftsman.photos.length > 0
     ? craftsman.photos
@@ -233,7 +254,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
       </div>
 
       {/* Main Info Card */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 shadow-sm space-y-3">
+      <div data-top15-color={activeCardColor(colorUntil,colorNow)?'on':undefined} className="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 shadow-sm space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h1 className="text-xl font-black text-white">{craftsman.name}</h1>

@@ -993,3 +993,12 @@
     animation: none;
   }
 }
+
+/* A suspicious CRM card retains its red warning ring even with a green color. */
+#root .mb-application [data-top15-color="on"].ring-rose-400,
+#root [data-top15-color="on"].ring-rose-400 {
+  box-shadow: inset 0 0 0 3px #22c55e, 0 0 0 2px #fb7185 !important;
+}
+#root [data-top15-color="on"].ring-rose-400::after {
+  box-shadow: inset 0 0 0 4px #4ade80;
+}

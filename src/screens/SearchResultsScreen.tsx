@@ -121,11 +121,11 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
     fetchData(newCityId, newProfId);
   };
 
-  const colorNow=useCardColorClock(top15);
+  const colorNow=useCardColorClock([...top15,...allCraftsmen]);
   const renderCraftsmanCard = (c: CraftsmanPublic, rankNumber?: number) => (
     <div
       key={c.id}
-      data-top15-color={c.isTop15&&activeCardColor(c.highlightUntil,colorNow)?'on':undefined}
+      data-top15-color={activeCardColor(c.highlightUntil,colorNow)?'on':undefined}
       className={`mb-craftsman-card rounded-2xl p-3.5 flex flex-col gap-2.5 transition-all border ${
         rankNumber
           ? 'bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-900 border-amber-500/50 shadow-md shadow-amber-950/20'
