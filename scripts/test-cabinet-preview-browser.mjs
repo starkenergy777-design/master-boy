@@ -21,7 +21,7 @@ if(q.get('real')==='1'){
  const boot=document.createElement('script');boot.type='application/json';boot.id='mb-public-page';boot.textContent=JSON.stringify({screen,language:lang});document.head.append(boot);
  const {api:fixture}=await import('/src/cabinetPreview/fixtures.ts');
  const now=new Date().toISOString();
- const extra={'/auth/me':user,'/restaurants/availability':{enabled:true},'/craftsmen/me/financial-terms':{accepted:true,required:false},'/admin/providers/ai/status':{configured:true,selectedProvider:'gemini',geminiConfigured:true,geminiModel:'fixture'},'/admin/payment/recipient-account':{},'/admin/config/lock':{locked:false},'/admin/bootstrap/status':{},'/config/backend':{},'/admin/listing/price':{amountMinor:1500,currency:'GEL'},'/admin/providers/payment':[],'/admin/advertisements':[],'/admin/persistence/status':{databaseConfigured:true,databaseConnected:true,lastCheck:now},'/admin/agent':{enabled:true,rules:'',messages:[]},'/admin/admins':[],'/admin/site-presence':{total:0,mobile:0,desktop:0},'/admin/staff-chat/push':{unread:false}};
+ const extra={'/auth/me':user,'/restaurants/availability':{enabled:true},'/craftsmen/me/financial-terms':{accepted:true,required:false},'/admin/providers/ai/status':{configured:true,selectedProvider:'gemini',geminiConfigured:true,geminiModel:'fixture'},'/admin/payment/recipient-account':{},'/admin/config/lock':{locked:false},'/admin/bootstrap/status':{},'/config/backend':{},'/admin/listing/price':{amountMinor:1500,currency:'GEL'},'/admin/top15/offers':[],'/admin/card-colors/prices':[],'/admin/card-colors/reviews/craftsman':[],'/admin/providers/payment':[],'/admin/advertisements':[],'/admin/persistence/status':{databaseConfigured:true,databaseConnected:true,lastCheck:now},'/admin/agent':{enabled:true,rules:'',messages:[]},'/admin/admins':[],'/admin/site-presence':{total:0,mobile:0,desktop:0},'/admin/staff-chat/push':{unread:false}};
  const nativeFetch=window.fetch.bind(window);
  window.fetch=async(input,opts={})=>{
   const u=new URL(String(input instanceof Request?input.url:input),location.href);
@@ -30,7 +30,7 @@ if(q.get('real')==='1'){
   if(opts.method&&opts.method!=='GET')return Response.json({ok:true});
   if(route.includes('financial')&&route.includes('consent'))return Response.json({accepted:true,required:false});
   if(Object.hasOwn(extra,route))return Response.json(extra[route]);
-  try{return Response.json(await fixture.request(route+u.search));}catch{return Response.json({});}
+  try{return Response.json(await fixture.request(route+u.search));}catch{return Response.json({message:'Synthetic route unavailable'},{status:404});}
  };
  const {default:App}=await import('/src/App.tsx');
  createRoot(document.getElementById('root')).render(<App/>);
@@ -120,6 +120,8 @@ try{
      }
      if(choice==='craftsman'){
        await wait('document.querySelector(".craftsman-dashboard") && document.body.innerText.includes('+JSON.stringify({en:'Example craftsman',ka:'სადემონსტრაციო ხელოსანი',ru:'Демонстрационный мастер'}[lang])+')',context);
+       await evaluate("(()=>{const buttons=[...document.querySelectorAll('.craftsman-dashboard button')].filter(e=>e.getClientRects().length);buttons.sort((a,b)=>a.getBoundingClientRect().bottom-b.getBoundingClientRect().bottom).at(-1).dataset.scrollTestLast='1';})()",context);
+       await assertVisible('[data-scroll-test-last="1"]',context);
      }
      if(choice==='restaurant'){
        await wait('document.querySelector("input[name=latitude]")',context);
