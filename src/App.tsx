@@ -1,3 +1,4 @@
+import {CabinetPreviewGate} from './cabinetPreview/CabinetPreviewGate.js';
 import {ColorPaymentReturn,getColorReturn} from './components/CardColor.js';
 import { isRejectedSession } from './sessionRestore.js';
 import {forgetCraftsmanAutoSignIn,getRememberedCraftsmanCredential,rememberedCraftsman} from './craftsmanAutoSignIn.js';
@@ -670,6 +671,7 @@ export default function App() {
           )}
 
           {activeScreen === 'admin' && currentUser && (
+            <CabinetPreviewGate key={currentUser.id+"-admin"} user={currentUser} lang={lang}>
             <Suspense fallback={cabinetLoading}>
               <AdminDashboard
                 lang={lang}
@@ -680,9 +682,11 @@ export default function App() {
                 restaurantPanel={restaurantsEnabled&&!currentUser.roles.includes('SUPER_ADMIN')&&currentUser.roles.includes('ADMIN')?<Suspense fallback={cabinetLoading}><RestaurantAdminPanel lang={lang} cities={restaurantCities} canManageFinances={false}/></Suspense>:undefined}
               />
             </Suspense>
+            </CabinetPreviewGate>
           )}
 
           {activeScreen === 'superadmin' && currentUser && (
+            <CabinetPreviewGate key={currentUser.id+"-superadmin"} user={currentUser} lang={lang}>
             <Suspense fallback={cabinetLoading}>
               <SuperAdminScreen
                 lang={lang}
@@ -692,6 +696,7 @@ export default function App() {
                 restaurantPanel={restaurantsEnabled?<Suspense fallback={<p role="status">Loading…</p>}><RestaurantAdminPanel lang={lang} cities={restaurantCities}/></Suspense>:undefined}
               />
             </Suspense>
+            </CabinetPreviewGate>
           )}
 
           {activeScreen === 'adpartner' && currentUser && (
