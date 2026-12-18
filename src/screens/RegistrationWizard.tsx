@@ -391,7 +391,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
                   />
                   <button
                     type="button"
-                    aria-label={lang==='ka'?showPassword?'პაროლის დამალვა':'პაროლის ჩვენება':lang==='ru'?showPassword?'Скрыть пароль':'Показать пароль':showPassword?'Hide password':'Show password'} aria-pressed={showPassword} aria-controls="craftsman-register-password"
+                    aria-label={lang==='ka'?showPassword?'პაროლის დამალვა':'პაროლის ჩვენება':lang==='ru'?showPassword?'Скрыть пароль':'Показать пароль':showPassword?'Hide password':'Show password'} aria-controls="craftsman-register-password"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-white"
                   >
