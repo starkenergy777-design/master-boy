@@ -64,6 +64,12 @@ try {
     assert.equal(await evaluate('document.querySelectorAll("[data-top15-color=on]").length'),1);
     const shadow=await evaluate('getComputedStyle(document.querySelector("[data-top15-color=on]")).boxShadow');
     assert.ok(shadow.includes('168, 85, 247'),shadow);
+    const motion = await evaluate(`(()=>{const e=document.querySelector('[data-top15-color=on]'),style=getComputedStyle(e),animation=e.getAnimations().find(a=>a.animationName==='mb-top15-color-pulse'),before=e.getBoundingClientRect();if(!animation)return null;const duration=style.animationDuration;animation.pause();animation.currentTime=0;const start=getComputedStyle(e).boxShadow;animation.currentTime=1200;const peak=getComputedStyle(e).boxShadow;const after=e.getBoundingClientRect();animation.play();return {duration,start,peak,stable:before.width===after.width&&before.height===after.height};})()`);
+    assert.ok(motion,'highlight animation missing');
+    assert.equal(motion.duration,'2.4s');assert.ok(motion.start.includes('3px'));assert.notEqual(motion.start,motion.peak);assert.ok(motion.stable,'pulse changed card layout');
+    await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-top15-color=on]")).animationName'),'none');
+    await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
     await wait('!document.querySelector("[data-top15-color=on]")');
    }else{
     await wait('document.querySelector("[data-card-color-admin] button") && document.querySelectorAll("input[type=number]").length===2 && document.querySelectorAll("input[type=checkbox]").length===2');
