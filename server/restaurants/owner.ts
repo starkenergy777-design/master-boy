@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import {coordinatesFromMapsLink} from './mapsLocation.js';
 
 export interface RestaurantInput {
   cityId: string;
@@ -25,31 +26,14 @@ export class RestaurantOwnerError extends Error {
 }
 const badInput = (code: string): never => { throw new RestaurantOwnerError(400, code); };
 const validId = /^[A-Za-z0-9_-]{1,64}$/;
-const geoNumber = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
 const controls = /[\u0000-\u001F\u007F]/u;
-const text = (raw: unknown, min: number, max: number) => {
+const text = (raw: unknown, min: number, max: number, multiline = false) => {
   if (typeof raw !== 'string') return null;
   const value = raw.trim();
-  return value.length >= min && value.length <= max && !controls.test(value) ? value : null;
+  return value.length >= min && value.length <= max && !(multiline ? /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u : controls).test(value) ? value : null;
 };
 
-export function coordinatesFromMapsLink(raw: unknown): [number, number] | null {
-  if (typeof raw !== 'string' || raw.length > 1024) return null;
-  try {
-    const url = new URL(raw.trim());
-    if (url.protocol !== 'https:' || url.port || url.username || url.password ||
-        !['google.com', 'www.google.com', 'maps.google.com'].includes(url.hostname) ||
-        (url.hostname !== 'maps.google.com' && !/^\/maps(?:\/|$)/u.test(url.pathname))) return null;
-    const marked = url.pathname.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/u);
-    const query = url.searchParams.get('query') || url.searchParams.get('q') || url.searchParams.get('destination');
-    const path = url.pathname.match(/^\/maps\/place\/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:\/|$)/u);
-    const pair = marked ? marked.slice(1) : query ? query.trim().split(/\s*,\s*/u) : path?.slice(1);
-    if (!pair || pair.length !== 2 || pair.some(n => !geoNumber.test(n))) return null;
-    const [lat, lng] = pair.map(Number);
-    return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lat, lng] : null;
-  } catch { return null; }
-}
-
+export {coordinatesFromMapsLink} from './mapsLocation.js';
 export function parseRestaurantInput(raw: unknown): RestaurantInput {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return badInput('INVALID_RESTAURANT');
   const data = raw as Record<string, unknown>;
@@ -57,7 +41,7 @@ export function parseRestaurantInput(raw: unknown): RestaurantInput {
   const name = text(data.name, 1, 160);
   const address = text(data.address, 1, 300);
   const phone = typeof data.phone === 'string' && data.phone.length <= 32 ? data.phone.trim().replace(/[ ().-]/gu, '') : '';
-  const description = text(data.description ?? '', 0, 2_000);
+  const description = text(data.description ?? '', 0, 2_000, true);
   if (typeof cityId !== 'string' || !validId.test(cityId) || !name || !address ||
       !/^\+?[0-9]{7,15}$/u.test(phone) || description === null) return badInput('INVALID_RESTAURANT');
   const coords = data.latitude === undefined && data.longitude === undefined
@@ -74,7 +58,7 @@ export function parseDishInput(raw: unknown): DishInput {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return badInput('INVALID_RESTAURANT_DISH');
   const data = raw as Record<string, unknown>;
   const name = text(data.name, 1, 160);
-  const description = text(data.description ?? '', 0, 1000);
+  const description = text(data.description ?? '', 0, 1000, true);
   const { priceTetri } = data;
   const isAvailable = data.isAvailable ?? true;
   const displayOrder = data.displayOrder ?? 0;
@@ -247,7 +231,7 @@ export function removeOwnedDish(pool: Pool, userId: string, dishId: string, befo
 
 async function checkStaff(client: PoolClient, userId: string) {
   const result = await client.query(`SELECT id FROM public.users WHERE id = $1 AND status = 'ACTIVE'
-    AND 'SUPER_ADMIN' = ANY(roles) FOR NO KEY UPDATE`, [userId]);
+    AND roles && ARRAY['ADMIN','SUPER_ADMIN']::public.user_role[] FOR NO KEY UPDATE`, [userId]);
   if (!result.rows.length) throw new RestaurantOwnerError(403, 'RESTAURANT_REVIEW_FORBIDDEN');
 }
 
@@ -282,7 +266,8 @@ export function listManagedRestaurants(pool: Pool, staffId: string, offset = 0, 
       LEFT JOIN paged p ON true ORDER BY p.created_at DESC, p.id DESC`,
       [q.trim(), cityId, status, top15, offset]);
     const rows = result.rows.filter(row => row.id !== null);
-    return { restaurants: rows.slice(0,50).map(row => ({
+    const counts = (await client.query(`SELECT count(*) FILTER (WHERE status='ACTIVE')::int AS active, count(*) FILTER (WHERE status='DRAFT')::int AS draft, count(*) FILTER (WHERE status='BLOCKED')::int AS blocked FROM public.restaurants`)).rows[0];
+    return { statusCounts: counts, restaurants: rows.slice(0,50).map(row => ({
       ...toRestaurant(row),
       createdAt: row.created_at,
       top15: row.top15_ends_at ? { startsAt: row.top15_starts_at, endsAt: row.top15_ends_at } : null,

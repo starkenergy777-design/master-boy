@@ -1,5 +1,5 @@
 import { usePageRefresh } from '../pageRefresh.js';
-import { usePhoneDismiss } from '../mobileBack.js';
+import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import React, {useEffect,useRef,useState} from 'react';
 import {api} from '../api.js';
 import {AdministratorAssistant} from '../components/AdministratorAssistant.js';
@@ -67,10 +67,11 @@ export function RestaurantOwnerCabinet({cities,lang,onBack,onLogout}:{
 }) {
   const t=portalCopy[lang];
   const refreshVersion = usePageRefresh();
+  const [tab,setTab]=usePhoneView<'venue'|'menu'|'top15'|'jarvis'>('restaurant-owner-tab','venue',{closeAtInitial:true});
   const [venue,setVenue]=useState<Venue|null>(null),[dishes,setDishes]=useState<Dish[]>([]);
   const [loading,setLoading]=useState(true),[reload,setReload]=useState(0),[photos,setPhotos]=useState(false);
   const [editing,setEditing]=useState<Dish|'new'|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState('');
-  usePhoneDismiss(!!editing, () => { if (busy) return false; setEditing(null); });
+  usePhoneDismiss(tab==='menu'&&!!editing, () => { if (busy) return false; setEditing(null); });
   const [venueVersion,setVenueVersion]=useState(0);
   const pending=useRef(false);
   const seenRefresh=useRef(refreshVersion);
@@ -101,7 +102,7 @@ export function RestaurantOwnerCabinet({cities,lang,onBack,onLogout}:{
   function submitVenue(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();
     let input;
-    try{input=venueFromForm(new FormData(event.currentTarget),t);}catch{setError(t.invalidLocation);return;}
+    try{input=venueFromForm(new FormData(event.currentTarget),t);}catch(error){setError(error instanceof Error?error.message:t.invalidLocation);return;}
     void write(async()=>{setVenue(await saveVenue(input));setVenueVersion(v=>v+1);});
   }
   function submitDish(event:React.FormEvent<HTMLFormElement>){
@@ -121,14 +122,15 @@ export function RestaurantOwnerCabinet({cities,lang,onBack,onLogout}:{
     {error&&<p role="alert" className="text-rose-300">{error}</p>}
     {success&&<p role="status" className="text-emerald-300">{success}</p>}
     {loading?<p role="status">{t.loading}</p>:!venue?<button type="button" onClick={()=>setReload(n=>n+1)} className={buttonClass}>{t.reload}</button>:<>
-      <form onSubmit={submitVenue} className={panelClass}>
+      <nav className="grid grid-cols-2 gap-2" aria-label={t.ownerCabinet}>{([['venue',t.restaurantSettings],['menu',t.dishes+' / '+t.photo],['top15',t.top15],['jarvis','Jarvis AI']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} disabled={busy} className={tab===key?primaryClass:buttonClass} onClick={()=>{setError('');setSuccess('');setTab(key);}}>{label}</button>)}</nav>
+      <form hidden={tab!=='venue'} onSubmit={submitVenue} className={panelClass}>
         <h2 className="text-xl font-bold">{t.restaurantSettings}</h2>
         <p className="text-slate-200">{localizedStatus(venue.status,t)}</p>
         {venue.status==='DRAFT'&&<p className="text-slate-300">{t.review}</p>}
         <RestaurantFields key={venueVersion} initial={venue} cities={cities} lang={lang} disabled={busy||venue.status==='BLOCKED'} />
         <button type="submit" className={primaryClass} disabled={busy||venue.status==='BLOCKED'}>{t.save}</button>
       </form>
-      <section className={panelClass}>
+      <section hidden={tab!=='menu'} className={panelClass}>
         <h2 className="text-xl font-bold">{t.dishes} ({dishes.length}/50)</h2>
         {venue.status!=='BLOCKED'&&<button type="button" className={primaryClass} disabled={busy||dishes.length>=50} onClick={()=>setEditing('new')}>{t.addDish}</button>}
         {dishes.length===0&&<p>{t.noDishes}</p>}
@@ -138,6 +140,8 @@ export function RestaurantOwnerCabinet({cities,lang,onBack,onLogout}:{
             <div className="flex flex-wrap gap-2"><button type="submit" className={primaryClass} disabled={busy}>{t.save}</button>
               <button type="button" className={buttonClass} disabled={busy} onClick={()=>setEditing(null)}>{t.cancel}</button></div>
           </form>
+          {editing==='new'&&<p className="text-slate-300">{t.addPhotoAfter}</p>}
+          {!photos&&editing!=='new'&&<p className="text-slate-300">{t.photoUnavailable}</p>}
           {photos&&editing!=='new'&&<DishPhoto dish={editing} lang={lang} venueActive={venue.status==='ACTIVE'} onSaved={updateDish}/>}
         </div>}
         {dishes.map(d=><article className="min-w-0 space-y-2 rounded-lg border border-slate-700 p-3 break-words" key={d.id}>
@@ -149,8 +153,8 @@ export function RestaurantOwnerCabinet({cities,lang,onBack,onLogout}:{
           </div>}
         </article>)}
       </section>
-      <RestaurantOwnerTop15 lang={lang} cityId={venue.cityId} active={venue.status==='ACTIVE'}/>
-      <AdministratorAssistant lang={lang} restaurantOwner/>
+      <div hidden={tab!=='top15'}><RestaurantOwnerTop15 lang={lang} cityId={venue.cityId} active={venue.status==='ACTIVE'}/></div>
+      <div hidden={tab!=='jarvis'}><AdministratorAssistant lang={lang} restaurantOwner/></div>
     </>}
   </section>;
 }

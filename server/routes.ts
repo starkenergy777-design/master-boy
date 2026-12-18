@@ -930,7 +930,7 @@ const registrationSms = createRegistrationSms({
 apiRouter.use(registrationSmsRouter(registrationSms,requireSuperAdmin,getClientIp, (req,res,next) => req.body?.enabled===false && req.body?.apiKey===undefined ? next() : checkConfigLock(req,res,next),rateLimit));
 mountReferralRoutes(apiRouter,{requireSuperAdmin,requireCraftsman,checkConfigLock,rateLimit,clientIp:getClientIp,smsEnabled:async()=>(await registrationSms.getStatus()).enabled});
 mountReferralAgentRoutes(apiRouter,{requireAdmin,requireSuperAdmin,limit:rateLimit,smsEnabled:async()=>(await registrationSms.getStatus()).enabled});
-apiRouter.use(restaurantOwnerRouter(requireAuth,requireSuperAdmin,rateLimit,retireManagedDishPhoto,getClientIp,
+apiRouter.use(restaurantOwnerRouter(requireAuth,requireAdmin,rateLimit,retireManagedDishPhoto,getClientIp,
   async (phone, proof) => { await registrationSms.requireProof(phone,'restaurant',proof); }));
 apiRouter.use(managedPhotoRouter(requireAuth,rateLimit,getClientIp));
 mountRestaurantTop15OwnerRoutes(apiRouter,{

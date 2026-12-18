@@ -8,6 +8,9 @@ import {
 } from '../server/restaurants/owner.js';
 import { listRestaurants, listRestaurantDishes } from '../server/restaurants/catalog.js';
 
+assert.deepEqual(coordinatesFromMapsLink('https://www.google.com/maps/@41.9,41.7,17z'),[41.9,41.7]);
+assert.equal(parseRestaurantInput({cityId:'a',name:'Name',address:'Street',phone:'555012345',latitude:41,longitude:44,description:'first\nsecond'}).description,'first\nsecond');
+assert.equal(parseDishInput({name:'dish',priceTetri:100,description:'first\nsecond'}).description,'first\nsecond');
 assert.deepEqual(coordinatesFromMapsLink('https://www.google.com/maps/search/?api=1&query=41.9,41.7'), [41.9,41.7]);
 assert.deepEqual(coordinatesFromMapsLink('https://www.google.com/maps/place/Demo/@41.1,41.1,17z/data=!3d41.9!4d41.7'), [41.9,41.7]);
 assert.equal(coordinatesFromMapsLink('https://google.com.example.test/maps?q=41.9,41.7'), null);
@@ -18,11 +21,12 @@ assert.throws(() => parseDishInput({name:'dish',priceTetri:1.1}), {code:'INVALID
 const db = new PGlite();
 const sql = file => readFile(new URL('../migrations/'+file,import.meta.url),'utf8');
 await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;');
-for (const file of ['001_initial_schema.sql','003_advertisements_schema.sql','004_runtime_storage.sql','20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql']) {
+for (const file of ['001_initial_schema.sql','003_advertisements_schema.sql','004_runtime_storage.sql','20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql','20261218000300_restaurant_staff_management.sql']) {
   await db.exec((await sql(file)).replace('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";',''));
 }
 await db.exec(`INSERT INTO public.users (id,phone,password_hash,roles) VALUES
   ('staff','+995555010001','placeholder',ARRAY['SUPER_ADMIN']::public.user_role[]),
+  ('admin','+995555010099','placeholder',ARRAY['ADMIN']::public.user_role[]),
   ('craft','+995555010002','original',ARRAY['CRAFTSMAN']::public.user_role[]);
   INSERT INTO public.cities (id,name_ka,name_ru,name_en,lat,lng,is_active)
   VALUES ('city1','city','city','city',41.9,41.7,true),('inactive','city','city','city',41.9,41.7,false);
@@ -75,6 +79,9 @@ try {
   await assert.rejects(db.query("SELECT * FROM public.review_masterboy_restaurant('owner1','venue1','ACTIVE')"),{code:'42501'});
   await assert.rejects(db.query("UPDATE public.restaurants SET status='ACTIVE' WHERE id='venue1'"),{code:'42501'});
   assert.equal((await listManagedRestaurants(pool,'staff')).total,2);
+  assert.equal((await listManagedRestaurants(pool,'admin')).total,2);
+  assert.deepEqual((await listManagedRestaurants(pool,'admin')).statusCounts,{active:0,draft:2,blocked:0});
+  assert.equal((await setManagedRestaurantStatus(pool,'admin','venue1','ACTIVE')).status,'ACTIVE');
   assert.equal((await setManagedRestaurantStatus(pool,'staff','venue1','ACTIVE')).status,'ACTIVE');
   await assert.rejects(updateOwnedRestaurant(pool,'owner1',{...venue,cityId:'inactive'}),
     {code:'REVIEW_REQUIRED_TO_CHANGE_RESTAURANT_CITY'});
@@ -88,7 +95,7 @@ try {
   assert.equal(results[1].reason.code,'RESTAURANT_DISH_LIMIT');
   assert.equal((await listOwnedDishes(pool,'owner1')).length,50);
   assert.ok(queries.some(query=>query.includes('FOR NO KEY UPDATE')));
-  await setManagedRestaurantStatus(pool,'staff','venue1','BLOCKED');
+  await setManagedRestaurantStatus(pool,'admin','venue1','BLOCKED');
   assert.equal((await listRestaurants(pool,'city1')).restaurants.length,0);
   assert.equal((await getOwnedRestaurant(pool,'owner1')).status,'BLOCKED');
   await assert.rejects(updateOwnedRestaurant(pool,'owner1',venue),{code:'RESTAURANT_NOT_EDITABLE'});

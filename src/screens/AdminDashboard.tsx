@@ -119,6 +119,7 @@ interface AdminDashboardProps {
   onOpenSuperAdmin: () => void;
   onUserUpdated?: (user: User) => void;
   onBack?: () => void;
+  restaurantPanel?: React.ReactNode;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -127,6 +128,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onOpenSuperAdmin,
   onUserUpdated,
   onBack,
+  restaurantPanel,
 }) => {
   const t = translations[lang] || translations.ka;
   const isSuperAdmin = currentUser.roles.includes('SUPER_ADMIN');
@@ -135,7 +137,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const adminShareMissing = lang === 'ka' ? 'წილი მინიჭებული არ არის' : lang === 'ru' ? 'Доля не назначена' : 'No share assigned';
 
   const refreshVersion = usePageRefresh();
-  const [activeTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15'>('admin-tab', 'analytics');
+  const [activeTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15' | 'restaurants'>('admin-tab', 'analytics');
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [craftsmen, setCraftsmen] = useState<any[]>([]);
   const [prices, setPrices] = useState<any[]>([]);
@@ -746,6 +748,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </button>
       </div>
 
+      {restaurantPanel&&<button type="button" aria-pressed={activeTab==='restaurants'} onClick={()=>setActiveTab('restaurants')} className={"w-full min-h-12 rounded-xl border border-slate-700 p-3 text-base font-bold "+(activeTab==='restaurants'?'bg-emerald-600 text-white':'bg-slate-900 text-slate-100')}>{lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'}</button>}
+      {activeTab==='restaurants'&&restaurantPanel}
       {/* Current Top 15 members */}
       {activeTab === 'top15' && (
         <div className="space-y-3">
