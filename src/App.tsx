@@ -1,3 +1,4 @@
+import { isRejectedSession } from './sessionRestore.js';
 import { localizedCraftPath } from './craftSeo.js';
 import {disableStaffPush, staffChatOpenedFromPush} from './staffChatPush.js';
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
@@ -86,6 +87,7 @@ export default function App() {
   });
   const [lang, setLang] = useState<Language>(api.getLanguage());
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const sessionRestoreEpoch=useRef(0);
   useCraftsmanSitePresence(currentUser?.roles.includes('CRAFTSMAN')&&!currentUser.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN')?currentUser.id:undefined);
   const [top15Focus, setTop15Focus] = useState(false);
   const [top15ProfessionId,setTop15ProfessionId]=useState<string|undefined>();
@@ -327,18 +329,31 @@ export default function App() {
 
   // Check existing session
   useEffect(() => {
+    let active=true, inFlight=false;
+    let retry: ReturnType<typeof setTimeout>|undefined;
+    const epoch=sessionRestoreEpoch.current;
+    const isCurrent=()=>active&&epoch===sessionRestoreEpoch.current&&!!api.getToken();
     async function checkSession() {
-      if (api.getToken()) {
-        try {
-          const user = await api.getMe();
-          setCurrentUser(user);
-        } catch (err) {
+      if(!isCurrent()||inFlight)return;
+      inFlight=true;
+      if(retry!==undefined){clearTimeout(retry);retry=undefined;}
+      try {
+        const user = await api.getMe();
+        if(isCurrent())setCurrentUser(user);
+      } catch (err) {
+        if(!isCurrent())return;
+        if(isRejectedSession(err)){
           api.setToken(null);
           setCurrentUser(null);
+        }else{
+          retry=setTimeout(()=>void checkSession(),15000);
         }
-      }
+      } finally {inFlight=false;}
     }
-    checkSession();
+    const reconnect=()=>{if(retry!==undefined)void checkSession();};
+    window.addEventListener('online',reconnect);
+    void checkSession();
+    return ()=>{active=false;if(retry!==undefined)clearTimeout(retry);window.removeEventListener('online',reconnect);};
   }, []);
 
   const staffNavigation = useRef(pushScreen);
@@ -428,6 +443,7 @@ export default function App() {
   };
 
   const handleLoginSuccess = (user: User, isNewUser: boolean) => {
+    sessionRestoreEpoch.current++;
     setCurrentUser(user);
     if (user.roles.includes('SUPER_ADMIN')) {
       pushScreen('superadmin', 'craftsman');
@@ -445,6 +461,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    sessionRestoreEpoch.current++;
     if(currentUser?.roles.some(role=>role==='ADMIN'||role==='SUPER_ADMIN'))await disableStaffPush().catch(()=>{});
     try {
       await api.logout();
@@ -546,7 +563,7 @@ export default function App() {
                       step={wizardStep}
                       onStepChange={changeWizardStep}
                       onCancel={goBack}
-                      onComplete={async () => { const user = await api.getMe(); setCurrentUser(user); pushScreen('dashboard', 'craftsman'); }}
+                      onComplete={async () => { sessionRestoreEpoch.current++; const user = await api.getMe(); setCurrentUser(user); pushScreen('dashboard', 'craftsman'); }}
                     />
                   )}
                 </HomeAccountPanel>

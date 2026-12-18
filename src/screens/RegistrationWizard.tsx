@@ -174,16 +174,22 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
 
   const handleNext = () => {
     setErrorMsg('');
+    // Autofill can update DOM controls without a React change event.
+    const details = step === 1 ? {
+      ...formData,
+      phone: api.getToken() ? formData.phone : (document.getElementById('craftsman-register-phone') as HTMLInputElement | null)?.value ?? formData.phone,
+      password: (document.getElementById('craftsman-register-password') as HTMLInputElement | null)?.value ?? formData.password,
+    } : formData;
     if (step === 1) {
-      if (!formData.name.trim()) {
+      if (!details.name.trim()) {
         setErrorMsg(lang === 'ka' ? 'შეიყვანეთ სახელი ან აირჩიეთ ნიკნეიმი' : lang === 'ru' ? 'Введите имя или выберите никнейм' : 'Enter your name');
         return;
       }
-      if (!formData.phone || formData.phone.trim().length < 8) {
+      if (!details.phone || details.phone.trim().length < 8) {
         setErrorMsg(lang === 'ka' ? 'შეიყვანეთ ვალიდური ტელეფონის ნომერი (მინ. 8 ციფრი)' : 'Enter valid phone number');
         return;
       }
-      if (!api.getToken() && (!formData.password || formData.password.length < 12)) {
+      if (!api.getToken() && (!details.password || details.password.length < 12)) {
         setErrorMsg(lang === 'ka' ? 'პაროლი უნდა შედგებოდეს მინიმუმ 12 სიმბოლოსგან' : 'Password must be at least 12 characters');
         return;
       }
@@ -194,8 +200,9 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
     }
 
     const nextStep = step + 1;
+    if(step===1)setFormData(details);
     setStep(nextStep);
-    autoSaveDraft(nextStep, formData);
+    autoSaveDraft(nextStep, details);
   };
 
   const handleSubmit = async () => {
@@ -351,12 +358,12 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-slate-400 px-1">
+                <label htmlFor="craftsman-register-phone" className="text-[11px] font-medium text-slate-400 px-1">
                   {t.phoneInput} *
                 </label>
                 <div className="relative">
                   <input
-                    type="tel"
+                    id="craftsman-register-phone" name="username" type="tel" inputMode="tel" autoComplete="username" autoCapitalize="none"
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                     placeholder="+995599000000"
@@ -368,13 +375,14 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-slate-400 px-1">
+                <label htmlFor="craftsman-register-password" className="text-[11px] font-medium text-slate-400 px-1">
                   {t.setPassword} *
                 </label>
                 <div className="relative">
                   <input
+                    id="craftsman-register-password" name="password" autoComplete="new-password" autoCapitalize="none" spellCheck={false}
                     type={showPassword ? 'text' : 'password'}
-                    value={formData.password}
+                    defaultValue={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     minLength={12}
                     placeholder="••••••••"
@@ -383,6 +391,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
                   />
                   <button
                     type="button"
+                    aria-label={lang==='ka'?showPassword?'პაროლის დამალვა':'პაროლის ჩვენება':lang==='ru'?showPassword?'Скрыть пароль':'Показать пароль':showPassword?'Hide password':'Show password'} aria-pressed={showPassword} aria-controls="craftsman-register-password"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-white"
                   >

@@ -87,9 +87,12 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
   const t=portalCopy[lang];
   const [step,setStep,phoneBack]=usePhoneView<number>('restaurant-registration-step',0,{closeAtInitial:true});
   const [pending,setPending]=useState(false),[error,setError]=useState(''),[show,setShow]=useState(false);
-  const busy=useRef(false),formRef=useRef<HTMLFormElement>(null);
+  const busy=useRef(false),formRef=useRef<HTMLFormElement>(null),accountPhoneRef=useRef<HTMLInputElement>(null);
   const [accountPhone,setAccountPhone]=useState('');
   const sms=useRegistrationSms(accountPhone);
+  // Browser autofill need not dispatch a change event. Synchronize on any
+  // interaction with the account step before the user requests verification.
+  const syncAccountPhone=()=>{if(step===2&&!pending&&accountPhoneRef.current)setAccountPhone(accountPhoneRef.current.value);};
   const signedIn=Boolean(api.getToken());
   function back(){
     if(pending)return;
@@ -103,7 +106,7 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
     if(n===0&&(!String(data.get('name')).trim()||!String(data.get('address')).trim()||!/^\+?[0-9]{7,15}$/.test(String(data.get('phone')).trim().replace(/[ ().-]/g,'')))){setError(t.invalidVenue);return false;}
     if(n===1){try{venueFromForm(data,t);}catch(e){setError(e instanceof Error?e.message:t.invalidLocation);return false;}}
     if(n===2){
-      if(!localPhone(accountPhone)||String(data.get('password')??'').length<12||String(data.get('password')??'').length>128){setError(t.invalidCredential);return false;}
+      if(!localPhone(String(data.get('accountPhone')??''))||String(data.get('password')??'').length<12||String(data.get('password')??'').length>128){setError(t.invalidCredential);return false;}
       if(data.get('password')!==data.get('confirmPassword')){setError(t.passwordMismatch);return false;}
     }
     return true;
@@ -114,13 +117,18 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
     const form=event.currentTarget;
     setError('');
     if(step<2){if(check(step,form))setStep(step+1);return;}
-    if(sms.enabled&&!sms.proof)return;
+    const submittedPhone=String(new FormData(form).get('accountPhone')??'');
+    if(submittedPhone!==accountPhone){
+      setAccountPhone(submittedPhone);
+      if(sms.enabled){setError(registrationSmsError(lang,{code:'REGISTRATION_SMS_REQUIRED'})!);return;} // Verify the submitted phone, not a stale one.
+    }
+    if(sms.enabled&&!sms.proof){setError(registrationSmsError(lang,{code:'REGISTRATION_SMS_REQUIRED'})!);return;}
     for(let n=0;n<=2;n++){if(!check(n,form)){if(n!==step)setStep(n,true);return;}}
     const values=new FormData(form);
     const venue=venueFromForm(values,t);
     busy.current=true;setPending(true);
     try{
-      const {user,sessionEstablished}=await registerOwner({...venue,...(sms.proof?{registrationSmsProof:sms.proof}:{}),accountPhone,password:String(values.get('password')??'')});
+      const {user,sessionEstablished}=await registerOwner({...venue,...(sms.proof?{registrationSmsProof:sms.proof}:{}),accountPhone:submittedPhone,password:String(values.get('password')??'')});
       if(sessionEstablished!==true||!user)throw new Error('RESTAURANT_SIGN_IN_NOT_CONFIRMED');
       sms.submitted();api.setBrowserSession(true);onRegistered(user);
     }catch(error){sms.handleError(error);setError(registrationSmsError(lang,error)??apiError(error,t));}
@@ -130,23 +138,23 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
     <button type="button" onClick={back} disabled={pending} className={buttonClass}>{step?t.prev:t.back}</button>
     <h1 className="text-2xl font-bold" id="restaurant-reg-heading">{t.ownerRegistration}</h1>
     <p className="text-slate-300">{t.review}</p>
-    {signedIn?<p role="status">{t.signOutToRegister}</p>:<form ref={formRef} className={panelClass} onSubmit={submit} noValidate>
+    {signedIn?<p role="status">{t.signOutToRegister}</p>:<form ref={formRef} className={panelClass} onSubmit={submit} onPointerDownCapture={syncAccountPhone} onFocusCapture={syncAccountPhone} noValidate>
       <p role="status" className="font-semibold text-emerald-300">{t.stepProgress} {step+1}/3</p>
       <h2 className="text-xl font-bold">{[t.stepInfo,t.stepLocation,t.stepAccount][step]}</h2>
       <RestaurantDetails cities={cities} lang={lang} disabled={pending} hidden={step!==0}/>
       <RestaurantLocation lang={lang} disabled={pending} hidden={step!==1}/>
       <fieldset hidden={step!==2} disabled={pending} data-restaurant-step="2" className="min-w-0 space-y-3">
-        <button type="button" className={buttonClass} onClick={()=>setAccountPhone(String(new FormData(formRef.current!).get('phone')??''))}>{t.samePhone}</button>
-        <label className="block">{t.accountPhone}<input required name="accountPhone" type="tel" value={accountPhone} onChange={e=>setAccountPhone(e.target.value)} autoComplete="username" maxLength={32} className={inputClass}/></label>
-        <label className="block">{t.password}<input required name="password" type={show?'text':'password'} autoComplete="new-password" minLength={12} maxLength={128} aria-describedby="restaurant-password-help" className={inputClass}/>
+        <button type="button" className={buttonClass} onClick={()=>{const phone=String(new FormData(formRef.current!).get('phone')??'');if(accountPhoneRef.current)accountPhoneRef.current.value=phone;setAccountPhone(phone);}}>{t.samePhone}</button>
+        <label className="block" htmlFor="restaurant-account-phone">{t.accountPhone}<input id="restaurant-account-phone" ref={accountPhoneRef} required name="accountPhone" type="tel" inputMode="tel" defaultValue={accountPhone} onChange={e=>setAccountPhone(e.target.value)} onBlur={syncAccountPhone} autoComplete="username" maxLength={32} className={inputClass}/></label>
+        <label className="block" htmlFor="restaurant-account-password">{t.password}<input id="restaurant-account-password" required name="password" autoCapitalize="none" spellCheck={false} type={show?'text':'password'} autoComplete="new-password" minLength={12} maxLength={128} aria-describedby="restaurant-password-help" className={inputClass}/>
           <span id="restaurant-password-help" className="text-slate-300">{t.passwordHelp}</span></label>
-        <label className="block">{t.confirmPassword}<input required name="confirmPassword" type={show?'text':'password'} autoComplete="new-password" minLength={12} maxLength={128} className={inputClass}/></label>
+        <label className="block" htmlFor="restaurant-confirm-password">{t.confirmPassword}<input id="restaurant-confirm-password" required name="confirmPassword" autoCapitalize="none" spellCheck={false} type={show?'text':'password'} autoComplete="new-password" minLength={12} maxLength={128} className={inputClass}/></label>
         <button type="button" aria-pressed={show} className={buttonClass} onClick={()=>setShow(!show)}>{show?t.hidePassword:t.showPassword}</button>
         {sms.enabled&&<RegistrationSmsControl key={accountPhone} lang={lang} phone={accountPhone} purpose="restaurant" proof={sms.proof} onProof={sms.setProof} disabled={pending||!localPhone(accountPhone)}/>}
         <a href="/platform-info" target="_blank" rel="noopener noreferrer" className="text-sky-300 underline">{t.terms}</a>
       </fieldset>
       {error&&<p role="alert" className="text-rose-300">{error}</p>}
-      <button type="submit" className={'w-full '+primaryClass} disabled={pending||step===2&&(sms.enabled&&!sms.proof)}>{pending?t.loading:step<2?t.next:t.register}</button>
+      <button type="submit" className={'w-full '+primaryClass} disabled={pending}>{pending?t.loading:step<2?t.next:t.register}</button>
     </form>}
     {onLogin&&!signedIn&&<button type="button" className={buttonClass} onClick={onLogin}>{t.login}</button>}
   </section>;

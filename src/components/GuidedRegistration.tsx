@@ -19,7 +19,7 @@ function GuidedPasswordField({lang,label,id,value,onChange,minLength}:{lang:Lang
   const [visible,setVisible]=useState(false);
   const action=visible?{ka:'პაროლის დამალვა',ru:'Скрыть пароль',en:'Hide password'}[lang]:{ka:'პაროლის გამოჩენა',ru:'Показать пароль',en:'Show password'}[lang];
   return <label htmlFor={id} className="block">{label}<span className="relative block">
-    <input id={id} className={`${field} pr-14`} type={visible?'text':'password'} autoComplete="new-password" value={value} minLength={minLength} maxLength={128} onChange={e=>onChange(e.target.value)}/>
+    <input id={id} name={id} className={`${field} pr-14`} type={visible?'text':'password'} autoComplete="new-password" autoCapitalize="none" spellCheck={false} defaultValue={value} minLength={minLength} maxLength={128} onChange={e=>onChange(e.target.value)}/>
     <button type="button" aria-label={`${action}: ${label}`} title={action} aria-controls={id} aria-pressed={visible} onClick={()=>setVisible(show=>!show)} className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl border-l border-slate-600 bg-slate-800 text-white">
       {visible?<EyeOff className="h-5 w-5" aria-hidden="true"/>:<Eye className="h-5 w-5" aria-hidden="true"/>}
     </button>
@@ -82,7 +82,21 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
   useEffect(()=>{if(step===8&&!uncertain&&!registered)void prepare();return()=>{requestVersion.current++;};},[step,data.cityId,data.professionId]);
   const update=<K extends keyof RegistrationFields>(key:K,value:RegistrationFields[K])=>{if(key==='name')setNicknameError('');setData(prev=>({...prev,[key]:value}));};
   const valid=(s:number)=>s===0?!!data.name.trim()&&data.name.length<=150:s===1?/^\+[1-9]\d{7,14}$/.test(data.phone.trim()):s===2?data.password.length>=12&&data.password.length<=128&&data.password===repeat:s===3?cities.some(x=>x.id===data.cityId):s===4?professions.some(x=>x.id===data.professionId):s===5?data.description.length<=4000&&(!data.photoUrl||/^https:\/\//i.test(data.photoUrl)):s===7?smsStatus!==null&&(!(smsStatus||sms.enabled)||!!sms.proof):true;
-  const next=()=>{if(!valid(step)){setError(step===2&&data.password!==repeat?c.mismatch:c.required);return;}onStep(step+1);};
+  const next=()=>{
+    if(step===1){
+      const phone=container.current?.querySelector<HTMLInputElement>('#guided-account-phone')?.value??data.phone;
+      update('phone',phone);
+      if(!/^\+[1-9]\d{7,14}$/.test(phone.trim())){setError(c.required);return;}
+      onStep(2);return;
+    }
+    if(step===2){
+      const password=container.current?.querySelector<HTMLInputElement>('#guided-password')?.value??data.password;
+      const confirmation=container.current?.querySelector<HTMLInputElement>('#guided-password-confirmation')?.value??repeat;
+      update('password',password);setRepeat(confirmation);
+      if(password!==confirmation||password.length<12||password.length>128){setError(password!==confirmation?c.mismatch:c.required);return;}
+      onStep(3);return;
+    }
+    if(!valid(step)){setError(step===2&&data.password!==repeat?c.mismatch:c.required);return;}onStep(step+1);};
   const normal=()=>{if(lock.current||uncertain||registered)return;onStandard(transferableRegistrationFields(data));};
   async function checkResult(){
     if(!preparation?.token)return;
@@ -129,7 +143,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
       {(step===1||step===2||step===7)&&<p className="text-sm text-cyan-200">{c.private}</p>}
       <fieldset disabled={busy||uncertain||registered} className="min-w-0 space-y-3">
         {step===0&&<><input aria-label={c.steps[0]} className={field} value={data.name} maxLength={150} autoComplete="name" onChange={e=>update('name',e.target.value)}/><CraftsmanNameChoices lang={lang} onSelect={name=>update('name',name)}/></>}
-        {step===1&&<input aria-label={c.steps[1]} className={field} type="tel" autoComplete="tel" value={data.phone} onChange={e=>update('phone',e.target.value)}/>}
+        {step===1&&<input id="guided-account-phone" name="username" aria-label={c.steps[1]} className={field} type="tel" inputMode="tel" autoComplete="username" defaultValue={data.phone} onChange={e=>update('phone',e.target.value)}/>}
         {step===2&&<><GuidedPasswordField lang={lang} label={c.password} id="guided-password" value={data.password} minLength={12} onChange={value=>update('password',value)}/><GuidedPasswordField lang={lang} label={c.repeat} id="guided-password-confirmation" value={repeat} onChange={setRepeat}/></>}
         {(step===3||step===4)&&<>
           {catalogLoading?<p role="status">{c.busy}</p>:catalogError?<button type="button" className={button} onClick={()=>void loadCatalog()}>{c.retry}</button>:<div role="group" aria-label={c.steps[step]} className="grid grid-cols-1 gap-2 sm:grid-cols-2">{(step===3?cities:professions).map(item=><button key={item.id} type="button" aria-pressed={(step===3?data.cityId:data.professionId)===item.id} className={`${button} text-left aria-pressed:border-cyan-300 aria-pressed:bg-cyan-950`} onClick={()=>update(step===3?'cityId':'professionId',item.id)}>{item.name}</button>)}</div>}
