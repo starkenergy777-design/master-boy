@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
-import {coordinatesFromMapsLink} from '../../src/restaurants/mapsLocation.js';
+import {coordinatesFromMapsLink} from './mapsLocation.js';
 
 export interface RestaurantInput {
   cityId: string;
@@ -33,7 +33,7 @@ const text = (raw: unknown, min: number, max: number, multiline = false) => {
   return value.length >= min && value.length <= max && !(multiline ? /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u : controls).test(value) ? value : null;
 };
 
-export {coordinatesFromMapsLink} from '../../src/restaurants/mapsLocation.js';
+export {coordinatesFromMapsLink} from './mapsLocation.js';
 export function parseRestaurantInput(raw: unknown): RestaurantInput {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return badInput('INVALID_RESTAURANT');
   const data = raw as Record<string, unknown>;

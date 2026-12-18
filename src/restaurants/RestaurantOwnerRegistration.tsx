@@ -6,7 +6,7 @@ import type {Language, User} from '../types.js';
 import { registerOwner, type Venue, type VenueInput } from './portalApi.js';
 import { portalCopy, type PortalCopy } from './portalCopy.js';
 import { apiError, buttonClass, cityLabel, inputClass, panelClass, primaryClass, type CatalogCity } from './portalUtils.js';
-import {coordinatesFromMapsLink} from './mapsLocation.js';
+import {coordinatesFromMapsLink} from '../../server/restaurants/mapsLocation.js';
 
 function shortMapLink(raw:string){
   try{
