@@ -11,6 +11,7 @@ import React from 'react';import {createRoot} from 'react-dom/client';
 import '/src/index.css';import {AndroidFrame} from '/src/components/AndroidFrame.tsx';
 import {MobileHomeTop15} from '/src/components/MobileHomeTop15.tsx';
 import {SearchResultsScreen} from '/src/screens/SearchResultsScreen.tsx';
+import {CraftsmanDetailScreen} from '/src/screens/CraftsmanDetailScreen.tsx';
 import {RestaurantSearch} from '/src/restaurants/RestaurantSearch.tsx';
 import {CardColorAdmin,CardColorOwner,CardColorPrice} from '/src/components/CardColor.tsx';
 import {PageRefresh} from '/src/pageRefresh.ts';
@@ -26,7 +27,8 @@ window.fetch=(url,init)=>{if(!String(url).includes('/api/v1/'))return original(u
  if(p==='/public/home-top15'){window.__homeReads++;return Promise.resolve(Response.json({cards:[{...card,highlightUntil:window.__homeColor?card.highlightUntil:undefined},plain],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+3600000).toISOString()}));}
  if(p==='/cities')return Promise.resolve(Response.json([{id:'city',name:'City',isActive:true,lat:42,lng:42}]));
  if(p==='/professions')return Promise.resolve(Response.json([{id:'prof-plumber',name:'Trade'}]));
- if(p==='/search')return Promise.resolve(Response.json({top15:[card,plain],items:{content:[],totalPages:1}}));
+ if(p==='/search')return Promise.resolve(Response.json(view==='searchAll'?{top15:[],items:{content:[{...card,isTop15:false},{...plain,isTop15:false}],totalPages:1}}:{top15:[card,plain],items:{content:[],totalPages:1}}));
+ if(p==='/craftsmen/first')return Promise.resolve(Response.json(card));
  if(p==='/restaurants')return Promise.resolve(Response.json({restaurants:[venue,{...venue,id:'r2',name:'Plain restaurant',highlightUntil:undefined}],hasMore:false,rankingWindow:1}));
  if(p==='/admin/card-colors/prices')return Promise.resolve(Response.json([{kind:'craftsman',amountMinor:500},{kind:'restaurant',amountMinor:900}]));
  if(p.includes('/reviews/'))return Promise.resolve(Response.json([]));
@@ -36,7 +38,7 @@ window.fetch=(url,init)=>{if(!String(url).includes('/api/v1/'))return original(u
  if(p.startsWith('/card-colors/'))return Promise.resolve(Response.json({granted:false,paid:false,highlighted:false,endsAt:longEnd,amountMinor:p.includes('restaurant')?900:500,paidCheckoutAvailable:true}));
  return Promise.resolve(Response.json({enabled:false}));
 };
-function Fixture(){const [version,setVersion]=React.useState(0);window.__refreshHome=()=>setVersion(v=>v+1);return <PageRefresh.Provider value={version}><AndroidFrame><div className="mb-screen-viewport flex-1 overflow-y-auto"><div className="mb-home min-w-0 p-2">{view==='home'?<MobileHomeTop15 lang={lang} onSelect={()=>{}}/>:view==='search'?<SearchResultsScreen lang={lang} initialCityId="city" initialProfessionId="prof-plumber" onBack={()=>{}} onSelectCraftsman={()=>{}} onCall={()=>{}}/>:view==='restaurant'?<RestaurantSearch lang={lang} onBack={()=>{}}/>:<><CardColorAdmin lang={lang} kind="craftsman" id="member"/><CardColorPrice lang={lang} kind="craftsman"/><CardColorPrice lang={lang} kind="restaurant"/><CardColorOwner lang={lang} kind="craftsman" id="member"/><CardColorOwner lang={lang} kind="restaurant" id="venue"/></>}</div></div></AndroidFrame></PageRefresh.Provider>;}
+function Fixture(){const [version,setVersion]=React.useState(0);window.__refreshHome=()=>setVersion(v=>v+1);return <PageRefresh.Provider value={version}><AndroidFrame><div className="mb-screen-viewport flex-1 overflow-y-auto"><div className="mb-home min-w-0 p-2">{view==='home'?<MobileHomeTop15 lang={lang} onSelect={()=>{}}/>:(view==='search'||view==='searchAll')?<SearchResultsScreen lang={lang} initialCityId={view==='search'?'city':undefined} initialProfessionId={view==='search'?'prof-plumber':undefined} onBack={()=>{}} onSelectCraftsman={()=>{}} onCall={()=>{}}/>:view==='detail'?<CraftsmanDetailScreen lang={lang} craftsman={{...card,highlightUntil:undefined}} onBack={()=>{}} onCall={()=>{}}/>:view==='restaurant'?<RestaurantSearch lang={lang} onBack={()=>{}}/>:<><CardColorAdmin lang={lang} kind="craftsman" id="member"/><CardColorPrice lang={lang} kind="craftsman"/><CardColorPrice lang={lang} kind="restaurant"/><CardColorOwner lang={lang} kind="craftsman" id="member"/><CardColorOwner lang={lang} kind="restaurant" id="venue"/></>}</div></div></AndroidFrame></PageRefresh.Provider>;}
 createRoot(document.getElementById('root')).render(<Fixture/>);
 `;
 const id=path.resolve('.mb-card-color-fixture.tsx');
@@ -55,7 +57,7 @@ try {
  await cdp('Page.enable');await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
  for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[1440,900,'en']]){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});
-  for(const view of ['home','search','restaurant','controls']){
+  for(const view of ['home','search','searchAll','detail','restaurant','controls']){
    await cdp('Page.navigate',{url:origin+'/__card_color?lang='+lang+'&view='+view});
    if(view==='restaurant'){
     await wait('document.querySelector("select option[value=city]")');

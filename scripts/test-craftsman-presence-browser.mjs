@@ -10,14 +10,16 @@ const entry=`
 import React from 'react';import {createRoot} from 'react-dom/client';import '/src/index.css';
 const roles=[new URLSearchParams(location.search).get('role')==='admin'?'ADMIN':'SUPER_ADMIN'];
 const profiles=[{id:'cm-one',name:'One',phone:'+995555000001',status:'ACTIVE',cityId:'city-tbilisi'},{id:'cm-two',name:'Two',phone:'+995555000002',status:'ACTIVE',cityId:'city-tbilisi'}];
+const highlightUntil=new Date(Date.now()+86400000).toISOString();window.__staffHighlight=true;
 const label={ka:'თბილისი',ru:'Тбилиси',en:'Tbilisi'};
 const status=[{id:'cm-one',online:true,lastSeenAt:'2026-12-17T08:15:00.000Z'},{id:'cm-two',online:false,lastSeenAt:'2026-12-17T08:15:00.000Z'}];
 const nativeFetch=window.fetch.bind(window);window.fetch=(input,options)=>{const url=new URL(String(input instanceof Request?input.url:input),location.href);
  const p=url.pathname;if(!p.startsWith('/api/'))return nativeFetch(input,options);let body=null;
- if(p.endsWith('/admin/craftsmen'))body={content:profiles,totalPages:1};
+ if(p.endsWith('/admin/craftsmen'))body={content:profiles,totalPages:1,strictAccessBlocks:true};
+ if(p.endsWith('/admin/craftsmen/access-block-warnings'))body={profileIds:['cm-one']};
  if(p.endsWith('/admin/craftsmen/presence'))body=status;
  if(p.endsWith('/admin/top15/prices'))body=[];
- if(p.endsWith('/admin/top15/members'))body=profiles.map(c=>({id:'member-'+c.id,craftsmanId:c.id,craftsmanName:c.name,cityName:label,professionName:label,startsAt:'2026-12-17T00:00:00Z',expiresAt:'2027-01-17T00:00:00Z'}));
+ if(p.endsWith('/admin/top15/members'))body=profiles.map(c=>({id:'member-'+c.id,craftsmanId:c.id,craftsmanName:c.name,cityName:label,professionName:label,startsAt:'2026-12-17T00:00:00Z',expiresAt:'2027-01-17T00:00:00Z',highlightUntil:c.id==='cm-one'&&window.__staffHighlight?highlightUntil:undefined}));
  if(p.endsWith('/admin/reports'))body={content:[]};
  return Promise.resolve(new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json'}}));};
 const {AdminDashboard}=await import('/src/screens/AdminDashboard.tsx');
@@ -47,6 +49,19 @@ try{
      await wait('document.querySelector("[data-craftsman-presence=online]") && document.querySelector("[data-craftsman-presence=offline] time")');
      assert.equal(await evaluate('document.querySelector("[data-craftsman-presence=offline] time").textContent.includes("12:15")'),true);
      assert.equal(await evaluate('[...document.querySelectorAll("[data-craftsman-presence]")].every(el=>el.getBoundingClientRect().right<=innerWidth && el.getBoundingClientRect().left>=0)'),true);
+     await wait('document.querySelector("[data-top15-color=on]")');
+     assert.equal(await evaluate('document.querySelectorAll("[data-top15-color=on]").length'),1);
+     assert.ok(await evaluate('document.querySelector("[data-top15-color=on]").textContent.includes("One")'));
+     if(tab===1){
+       await wait('document.querySelector("[data-top15-color=on].ring-rose-400")');
+       // The existing CRM transition animates the warning ring into place.
+       // Wait for the real settled green/red paint, not an intermediate blend.
+       await wait('(()=>{const e=document.querySelector("[data-top15-color=on].ring-rose-400");if(!e)return false;const s=getComputedStyle(e).boxShadow;return s.includes("34, 197, 94")&&s.includes("251, 113, 133");})()');
+     }
+     await evaluate('window.__staffHighlight=false;window.dispatchEvent(new Event("mb-card-color-changed"))');
+     await wait('!document.querySelector("[data-top15-color=on]")');
+     await evaluate('window.__staffHighlight=true;window.dispatchEvent(new Event("mb-card-color-changed"))');
+     await wait('document.querySelector("[data-top15-color=on]")');
    }
    console.log('PASS: '+role+' '+width+'px CRM and TOP15 online/offline cards');
  }

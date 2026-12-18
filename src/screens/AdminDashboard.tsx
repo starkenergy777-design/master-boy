@@ -1,3 +1,4 @@
+import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
 import {CardColorAdmin} from '../components/CardColor.js';
 import { useCraftsmanPresenceCards } from '../craftsmanSitePresence.js';
 import { CraftsmanPresenceIndicator } from '../components/CraftsmanPresenceIndicator.js';
@@ -143,6 +144,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [craftsmen, setCraftsmen] = useState<any[]>([]);
   const [prices, setPrices] = useState<any[]>([]);
   const [top15Members, setTop15Members] = useState<AdminTop15Member[]>([]);
+  const colorNow=useCardColorClock(top15Members);
+  const coloredCraftsmen=new Map<string,string>();
+  for(const member of top15Members){
+    if(!activeCardColor(member.highlightUntil,colorNow))continue;
+    const previous=coloredCraftsmen.get(member.craftsmanId);
+    if(!previous||Date.parse(member.highlightUntil!)>Date.parse(previous))coloredCraftsmen.set(member.craftsmanId,member.highlightUntil!);
+  }
   const presenceIds=[...new Set<string>(activeTab==='craftsmen'?craftsmen.map(c=>c.id):activeTab==='top15'?top15Members.map(m=>m.craftsmanId):[])].sort().join(',');
   const craftsmanPresence=useCraftsmanPresenceCards(presenceIds,currentUser.id,refreshVersion);
   const [reports, setReports] = useState<AiReport[]>([]);
@@ -364,14 +372,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     loadData();
   }, [refreshVersion]);
+  // Both staff roles read the same current public color entitlement, without
+  // requesting private purchase evidence or changing the CRM list/filter order.
   useEffect(()=>{
-    if(!isSuperAdmin||activeTab!=='top15')return;
-    let live=true;
-    const refresh=()=>void api.getAdminTop15Members().then(rows=>{if(live)setTop15Members(rows);}).catch(()=>{});
+    if(activeTab!=='top15'&&activeTab!=='craftsmen')return;
+    let live=true,serial=0;
+    const refresh=()=>{
+      if(document.hidden)return;
+      const current=++serial;
+      void api.getAdminTop15Members().then(rows=>{if(live&&current===serial&&Array.isArray(rows))setTop15Members(rows);}).catch(()=>{});
+    };
     refresh();const timer=setInterval(refresh,60_000);
     window.addEventListener('mb-promotion-changed',refresh);
-    return()=>{live=false;clearInterval(timer);window.removeEventListener('mb-promotion-changed',refresh);};
-  },[isSuperAdmin,activeTab]);
+    window.addEventListener('mb-card-color-changed',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return()=>{live=false;clearInterval(timer);window.removeEventListener('mb-promotion-changed',refresh);window.removeEventListener('mb-card-color-changed',refresh);document.removeEventListener('visibilitychange',refresh);};
+  },[activeTab]);
 
   const handleBlockUser = async (craftsmanId: string, isBlocked: boolean, mode?:AccessBlockMode) => {
     if (!craftsmanId || craftsmanActionsInProgress.has(craftsmanId)) return;
@@ -786,7 +802,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ) : (
               <div className="space-y-2">
                 {top15Members.map((member) => (
-                  <article key={member.id} className={`admin-console-panel rounded-xl p-4${isSuperAdmin ? ' flex items-center justify-between' : ''}`}>
+                  <article key={member.id} data-top15-color={activeCardColor(coloredCraftsmen.get(member.craftsmanId),colorNow)?'on':undefined} className={`admin-console-panel rounded-xl p-4${isSuperAdmin ? ' flex items-center justify-between' : ''}`}>
                     <div className={isSuperAdmin ? 'min-w-0 flex-1 pr-2' : undefined}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <h4 className="font-bold text-white">{member.craftsmanName}</h4>
@@ -933,6 +949,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 return (
                   <div
                     key={c.id}
+                    data-top15-color={!isBlocked&&activeCardColor(coloredCraftsmen.get(c.id),colorNow)?'on':undefined}
                     className={`admin-console-panel admin-console-row rounded-2xl p-3 sm:p-4 flex items-center justify-between text-sm transition-colors ${sharedIp?'ring-1 ring-rose-400':''}`}
                   >
                     <div className="min-w-0 flex-1 pr-2">

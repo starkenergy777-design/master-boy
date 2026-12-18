@@ -38,6 +38,7 @@ jobs:
       - run: node --import tsx scripts/test-browser-session.mjs
       - run: node scripts/test-home-nicknames.mjs
       - run: node --import tsx scripts/test-card-colors.mjs
+      - run: node --import tsx scripts/test-card-color-coverage.mjs
       - run: node scripts/test-card-colors-browser.mjs
       - run: node scripts/test-agent-access.mjs
       - run: node scripts/test-agent-guidance.mjs

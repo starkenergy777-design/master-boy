@@ -109,6 +109,7 @@ export interface Top15Price {
 }
 
 export interface Top15Membership {
+  highlightUntil?: string;
   specialOffer?: import('../server/types.js').Top15OfferSnapshot | null;
   id: string;
   craftsmanId: string;
@@ -122,6 +123,7 @@ export interface Top15Membership {
 }
 
 export interface AdminTop15Member {
+  highlightUntil?: string;
   id: string;
   craftsmanId: string;
   craftsmanName: string;

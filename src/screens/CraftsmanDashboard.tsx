@@ -1,3 +1,4 @@
+import {activeCardColor} from '../components/cardColorClock.js';
 import {CardColorOwner} from '../components/CardColor.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
@@ -311,6 +312,21 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     && Date.parse(membership.startsAt) <= top15Now
     && Date.parse(membership.expiresAt) > top15Now,
   );
+  const colorActive=activeTop15.some(m=>activeCardColor(m.highlightUntil,top15Now));
+  const hasActiveMembership=activeTop15.length>0;
+  useEffect(()=>{
+    if(!hasActiveMembership)return;
+    let live=true,serial=0;
+    const refresh=()=>{
+      if(document.hidden)return;
+      const current=++serial;
+      void api.getMyMemberships().then(rows=>{if(live&&current===serial&&Array.isArray(rows))setMemberships(rows);}).catch(()=>{});
+    };
+    const timer=setInterval(refresh,60_000);
+    window.addEventListener('mb-card-color-changed',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return()=>{live=false;clearInterval(timer);window.removeEventListener('mb-card-color-changed',refresh);document.removeEventListener('visibilitychange',refresh);};
+  },[hasActiveMembership]);
   const primaryTop15Active=activeTop15.some(m=>m.cityId===craftsman?.cityId&&m.professionId===craftsman?.professionId);
   const top15Label = lang === 'ka' ? 'აქტიურია TOP 15-ში' : lang === 'ru' ? 'Активен в TOP 15' : 'Active in TOP 15';
   const top15RemainingLabel = lang === 'ka' ? 'დარჩენილი დრო' : lang === 'ru' ? 'Осталось' : 'Time remaining';
@@ -588,7 +604,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     <>
     <div inert={top15Focus} className="craftsman-dashboard flex-1 flex flex-col p-4 pb-20 space-y-4 animate-fade-in text-slate-100">
       {/* Craftsman Header with Listing Status Badge */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex items-center justify-between gap-2 shadow-sm">
+      <div data-top15-color={colorActive?'on':undefined} className="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex items-center justify-between gap-2 shadow-sm">
         <div className="flex min-w-0 items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 font-bold text-xl shrink-0">
             {craftsman?.name?.charAt(0) || 'C'}

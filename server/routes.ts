@@ -1047,22 +1047,28 @@ apiRouter.get('/craftsmen/nicknames',async(req,res)=>{
   }return result;},null);if(!names)return res.status(503).json({code:'NICKNAMES_UNAVAILABLE'});res.json({names});}
   catch{res.status(503).json({code:'NICKNAMES_UNAVAILABLE'});}
 });
-async function craftColorDecorate(cards: {id:string;professionId:string;isTop15?:boolean;highlightUntil?:string}[],home=false){
+// Highlight belongs to the craftsman while any eligible, active TOP 15
+// membership carries a purchased or complimentary color. Category ranking and
+// the ordinary/TOP 15 division are independent of this display-only field.
+async function craftColorDecorate<T extends object>(cards:T[],identity:(card:T)=>string){
+ const selected=new Set(cards.map(identity));
+ if(!selected.size||!storage.getStatus().databaseConfigured)return;
+ const now=Date.now();
  const live=db.getActiveTop15Memberships().filter(m=>{
-  const c=db.craftsmen.get(m.craftsmanId);return !!c&&db.hasActiveProfession(c,m.professionId);
+  const c=db.craftsmen.get(m.craftsmanId);
+  return selected.has(m.craftsmanId)&&!!c&&db.hasActiveProfession(c,m.professionId)&&Date.parse(m.startsAt)<=now;
  });
- const selected=new Set(cards.filter(c=>c.isTop15).map(c=>home?c.id:c.id+':'+c.professionId));
- const byCard=new Map<string,typeof live>();
- for(const m of live){const key=home?m.craftsmanId:m.craftsmanId+':'+m.professionId;if(selected.has(key))byCard.set(key,[...(byCard.get(key)||[]),m]);}
- const ids=[...byCard.values()].flat().map(m=>m.id);
- if(!ids.length||!storage.getStatus().databaseConfigured)return;
+ if(!live.length)return;
  try{
-  const highlighted=await highlightedIds(storage.extensionDatabase(),'craftsman',ids);
-  for(const c of cards){
-   const term=(byCard.get(home?c.id:c.id+':'+c.professionId)||[]).filter(m=>highlighted.has(m.id)&&Date.parse(m.expiresAt)>Date.now()).sort((a,b)=>Date.parse(b.expiresAt)-Date.parse(a.expiresAt))[0];
-   if(c.isTop15&&term)c.highlightUntil=term.expiresAt;
+  const highlighted=await highlightedIds(storage.extensionDatabase(),'craftsman',live.map(m=>m.id));
+  const endsByCraft=new Map<string,string>();
+  for(const m of live){
+   if(!highlighted.has(m.id)||Date.parse(m.expiresAt)<=Date.now())continue;
+   const previous=endsByCraft.get(m.craftsmanId);
+   if(!previous||Date.parse(m.expiresAt)>Date.parse(previous))endsByCraft.set(m.craftsmanId,m.expiresAt);
   }
- }catch{/* Optional decoration cannot disable search. */}
+  for(const card of cards){const end=endsByCraft.get(identity(card));if(end)Object.assign(card,{highlightUntil:end});}
+ }catch{/* A missing optional decoration never disables the core account or search API. */}
 }
 apiRouter.get('/public/home-top15',async(req,res)=>{
   res.set('Cache-Control','no-store');const now=Date.now(),hour=Math.floor(now/3600000),eligible=[];
@@ -1071,11 +1077,12 @@ apiRouter.get('/public/home-top15',async(req,res)=>{
     if(c&&db.users.get(c.userId)?.status==='ACTIVE'&&db.hasActiveProfession(c,m.professionId))eligible.push(db.toPublicCraftsman(c,getLang(req),m.professionId));
   }
   const cards=hourlySix(eligible,hour);
-  await craftColorDecorate(cards,true);
+  await craftColorDecorate(cards,c=>c.id);
   res.json({cards,serverNow:new Date(now).toISOString(),refreshAt:new Date((hour+1)*3600000).toISOString()});
 });
 // GET /search?cityId=&professionId=&page=&size=
 apiRouter.get('/search', async (req, res) => {
+  res.set('Cache-Control','no-store');
   const lang = getLang(req);
   const cityId = req.query.cityId as string;
   const professionId = req.query.professionId as string;
@@ -1141,7 +1148,7 @@ apiRouter.get('/search', async (req, res) => {
 
   const offset = (page - 1) * size;
   const paginatedItems = regularList.slice(offset, offset + size);
-  await craftColorDecorate(top15List);
+  await craftColorDecorate([...top15List,...paginatedItems],c=>c.id);
 
   res.json({
     top15: top15List,
@@ -1170,7 +1177,7 @@ apiRouter.get('/craftsmen/registration-price', (_req, res) => {
 });
 
 // GET /craftsmen/:id (and /craftsman/:id alias)
-apiRouter.get(['/craftsmen/:id', '/craftsman/:id'], (req, res, next) => {
+apiRouter.get(['/craftsmen/:id', '/craftsman/:id'], async (req, res, next) => {
   if (req.params.id === 'me' || req.params.id === 'register') {
     return next();
   }
@@ -1183,7 +1190,9 @@ apiRouter.get(['/craftsmen/:id', '/craftsman/:id'], (req, res, next) => {
     .filter(extra=>extra.craftsmanId===c.id).map(extra=>extra.professionId)]
     .find(professionId=>db.hasActiveProfession(c,professionId));
   if(!visibleProfession)return res.status(404).json({code:'NOT_FOUND',message:'Craftsman not found'});
+  res.set('Cache-Control','no-store');
   const pub = db.toPublicCraftsman(c, lang, visibleProfession);
+  await craftColorDecorate([pub],card=>card.id);
   res.json(pub);
 });
 
@@ -2942,12 +2951,13 @@ apiRouter.get('/top15/payment/:id/status', requireCraftsman, (req: AuthRequest, 
 });
 
 // GET /top15/me/memberships
-apiRouter.get('/top15/me/memberships', requireCraftsman, (req: AuthRequest, res) => {
+apiRouter.get('/top15/me/memberships', requireCraftsman, async (req: AuthRequest, res) => {
   const c = getMyCraftsman(req.user!.id);
   if (!c) {
     return res.json([]);
   }
-  const memberships = Array.from(db.top15Memberships.values()).filter(m => m.craftsmanId === c.id);
+  const memberships = Array.from(db.top15Memberships.values()).filter(m => m.craftsmanId === c.id).map(m=>({...m}));
+  await craftColorDecorate(memberships.filter(m=>m.status==='ACTIVE'&&Date.parse(m.expiresAt)>Date.now()),m=>m.craftsmanId);
   res.json(memberships);
 });
 
@@ -3170,7 +3180,7 @@ apiRouter.get('/admin/craftsmen/access-block-warnings',requireAdmin,async(req:Au
 });
 
 // GET /admin/craftsmen?query=&status=&page= (§6.5)
-apiRouter.get('/admin/craftsmen', requireAdmin, (req: AuthRequest, res) => {
+apiRouter.get('/admin/craftsmen', requireAdmin, async (req: AuthRequest, res) => {
   db.runListingWorkers();
   const query = (req.query.query as string)?.toLowerCase() || '';
   const status = req.query.status as string;
@@ -3199,7 +3209,7 @@ apiRouter.get('/admin/craftsmen', requireAdmin, (req: AuthRequest, res) => {
   }
 
   const offset = (page - 1) * size;
-  if (req.user!.roles.includes('SUPER_ADMIN')) res.set('Cache-Control', 'no-store');
+  res.set('Cache-Control','no-store');
   const top15ExpiresByCraftsman = new Map<string, string>();
   for (const membership of db.getActiveTop15Memberships()) {
     const previous = top15ExpiresByCraftsman.get(membership.craftsmanId);
@@ -3212,6 +3222,7 @@ apiRouter.get('/admin/craftsmen', requireAdmin, (req: AuthRequest, res) => {
     top15ExpiresAt: top15ExpiresByCraftsman.get(craftsman.id) ?? null,
     ...(accessBlocksEnabled()&&accessBlockIndex.containsUser(craftsman.userId)?{hasAccessBlock:true}:{}),
   }));
+  await craftColorDecorate(paginatedCraftsmen,c=>'id' in c?c.id:'');
   res.json({
     content: paginatedCraftsmen,
     data: paginatedCraftsmen,
@@ -3609,7 +3620,7 @@ apiRouter.get(['/admin/top15/prices', '/admin/prices'], requireAdmin, (req, res)
 apiRouter.get('/admin/top15/members', requireAdmin, async (req: AuthRequest, res) => {
   try{
   const isSuperAdmin = req.user!.roles.includes('SUPER_ADMIN');
-  if (isSuperAdmin) res.set('Cache-Control', 'no-store');
+  res.set('Cache-Control','no-store');
   const inviters=isSuperAdmin?await storage.readTop15OfferData(simpleReferralInviters,[]):[];
   const invitationMemberships=new Set(inviters.map(v=>v.membershipId));
   const members = db.getActiveTop15Memberships()
@@ -3638,6 +3649,7 @@ apiRouter.get('/admin/top15/members', requireAdmin, async (req: AuthRequest, res
       }];
     })
     .sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt));
+  await craftColorDecorate(members,m=>m.craftsmanId);
   res.json(members);
   }catch{return res.status(503).json({code:'TOP15_MEMBERS_UNAVAILABLE'});}
 });
