@@ -1,3 +1,4 @@
+import {measure} from '../growthAnalytics.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
 import {api} from '../api.js';
 import {usePageRefresh} from '../pageRefresh.js';
@@ -41,6 +42,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
     document.addEventListener('visibilitychange',refresh);
     return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
   },[craftsman.id,craftsman.highlightUntil,refreshVersion]);
+  useEffect(()=>{measure('craft_profile',{city:craftsman.cityId,profession:craftsman.professionId});},[craftsman.id]);
   const colorNow=useCardColorClock([{highlightUntil:colorUntil}]);
 
   const photos = craftsman.photos && craftsman.photos.length > 0
@@ -284,7 +286,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
             </span>
             <div className="grid grid-cols-3 gap-2">
               <a
-                href={`https://wa.me/${cleanPhone}`}
+                onClick={()=>measure('craft_message',{city:craftsman.cityId,profession:craftsman.professionId})} href={`https://wa.me/${cleanPhone}`}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-center gap-1.5 py-2 px-2 bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-700/50 rounded-xl text-emerald-400 text-xs font-bold transition-all active:scale-95"
@@ -294,7 +296,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
               </a>
 
               <a
-                href={`viber://chat?number=${cleanPhone}`}
+                onClick={()=>measure('craft_message',{city:craftsman.cityId,profession:craftsman.professionId})} href={`viber://chat?number=${cleanPhone}`}
                 className="flex items-center justify-center gap-1.5 py-2 px-2 bg-purple-950/60 hover:bg-purple-900/60 border border-purple-700/50 rounded-xl text-purple-400 text-xs font-bold transition-all active:scale-95"
               >
                 <MessageCircle className="w-3.5 h-3.5" />

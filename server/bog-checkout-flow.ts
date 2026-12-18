@@ -116,7 +116,7 @@ export async function openBogCheckout(input: {
   kind: BogCheckout['kind']; amountMinor: number; currency: string;
   craftsman?: Craftsman; reservation?: Top15Reservation;
   registration?: BogCheckout['registration']; proofHash?: string; requestKey?: string;
-  professionId?: string;
+  professionId?: string; guidedRegistrationId?: string;
 }) {
   if(input.kind==='REGISTRATION'&&!/^GE\d{2}[A-Z0-9]{18}$/.test((input.registration?.craftsman.bankAccount||'').toUpperCase().replace(/\s/g,'')))throw new BogCheckoutError(422,'BANK_ACCOUNT_REQUIRED');
   const phone = input.registration?.user.phone;
@@ -135,7 +135,7 @@ export async function openBogCheckout(input: {
     let existing = input.kind === 'REGISTRATION'
       ? [...db.paymentIntents.values()].find(intent => intent.status === 'PENDING' && intent.providerCheckout?.kind === 'REGISTRATION' && intent.providerCheckout.phone === phone)
       : findPendingBogOrder(owner, input.kind);
-    if (existing && (input.kind === 'REGISTRATION' && existing.providerCheckout?.proofHash !== input.proofHash ||
+    if (existing && (input.kind === 'REGISTRATION' && (existing.providerCheckout?.proofHash !== input.proofHash || (input.guidedRegistrationId && (existing.providerCheckout?.guidedRegistrationId !== input.guidedRegistrationId || existing.amountMinor !== input.amountMinor))) ||
         input.kind === 'ADDITIONAL_PROFESSION' && existing.providerCheckout?.professionId !== input.professionId ||
         input.kind === 'TOP15' && existing.reservationId !== input.reservation?.id)) {
       throw new BogCheckoutError(409, 'BOG_CHECKOUT_PENDING');
@@ -150,7 +150,7 @@ export async function openBogCheckout(input: {
         providerId: 'prov-bog', amountMinor: input.amountMinor, currency: input.currency, idempotencyKey: scopedKey || `bog:${id}`,
         status: 'PENDING', createdAt: now, financialTermsVersion: FINANCIAL_TERMS_VERSION,
         financialTermsAcceptedAt: now, productType: input.kind === 'TOP15' ? 'TOP15' : 'LISTING',
-        providerCheckout: { kind: input.kind, environment: connection.environment, phone, proofHash: input.proofHash, registration: input.registration, specialOffer: input.reservation?.specialOffer, referralDiscount:input.reservation?.referralDiscount, professionId: input.professionId },
+        providerCheckout: { kind: input.kind, environment: connection.environment, phone, proofHash: input.proofHash, guidedRegistrationId: input.guidedRegistrationId, registration: input.registration, specialOffer: input.reservation?.specialOffer, referralDiscount:input.reservation?.referralDiscount, professionId: input.professionId },
       };
       const reservation = input.reservation ? { ...input.reservation, expiresAt: Date.now() + CHECKOUT_HOLD_MS } : undefined;
       await persist(existing, { reservation });

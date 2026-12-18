@@ -1,3 +1,4 @@
+import {GrowthAnalyticsPanel,growthTitle} from '../components/GrowthAnalyticsPanel.js';
 import {CardColorPrice} from '../components/CardColor.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
 import {RegistrationSmsAdmin} from '../components/RegistrationSms.js';
@@ -884,6 +885,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       <div hidden={administratorsExpanded || adviserExpanded} style={{display:administratorsExpanded || adviserExpanded ? 'none' : 'contents'}}>
         <SuperAdminLiveSessions lang={lang} />
       </div>
+      {!administratorsExpanded&&!adviserExpanded&&<CabinetPanel lang={lang} id="growth-analytics" title={growthTitle[lang]} icon={<CheckCircle className="h-5 w-5"/>} open={openPanel==='growth-analytics'} onToggle={()=>setOpenPanel(openPanel==='growth-analytics'?null:'growth-analytics')}>{openPanel==='growth-analytics'&&<GrowthAnalyticsPanel lang={lang}/>}</CabinetPanel>}
       <div hidden={adviserExpanded} style={{display:adviserExpanded ? 'none' : 'contents'}}>
       <CabinetPanel lang={lang} id="administrators" title={adminCopy.admins} icon={<ShieldAlert className="h-5 w-5" />} open={administratorsExpanded} onToggle={()=>setOpenPanel(administratorsExpanded ? null : 'administrators')}>
         <div className="min-w-0 space-y-3">

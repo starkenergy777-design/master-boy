@@ -24,6 +24,11 @@ export function durableApiResponses(lifecycle: PersistenceLifecycle): RequestHan
     if (req.method === 'POST' && /^\/api\/v1\/public\/site-presence\/?$/i.test(requestPath)) {
       return lifecycle.isDraining() ? res.sendStatus(503) : next();
     }
+    // Optional analytics uses its own deployment-fenced SQL write, never a full snapshot.
+    // Reject draining instances without taking the runtime mutation lock.
+    if (req.method==='POST' && /^\/api\/v1\/public\/growth-event\/?$/i.test(requestPath)) {
+      return lifecycle.isDraining() ? res.sendStatus(503) : next();
+    }
     const end = res.end;
     const unavailable = (error?: unknown) => {
       if (res.headersSent || res.destroyed) return;

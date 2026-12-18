@@ -1,10 +1,12 @@
+import {growthForStaff,growthAnalyticsIntent,growthAgentGuidance} from './growth-jarvis.js';
+import {parseGrowthEvent,writeGrowthEvent,readGrowthSnapshot,allowGrowthEvent} from './growth-analytics.js';
 import {nicknameTaken,NicknameTaken} from './craftsman-nicknames.js';
 import {hourlySix} from './home-top15.js';
 import {mountReferralRoutes} from './referral-routes.js';
 import {bindRegistrationReferral,referralCode,ReferralError} from './referrals.js';
 import type {ReferralRegistration} from './referral-types.js';
 import {createRegistrationSms,georgianSmsPhone,registrationSmsRouter,RegistrationSmsError} from './registration-sms.js';
-import {createGuidedTickets,finishGuidedRegistration,readGuidedOutcome,validGuidedToken,GuidedRegistrationError,type GuidedTicket} from './guided-registration.js';
+import {createGuidedTickets,finishGuidedRegistration,readGuidedOutcome,validGuidedToken,guidedReceiptId,GuidedRegistrationError,type GuidedTicket} from './guided-registration.js';
 import {mountColorRoutes} from './card-color-routes.js';
 import {colorCallback} from './card-color.js';
 import {highlightedIds} from './card-color-public.js';
@@ -1442,7 +1444,8 @@ apiRouter.post('/auth/craftsman/guided/prepare',async(req,res)=>{
       return {amountMinor:Number(row.rows[0].standard_listing_price_minor),currency:'GEL'};
     },null);
     if(!price)return res.status(503).json({code:'GUIDED_UNAVAILABLE'});
-    if(price.amountMinor!==0)return res.json({price,token:null,offer:null,termsVersion:FINANCIAL_TERMS_VERSION});
+    if(!Number.isSafeInteger(price.amountMinor)||price.amountMinor<0)return res.status(503).json({code:'GUIDED_UNAVAILABLE'});
+    if(price.amountMinor>0)return res.json({price,token:guidedTickets.issue(cityId,professionId,null,price.amountMinor),offer:null,termsVersion:FINANCIAL_TERMS_VERSION,disclosureConfigured:hasMerchantDisclosure(),paymentAvailable:isBogCheckoutAvailable()});
     const active=await storage.readTop15OfferData(sql=>activeTop15Offer(sql),null);
     const offer=active&&active.amountMinor===0&&(!active.cityId||active.cityId===cityId)&&(!active.professionId||active.professionId===professionId)?offerSnapshot(active):null;
     return res.json({price,offer,token:guidedTickets.issue(cityId,professionId,offer),termsVersion:FINANCIAL_TERMS_VERSION,disclosureConfigured:hasMerchantDisclosure()});
@@ -1453,7 +1456,13 @@ apiRouter.post('/auth/craftsman/guided/result',async(req,res)=>{
   res.locals.runtimeSnapshotHandled=true;res.set('Cache-Control','no-store');
   if(!validGuidedToken(req.body?.token))return res.status(400).json({code:'GUIDED_EXPIRED'});
   if(!rateLimit(`guided-result:${getClientIp(req)}`,60,15*60*1000))return res.status(429).json({code:'GUIDED_RATE_LIMIT'});
-  try {const outcome=await storage.readTop15OfferData(sql=>readGuidedOutcome(sql,req.body.token),null);return res.json({registered:!!outcome,outcome});}
+  try {
+    const outcome=await storage.readTop15OfferData(sql=>readGuidedOutcome(sql,req.body.token),null);
+    const hash=registrationProofHash(req.body.checkoutProof);
+    // Recover a paid checkout after a lost response, only with both opaque capabilities.
+    const paidOrder=hash?[...db.paymentIntents.values()].find(intent=>intent.providerCheckout?.guidedRegistrationId===guidedReceiptId(req.body.token)&&intent.providerCheckout?.proofHash===hash):undefined;
+    return res.json({registered:!!outcome||!!(paidOrder?.status==='SUCCEEDED'&&!paidOrder.providerCheckout?.needsReview),outcome,...(paidOrder?{payment:checkoutResponse(paidOrder)}:{})});
+  }
   catch{return res.status(503).json({code:'GUIDED_UNAVAILABLE'});}
 });
 apiRouter.get('/craftsmen/me/guided-result',requireCraftsman,async(req:AuthRequest,res)=>{
@@ -1474,7 +1483,8 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
     // Keep the lock until this request settles, even if the client disconnects.
     res.once('finish',()=>{guided!.busy=false;});
     if(body.cityId!==guided.cityId||body.professionId!==guided.professionId||body.registrationTermsAccepted!==true||body.financialTermsVersion!==FINANCIAL_TERMS_VERSION||typeof body.name!=='string'||!body.name.trim())return res.status(422).json({code:'GUIDED_CONFIRMATION_REQUIRED'});
-    if(db.listingPrice.amountMinor!==0)return res.status(409).json({code:'GUIDED_REGISTRATION_PRICE_CHANGED'});
+    if(db.listingPrice.amountMinor!==guided.amountMinor)return res.status(409).json({code:'GUIDED_REGISTRATION_PRICE_CHANGED'});
+    if(guided.amountMinor>0&&(!isBogCheckoutAvailable()||body.providerId!=='prov-bog'))return res.status(503).json({code:'PAYMENT_PROVIDER_NOT_READY'});
     if(!storage.getStatus().databaseConfigured)return res.status(503).json({code:'GUIDED_UNAVAILABLE'});
   }
   const {
@@ -1558,8 +1568,9 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
 
   const isFree = db.listingPrice.amountMinor === 0;
   if(!isFree&&!/^GE\d{2}[A-Z0-9]{18}$/.test(normalizedBankAccount.toUpperCase().replace(/\s/g,'')))return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED',message:'ფასიან რეგისტრაციამდე მიუთითეთ საქართველოში არსებული ნებისმიერი ბანკის ანგარიშის ნომერი (IBAN).'});
-  // A guided ticket must never reach a bank or a paid-registration branch.
-  if(guided&&!isFree)return res.status(409).json({code:'GUIDED_REGISTRATION_PRICE_CHANGED'});
+  // The quote binds the user's reviewed price; paid guided registration can only use real BOG.
+  if(guided&&db.listingPrice.amountMinor!==guided.amountMinor)return res.status(409).json({code:'GUIDED_REGISTRATION_PRICE_CHANGED'});
+  if(guided&&!isFree&&(!isBogCheckoutAvailable()||providerId!=='prov-bog'))return res.status(503).json({code:'PAYMENT_PROVIDER_NOT_READY'});
   const isPaid = isFree || paid === true;
   const bogRegistration = !isFree && providerId === 'prov-bog' && isBogCheckoutAvailable();
   const proofHash = bogRegistration ? registrationProofHash(body.checkoutProof) : undefined;
@@ -1669,9 +1680,16 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
   if (bogRegistration) {
     try {
       res.locals.runtimeSnapshotHandled = true;
-      return res.status(202).json(await openBogCheckout({ kind: 'REGISTRATION', registration: { user, craftsman: newCraftsman,referral },
-        proofHash, amountMinor: db.listingPrice.amountMinor, currency: db.listingPrice.currency }));
-    } catch (error) { return sendBogResult(res, error); }
+      if(guided){
+        const binding=crypto.createHash('sha256').update(normalizedPhone+'\0'+proofHash).digest('hex');
+        if(guided.checkoutBinding&&guided.checkoutBinding!==binding)return res.status(409).json({code:'GUIDED_COMPLETED'});
+        guided.checkoutBinding=binding;
+      }
+      const checkout=await openBogCheckout({ kind: 'REGISTRATION', registration: { user, craftsman: newCraftsman,referral },
+        proofHash, guidedRegistrationId:guided?.id, amountMinor: guided?.amountMinor??db.listingPrice.amountMinor, currency: db.listingPrice.currency });
+      if(guided)guided.finished=true;
+      return res.status(202).json(checkout);
+    } catch (error) { if(error instanceof GuidedRegistrationError)return res.status(error.status).json({code:error.code});return sendBogResult(res, error); }
   }
   if (!isFree) db.craftsmen.set(craftsmanId, newCraftsman);
 
@@ -3723,6 +3741,32 @@ apiRouter.get('/admin/analytics', requireAdmin, (req, res) => {
   });
 });
 
+// Growth measurements never mutate account state or cause a runtime snapshot.
+apiRouter.post('/public/growth-event',async(req,res)=>{
+  res.locals.runtimeSnapshotHandled=true;
+  res.set('Cache-Control','no-store');
+  if(!req.is('application/json')||req.get('Sec-Fetch-Site')!=='same-origin'||
+    req.get('X-Master-Boy-Browser')!=='session-v1')return res.sendStatus(403);
+  if(req.get('DNT')==='1'||req.get('Sec-GPC')==='1'||/bot|crawler|spider|headless|preview/i.test(req.get('User-Agent')||''))return res.sendStatus(204);
+  const userId=optionalTop15User(req),user=userId?db.users.get(userId):undefined;
+  if(user?.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN'))return res.sendStatus(204);
+  const row=parseGrowthEvent(req.body,id=>db.cities.some(c=>c.id===id&&c.isActive),id=>db.professions.some(p=>p.id===id));
+  if(!row)return res.sendStatus(400);
+  if(!allowGrowthEvent(getClientIp(req)))return res.sendStatus(429);
+  try{await writeGrowthEvent(storage.extensionDatabase(),row);return res.sendStatus(204);}
+  catch{return res.sendStatus(503);}
+});
+apiRouter.get('/admin/growth-analytics',requireAdmin,async(req:AuthRequest,res)=>{
+  res.set('Cache-Control','no-store');
+  const days=Number(req.query.days);
+  if(![1,7,30].includes(days))return res.sendStatus(400);
+  if(!rateLimit('growth:read:'+req.user!.id,20,60000))return res.sendStatus(429);
+  try{
+    const pool=storage.extensionDatabase();
+    return res.json(await readGrowthSnapshot(pool,db,days,getLang(req),process.env.RESTAURANTS_ENABLED==='true'));
+  }catch{return res.status(503).json({code:'GROWTH_ANALYTICS_UNAVAILABLE'});}
+});
+
 const sitePresence = new SitePresence();
 apiRouter.post('/public/site-presence', (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -3936,12 +3980,13 @@ apiRouter.post('/admin/assistant/chat', requireStaffAdmin, async (req:AuthReques
     if(!settings.enabled)return res.status(409).json({code:'AGENT_DISABLED'});
     const rules=await storage.loadAgentRoleRules();
     const secrets=agentSecrets();
-    const referralReply=await consultReferralAgent(user.id,message,getLang(req),false,req.body?.history);
+    const referralReply=growthAnalyticsIntent(message)?null:await consultReferralAgent(user.id,message,getLang(req),false,req.body?.history);
     if(referralReply!==null)return res.json({message:referralReply,role:'ADMIN'});
     const aliases=(await storage.agentAdministratorAliases()).filter(x=>x.userId===user.id);
     const snapshot=buildAgentContext(user,message,aliases);
-    const raw=await generateAIText(JSON.stringify({message:redactAgentText(message,secrets),snapshot,registrationGuidance:await registrationGuidance(getLang(req),user,message)}),
-      agentInstructions('ADMIN',getLang(req),filterAgentReply(rules.ADMIN,user)),true,{reliableChat:true});
+    const growthAnalytics=await growthForStaff('ADMIN',message,getLang(req));
+    const raw=await generateAIText(JSON.stringify({message:redactAgentText(message,secrets),snapshot,growthAnalytics,registrationGuidance:await registrationGuidance(getLang(req),user,message)}),
+      agentInstructions('ADMIN',getLang(req),filterAgentReply(rules.ADMIN,user))+'\n'+growthAgentGuidance,true,{reliableChat:true});
     res.json({message:(publicCraftsmanSearchReply(raw,getLang(req))??filterAgentReply(getPlainAgentReply(raw,parseAgentPlan(raw),getLang(req)),user)).slice(0,4000),role:'ADMIN'});
   }catch(error){
     const failure=error instanceof AIProviderError?error.failure:null;
@@ -4033,7 +4078,7 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     const userMessage = {role:'user' as const,content:redactAgentText(message,secrets),createdAt:new Date().toISOString()};
     const conversation = [...settings.messages.slice(-10).map(item=>({...item,content:redactAgentText(item.content,secrets)})),userMessage];
     failedTranscript = conversation;
-    const referralReply=directReply===null?await consultReferralAgent(userId,message,responseLanguage,false,conversation):null;
+    const referralReply=directReply===null&&!growthAnalyticsIntent(message)?await consultReferralAgent(userId,message,responseLanguage,false,conversation):null;
     if (directReply !== null || referralReply !== null) {
       const updated = await storage.patchSuperAdminAgentSettings({
         messages: [...conversation, {role:'assistant' as const,content:directReply??referralReply!,createdAt:new Date().toISOString()}].slice(-50),
@@ -4045,8 +4090,9 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     const aliases = await storage.agentAdministratorAliases();
     const records = buildAgentContext(req.user!,message,aliases,staffCabinetPresence.onlineUsers(db.sessions,SESSION_TTL_MS));
     const instructions = agentInstructions('SUPER_ADMIN',isReportRequest?'ka':responseLanguage,redactAgentText(roleRules.SUPER_ADMIN,secrets));
-    const input = JSON.stringify({recentConversation:conversation,currentAdminSnapshot: snapshot,records,registrationGuidance:await registrationGuidance(responseLanguage,req.user!,message)});
-    const raw = await generateAIText(input,instructions,true,{reliableChat:true});
+    const growthAnalytics=await growthForStaff('SUPER_ADMIN',message,responseLanguage);
+    const input = JSON.stringify({recentConversation:conversation,currentAdminSnapshot: snapshot,records,growthAnalytics,registrationGuidance:await registrationGuidance(responseLanguage,req.user!,message)});
+    const raw = await generateAIText(input,instructions+'\n'+growthAgentGuidance,true,{reliableChat:true});
     const directoryReply = publicCraftsmanSearchReply(raw,responseLanguage);
     const safeFinalMessage = (directoryReply??providerText(getPlainAgentReply(raw,parseAgentPlan(raw),responseLanguage,isReportRequest),secrets)).slice(0,4000);
     const assistantMessage = { role: 'assistant' as const, content: safeFinalMessage, createdAt: new Date().toISOString() };

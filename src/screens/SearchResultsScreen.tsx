@@ -1,3 +1,4 @@
+import {measure} from '../growthAnalytics.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneView } from '../mobileBack.js';
@@ -67,8 +68,11 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
       if (requestId !== searchRequestId.current) return;
       setTop15(firstPage.top15 || []);
       setAllCraftsmen(craftsmen);
+      measure('craft_search',{city:cId,profession:pId});
+      if(!(firstPage.top15||[]).length&&!craftsmen.length)measure('craft_empty',{city:cId,profession:pId});
     } catch (err) {
       if (requestId !== searchRequestId.current) return;
+      measure('craft_search_error',{city:cId,profession:pId});
       console.error('Failed to load search results:', err);
       setTop15([]);
       setAllCraftsmen([]);

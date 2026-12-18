@@ -1,3 +1,4 @@
+import {useGrowthStep} from '../growthAnalytics.js';
 import {CraftsmanNameChoices,nameChoiceCopy} from '../components/CraftsmanNameChoices.js';
 import {initialReferralCode,ReferralRegistrationField} from '../components/ReferralPanel.js';
 import {referralError} from '../components/referralCopy.js';
@@ -40,6 +41,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
   const t = translations[lang] || translations.ka;
   const [internalStep, setInternalStep] = useState(1);
   const step = controlledStep !== undefined ? controlledStep : internalStep;
+  useGrowthStep('craft_standard_step',step,!api.getToken());
   const setStep = (next: number | ((s: number) => number)) => {
     const nextVal = typeof next === 'function' ? next(step) : next;
     if (onStepChange) {
@@ -617,6 +619,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
 export const RegistrationWizard:React.FC<RegistrationWizardProps>=(props)=>{
   const [guidedStep,setGuidedStep]=usePhoneView('guided-registration-step',window.history.state?.mbGuidedRegistration===true?0:-1);
   const [initialData,setInitialData]=useState<Record<string,unknown>>({});
+  useGrowthStep('craft_guided_step',guidedStep+1,guidedStep>=0&&!api.getToken());
   const c=guidedCopy[props.lang];
   useEffect(()=>{window.history.replaceState({...window.history.state,mbGuidedRegistration:guidedStep>=0},'');},[guidedStep]);
   return guidedStep>=0?<GuidedRegistration lang={props.lang} step={guidedStep} onStep={setGuidedStep}

@@ -1,3 +1,4 @@
+import {measure} from '../growthAnalytics.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
 import {acceptPublicJarvisQuota,publicJarvisReplyDeadline,PUBLIC_JARVIS_MESSAGE_TTL_MS,type PublicJarvisQuota,type PublicJarvisQuotaWindow} from '../publicJarvisRetention.js';
 import React,{useCallback,useEffect,useId,useRef,useState} from 'react';
@@ -19,6 +20,7 @@ export function JarvisChatLauncher({lang,onOpen,className=''}:{lang:Language;onO
 }
 type Turn={id:number;role:'user'|'assistant';content:string;expiresAt:number};
 export function PublicJarvisChat({lang,open,onClose}:{lang:Language;open:boolean;onClose:()=>void}){
+  useEffect(()=>{if(open)measure('jarvis_open');},[open]);
   const titleId=useId();
   const t=copy[lang],dialog=useRef<HTMLDialogElement>(null),end=useRef<HTMLDivElement>(null),request=useRef<AbortController|null>(null),sequence=useRef(0);
   const conversationId=useRef<string|null>(null),channel=useRef<BroadcastChannel|null>(null),pendingDeadline=useRef(0),draftExpiry=useRef<{text:string;deadline:number}|null>(null);

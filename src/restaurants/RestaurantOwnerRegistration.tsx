@@ -1,3 +1,4 @@
+import {useGrowthStep} from '../growthAnalytics.js';
 import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from '../components/RegistrationSms.js';
 import {usePhoneView} from '../mobileBack.js';
 import React, {useRef, useState} from 'react';
@@ -86,6 +87,7 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
 }){
   const t=portalCopy[lang];
   const [step,setStep,phoneBack]=usePhoneView<number>('restaurant-registration-step',0,{closeAtInitial:true});
+  useGrowthStep('restaurant_registration_step',step+1,!api.getToken());
   const [pending,setPending]=useState(false),[error,setError]=useState(''),[show,setShow]=useState(false);
   const busy=useRef(false),formRef=useRef<HTMLFormElement>(null),accountPhoneRef=useRef<HTMLInputElement>(null);
   const [accountPhone,setAccountPhone]=useState('');

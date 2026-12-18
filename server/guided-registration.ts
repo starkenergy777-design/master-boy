@@ -9,18 +9,18 @@ import {FINANCIAL_TERMS_VERSION} from './financial.js';
 export class GuidedRegistrationError extends Error {
   constructor(public code:string, public status=409) { super(code); }
 }
-export type GuidedTicket = {id:string; cityId:string; professionId:string; offer:Top15OfferSnapshot|null; expires:number; busy:boolean; finished:boolean};
+export type GuidedTicket = {id:string; cityId:string; professionId:string; offer:Top15OfferSnapshot|null; amountMinor:number; checkoutBinding?:string; expires:number; busy:boolean; finished:boolean};
 export type GuidedOutcome = {status:'ACTIVATED'|'NOT_ACTIVATED'; reason?:string; membershipId?:string; expiresAt?:string};
 export const guidedReceiptId = (value:string) => createHash('sha256').update('jarvis-registration\0'+value).digest('hex');
 export const validGuidedToken = (value:unknown):value is string => typeof value==='string' && /^[a-f0-9]{64}$/.test(value);
 export function createGuidedTickets(now=Date.now) {
   const tickets=new Map<string,GuidedTicket>();
   return {
-    issue(cityId:string,professionId:string,offer:Top15OfferSnapshot|null) {
+    issue(cityId:string,professionId:string,offer:Top15OfferSnapshot|null,amountMinor=0) {
       for(const [key,ticket] of tickets) if(ticket.expires<=now()) tickets.delete(key);
       if(tickets.size>=2000) throw new GuidedRegistrationError('GUIDED_UNAVAILABLE',503);
       const token=randomBytes(32).toString('hex');
-      tickets.set(token,{id:guidedReceiptId(token),cityId,professionId,offer,expires:now()+30*60*1000,busy:false,finished:false});
+      tickets.set(token,{id:guidedReceiptId(token),cityId,professionId,offer,amountMinor,expires:now()+30*60*1000,busy:false,finished:false});
       return token;
     },
     acquire(value:unknown) {

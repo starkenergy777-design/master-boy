@@ -1,3 +1,4 @@
+import {measure} from './growthAnalytics.js';
 import type {PublicJarvisQuota} from './publicJarvisRetention.js';
 import { Language, User, Advertisement, AdvertisementPublic, AdminTop15Member } from './types.js';
 import { localizeApiError } from './i18n.js';
@@ -82,6 +83,16 @@ class ApiClient {
     }
 
     const isGet = !options.method || options.method.toUpperCase() === 'GET';
+    const post=options.method?.toUpperCase()==='POST';
+    const craftRegistration=post&&['/auth/craftsman/register','/craftsmen/register','/auth/register'].includes(path);
+    const restaurantRegistration=post&&path==='/auth/restaurant/register';
+    if(craftRegistration){
+      measure('craft_registration_submit');
+      measure(headers['X-Master-Boy-Registration']?'craft_guided_submit':'craft_standard_submit');
+    }
+    if(restaurantRegistration)measure('restaurant_registration_submit');
+    if(post&&path==='/top15/pay')measure('craft_top15_submit');
+    if(post&&path==='/restaurants/me/top15')measure('restaurant_top15_submit');
     const maxRetries = isGet ? 2 : 0;
     let lastError: any = null;
 
@@ -113,8 +124,17 @@ class ApiClient {
           throw error;
         }
 
-        return await response.json();
+        const result=await response.json();
+        if(craftRegistration){
+          if(result.redirectUrl)measure('craft_registration_checkout');
+          else if(result.sessionEstablished===true||result.craftsman?.id)measure('craft_registration_success');
+        }
+        if(restaurantRegistration&&result.sessionEstablished===true)measure('restaurant_registration_success');
+        if(post&&/^\/payments\/bog\/[a-f0-9-]{36}\/status$/i.test(path)&&result.kind==='REGISTRATION'&&result.status==='SUCCEEDED')measure('craft_registration_success');
+        return result;
       } catch (err: any) {
+        if(craftRegistration)measure('craft_registration_error');
+        if(restaurantRegistration)measure('restaurant_registration_error');
         lastError = err;
         // Network error during cold start -> retry if GET
         if (attempt < maxRetries && (!err.status || err.status >= 500)) {

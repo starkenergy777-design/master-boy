@@ -15,7 +15,7 @@ db.listingPrice={...db.listingPrice,amountMinor:0,currency:'GEL'};
 try{
   let data=await guidance.registrationGuidance('ka');
   assert.equal(data.registration.smsVerification,'DISABLED');assert.equal(data.registration.guidedSteps.length,9);
-  assert.match(data.registration.steps[0],/Craftsman registration/);assert.match(data.registration.guidedEligibility,/zero-price/);
+  assert.match(data.registration.steps[0],/Craftsman registration/);assert.match(data.registration.guidedEligibility,/zero-price and paid registration tariffs/);assert.match(data.registration.guidedEligibility,/No account|no account/);
   assert.equal(data.additionalProfessions.amountMinor,1000);assert.equal(data.additionalProfessions.durationDays,180);
   assert.match(data.additionalProfessions.activation,/no promotions/);assert.match(data.banking.purpose,/any Georgian bank/);
   storage.loadRegistrationSmsSettings=async()=>({enabled:true,ciphertext:'PRIVATE_SMS_CANARY'});
@@ -39,7 +39,7 @@ try{
   storage.readTop15OfferData=async()=>{throw Error('fixture storage failure');};data=await guidance.registrationGuidance('en');assert.equal(data.promotionState,'UNKNOWN');assert.equal(data.top15Promotion,null);assert.equal(data.registration.amountMinor,1000);
   assert.equal(data.registration.passwordMinimumCharacters,12);
   for(const [message,lang] of [['როგორ დავრეგისტრირდე ხელოსნად?','ka'],['Как зарегистрироваться мастеру?','ru'],['How do I register as a craftsman?','en']]){
-    const answer=guidance.publicRegistrationAnswer(message,lang,data);assert.ok(answer.includes('12'));assert.ok(answer.includes('180'));assert.ok(answer.includes('10.00'));assert.ok(!answer.includes('10-12'));assert.ok(answer.length<4000);
+    const answer=guidance.publicRegistrationAnswer(message,lang,data);assert.ok(answer.includes('12'));assert.ok(answer.includes('180'));assert.ok(answer.includes('10.00'));assert.ok(!answer.includes('10-12'));assert.ok(answer.length<4000);assert.match(answer,/IBAN/);assert.ok(!/for current free registration|მიმდინარე უფასო რეგისტრაციისთვის|для текущей бесплатной регистрации/.test(answer));
   }
   data={...data,registration:{...data.registration,amountMinor:0},promotionState:'CONFIRMED',top15Promotion:{status:'ACTIVE',cityId:null,professionId:null,amountMinor:0,currency:'GEL',durationMonths:2,activationBudgetAvailable:3}};
   const exact=guidance.publicRegistrationAnswer('როგორ დავრეგისტრირდე და რა აქციაა?','ka',data);assert.match(exact,/2 კალენდარული თვე/);assert.ok(!exact.includes('60 დღე'));assert.match(exact,/0 ლარი/);

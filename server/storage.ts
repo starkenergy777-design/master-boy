@@ -1,4 +1,5 @@
 import {assertNicknameAvailable,isCraftsmanNickname} from './craftsman-nicknames.js';
+import {GuidedRegistrationError} from './guided-registration.js';
 import {bindRegistrationReferral} from './referrals.js';
 import {reserveSmsBudget,type SmsSpend} from './sms-budget.js';
 import { additionalProfessionListing, hasAdditionalProfessionTable, ADDITIONAL_PROFESSION_PRICE_MINOR } from './additional-professions.js';
@@ -1067,6 +1068,10 @@ export class StorageService {
         if (previous.rows[0] && (previous.rows[0].status !== 'PENDING' ||
             (previous.rows[0].provider_transaction_id && previous.rows[0].provider_transaction_id !== intent.bankPaymentId))) {
           throw new Error('Bank order was already finalized or does not match.');
+        }
+        if (!previous.rows.length && intent.providerCheckout?.kind === 'REGISTRATION' && intent.providerCheckout.guidedRegistrationId) {
+          const current = await client.query("SELECT standard_listing_price_minor FROM public.system_config WHERE id='global_config' FOR SHARE");
+          if (!current.rows.length || Number(current.rows[0].standard_listing_price_minor) !== intent.amountMinor) throw new GuidedRegistrationError('GUIDED_REGISTRATION_PRICE_CHANGED');
         }
         const registration = changes.registration;
         const pendingRegistration=intent.providerCheckout?.registration;

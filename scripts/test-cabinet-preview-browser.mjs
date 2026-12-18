@@ -113,6 +113,8 @@ try{
        assert.ok(geometry.visible,'The entire preview frame must fit above navigation: '+JSON.stringify(geometry));
      }
      if(choice==='admin'){
+       await wait('document.querySelector("[data-growth-analytics]") && document.querySelector("[data-growth-analytics] details")',context);
+       assert.equal(await evaluate('document.querySelector("[data-growth-analytics]").scrollWidth<=document.querySelector("[data-growth-analytics]").clientWidth+1',context),true);
        await click('.admin-console-tabs > button:nth-child(2)',context);
        await wait('document.querySelector(".admin-console-row")',context);
        await assertVisible('.admin-console-row button:last-of-type',context);
@@ -164,6 +166,14 @@ try{
    await cdp('Page.navigate',{url:origin+'/__cabinet-preview?real=1&role='+role+'&lang=en'});
    const root={SUPER_ADMIN:'.superadmin-dashboard',ADMIN:'.admin-console',CRAFTSMAN:'.craftsman-dashboard',RESTAURANT_OWNER:'#restaurant-owner-heading'}[role];
    await wait('document.querySelector('+JSON.stringify(root)+')');
+   if(role==='SUPER_ADMIN'||role==='ADMIN'){
+     if(role==='SUPER_ADMIN')await click('#superadmin-growth-analytics-toggle');
+     await wait('document.querySelector("[data-growth-analytics] details")');
+     await click('[data-growth-analytics] button:first-of-type');
+     await wait('document.querySelector("[data-growth-analytics] button:first-of-type").getAttribute("aria-pressed")==="true" && document.querySelector("[data-growth-analytics] details")');
+     assert.equal(await evaluate('document.querySelector("[data-growth-analytics]").scrollWidth<=document.querySelector("[data-growth-analytics]").clientWidth+1'),true);
+     if(role==='SUPER_ADMIN')await click('#superadmin-growth-analytics-toggle');
+   }
    if(role==='RESTAURANT_OWNER'){
      await wait('document.querySelector("input[name=latitude]")');
      await assertVisible('input[name=latitude]');await assertVisible('input[name=longitude]');

@@ -23,8 +23,8 @@ if(p==='/craftsmen/registration-price')return reply({amountMinor:window.__paid?3
 if(p==='/auth/registration-sms')return reply({enabled:window.__sms});
 if(p==='/auth/registration-sms/send')return reply({challengeId:'fixture-challenge'});
 if(p==='/auth/registration-sms/verify')return reply({proof:'fixture-proof'});
-if(p==='/auth/craftsman/guided/prepare')return reply({price:{amountMinor:window.__paid?3000:0,currency:'GEL'},token:window.__paid?null:'a'.repeat(64),offer:{amountMinor:0},termsVersion:'2026-11-23-unipay-v2',disclosureConfigured:true});
-if(p==='/auth/craftsman/register'){window.__registered=true;if(window.__fail)return Promise.reject(TypeError('Synthetic lost response'));return reply({sessionEstablished:true});}
+if(p==='/auth/craftsman/guided/prepare')return reply({price:{amountMinor:window.__paid?3000:0,currency:'GEL'},token:'a'.repeat(64),offer:window.__paid?null:{amountMinor:0},paymentAvailable:window.__paid,termsVersion:'2026-11-23-unipay-v2',disclosureConfigured:true});
+if(p==='/auth/craftsman/register'){if(window.__paid)return reply({id:'11111111-1111-4111-8111-111111111111',status:'PENDING'});window.__registered=true;if(window.__fail)return Promise.reject(TypeError('Synthetic lost response'));return reply({sessionEstablished:true});}
 if(p==='/auth/craftsman/guided/result')return reply({registered:window.__registered,outcome:{status:'ACTIVATED'}});
 if(p==='/auth/me')return window.__registered?reply(user):Promise.resolve(Response.json({code:'UNAUTHORIZED'},{status:401}));
 if(p==='/craftsmen/me')return reply({registered:window.__registered,craftsman:window.__registered?craft:null,top15FocusRequired:true});
@@ -136,6 +136,34 @@ try{
     assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/public/jarvis/chat').length"),1,'Only the explicitly typed question invokes AI; registration never does');
     assert.equal(await evaluate("JSON.stringify(history.state).includes('Synthetic')"),false);
     console.log('PASS: complete App registration, help/native Back, editing, real Jarvis help with private form isolation, double-click protection and '+(lost?'lost-response recovery':'cabinet entry')+' at '+width+'x'+height+' '+lang);
+  }
+  // Paid guided registration never falls back to the ordinary form or creates an account before bank settlement.
+  for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[1440,900,'en']]){
+    await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});
+    await cdp('Page.navigate',{url:origin+'/__guided-ui?lang='+lang+'&paid=1'});
+    await wait('window.__copy');const c=await evaluate('window.__copy['+JSON.stringify(lang)+']');
+    await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await tapText(c.start);
+    const title=step=>`document.querySelector('.mb-guided-registration header').textContent.includes('· ${step+1} / 9')`;
+    await fill('.mb-guided-registration input','Paid Test Craftsman');await tapText(c.next);await wait(title(1));
+    await fill('.mb-guided-registration input','+995555123123');await tapText(c.next);await wait(title(2));
+    await fill('#guided-password','Synthetic password 123');await fill('#guided-password-confirmation','Synthetic password 123');
+    await tapText(c.next);await wait(title(3));await tap('.mb-guided-registration [aria-pressed]');await tapText(c.next);await wait(title(4));
+    await tap('.mb-guided-registration [aria-pressed]');await tapText(c.next);await wait(title(5));await tapText(c.skip);await wait(title(6));
+    await tapText(c.next);await wait(title(7));await tapText(c.next);await wait(title(8));
+    await wait("document.querySelector('#guided-bank-account')");
+    assert.equal(await evaluate("document.querySelector('.mb-guided-registration').innerText.includes('30.00 GEL')"),true);
+    const payLabel={ka:'გადახდა და რეგისტრაცია',ru:'Оплатить и зарегистрироваться',en:'Pay and register'}[lang];
+    const payDisabled=()=>evaluate(`[...document.querySelectorAll('.mb-guided-registration button')].find(b=>b.textContent.trim()===${JSON.stringify(payLabel)}).disabled`);
+    assert.equal(await payDisabled(),true);await tap('.mb-guided-registration input[type=checkbox]');assert.equal(await payDisabled(),true);
+    await fill('#guided-bank-account','GE29NB0000000101904917');assert.equal(await payDisabled(),false);
+    assert.equal(await evaluate("document.querySelector('.mb-guided-registration').scrollWidth<=document.querySelector('.mb-guided-registration').clientWidth"),true);
+    await evaluate(`(()=>{const b=[...document.querySelectorAll('.mb-guided-registration button')].find(b=>b.textContent.trim()===${JSON.stringify(payLabel)});b.click();b.click();})()`);
+    await wait("window.__requests.filter(r=>r.p==='/auth/craftsman/register').length===1");await delay(250);
+    const req=await evaluate("window.__requests.find(r=>r.p==='/auth/craftsman/register').body");
+    assert.equal(req.paid,true);assert.equal(req.providerId,'prov-bog');assert.equal(req.bankAccount,'GE29NB0000000101904917');assert.equal(req.financialTermsAccepted,true);assert.ok(req.checkoutProof);
+    assert.equal(await evaluate("window.__registered"),false);assert.equal(await evaluate("!!document.querySelector('.mb-guided-registration')"),true);assert.equal(await evaluate("!!document.querySelector('.craftsman-dashboard')"),false);
+    assert.equal(await evaluate("JSON.stringify(history.state).includes('GE29NB')||JSON.stringify(localStorage).includes('GE29NB')||JSON.stringify(localStorage).includes('Synthetic password')"),false);
+    console.log('PASS: paid guided registration price, required IBAN and consent, one BOG checkout request and no activation before settlement at '+width+'x'+height+' '+lang);
   }
   // Switching to the standard form transfers ordinary fields, never credentials/proofs.
   const c=await evaluate('window.__copy.ka');await cdp('Page.navigate',{url:origin+'/__guided-ui?lang=ka'});await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await tapText(c.start);await fill('.mb-guided-registration input','Transfer Name');await tapText(c.next);await fill('.mb-guided-registration input','+995555123123');await tapText(c.next);await fill('.mb-guided-registration input','Synthetic password 123');await tapText(c.normal);await wait('document.querySelector(".mb-registration")');

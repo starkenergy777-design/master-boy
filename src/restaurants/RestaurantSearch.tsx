@@ -1,3 +1,4 @@
+import {measure} from '../growthAnalytics.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneView } from '../mobileBack.js';
@@ -50,14 +51,14 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
     setState('loading');
     void getRestaurants(city,offset,abort.signal,offset===0?undefined:rankingWindow.current).then(page=>{
       if(abort.signal.aborted)return;
-      if(offset===0)rankingWindow.current=page.rankingWindow;
+      if(offset===0){rankingWindow.current=page.rankingWindow;measure('restaurant_search',{city});if(!page.restaurants.length)measure('restaurant_empty',{city});}
       setRows(previous=>offset===0?page.restaurants:[...previous,...page.restaurants.filter(r=>!previous.some(p=>p.id===r.id))]);
       setMore(page.hasMore);setState('ready');
     }).catch(error=>{
       if(abort.signal.aborted)return;
       if(offset>0&&error?.code==='RESTAURANT_RANKING_WINDOW_CHANGED'){
         rankingWindow.current=undefined;setRows([]);setMore(false);setOffset(0);
-      }else setState('error');
+      }else {setState('error');measure('restaurant_search_error',{city});}
     });
     return ()=>abort.abort();
   },[city,offset,selected,retry,refreshVersion]);
@@ -99,9 +100,9 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
       return <article key={r.id} data-top15-color={r.isTop15&&activeCardColor(r.highlightUntil,colorNow)?'on':undefined} className="space-y-2 rounded-xl border border-slate-700 bg-slate-900 p-4">
         {r.isTop15&&<p className="font-bold text-amber-300">{r.isPaidPlacement?t.paid:t.top}</p>}
         <h2 className="text-xl font-bold">{r.name}</h2><p>{r.address}</p><p>{r.description}</p>
-        {/^(?:\+)?[0-9]{7,15}$/.test(phone)&&<a className="block py-2 underline" href={'tel:'+phone}>{r.phone}</a>}
-        {directions&&<a className="block rounded-lg border border-slate-500 px-4 py-3 text-center" href={directions} target="_blank" rel="noopener noreferrer">{t.directions}</a>}
-        <button type="button" className="w-full rounded-lg bg-emerald-600 px-4 py-3 font-bold text-white" onClick={()=>setSelected(r)}>{t.menu}</button>
+        {/^(?:\+)?[0-9]{7,15}$/.test(phone)&&<a className="block py-2 underline" onClick={()=>measure('restaurant_call',{city:r.cityId})} href={'tel:'+phone}>{r.phone}</a>}
+        {directions&&<a className="block rounded-lg border border-slate-500 px-4 py-3 text-center" onClick={()=>measure('restaurant_directions',{city:r.cityId})} href={directions} target="_blank" rel="noopener noreferrer">{t.directions}</a>}
+        <button type="button" className="w-full rounded-lg bg-emerald-600 px-4 py-3 font-bold text-white" onClick={()=>{measure('restaurant_menu',{city:r.cityId});setSelected(r);}}>{t.menu}</button>
       </article>;
     })}
     {state==='loading'&&<p role="status">{t.loading}</p>}
