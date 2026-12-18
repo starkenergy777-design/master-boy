@@ -71,10 +71,10 @@ try{
   const next={ka:'შემდეგი',ru:'Далее',en:'Next'}[lang];
   await fill({name:'Browser Restaurant',cityId:'city1',phone:'+995555010900',address:'Browser fixture street',description:'Line one\nLine two'});
   await clickText(next);
-  await wait('document.querySelector("[data-restaurant-step=1]").hidden===false');
+  await wait('document.querySelectorAll("[data-restaurant-step]")[1].hidden===false');
   await fill({mapsUrl:'https://www.google.com/maps/@42,41,17z'});
   await clickText(next);
-  await wait('document.querySelector("[data-restaurant-step=2]").hidden===false');
+  await wait('document.querySelectorAll("[data-restaurant-step]")[2].hidden===false');
   assert.equal(await evaluate('document.querySelector("input[name=password]").type'),'password');
   const stageLayout=await evaluate("(()=>{const e=document.querySelector('[data-screen=restaurant-registration]');return {width:e.clientWidth,scrollWidth:e.scrollWidth}})()");
   assert.ok(stageLayout.scrollWidth<=stageLayout.width+1,JSON.stringify(stageLayout));
