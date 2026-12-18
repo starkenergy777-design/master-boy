@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 140" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="crust" x2="0.8" y2="1"><stop stop-color="#f8c46b"/><stop offset="1" stop-color="#bd712f"/></linearGradient>
+    <linearGradient id="dough" x2="0.6" y2="1"><stop stop-color="#fff4d8"/><stop offset="1" stop-color="#c7a778"/></linearGradient>
+    <g id="khinkali" stroke="#9f825e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path fill="url(#dough)" d="M-28 14C-30 2-21-7-6-22L-5-30Q0-34 5-30L6-22C21-7 30 2 28 14C26 27-26 27-28 14Z"/>
+      <path fill="none" opacity=".8" d="M-4-22Q-22 0-22 15M-2-22Q-13-1-12 18M0-22V19M2-22Q13-1 12 18M4-22Q22 0 22 15"/>
+      <path fill="#ddc49b" d="M-6-29Q0-34 6-29L5-21Q0-18-5-21Z"/>
+    </g>
+  </defs>
+  <g opacity=".55">
+    <!-- Ajarian khachapuri: boat-shaped golden bread, cheese and egg. -->
+    <g transform="translate(57 74) rotate(-19)">
+      <ellipse rx="75" ry="48" fill="#fff" opacity=".57" stroke="#a4b7c4" stroke-width="2"/>
+      <path d="M-70 0Q-21-51 0-38Q26-46 70 0Q23 46 0 38Q-27 46-70 0Z" fill="url(#crust)" stroke="#a26332" stroke-width="2"/>
+      <path d="M-55 0Q-23-28 0-27Q27-29 55 0Q26 28 0 27Q-27 29-55 0Z" fill="#ffe5a0" stroke="#c58a40" stroke-width="2"/>
+      <path d="M-36-3Q-19-23 7-16Q28-20 34 1Q34 20 10 19Q-13 22-35 9Z" fill="#fff9de"/>
+      <circle cx="4" cy="0" r="13" fill="#e7a72e"/>
+      <path d="m22-7 15 3-4 12-15-4Z" fill="#ffeeb8" stroke="#dfb56f"/>
+      <path fill="none" stroke="#fff2ba" stroke-width="3" stroke-linecap="round" d="M-41-22Q-24-34-10-33M20 32Q41 21 52 12"/>
+    </g>
+    <!-- Khinkali on a plate, hand-folded pleats. -->
+    <g transform="translate(545 69) rotate(13)">
+      <ellipse rx="71" ry="60" fill="#f9fdff" stroke="#a4b7c4" stroke-width="2"/>
+      <ellipse rx="59" ry="47" fill="#e4edf2" opacity=".65"/>
+      <use href="#khinkali" transform="translate(-24 -11) rotate(-13) scale(.95)"/>
+      <use href="#khinkali" transform="translate(24 -12) rotate(12) scale(.9)"/>
+      <use href="#khinkali" transform="translate(0 23) scale(1.02)"/>
+    </g>
+  </g>
+</svg>

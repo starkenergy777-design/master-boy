@@ -872,11 +872,15 @@
     flex: none;
   }
   .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group { flex: none; }
-  .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group > .mb-restaurant-link {
-    min-height: 56px;
-    padding: 10px 12px;
-    background: #064e3b;
-    color: #ecfdf5;
+  #root .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group > .mb-restaurant-link {
+    min-height: 70px;
+    padding: 12px;
+    background-color: #e5f0f8 !important;
+    background-image: url("/images/georgian-dishes.svg"), linear-gradient(180deg, #f8fcff 0%, #e5f0f8 55%, #d2e3ef 100%) !important;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    color: #111827 !important;
     font-size: 20px;
     font-weight: 800;
     line-height: 1.25;

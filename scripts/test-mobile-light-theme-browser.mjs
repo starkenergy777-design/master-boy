@@ -133,13 +133,17 @@ try{
     for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[430,932,'en']]){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
       await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&featured=1&rotate=1&lang='+lang});await wait("document.querySelectorAll('.mb-home-featured-card').length===6");
-      const layout=await evaluate("(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();return {chat:rect('.mb-jarvis-mobile-launcher').bottom,login:rect('.mb-mobile-home-login').top,restaurant:rect('.mb-restaurant-link').bottom,cards:rect('.mb-mobile-home-top15').top,overflow:document.querySelector('.mb-screen-viewport').scrollWidth-document.querySelector('.mb-screen-viewport').clientWidth};})()");
-      assert.ok(layout.chat<=layout.login&&layout.restaurant<=layout.cards&&layout.overflow<=1,JSON.stringify(layout));
+      const layout=await evaluate("(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();return {chat:rect('.mb-jarvis-mobile-launcher').bottom,login:rect('.mb-mobile-home-login').top,restaurant:rect('.mb-restaurant-link').top,restaurantHeight:rect('.mb-restaurant-link').height,cards:rect('.mb-mobile-home-top15').bottom,art:getComputedStyle(document.querySelector('.mb-restaurant-link')).backgroundImage,overflow:document.querySelector('.mb-screen-viewport').scrollWidth-document.querySelector('.mb-screen-viewport').clientWidth};})()");
+      assert.ok(layout.chat<=layout.login&&layout.cards<=layout.restaurant&&layout.restaurantHeight>=70&&layout.art.includes('georgian-dishes.svg')&&layout.overflow<=1,JSON.stringify(layout));
+      // Compare card geometry with the section's original parent/position without altering its contents.
+      const geometry=await evaluate("(()=>{const section=document.querySelector('.mb-mobile-home-top15'),parent=section.parentElement,next=section.nextSibling,home=document.querySelector('.mb-home');const sizes=()=>[...section.querySelectorAll('.mb-home-featured-card')].map(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return [r.width,r.height,s.padding,s.fontSize];});const after=sizes();home.append(section);const before=sizes();parent.insertBefore(section,next);return {before,after};})()");
+      assert.deepEqual(geometry.after,geometry.before,'Featured cards keep their original dimensions and padding');
+      assert.equal(await evaluate("fetch('/images/georgian-dishes.svg').then(r=>r.ok)"),true);
       await screenshot('featured-'+width+'-'+lang);
       await wait("Number(document.querySelector('.mb-home-featured-card')?.textContent.match(/Master (\\d+)/)?.[1])>=6");
       await tap('.mb-mobile-home-login');await wait("document.querySelector('.mb-home-account-login input[type=password]')");
     }
-    console.log('PASS: mobile login follows Jarvis, six public cards follow restaurants, and login opens its existing form');
+    console.log('PASS: mobile login follows Jarvis, six public cards precede restaurants, and login opens its existing form');
     for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[1366,768,'en']]){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
       await cdp('Page.navigate',{url:origin+'/__theme-ui?view=detail&lang='+lang});await wait("document.querySelector('.mb-craftsman-photo img')?.complete");
