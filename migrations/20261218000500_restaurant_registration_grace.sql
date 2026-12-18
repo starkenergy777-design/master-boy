@@ -46,7 +46,7 @@ BEGIN
       AND NOT EXISTS(SELECT 1 FROM public.craftsmen WHERE user_id=r.owner_user_id)
       AND NOT EXISTS(SELECT 1 FROM public.craftsman_drafts WHERE user_id=r.owner_user_id)
       AND NOT EXISTS(SELECT 1 FROM masterboy_restaurant_top15.orders o WHERE o.restaurant_id=r.id
-        AND (o.ends_at + interval '168 hours'>pg_catalog.clock_timestamp()
+        AND ((CASE WHEN o.state='REFUNDED' AND o.ends_at IS NOT NULL THEN least(o.ends_at,o.updated_at) ELSE o.ends_at END) + interval '168 hours'>pg_catalog.clock_timestamp()
           OR o.state='REVIEW' OR (o.state='PENDING' AND (o.bank_id IS NOT NULL OR o.created_at+interval '15 minutes'>pg_catalog.clock_timestamp()))))
     ORDER BY r.registration_started_at,r.id LIMIT 1;
   IF NOT FOUND THEN RETURN; END IF;
@@ -62,7 +62,7 @@ BEGIN
   IF NOT FOUND THEN RETURN; END IF;
   -- Every relevant allocator/receipt writer takes the same city lock.
   IF EXISTS(SELECT 1 FROM masterboy_restaurant_top15.orders o WHERE o.restaurant_id=candidate.id
-      AND (o.ends_at + interval '168 hours'>pg_catalog.clock_timestamp()
+      AND ((CASE WHEN o.state='REFUNDED' AND o.ends_at IS NOT NULL THEN least(o.ends_at,o.updated_at) ELSE o.ends_at END) + interval '168 hours'>pg_catalog.clock_timestamp()
         OR o.state='REVIEW' OR (o.state='PENDING' AND (o.bank_id IS NOT NULL OR o.created_at+interval '15 minutes'>pg_catalog.clock_timestamp()))))
     THEN RETURN; END IF;
   -- Never destroy another kind of profile, or a blocked account's evidence.

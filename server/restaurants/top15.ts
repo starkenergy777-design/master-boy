@@ -96,7 +96,7 @@ async function availableAmount(db: Query, row: any, restaurantId: string) {
 }
 async function registrationDeadline(db:Query,venue:any,restaurantId:string) {
   if(!venue.registration_started_at)return null;
-  const result=await db.query(`SELECT greatest($2::timestamptz,COALESCE(max(ends_at),$2::timestamptz))+interval '168 hours' AS deadline
+  const result=await db.query(`SELECT greatest($2::timestamptz,COALESCE(max(CASE WHEN state='REFUNDED' AND ends_at IS NOT NULL THEN least(ends_at,updated_at) ELSE ends_at END),$2::timestamptz))+interval '168 hours' AS deadline
     FROM ${table} WHERE restaurant_id=$1`,[restaurantId,venue.registration_started_at]);
   return new Date(result.rows[0].deadline).toISOString();
 }
