@@ -43,12 +43,15 @@ try{
  const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
  ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
  let seq=0;const pending=new Map(),requests=[];
- ws.onmessage=({data})=>{const m=JSON.parse(data);if(m.method==='Network.requestWillBeSent')requests.push(m.params.request.url);if(m.id){const r=pending.get(m.id);pending.delete(m.id);if(m.error)r?.reject(Error(JSON.stringify(m.error)));else r?.resolve(m.result);}};
+ ws.onmessage=({data})=>{const m=JSON.parse(data);if(m.method==='Network.requestWillBeSent')requests.push(m.params.request.url);
+ if(m.method==='Runtime.exceptionThrown')console.error('Preview exception:',JSON.stringify(m.params.exceptionDetails));
+ if(m.method==='Log.entryAdded'&&m.params.entry.level==='error')console.error('Preview browser log:',m.params.entry.text);
+ if(m.method==='Network.loadingFailed')console.error('Preview network failure:',JSON.stringify(m.params));if(m.id){const r=pending.get(m.id);pending.delete(m.id);if(m.error)r?.reject(Error(JSON.stringify(m.error)));else r?.resolve(m.result);}};
  const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
  const evaluate=async(expression,contextId)=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,...(contextId?{contextId}:{})});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
- const wait=async(expression,contextId)=>{for(let i=0;i<100;i++){if(await evaluate('Boolean('+expression+')',contextId))return;await delay(100);}throw Error('UI timeout: '+expression+' '+await evaluate('document.body.innerText',contextId));};
+ const wait=async(expression,contextId)=>{for(let i=0;i<100;i++){if(await evaluate('Boolean('+expression+')',contextId))return;await delay(100);}throw Error('UI timeout: '+expression+' '+await evaluate('document.documentElement.outerHTML.slice(0,3000)',contextId)+' Requests: '+JSON.stringify(requests));};
  const click=async(selector,ctx)=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()',ctx);
- await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');
+ await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Log.enable');await cdp('Network.enable');
  await cdp('Network.setBlockedURLs',{urls:['https://*']});
  // Production uses an opaque origin; inspect it via DevTools, not parent DOM access.
  async function frameContext(){
