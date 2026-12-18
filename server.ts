@@ -2,6 +2,7 @@ import {photoUploadCspOrigin,startManagedPhotoCleanup} from './server/photos/htt
 import {reconcileReferralCampaign} from './server/referral-routes.js';
 import {reconcilePendingColors} from './server/card-color.js';
 import {reconcilePendingRestaurantOrders} from './server/restaurants/bog.js';
+import {expireRestaurantRegistrations} from './server/restaurants/registration-grace.js';
 import {startPublicChatRetention} from './server/public-chat-policy.js';
 import express from 'express';
 import path from 'path';
@@ -173,6 +174,7 @@ async function startServer() {
   const pendingPayments = setInterval(() => {
     if (draining || persistenceFailed || reconciliation) return;
     reconciliation = storage.assertDeploymentWriter().then(async () => {
+      await expireRestaurantRegistrations().catch(()=>console.warn('[MASTER_BOY] Restaurant registration cleanup will retry.'));
       await reconcilePendingBogOrders();await reconcilePendingRestaurantOrders();
       await reconcilePendingColors().catch(()=>console.warn('[MASTER_BOY] Card color reconciliation unavailable.'));
       // Optional additive campaign cannot prevent bank reconciliation.

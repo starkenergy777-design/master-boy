@@ -32,7 +32,7 @@ export async function readRestaurantAgentContext(pool:Pool,actor:User|null,reque
       EXISTS(SELECT 1 FROM masterboy_restaurant_top15.orders o WHERE o.restaurant_id=r.id AND o.city_id=r.city_id AND o.state='ACTIVE' AND o.ends_at>clock_timestamp()) AS is_top15,
       count(*) OVER()::int AS total
       FROM public.restaurants r JOIN public.users u ON u.id=r.owner_user_id JOIN public.cities c ON c.id=r.city_id
-      WHERE CASE WHEN $1::boolean THEN true WHEN $2::varchar IS NOT NULL THEN r.owner_user_id=$2 ELSE (r.status='ACTIVE' AND c.is_active=true AND u.status='ACTIVE' AND 'RESTAURANT_OWNER'=ANY(u.roles::text[])) END
+      WHERE to_jsonb(r)->>'registration_removed_at' IS NULL AND CASE WHEN $1::boolean THEN true WHEN $2::varchar IS NOT NULL THEN r.owner_user_id=$2 ELSE (r.status='ACTIVE' AND c.is_active=true AND u.status='ACTIVE' AND 'RESTAURANT_OWNER'=ANY(u.roles::text[])) END
       ORDER BY r.created_at DESC,r.id LIMIT 26 OFFSET $3`,[scope==='SUPER_ADMIN',scope==='RESTAURANT_OWNER'?actor!.id:null,(page-1)*25]);
     const rows=venues.rows.slice(0,25),ids=rows.map(r=>r.id);
     const dishes=ids.length?await client.query(`SELECT d.restaurant_id,d.name,left(d.description,300) AS description,d.price_tetri,d.is_available FROM public.restaurant_dishes d

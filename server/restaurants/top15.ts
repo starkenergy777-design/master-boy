@@ -36,7 +36,7 @@ async function requireSuperAdmin(db: Query, userId: string, lock = false) {
 }
 async function ownerVenue(db: PoolClient, ownerId: string, restaurantId: string) {
   await db.query("SELECT set_config('masterboy.restaurant_owner_id',$1,true)",[ownerId]);
-  const result = await db.query(`SELECT r.id,r.city_id,r.status, u.status AS owner_status,c.is_active
+  const result = await db.query(`SELECT r.id,r.city_id,r.status, u.status AS owner_status,c.is_active,to_jsonb(r)->>'registration_started_at' AS registration_started_at
     FROM public.restaurants r JOIN public.users u ON u.id=r.owner_user_id JOIN public.cities c ON c.id=r.city_id
     WHERE r.id=$1 AND r.owner_user_id=$2 AND u.status='ACTIVE' AND 'RESTAURANT_OWNER'=ANY(u.roles::text[])`, [restaurantId, ownerId]);
   return result.rows[0] ?? fail(404, 'RESTAURANT_TOP15_NOT_FOUND');
@@ -94,6 +94,12 @@ async function availableAmount(db: Query, row: any, restaurantId: string) {
   }
   return {amountMinor:row.amount_minor as number,campaignId:null};
 }
+async function registrationDeadline(db:Query,venue:any,restaurantId:string) {
+  if(!venue.registration_started_at)return null;
+  const result=await db.query(`SELECT greatest($2::timestamptz,COALESCE(max(ends_at),$2::timestamptz))+interval '168 hours' AS deadline
+    FROM ${table} WHERE restaurant_id=$1`,[restaurantId,venue.registration_started_at]);
+  return new Date(result.rows[0].deadline).toISOString();
+}
 export async function quoteRestaurantTop15(pool: Pool, ownerId: string, restaurantId: string) {
   return transaction(pool,async db=>{
     const venue=await ownerVenue(db,ownerId,restaurantId);
@@ -106,7 +112,7 @@ export async function quoteRestaurantTop15(pool: Pool, ownerId: string, restaura
         OR (state='ACTIVE' AND ends_at>clock_timestamp()))`,[venue.city_id])).rows[0].occupied as number;
     const active=(await db.query(`SELECT * FROM ${table} WHERE restaurant_id=$1 AND city_id=$2
       AND ((state='ACTIVE' AND ends_at>clock_timestamp()) OR state='PENDING') ORDER BY created_at DESC LIMIT 1`,[restaurantId,venue.city_id])).rows[0];
-    return { ...offer, cityId:venue.city_id, currency:'GEL', durationDays:30, occupied, freeSlots:15-occupied,
+    return { ...offer, cityId:venue.city_id, currency:'GEL', durationDays:30, occupied, freeSlots:15-occupied, registrationGraceEndsAt:await registrationDeadline(db,venue,restaurantId),
       ...(active?{currentOrder:orderView(active)}:{}) };
   });
 }
@@ -132,6 +138,8 @@ export async function startRestaurantTop15(pool: Pool, input: StartRestaurantTop
     if(fresh.status!=='ACTIVE'||!fresh.is_active||fresh.city_id!==venue.city_id) fail(409,'RESTAURANT_TOP15_NOT_ELIGIBLE');
     const existing=await db.query(`SELECT 1 FROM ${table} WHERE restaurant_id=$1 AND state IN ('PENDING','ACTIVE')`,[input.restaurantId]);
     if(existing.rows.length) fail(409,'RESTAURANT_TOP15_ALREADY_EXISTS');
+    const deadline=await registrationDeadline(db,fresh,input.restaurantId);
+    if(deadline&&Date.parse(deadline)<=Date.now()) fail(409,'RESTAURANT_REGISTRATION_EXPIRED');
     const offer=await availableAmount(db,config,input.restaurantId);
     if(offer.amountMinor!==input.expectedAmountMinor) fail(409,'RESTAURANT_TOP15_PRICE_CHANGED');
     const isPaid=offer.amountMinor>0;

@@ -256,7 +256,7 @@ export function listManagedRestaurants(pool: Pool, staffId: string, offset = 0, 
       LEFT JOIN masterboy_restaurant_top15.orders o
         ON o.restaurant_id=r.id AND o.city_id=r.city_id AND o.state='ACTIVE' AND o.ends_at>now()
           AND r.status='ACTIVE' AND c.is_active AND u.status='ACTIVE' AND 'RESTAURANT_OWNER'=ANY(u.roles)
-      WHERE ($1='' OR strpos(lower(r.name),lower($1))>0 OR strpos(lower(r.address),lower($1))>0 OR strpos(r.phone,$1)>0)
+      WHERE to_jsonb(r)->>'registration_removed_at' IS NULL AND ($1='' OR strpos(lower(r.name),lower($1))>0 OR strpos(lower(r.address),lower($1))>0 OR strpos(r.phone,$1)>0)
         AND ($2='' OR r.city_id=$2) AND ($3='' OR r.status::text=$3)
         AND ($4='' OR ($4='IN' AND o.id IS NOT NULL) OR ($4='OUT' AND o.id IS NULL))
     ), paged AS (
@@ -266,7 +266,7 @@ export function listManagedRestaurants(pool: Pool, staffId: string, offset = 0, 
       LEFT JOIN paged p ON true ORDER BY p.created_at DESC, p.id DESC`,
       [q.trim(), cityId, status, top15, offset]);
     const rows = result.rows.filter(row => row.id !== null);
-    const counts = (await client.query(`SELECT count(*) FILTER (WHERE status='ACTIVE')::int AS active, count(*) FILTER (WHERE status='DRAFT')::int AS draft, count(*) FILTER (WHERE status='BLOCKED')::int AS blocked FROM public.restaurants`)).rows[0];
+    const counts = (await client.query(`SELECT count(*) FILTER (WHERE status='ACTIVE')::int AS active, count(*) FILTER (WHERE status='DRAFT')::int AS draft, count(*) FILTER (WHERE status='BLOCKED')::int AS blocked FROM public.restaurants r WHERE to_jsonb(r)->>'registration_removed_at' IS NULL`)).rows[0];
     return { statusCounts: counts, restaurants: rows.slice(0,50).map(row => ({
       ...toRestaurant(row),
       createdAt: row.created_at,

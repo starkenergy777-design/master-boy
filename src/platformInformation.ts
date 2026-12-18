@@ -79,6 +79,7 @@ const restaurantInformation = {
         'კერძის შეძენას, მაგიდის დაჯავშნასა და მომსახურების პირობებს მომხმარებელი უშუალოდ რესტორანთან ათანხმებს. „მასტერ ბოი“ არ იღებს კერძის შეკვეთებს ან საფასურს და არ ახორციელებს მიწოდებას.',
       ]],
       ['რეგისტრაცია, გამოქვეყნება და მენიუ', [
+        'რეგისტრაცია უფასოა 7 დღით, ობიექტის გააქტიურებიდან. TOP 15-ის მოქმედების პერიოდში ანგარიში შენარჩუნდება, შემდეგ კი დამატებით 7 დღით. თუ ამ ვადაში TOP 15 არ განახლდება, ანგარიში, ობიექტის მონაცემები, კერძები და ფოტოები წაიშლება; ფინანსური ისტორია უსაფრთხოდ ინახება.',
         'ობიექტის წარმომადგენელი რეგისტრირდება ანგარიშის ტელეფონის ნომრითა და პაროლით და უთითებს ობიექტის დასახელებას, ქალაქს, მისამართს, საჯარო საკონტაქტო ნომერსა და მდებარეობას. აღწერის დამატება შესაძლებელია სურვილისამებრ. ობიექტი კატალოგში გამოჩნდება შემოწმებისა და გააქტიურების შემდეგ.',
         'მფლობელი კაბინეტიდან მართავს თავისი ობიექტის მონაცემებსა და მენიუს: მაქსიმუმ 50 კერძს, თითო კერძზე ერთი ფოტოთი. ფასები მიეთითება ლარში. მენიუში მომხმარებელს მხოლოდ ხელმისაწვდომად მონიშნული კერძები უჩანს. აქტიური ობიექტის ქალაქის შეცვლისთვის დაუკავშირდით პლატფორმას.',
         'საჯარო ინფორმაცია, მდებარეობა, მენიუ, ფასები და ფოტოები ზუსტი და განახლებული უნდა იყოს. ატვირთეთ მხოლოდ ის მასალა, რომლის გამოქვეყნების უფლებაც გაქვთ. დაბლოკილი ობიექტი საჯარო ძიებაში არ ჩანს.',
@@ -107,6 +108,7 @@ const restaurantInformation = {
         'Покупку еды, бронирование стола и условия обслуживания посетитель согласует напрямую с рестораном. Master Boy не принимает заказы или оплату за еду и не осуществляет доставку.',
       ]],
       ['Регистрация, публикация и меню', [
+        'Регистрация бесплатна в течение 7 дней после активации заведения. Аккаунт сохраняется на период TOP 15 и ещё 7 дней после его окончания. Если TOP 15 не оформить заново, аккаунт, данные заведения, блюда и фотографии будут удалены; финансовая история сохраняется в защищённом виде.',
         'Представитель заведения регистрируется с телефоном аккаунта и паролем, указывает название, город, адрес, публичный контактный телефон и расположение. Описание необязательно. Заведение появится в каталоге после проверки и активации.',
         'Владелец управляет данными своего заведения и меню: до 50 блюд, по одной фотографии на блюдо. Цены указываются в лари. Посетителям видны только блюда, отмеченные как доступные. Для смены города активного заведения обратитесь к платформе.',
         'Публичные сведения, расположение, меню, цены и фотографии должны быть точными и актуальными. Размещайте только материалы, на публикацию которых у вас есть право. Заблокированные заведения не отображаются в публичном поиске.',
@@ -135,6 +137,7 @@ const restaurantInformation = {
         'Visitors arrange food purchases, table reservations and service directly with the venue. Master Boy does not accept food orders or food payments and does not provide delivery.',
       ]],
       ['Registration, publication and menus', [
+        'Registration is free for 7 days after activation. The account stays available during TOP 15 and for 7 additional days after it ends. Without a new TOP 15 placement, the account, venue information, dishes and photos are deleted; financial history is retained securely.',
         'A venue representative registers using an account phone number and password and provides the venue name, city, address, public contact number and location. A description is optional. The listing appears after review and activation.',
         'Owners manage their own venue details and menus: up to 50 dishes with one photo per dish. Prices are shown in Georgian lari. Visitors see only dishes marked available. Contact Master Boy to change the city of an active listing.',
         'Keep public details, location, menu, prices and photos accurate and up to date. Only publish material you have permission to use. Blocked venues do not appear in public search.',

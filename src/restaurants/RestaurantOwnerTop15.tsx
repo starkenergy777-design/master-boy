@@ -10,11 +10,11 @@ import {clearRestaurantOrder,redirectRestaurantCheckout,savedRestaurantOrder} fr
 import {RESTAURANT_TOP15_TERMS_VERSION,restaurantTop15Terms} from '../../server/restaurants/terms.js';
 
 type Order={id:string;requestKey:string;state:string;endsAt:string|null;amountMinor:number;redirectUrl:string|null};
-type Quote={amountMinor:number;cityId:string;campaignId:string|null;freeSlots:number;currentOrder?:Order;paidCheckoutAvailable:boolean;termsVersion?:string};
+type Quote={registrationGraceEndsAt?:string|null;amountMinor:number;cityId:string;campaignId:string|null;freeSlots:number;currentOrder?:Order;paidCheckoutAvailable:boolean;termsVersion?:string};
 const copy={
-  ka:{pending:'გადახდის დადასტურების მოლოდინშია. ბანკის პასუხამდე ადგილი შენარჩუნებულია.',check:'გადახდის შემოწმება',continue:'გადახდის გაგრძელება',review:'გადახდას გადამოწმება სჭირდება. დაგვიკავშირდით მთავარ გვერდზე მითითებული საკონტაქტო მონაცემებით.',failed:'შეძენა არ გააქტიურდა. განაახლეთ ინფორმაცია და სცადეთ ხელახლა.',accept:'გავეცანი და ვეთანხმები პირობებს',days:'30 დღე'},
-  ru:{pending:'Ожидается подтверждение оплаты. Место сохранено до ответа банка.',check:'Проверить оплату',continue:'Продолжить оплату',review:'Платёж требует проверки. Свяжитесь с нами по контактам на главной странице.',failed:'Размещение не активировано. Обновите информацию и повторите попытку.',accept:'Прочитал и принимаю условия',days:'30 дней'},
-  en:{pending:'Awaiting payment confirmation. Your place is held until the bank responds.',check:'Check payment',continue:'Continue payment',review:'Payment needs review. Contact us using the homepage contact details.',failed:'Placement was not activated. Refresh the information and try again.',accept:'I have read and accept the terms',days:'30 days'},
+  ka:{pending:'გადახდის დადასტურების მოლოდინშია. ბანკის პასუხამდე ადგილი შენარჩუნებულია.',check:'გადახდის შემოწმება',continue:'გადახდის გაგრძელება',review:'გადახდას გადამოწმება სჭირდება. დაგვიკავშირდით მთავარ გვერდზე მითითებული საკონტაქტო მონაცემებით.',failed:'შეძენა არ გააქტიურდა. განაახლეთ ინფორმაცია და სცადეთ ხელახლა.',accept:'გავეცანი და ვეთანხმები პირობებს',days:'30 დღე',grace:'უფასო რეგისტრაციის ვადა',graceNotice:'ვადის გასვლის შემდეგ TOP 15-ის გარეშე ანგარიში, კერძები და ფოტოები წაიშლება.'},
+  ru:{pending:'Ожидается подтверждение оплаты. Место сохранено до ответа банка.',check:'Проверить оплату',continue:'Продолжить оплату',review:'Платёж требует проверки. Свяжитесь с нами по контактам на главной странице.',failed:'Размещение не активировано. Обновите информацию и повторите попытку.',accept:'Прочитал и принимаю условия',days:'30 дней',grace:'Срок бесплатной регистрации',graceNotice:'После истечения срока без TOP 15 аккаунт, блюда и фотографии будут удалены.'},
+  en:{pending:'Awaiting payment confirmation. Your place is held until the bank responds.',check:'Check payment',continue:'Continue payment',review:'Payment needs review. Contact us using the homepage contact details.',failed:'Placement was not activated. Refresh the information and try again.',accept:'I have read and accept the terms',days:'30 days',grace:'Free registration deadline',graceNotice:'Without TOP 15, the account, dishes and photos will be deleted after the deadline.'},
 } as const;
 
 export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:string;active:boolean}){
@@ -54,7 +54,8 @@ export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:
   // A new campaign/price must not change the immutable amount of a pending order.
   const free=order?.state==='PENDING'?order.amountMinor===0:quote?.amountMinor===0&&Boolean(quote.campaignId);
   const resuming=order?.state==='PENDING'&&!order.redirectUrl;
-  const purchasable=active&&quote&&(quote.freeSlots>0||resuming)&&(free||quote.paidCheckoutAvailable&&quote.termsVersion===RESTAURANT_TOP15_TERMS_VERSION);
+  const graceExpired=Boolean(quote?.registrationGraceEndsAt&&Date.parse(quote.registrationGraceEndsAt)<=now&&!resuming);
+  const purchasable=active&&quote&&!graceExpired&&(quote.freeSlots>0||resuming)&&(free||quote.paidCheckoutAvailable&&quote.termsVersion===RESTAURANT_TOP15_TERMS_VERSION);
   async function activate(){
     if(!purchasable||!quote||pending.current||!free&&!accepted)return;
     const amount=resuming?order.amountMinor:quote.amountMinor;
@@ -78,8 +79,10 @@ export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:
     dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tbilisi'}).format(new Date(order!.endsAt!)):null;
   const remaining=endsAt?Math.max(0,Math.ceil((Date.parse(order!.endsAt!)-now)/1000)):0;
   const timer=[Math.floor(remaining/3600)%24,Math.floor(remaining/60)%60,remaining%60].map(n=>String(n).padStart(2,'0')).join(':');
+  const graceEnd=activeOrder&&order?.endsAt?new Date(Date.parse(order.endsAt)+7*86400000).toISOString():quote?.registrationGraceEndsAt;
   return <section className={panelClass}><h2 className="text-xl font-bold">{t.top15}</h2>
     {!active&&<p className="text-slate-300">{t.top15Notice}</p>}
+    {graceEnd&&<div className="text-amber-300"><p>{c.grace}: {new Intl.DateTimeFormat(lang==='ka'?'ka-GE':lang==='ru'?'ru-RU':'en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tbilisi'}).format(new Date(graceEnd))} (UTC+4)</p><p>{c.graceNotice}</p></div>}
     {quote&&<p>{t.price}: {gelAmount(order?.state==='PENDING'||activeOrder?order!.amountMinor:quote.amountMinor)} GEL · {c.days} · {t.vacant}: {quote.freeSlots}</p>}
     {!free&&quote?.paidCheckoutAvailable&&(!order||resuming||order.state==='EXPIRED'||order.state==='ACTIVE'&&!activeOrder)&&<label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={accepted} onChange={event=>setAccepted(event.target.checked)}/><span><strong>{c.accept}</strong><br/>{restaurantTop15Terms[lang]}</span></label>}
     {endsAt?<div className="font-semibold text-emerald-300"><p role="status">{t.enabledUntil}: {endsAt} (UTC+4)</p><p>{t.timeLeft}: {Math.floor(remaining/86400)} · {timer}</p></div>:order?.state==='PENDING'?<>
@@ -91,7 +94,7 @@ export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:
       <p role="status">{order.state==='REVIEW'?c.review:c.failed}</p>
       <button type="button" className={buttonClass} onClick={()=>{draft.current=null;setReload(n=>n+1);}}>{t.reload}</button>
     </>:<>
-      {!purchasable&&<p>{quote?.freeSlots===0?t.soldOut:t.top15Notice}</p>}
+      {!purchasable&&<p>{graceExpired?t.registrationExpired:quote?.freeSlots===0?t.soldOut:t.top15Notice}</p>}
       <button type="button" className={primaryClass} disabled={!purchasable||sending||!free&&!accepted} onClick={activate}>{sending?t.loading:free?t.activateFree:t.purchase}</button>
     </>}
     {activeOrder&&order&&<CardColorOwner lang={lang} kind="restaurant" id={order.id}/>}
