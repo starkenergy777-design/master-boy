@@ -67,10 +67,10 @@ try{
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM top15_memberships')).rows[0].n,1);
   pass('standard registration and spoofed browser boolean cannot cause automatic TOP 15');
   const declined=await prepare();await register(declined,{...fields(),top15TermsAccepted:false});assert.equal((await result(declined.token)).outcome.reason,'TERMS_NOT_ACCEPTED');
-  const changing=await prepare();await price(3000);const paid=await prepare();assert.equal(paid.token,null);assert.equal(paid.price.amountMinor,3000);await register(changing,fields(),{expected:409});
+  const changing=await prepare();await price(3000);const paid=await prepare();assert.ok(paid.token);assert.equal(paid.paymentAvailable,false);assert.equal(paid.price.amountMinor,3000);await register(changing,fields(),{expected:409});
   // Race after cached free price: authoritative SQL price prevents even creating an account.
   db.listingPrice.amountMinor=0;const before=db.users.size;await register(changing,fields(),{expected:409});assert.equal(db.users.size,before);await price(0);
-  pass('TOP 15 consent is optional; positive registration price and last-moment SQL price changes never open bank, create account or consume quota');
+  pass('TOP 15 consent is optional; stale free quote and last-moment SQL price changes never open bank, create account or consume quota');
   await setOffer({months:12});const long=await prepare();await register(long,fields());assert.equal((await result(long.token)).outcome.reason,'OFFER_LISTING_TERM_TOO_SHORT');
   await setOffer({city:db.cities[1].id});const scope=await prepare();assert.equal(scope.offer,null);await register(scope,fields());assert.equal((await result(scope.token)).outcome.reason,'NO_FREE_OFFER');
   await setOffer();const changed=await prepare();await pool.query('UPDATE top15_offers SET amount_minor=1,version=version+1 WHERE id=$1',[offerId]);await register(changed,fields());assert.equal((await result(changed.token)).outcome.reason,'TOP15_PRICE_CHANGED');
@@ -116,6 +116,7 @@ try{
   globalThis.fetch=async(url,options={})=>{
     const parsed=new URL(url);
     if(parsed.hostname==='127.0.0.1')return nativeFetch(url,options);
+    if(parsed.hostname==='api.gosms.ge')return Response.json(parsed.pathname.endsWith('/sms-balance')?{success:true,balance:100}:parsed.pathname.endsWith('/otp/send')?{success:true,to:JSON.parse(options.body).phone,hash:'synthetic-paid-otp'}:{success:true,verify:JSON.parse(options.body).code==='123456'});
     if(parsed.hostname==='oauth2-sandbox.bog.ge')return Response.json({access_token:'synthetic-bank-token'});
     if(parsed.hostname==='api-sandbox.bog.ge'){
       if(options.method==='POST'){const id='synthetic-guided-bank-'+orders.size;orders.set(id,JSON.parse(options.body));return Response.json({id,_links:{redirect:{href:'https://payment-sandbox.bog.ge/?order_id='+id}}});}
@@ -124,7 +125,7 @@ try{
     }
     throw Error('External network disabled in paid-registration test');
   };
-  const positive=await prepare();assert.equal(positive.price.amountMinor,3000);assert.equal(positive.token,null);
+  const positive=await prepare();assert.equal(positive.price.amountMinor,3000);assert.ok(positive.token);assert.equal(positive.paymentAvailable,true);
   for(const state of ['rejected','completed']){
     const checkoutProof=(state==='completed'?'b':'c').repeat(64);
     const order=await request('/auth/craftsman/register',{...fields(),paid:true,bankAccount:'GE29NB0000000101904917',providerId:'prov-bog',checkoutProof,financialTermsAccepted:true},{expected:202});
@@ -135,6 +136,47 @@ try{
     assert.equal((await pool.query('SELECT used_count FROM top15_offers WHERE id=$1',[offerId])).rows[0].used_count,0);
   }
   pass('paid ordinary registration with free offer/capacity: pending, rejected and successful sandbox settlement never activate automatic TOP 15 or consume quota');
+  const guidedPaidFields=()=>({...fields(),paid:true,bankAccount:'GE29NB0000000101904917',providerId:'prov-bog',checkoutProof:'z'.repeat(64),financialTermsAccepted:true});
+  const guidedPaid=await prepare(),paidFields=guidedPaidFields();
+  assert.equal(guidedPaid.offer,null);
+  const beforePaid=db.users.size,bankCount=orders.size;
+  await register(guidedPaid,{...paidFields,bankAccount:''},{expected:422});
+  await register(guidedPaid,{...paidFields,financialTermsAccepted:false},{expected:428});
+  await register(guidedPaid,{...paidFields,paid:false},{expected:402});
+  assert.equal(orders.size,bankCount);assert.equal(db.users.size,beforePaid);
+  // Quote drift in either direction and authoritative SQL-only drift reject before any bank order.
+  await price(2000);await register(guidedPaid,{...paidFields,phone:fields().phone},{expected:409});await price(0);await register(guidedPaid,{...paidFields,phone:fields().phone},{expected:409});await price(3000);
+  await pool.query("UPDATE system_config SET standard_listing_price_minor=2500 WHERE id='global_config'");
+  await register(guidedPaid,{...paidFields,phone:fields().phone},{expected:409});await price(3000);
+  assert.equal(orders.size,bankCount);assert.equal(db.users.size,beforePaid);
+  // The normal registration SMS gate applies to guided paid orders too.
+  await fetch(base+'/admin/registration-sms',{method:'PUT',headers:adminHeaders,body:JSON.stringify({enabled:true})});
+  await register(guidedPaid,{...paidFields,phone:fields().phone},{expected:428});
+  // Use fresh ticket/phone below because the registration endpoint rate limits repeated attempts.
+  const reviewed=await prepare(),reviewedData=guidedPaidFields();
+  const paidChallenge=await request('/auth/registration-sms/send',{phone:reviewedData.phone,purpose:'craftsman'});
+  const paidProof=await request('/auth/registration-sms/verify',{challengeId:paidChallenge.challengeId,code:'123456'});
+  await register(reviewed,{...reviewedData,phone:fields().phone,registrationSmsProof:paidProof.proof},{expected:428});
+  reviewedData.registrationSmsProof=paidProof.proof;
+  const pending=await register(reviewed,reviewedData,{expected:202});
+  assert.equal(pending.status,'PENDING');assert.match(pending.redirectUrl,/^https:\/\/payment-sandbox\.bog\.ge/);assert.equal(db.users.size,beforePaid);
+  const intent=db.paymentIntents.get(pending.id);assert.equal(intent.amountMinor,3000);assert.equal(intent.providerCheckout.guidedRegistrationId,guided.guidedReceiptId(reviewed.token));
+  await register(reviewed,reviewedData,{expected:409});
+  const withoutProof=await request('/auth/craftsman/guided/result',{token:reviewed.token});assert.equal(withoutProof.payment,undefined);
+  const recovered=await request('/auth/craftsman/guided/result',{token:reviewed.token,checkoutProof:reviewedData.checkoutProof});assert.equal(recovered.payment.id,pending.id);assert.equal(recovered.registered,false);
+  assert.ok(!JSON.stringify(recovered).includes(reviewedData.phone));assert.ok(!JSON.stringify(recovered).includes(reviewedData.bankAccount));assert.ok(!JSON.stringify(recovered).includes(reviewedData.password));
+  states.set(intent.bankPaymentId,'completed');
+  const confirmed=await request('/payments/bog/'+intent.id+'/status',{checkoutProof:reviewedData.checkoutProof});assert.equal(confirmed.status,'SUCCEEDED');
+  assert.equal(db.users.size,beforePaid+1);assert.equal((await pool.query("SELECT count(*)::int n FROM craftsmen WHERE id=$1",[intent.providerCheckout.registration.craftsman.id])).rows[0].n,1);
+  const recoveredSuccess=await request('/auth/craftsman/guided/result',{token:reviewed.token,checkoutProof:reviewedData.checkoutProof});assert.equal(recoveredSuccess.registered,true);
+  assert.equal((await request('/payments/bog/'+intent.id+'/status',{checkoutProof:reviewedData.checkoutProof})).status,'SUCCEEDED');assert.equal(db.users.size,beforePaid+1);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM top15_memberships')).rows[0].n,0);
+  await fetch(base+'/admin/registration-sms',{method:'PUT',headers:adminHeaders,body:JSON.stringify({enabled:false})});
+  const rejectedTicket=await prepare(),rejectedData={...guidedPaidFields(),checkoutProof:'q'.repeat(64)};
+  const rejectedOrder=await register(rejectedTicket,rejectedData,{expected:202});states.set(db.paymentIntents.get(rejectedOrder.id).bankPaymentId,'rejected');
+  assert.equal((await request('/payments/bog/'+rejectedOrder.id+'/status',{checkoutProof:rejectedData.checkoutProof})).status,'FAILED');assert.equal(db.users.size,beforePaid+1);
+  pass('paid guided registration: reviewed amount and IBAN, consent, SMS, no account before payment, independent promotion, durable recovery with both proofs, duplicate confirmation and failed payment');
+
   const nicknameOrderData={...fields(),name:'master558payment',paid:true,bankAccount:'GE29NB0000000101904917',providerId:'prov-bog',checkoutProof:'d'.repeat(64),financialTermsAccepted:true};
   const nicknameOrder=await request('/auth/craftsman/register',nicknameOrderData,{expected:202});
   const retryOrder=await request('/auth/craftsman/register',nicknameOrderData,{expected:202});assert.equal(retryOrder.paymentIntentId,nicknameOrder.paymentIntentId);

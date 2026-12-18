@@ -25,6 +25,7 @@ const sampleReads:Record<string,unknown>={
  '/payments/bog/pending':[],'/craftsmen/me/guided-result':null,
  '/craftsmen/me/referrals':{enabled:false},'/financial/payments':[],'/financial/cases':[],
  '/support/messages':{messages:[]},'/demo/merchant-disclosure':null,'/admin/craftsmen':{content:[craft],totalPages:1,strictAccessBlocks:true},
+ '/admin/growth-analytics':{startedAt:iso(-1),days:7,counts:[],breakdown:[],trend:[],sourceBreakdown:[],supply:{craftsmen:1,craftNew:1,craftTop15:0,filled:1,total:1},craftOrders:[],restaurant:{active:1,new:1,top15:0,orders:{created:0,confirmed:0,pending:0,failed:0}},cities,professions},
  '/admin/analytics':analytics,'/admin/top15/prices':[price],'/admin/top15/members':[],
  '/admin/reports':{content:[]},'/admin/craftsmen/access-block-warnings':{profileIds:[]},
  '/admin/craftsmen/presence':[{id:craft.id,online:false,lastSeenAt:iso(-1)}],

@@ -1,3 +1,4 @@
+import {GrowthAnalyticsPanel} from '../components/GrowthAnalyticsPanel.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
 import {CardColorAdmin} from '../components/CardColor.js';
 import { useCraftsmanPresenceCards } from '../craftsmanSitePresence.js';
@@ -835,6 +836,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* Analytics Tab */}
+      {activeTab === 'analytics' && <GrowthAnalyticsPanel lang={lang}/>}
       {activeTab === 'analytics' && analytics && (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-5">

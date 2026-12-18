@@ -1,3 +1,4 @@
+import {growthForStaff,growthAnalyticsIntent,growthAgentGuidance} from './growth-jarvis.js';
 import {registrationGuidance,registrationHelpInstructions,publicCraftsmanSearchReply} from './agent-guidance.js';
 import {db} from './db.js';
 import {storage} from './storage.js';
@@ -59,6 +60,7 @@ export function createStaffJarvis(dependencies:{
   read:(invocation:JarvisInvocation)=>Promise<JarvisConversation|null>;
   publish:(invocation:JarvisInvocation,body:string)=>Promise<unknown>;
   guidance?:(lang:Language)=>Promise<unknown>;
+  growth?:(role:string,question:string,lang:Language)=>Promise<unknown>;
   readCraftsmanFacts?:(question:string,lang:Language)=>Promise<string|null>;
   referral?:(invocation:JarvisInvocation,conversation:JarvisConversation,lang:Language)=>Promise<string|null>;
   enabled:()=>Promise<boolean>;
@@ -79,14 +81,15 @@ export function createStaffJarvis(dependencies:{
         await dependencies.publish(invocation,adminAccessDenied[lang]);return;
       }
       if(!await dependencies.enabled()){await dependencies.publish(invocation,failure[lang]);return;}
-      const referralReply=await dependencies.referral?.(invocation,conversation,lang);
+      const growthRequested=growthAnalyticsIntent(conversation.question);
+      const referralReply=growthRequested?null:await dependencies.referral?.(invocation,conversation,lang);
       if(referralReply!=null){await dependencies.publish(invocation,filterSharedReply(referralReply).slice(0,2000));return;}
       if(invocation.actorRole==='ADMIN'&&requestsRestrictedStaffAccess(conversation.question)){
         await dependencies.publish(invocation,adminAccessDenied[lang]);return;
       }
       // Facts about staff-visible craftsman records must not be composed by the model.
       // Authorization/denial has already used the verified, persisted role above.
-      if(dependencies.readCraftsmanFacts && staffCraftsmanFactIntent(conversation.question)){
+      if(!growthRequested&&dependencies.readCraftsmanFacts && staffCraftsmanFactIntent(conversation.question)){
         const answer=await dependencies.readCraftsmanFacts(conversation.question,lang).catch(()=>null);
         await dependencies.publish(invocation,answer ? filterAdminDiscussion(answer) : factsUnavailable[lang]);
         return;
@@ -97,7 +100,8 @@ export function createStaffJarvis(dependencies:{
           question:filterAdminDiscussion(conversation.question),
           sharedApplicationRecords:adminDiscussionRecords(conversation.question),
           registrationGuidance:await dependencies.guidance?.(lang),
-        }),adminDiscussionInstructions(lang));
+          growthAnalytics:await dependencies.growth?.('ADMIN',conversation.question,lang),
+        }),adminDiscussionInstructions(lang)+'\n'+growthAgentGuidance);
         const reply=parseAdminDiscussionReply(raw);
         const answer=reply?.type==='access_denied'?adminAccessDenied[lang]
           :reply?.type==='craftsman_search'?publicCraftsmanSearchReply(raw,lang,includeStaffCraftsman)
@@ -108,8 +112,8 @@ export function createStaffJarvis(dependencies:{
       const preferences=filterSharedReply(await dependencies.rules());
       const history=await jarvisHistory(conversation,dependencies.generate,lang);
       const {verifiedActor:_audience,...snapshot}=buildAgentContext(sharedAudience,conversation.question,[],new Set(),Date.now(),staffCraftsmanView);
-      const input=JSON.stringify({verifiedCaller:{role:'SUPER_ADMIN',senderName:'Master boy'},question:filterSharedReply(conversation.question),currentDiscussion:history,sharedApplicationRecords:snapshot,registrationGuidance:await dependencies.guidance?.(lang)});
-      const raw=await dependencies.generate(input,instructions(lang,preferences));
+      const input=JSON.stringify({verifiedCaller:{role:'SUPER_ADMIN',senderName:'Master boy'},question:filterSharedReply(conversation.question),currentDiscussion:history,sharedApplicationRecords:snapshot,growthAnalytics:await dependencies.growth?.('SUPER_ADMIN',conversation.question,lang),registrationGuidance:await dependencies.guidance?.(lang)});
+      const raw=await dependencies.generate(input,instructions(lang,preferences)+'\n'+growthAgentGuidance);
       const contacts=publicCraftsmanSearchReply(raw,lang,includeStaffCraftsman);
       const answer=contacts??textReply(raw);
       if(!answer)throw Error('INVALID_JARVIS_REPLY');
@@ -136,6 +140,7 @@ export const staffJarvis=createStaffJarvis({
     return consultReferralAgent(invocation.actorId,conversation.question,lang,true,[],discussion);
   },
   guidance:registrationGuidance,
+  growth:growthForStaff,
   readCraftsmanFacts:(question,lang)=>readStaffCraftsmanFacts(storage.extensionDatabase(),question,lang),
   read:invocation=>storage.readJarvisConversation(invocation),
   publish:(invocation,body)=>storage.writeJarvisReply(invocation,body),

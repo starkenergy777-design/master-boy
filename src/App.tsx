@@ -1,3 +1,4 @@
+import {captureGrowthSource,measure,useGrowthVisit} from './growthAnalytics.js';
 import {CabinetPreviewGate} from './cabinetPreview/CabinetPreviewGate.js';
 import {ColorPaymentReturn,getColorReturn} from './components/CardColor.js';
 import { isRejectedSession } from './sessionRestore.js';
@@ -82,6 +83,7 @@ type BrowserEntry = {
 };
 
 export default function App() {
+  captureGrowthSource();
   useSitePresence();
   const [bogOrderId, setBogOrderId] = useState(currentBogOrder);
   const [colorReturn,setColorReturn]=useState(getColorReturn);
@@ -93,6 +95,7 @@ export default function App() {
   const [lang, setLang] = useState<Language>(api.getLanguage());
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const sessionRestoreEpoch=useRef(0);
+  useGrowthVisit(!!currentUser?.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN'));
   useCraftsmanSitePresence(currentUser?.roles.includes('CRAFTSMAN')&&!currentUser.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN')?currentUser.id:undefined);
   const [top15Focus, setTop15Focus] = useState(false);
   const [top15ProfessionId,setTop15ProfessionId]=useState<string|undefined>();
@@ -477,6 +480,7 @@ export default function App() {
       dialNumber = digits;
     }
 
+    measure('craft_call',{city:c.cityId,profession:c.professionId});
     window.location.href = `tel:${dialNumber}`;
   };
 

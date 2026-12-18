@@ -27,6 +27,7 @@ jobs:
       - run: npm run build
       - run: node scripts/test-cabinet-preview-browser.mjs
       - run: node --import tsx scripts/test-guided-registration.mjs
+      - run: node --import tsx scripts/test-growth-analytics.mjs
       - run: node scripts/test-guided-registration-browser.mjs
       - run: node scripts/test-mobile-light-theme-browser.mjs
       - run: node scripts/test-superadmin-administrators-browser.mjs

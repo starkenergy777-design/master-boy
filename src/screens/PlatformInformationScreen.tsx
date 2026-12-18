@@ -1,3 +1,4 @@
+import {growthOptedOut,setGrowthOptOut} from '../growthAnalytics.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneView } from '../mobileBack.js';
 import React, { useEffect, useState } from 'react';
@@ -10,6 +11,11 @@ import { restaurantTop15Terms, RESTAURANT_TOP15_TERMS_VERSION } from '../../serv
 
 export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () => void }> = ({ lang, onBack }) => {
   const copy = informationFor(lang);
+  const [analyticsOff,setAnalyticsOff]=useState(growthOptedOut);
+  const [analyticsError,setAnalyticsError]=useState(false);
+  const privacyNotice={ka:'სერვისის გასაუმჯობესებლად ვითვლით ვიზიტებს, ძიებას, დაწკაპუნებებს და რეგისტრაციის ეტაპებს შემთხვევითი დღიური ბრაუზერის კოდით. ანალიტიკა არ ინახავს სახელს, ტელეფონს, პაროლს, ანგარიშის ნომერს ან IP მისამართს. 35 დღეზე ძველი ჩანაწერები იშლება მომდევნო აქტივობისას. შეგიძლიათ გამორთოთ ეს გაზომვა; სერვისი უცვლელად იმუშავებს.',ru:'Для улучшения сервиса учитываются посещения, поиск, нажатия и этапы регистрации с помощью случайного дневного кода браузера. Аналитика не хранит имя, телефон, пароль, номер счёта или IP. Записи старше 35 дней удаляются при следующей активности. Измерение можно отключить без ограничения сервиса.',en:'To improve the service we measure visits, search, clicks and registration steps using a random daily browser code. Analytics stores no name, phone, password, account number or IP. Records older than 35 days are removed on subsequent activity. You can turn off measurement without restricting service.'}[lang];
+  const analyticsNotice=<div className="space-y-2"><p className="text-sm text-slate-300">{privacyNotice}</p><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={analyticsOff} onChange={e=>{if(setGrowthOptOut(e.target.checked)){setAnalyticsOff(e.target.checked);setAnalyticsError(false);}else setAnalyticsError(true);}}/>{lang==='ka'?'გამოვრთო გამოყენების ანალიტიკა':lang==='ru'?'Отключить аналитику использования':'Turn off usage analytics'}</label>{analyticsError&&<p role="alert">{lang==='ka'?'არჩევანი ვერ შეინახა':lang==='ru'?'Не удалось сохранить выбор':'Could not save preference'}</p>}</div>;
+
   const terms = termsFor(lang);
   const restaurant = restaurantInformationFor(lang);
   const [openCraftsmanFromHash] = useState(() => typeof window !== 'undefined' && /^#information-[0-6]$/.test(window.location.hash));
@@ -44,7 +50,7 @@ export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () =>
           <section className={sectionClass}>
             <h2 className="font-semibold text-amber-400">{heading}</h2>
             {paragraphs(body)}
-            {index === restaurant.sections.length - 1 && paragraphs(copy.privacy.slice(6))}
+            {index === restaurant.sections.length - 1 && <>{paragraphs(copy.privacy.slice(6))}{analyticsNotice}</>}
             {index === 2 && <>
               <h3 className="font-semibold">{restaurant.checkout}</h3>
               <p className="text-xs text-slate-400">{RESTAURANT_TOP15_TERMS_VERSION}</p>
@@ -83,7 +89,7 @@ export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () =>
           {terms.sections.map(([title, body]) => <div key={title} className="space-y-2"><h4 className="text-sm font-semibold text-amber-200">{title}</h4>{paragraphs([body])}</div>)}
           <a href="/financial-terms" className="inline-block py-2 text-sm underline text-amber-300">{terms.title}</a>
         </section>
-        <section id="information-5" className={sectionClass}><h2 className="font-semibold text-amber-400">6. {copy.headings[5]}</h2>{paragraphs(copy.privacy)}</section>
+        <section id="information-5" className={sectionClass}><h2 className="font-semibold text-amber-400">6. {copy.headings[5]}</h2>{paragraphs(copy.privacy)}{analyticsNotice}</section>
         <section id="information-6" className={sectionClass}><h2 className="font-semibold text-amber-400">7. {copy.headings[6]}</h2>{paragraphs(copy.usage)}</section>
       </div>
     </details>

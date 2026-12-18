@@ -95,6 +95,7 @@ async function runMigrations() {
     '20261218000100_craftsman_last_seen.sql',
     '20261218000200_referral_inviter_limit_14.sql',
     '20261218000400_top15_card_colors.sql',
+    '20261219000200_growth_analytics.sql',
     ...(process.env.MB_RESTAURANT_MIGRATIONS==='true'&&process.env.NODE_ENV!=='production' ? [
       '20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql','20261207144500_managed_photos.sql','20261218000300_restaurant_staff_management.sql','20261218000500_restaurant_registration_grace.sql','20261219000100_restaurant_bank_accounts.sql',
     ]:[]),
