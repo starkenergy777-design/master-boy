@@ -40,6 +40,7 @@ try {
     INSERT INTO public.users(id,roles) VALUES('super',ARRAY['SUPER_ADMIN']),('admin',ARRAY['ADMIN']);`);
   await pg.exec((await readFile(new URL('../migrations/20261207143001_restaurant_owners.sql',import.meta.url),'utf8')).split('-- Requires the additive')[0]);
   await m('20261207143100_restaurant_top15.sql');
+  await m('20261219000100_restaurant_bank_accounts.sql');
   await pg.exec(`INSERT INTO public.users(id,roles) SELECT 'u'||n,ARRAY['RESTAURANT_OWNER'] FROM generate_series(1,70)n;
     INSERT INTO public.restaurants(id,owner_user_id,city_id,name,address,phone,latitude,longitude,status)
     SELECT 'r'||n,'u'||n,CASE WHEN n=70 THEN 'tbilisi' ELSE 'poti' END,lpad(n::text,3,'0'),
@@ -60,11 +61,24 @@ try {
   await catchCode(openRestaurantTop15(pool,top(2,0)),'RESTAURANT_TOP15_PRICE_CHANGED');
   await catchCode(openRestaurantTop15(pool,top(2)),'RESTAURANT_TOP15_PAID_CHECKOUT_UNAVAILABLE_OR_TERMS_REQUIRED');
   await catchCode(openRestaurantTop15(pool,{...top(2),acceptedTermsVersion:'wrong'},fakeBank),'RESTAURANT_TOP15_PAID_CHECKOUT_UNAVAILABLE_OR_TERMS_REQUIRED');
-  const pay=(i,key=randomUUID())=>openRestaurantTop15(pool,{...top(i,orderAmount,key),acceptedTermsVersion:'restaurant-v1'},fakeBank);
+  const fixtureIban='GE71ZZ0000000000000001',changedIban='GE44ZZ0000000000000002';
+  await catchCode(openRestaurantTop15(pool,{...top(2),acceptedTermsVersion:'restaurant-v1'},fakeBank),'RESTAURANT_BANK_ACCOUNT_REQUIRED');
+  await catchCode(openRestaurantTop15(pool,{...top(2),acceptedTermsVersion:'restaurant-v1',bankAccount:'GE00ZZ0000000000000001'},fakeBank),'INVALID_RESTAURANT_BANK_ACCOUNT');
+  assert.equal(opened.size,0);
+  assert.equal((await service.quoteRestaurantTop15(pool,'u2','r2')).bankAccount,null);
+  assert.equal((await service.quoteRestaurantTop15(pool,'u1','r1')).bankAccount,null,'Free promotion requires no IBAN');
+  const pay=(i,key=randomUUID())=>openRestaurantTop15(pool,{...top(i,orderAmount,key),bankAccount:fixtureIban,acceptedTermsVersion:'restaurant-v1'},fakeBank);
   const unique=randomUUID();
   const [first,retry]=await Promise.all([pay(2,unique),pay(2,unique)]);
   assert.equal(first.id,retry.id); assert.ok(first.redirectUrl.startsWith('https://payment-sandbox.bog.ge/'));
   assert.equal(opened.size,1);
+  assert.equal((await service.quoteRestaurantTop15(pool,'u2','r2')).bankAccount,fixtureIban);
+  assert.equal(first.bankAccount,undefined,'IBAN is not part of an order');
+  await catchCode(service.updateRestaurantBankAccount(pool,'u3','r2',changedIban),'RESTAURANT_TOP15_NOT_FOUND');
+  assert.equal((await service.updateRestaurantBankAccount(pool,'u2','r2',changedIban)).bankAccount,changedIban);
+  assert.equal((await service.quoteRestaurantTop15(pool,'u2','r2')).bankAccount,changedIban);
+  assert.equal((await service.quoteRestaurantTop15(pool,'u3','r3')).bankAccount,null);
+
   const results=await Promise.allSettled(Array.from({length:20},(_,i)=>pay(i+3)));
   assert.equal(results.filter(r=>r.status==='fulfilled').length,13);
   assert.ok(results.filter(r=>r.status==='rejected').every(r=>r.reason.code==='RESTAURANT_TOP15_CITY_FULL'));
@@ -106,6 +120,7 @@ try {
   await catchCode(service.restaurantTop15AdminSummary(pool,'admin'),'RESTAURANT_TOP15_FORBIDDEN');
   await pg.exec('RESET ROLE; SET ROLE anon');
   await assert.rejects(pg.query('SELECT * FROM masterboy_restaurant_top15.orders'),/permission denied/);
+  await assert.rejects(pg.query('SELECT * FROM masterboy_restaurant_top15.bank_accounts'),/permission denied/);
   await pg.exec('RESET ROLE; SET ROLE authenticated');
   await assert.rejects(pg.query('SELECT * FROM masterboy_restaurant_top15.city_config'),/permission denied/);
   console.log('PASS: isolated PostgreSQL roles, per-city unique 15-slot capacity, free quota, ranking/paging, stable settlement/terms, mismatched receipts, partial and full refunds; mocked bank only');

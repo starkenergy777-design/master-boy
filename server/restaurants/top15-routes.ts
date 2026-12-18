@@ -1,7 +1,7 @@
 import type {Request, RequestHandler, Response, Router} from 'express';
 import type {Pool} from 'pg';
 import {openRestaurantTop15,reconcileRestaurantTop15BankOrder,type ExistingRestaurantBogGateway} from './top15-bank.js';
-import {loadRestaurantBankOrder,getRestaurantTop15OwnerOrder,quoteRestaurantTop15,RestaurantTop15Error} from './top15.js';
+import {loadRestaurantBankOrder,getRestaurantTop15OwnerOrder,quoteRestaurantTop15,updateRestaurantBankAccount,RestaurantTop15Error} from './top15.js';
 
 type OwnerRouteDeps = {
   enabled:RequestHandler;
@@ -38,13 +38,16 @@ export function mountRestaurantTop15OwnerRoutes(router:Router,deps:OwnerRouteDep
     res.json({...quote,paidCheckoutAvailable:deps.bank?.isAvailable()===true,termsVersion:deps.bank?.activeFinancialTermsVersion});
   }));
   router.post('/restaurants/me/top15',deps.enabled,deps.requireOwner,route('start',async(req,res,{pool,ownerId,restaurantId})=>{
-    const {requestKey,expectedAmountMinor,acceptedTermsVersion}=req.body??{};
+    const {requestKey,expectedAmountMinor,acceptedTermsVersion,bankAccount}=req.body??{};
     if(typeof requestKey!=='string'||!Number.isSafeInteger(expectedAmountMinor)||expectedAmountMinor<0
       ||acceptedTermsVersion!==undefined&&typeof acceptedTermsVersion!=='string'){
       res.status(400).json({code:'INVALID_RESTAURANT_TOP15_REQUEST'});return;
     }
-    const order=await openRestaurantTop15(pool,{ownerId,restaurantId,requestKey,expectedAmountMinor,acceptedTermsVersion},deps.bank);
+    const order=await openRestaurantTop15(pool,{ownerId,restaurantId,requestKey,expectedAmountMinor,acceptedTermsVersion,bankAccount},deps.bank);
     res.status(201).json(order);
+  }));
+  router.put('/restaurants/me/top15/bank-account',deps.enabled,deps.requireOwner,route('start',async(req,res,{pool,ownerId,restaurantId})=>{
+    res.json(await updateRestaurantBankAccount(pool,ownerId,restaurantId,req.body?.bankAccount));
   }));
   router.post('/restaurants/me/top15/:orderId/reconcile',deps.enabled,deps.requireOwner,route('status',async(req,res,{pool,ownerId,restaurantId})=>{
     const owned=await getRestaurantTop15OwnerOrder(pool,ownerId,restaurantId,String(req.params.orderId));

@@ -136,6 +136,17 @@ try{
        await evaluate('document.querySelectorAll("form")[1].dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))',context);
        await click('nav button:nth-child(3)',context);
        await wait('document.body.innerText.includes("30.00 GEL")',context);
+       await wait('document.querySelector("input[name=restaurantBankAccount]")',context);
+       await assertVisible('input[name=restaurantBankAccount]',context);
+       const purchaseDisabled=`(()=>{const i=document.querySelector('input[name=restaurantBankAccount]'),section=i.closest('section').parentElement;return [...section.querySelectorAll('button')].find(x=>x.className.includes('bg-emerald-600')).disabled;})()`;
+       await evaluate("document.querySelector('input[name=restaurantBankAccount]').closest('section').parentElement.querySelector('input[type=checkbox]').click()",context);
+       await delay(50);
+       assert.equal(await evaluate(purchaseDisabled,context),true,'Paid activation disabled without IBAN even after accepting terms');
+       await evaluate("(()=>{const i=document.querySelector('input[name=restaurantBankAccount]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,'GE71ZZ0000000000000001');i.dispatchEvent(new Event('input',{bubbles:true}));})()",context);
+       await wait('!'+purchaseDisabled,context);
+       await evaluate("(()=>{const i=document.querySelector('input[name=restaurantBankAccount]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,'');i.dispatchEvent(new Event('input',{bubbles:true}));})()",context);
+       await wait(purchaseDisabled,context);
+
      }
      assert.equal(await evaluate('document.getElementById("own-cabinet")===null'),true);
      await click('[data-cabinet-preview] > button:nth-of-type(2)');
