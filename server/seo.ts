@@ -118,11 +118,11 @@ export function seoRouter(templatePath: string) {
       }
       const professionInfo = profession && getProfessionSeo(profession.id, lang);
       const top15Label = (profile ? profile.isTop15 : selected.some(c => c.isTop15)) ? ' — TOP 15' : '';
-      const title = profile ? `${profile.name} — ${profile.professionName}, ${profile.cityName}${top15Label} | ${copy.brand}` : isCategory ? `${selected[0].professionName} — ${selected[0].cityName}${top15Label} | ${copy.brand}` : profession && professionInfo ? `${profession.name[lang]}${top15Label} — ${professionInfo.also} | ${copy.brand}` : 'Master Boy | მასტერ ბოი — მოძებნე ხელოსანი საქართველოში';
+      const title = profile ? `${profile.name} — ${profile.professionName}, ${profile.cityName}${top15Label} | ${copy.brand}` : isCategory ? `${selected[0].professionName} — ${selected[0].cityName}${top15Label} | ${copy.brand}` : profession && professionInfo ? `${profession.name[lang]}${top15Label} — ${professionInfo.also} | ${copy.brand}` : 'Master Boy | მასტერ ბოი — ხელოსნები და რესტორნები საქართველოში';
       const description = profile ? `${profile.name}: ${profile.professionName}, ${profile.cityName}. ${profile.description || ''}`.slice(0, 300)
         : isCategory ? (lang === 'ka' ? `მოძებნეთ ხელოსანი მასტერ ბოიში რეგისტრაციის გარეშე. ქალაქი — ${selected[0].cityName}, პროფესია — ${selected[0].professionName}.` : `${selected[0].professionName} — ${selected[0].cityName}. ${copy.find}`)
         : professionInfo ? `${professionInfo.service} ${professionInfo.also}. ${copy.find}`
-        : 'მასტერ ბოი (Master Boy) — მოძებნე ხელოსანი ქალაქისა და პროფესიის მიხედვით საქართველოში. ძიება რეგისტრაციის გარეშე.';
+        : 'მოძებნე ხელოსანი ქალაქისა და პროფესიის მიხედვით ან რესტორანი ქალაქის მიხედვით საქართველოში. ნახე კერძები და ფასები. ძიება რეგისტრაციის გარეშე.';
       const basePath = profile ? profilePath(profile.id) : isCategory ? categoryPath(req.params.city, req.params.profession) : profession ? professionPath(profession.id) : '/';
       const canonical = origin + pathFor(basePath);
       const ordered = [...selected].sort((a, b) => Number(!!b.isTop15) - Number(!!a.isTop15));
