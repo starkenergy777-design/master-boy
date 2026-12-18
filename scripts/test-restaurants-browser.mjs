@@ -52,6 +52,11 @@ try{
 
   await clickText(labels[lang].nav);
   await wait('document.querySelector("[data-screen=restaurants] select option[value=city1]")');
+  if(width<980){
+    const visual=await evaluate("(()=>{const root=document.querySelector('.mb-restaurant-search'),s=root.querySelector('select'),ss=getComputedStyle(s),reg=getComputedStyle(root.querySelector('.mb-restaurant-register-entry')),owner=getComputedStyle(root.querySelector('.mb-restaurant-owner-entry')),r=s.getBoundingClientRect(),viewport=document.querySelector('[data-screen=restaurants]').getBoundingClientRect();return {height:r.height,left:r.left-viewport.left,right:viewport.right-r.right,appearance:ss.appearance,arrow:ss.backgroundImage,arrowSize:ss.backgroundSize,reg:reg.backgroundColor,owner:owner.backgroundColor,raised:[...root.querySelectorAll('button')].every(b=>getComputedStyle(b).boxShadow.includes('inset'))};})()");
+    assert.ok(visual.height>=96&&visual.left>=0&&visual.left<=9&&visual.right>=0&&visual.right<=9&&visual.appearance==='none'&&visual.arrow.includes('data:image/svg+xml')&&visual.arrowSize==='32px 32px'&&visual.reg==='rgb(22, 101, 52)'&&visual.owner==='rgb(125, 211, 252)'&&visual.raised,JSON.stringify({width,lang,visual}));
+    await screenshot('city-picker-'+lang+'-'+width);
+  }
   await evaluate(`(()=>{const s=document.querySelector('[data-screen=restaurants] select');s.value='city1';s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await wait('document.body.innerText.includes("Our Restaurant")');
   assert.match(await evaluate("document.querySelector('[data-screen=restaurants] a[target=_blank]').href"),/^https:\/\/www.google.com\/maps\//);
