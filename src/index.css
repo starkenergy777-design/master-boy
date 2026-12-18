@@ -1002,3 +1002,29 @@
 #root [data-top15-color="on"].ring-rose-400::after {
   box-shadow: inset 0 0 0 4px #4ade80;
 }
+
+/* The preview's own scroll viewport must fit above the app navigation, rather
+   than sit partly below it inside another tall scroll surface. */
+[data-cabinet-preview="viewer"] {
+  display: flex;
+  flex-direction: column;
+}
+[data-cabinet-preview="viewer"] > :not(iframe) { flex-shrink: 0; }
+.mb-cabinet-preview-frame {
+  display: block;
+  width: 100%;
+  height: 72dvh;
+  min-height: 320px;
+}
+@media (max-width: 979px) {
+  .mb-screen-viewport > [data-cabinet-preview="viewer"] {
+    flex: 1 0 auto;
+    height: 100%;
+    min-height: 0;
+  }
+  .mb-screen-viewport > [data-cabinet-preview="viewer"] > .mb-cabinet-preview-frame {
+    flex: 1 1 0;
+    height: 0;
+    min-height: 140px;
+  }
+}
