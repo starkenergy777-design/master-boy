@@ -123,7 +123,7 @@ try{
      await wait(root+'.querySelector("[data-restaurant-admin-section=campaigns]")');
      // Use isolated fixture settings to prove each separate form preserves
      // the other form's configuration, not just that the fields are hidden.
-     const readCity=()=>evaluate('(async()=>{const rows=await fetch("/api/v1/admin/restaurants/top15").then(r=>r.json());return rows.find(r=>r.cityId==="city1")})()');
+     const readCity=()=>evaluate('(async()=>{const r=await fetch("/api/v1/admin/restaurants/top15",{headers:{"X-Master-Boy-Browser":"session-v1"}});if(!r.ok)throw Error("Admin fixture status "+r.status);const rows=await r.json();return rows.find(r=>r.cityId==="city1")})()');
      const original=await readCity();
      await evaluate('(()=>{const e='+root+'.querySelector("[data-restaurant-admin-section=campaigns] select");e.value="city1";e.dispatchEvent(new Event("change",{bubbles:true}));})()');
      await wait(root+'.querySelector("input[name=limit]")');
