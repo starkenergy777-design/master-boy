@@ -24,7 +24,10 @@ try {
   const html = await home.text();
   assert.equal(home.status, 200);
   assert.match(html, /google-site-verification/);
-  assert.match(html, /<title>Master Boy \| მასტერ ბოი — მოძებნე ხელოსანი საქართველოში<\/title>/);
+  assert.match(html, /<title>Master Boy \| მასტერ ბოი — ხელოსნები და რესტორნები საქართველოში<\/title>/);
+  assert.match(html, /<meta name="description" content="[^"]*რესტორანი[^"]*კერძები და ფასები/);
+  assert.match(html, /<meta property="og:title" content="[^"]*ხელოსნები და რესტორნები/);
+  assert.match(html, /<meta property="og:description" content="[^"]*რესტორანი/);
   assert.match(html, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/"/);
   assert.match(html, /id="mb-public-page"/);
   assert.match(html, /mb-initial-loader/);
