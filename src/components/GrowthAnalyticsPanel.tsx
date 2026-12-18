@@ -7,6 +7,23 @@ type Orders={kind?:string;created:number;confirmed:number;pending:number;failed:
 type Data={startedAt:string;days:number;counts:Count[];breakdown:{event:string;city:string;profession:string;n:number}[];
  trend:{day:string;event:string;n:number}[];sourceBreakdown:{source:string;event:string;n:number}[];supply:{craftsmen:number;craftNew:number;craftTop15:number;filled:number;total:number};craftOrders:Orders[];
  restaurant:{active:number;new:number;top15:number;orders:Orders}|null;cities:{id:string;name:string}[];professions:{id:string;name:string}[]};
+// Missing/partial analytics responses must never take down the staff cabinet.
+function validGrowthData(value:unknown):value is Data {
+ if(!value||typeof value!=='object')return false;
+ const d=value as Partial<Data>;
+ const numeric=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
+ const orders=(v:unknown)=>!!v&&typeof v==='object'&&['created','confirmed','pending','failed'].every(k=>numeric((v as Record<string,unknown>)[k]));
+ return typeof d.startedAt==='string'&&Number.isFinite(Date.parse(d.startedAt))&&[1,7,30].includes(d.days as number)
+   &&Array.isArray(d.counts)&&d.counts.every(x=>x&&typeof x.event==='string'&&typeof x.detail==='string'&&numeric(x.n))
+   &&Array.isArray(d.breakdown)&&d.breakdown.every(x=>x&&typeof x.event==='string'&&typeof x.city==='string'&&typeof x.profession==='string'&&numeric(x.n))
+   &&Array.isArray(d.trend)&&d.trend.every(x=>x&&typeof x.day==='string'&&typeof x.event==='string'&&numeric(x.n))
+   &&Array.isArray(d.sourceBreakdown)&&d.sourceBreakdown.every(x=>x&&typeof x.source==='string'&&typeof x.event==='string'&&numeric(x.n))
+   &&!!d.supply&&['craftsmen','craftNew','craftTop15','filled','total'].every(k=>numeric((d.supply as Record<string,unknown>)[k]))
+   &&Array.isArray(d.craftOrders)&&d.craftOrders.every(orders)
+   &&(d.restaurant===null||!!d.restaurant&&[d.restaurant.active,d.restaurant.new,d.restaurant.top15].every(numeric)&&orders(d.restaurant.orders))
+   &&Array.isArray(d.cities)&&d.cities.every(x=>x&&typeof x.id==='string'&&typeof x.name==='string')
+   &&Array.isArray(d.professions)&&d.professions.every(x=>x&&typeof x.id==='string'&&typeof x.name==='string');
+}
 const labels:Record<string,[string,string,string]>={
  visit:['მონახულება','Посещения','Visits'],source:['წყარო','Источник','Source'],device:['მოწყობილობა','Устройство','Device'],
  craft_search:['ხელოსნების ძებნა','Поиск мастеров','Craftsman searches'],craft_empty:['ხელოსანი ვერ მოიძებნა','Нет мастеров','Empty craftsman results'],
@@ -42,7 +59,7 @@ export function GrowthAnalyticsPanel({lang}:{lang:Language}){
  const t=(ka:string,ru:string,en:string)=>lang==='ka'?ka:lang==='ru'?ru:en;
  const label=(k:string)=>labels[k]?.[lang==='ka'?0:lang==='ru'?1:2]||k;
  useEffect(()=>{const ctrl=new AbortController();setData(null);setError(false);
-  void api.request<Data>('/admin/growth-analytics?days='+days,{signal:ctrl.signal}).then(d=>{if(!ctrl.signal.aborted)setData(d);}).catch(()=>{if(!ctrl.signal.aborted)setError(true);});
+  void api.request<Data>('/admin/growth-analytics?days='+days,{signal:ctrl.signal}).then(d=>{if(!ctrl.signal.aborted){if(validGrowthData(d))setData(d);else setError(true);}}).catch(()=>{if(!ctrl.signal.aborted)setError(true);});
   return()=>ctrl.abort();
  },[days,reload,lang]);
  const n=(event:string,detail='')=>data?.counts.find(x=>x.event===event&&x.detail===detail)?.n||0;
