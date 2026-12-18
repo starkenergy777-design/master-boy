@@ -394,7 +394,8 @@ export class StorageService {
     if (!this.pool && process.env.NODE_ENV !== 'production') return {...this.registrationSmsSettings};
     const result = await this.db().query("SELECT secret_value->'registrationSms' AS settings FROM public.server_secrets WHERE secret_name='provider_config'");
     const value = result.rows[0]?.settings;
-    return {enabled:value?.enabled === true, ciphertext:value?.ciphertext, revision:value?.revision};
+    return {enabled:value?.enabled === true, restaurantEnabled:typeof value?.restaurantEnabled==='boolean'?value.restaurantEnabled:undefined,
+      ciphertext:value?.ciphertext,revision:value?.revision,craftsmanRevision:value?.craftsmanRevision,restaurantRevision:value?.restaurantRevision};
   }
 
   async saveRegistrationSmsSettings(settings: SmsSettings, expectedRevision?: string): Promise<SmsSettings|null> {

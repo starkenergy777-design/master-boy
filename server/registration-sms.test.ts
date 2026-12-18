@@ -4,9 +4,9 @@ import { createRegistrationSms, type SmsSettings } from './registration-sms.js';
 
 const fixtureKey='fake_gosms_credential_012345678901234';
 const issue={phone:'+995555099999',purpose:'craftsman'};
-function fixture() {
+function fixture(initial?:SmsSettings) {
   process.env.REGISTRATION_SMS_ENCRYPTION_KEY = Buffer.alloc(32, 19).toString('base64');
-  let stored:SmsSettings={enabled:false};
+  let stored:SmsSettings=initial??{enabled:false};
   let clock=0, disableLimit=false, deny=false, vendorError=false, sendCount=0;
   const challenged=new Map<string,string>();
   const sms=createRegistrationSms({
@@ -50,6 +50,7 @@ test('disabled by default, key validated and encrypted, explicit enable, and no 
 test('code and proof are separate; proof cannot be reused, applied to another phone or applied across roles',async()=>{
   const f=fixture(), {sms}=f;
   await sms.update({enabled:true,apiKey:fixtureKey});
+  await sms.update({enabled:true},'restaurant');
   assert.ok(f.settings.ciphertext?.startsWith('v1.'));
   assert.ok(!JSON.stringify(f.settings).includes(fixtureKey));
   const {challengeId}=await sms.send(issue,'local');
@@ -89,4 +90,34 @@ test('blocked numbers and rate limits do not send; a provider outage cannot veri
   await rejects(f.sms.send(issue,'local'),'REGISTRATION_SMS_RATE_LIMIT');assert.equal(f.sends,0);
   f=fixture();await f.sms.update({enabled:true,apiKey:fixtureKey});f.providerDown();
   await rejects(f.sms.send(issue,'local'),'REGISTRATION_SMS_UNAVAILABLE');assert.equal(f.sends,0);
+});
+
+test('legacy settings migrate on first scoped toggle; one switch cannot revoke the other purpose',async()=>{
+ const initial=fixture();await initial.sms.update({enabled:true,apiKey:fixtureKey});
+ const f=fixture({enabled:true,ciphertext:initial.settings.ciphertext,revision:'legacy-shared'});
+ const {sms}=f, restaurant={...issue,phone:'+995555088888',purpose:'restaurant'};
+ assert.equal((await sms.getStatus('restaurant')).enabled,true);
+ const craft=await sms.send(issue,'local'),venue=await sms.send(restaurant,'local');
+ await sms.update({enabled:false},'restaurant');
+ assert.equal((await sms.getStatus()).enabled,true);
+ assert.equal((await sms.getStatus('restaurant')).enabled,false);
+ await rejects(sms.verify({challengeId:venue.challengeId,code:'123456'},'local'),'REGISTRATION_SMS_EXPIRED');
+ const craftProof=await sms.verify({challengeId:craft.challengeId,code:'123456'},'local');
+ await sms.requireProof(issue.phone,'craftsman',craftProof.proof);
+ await sms.update({enabled:true},'restaurant');
+ const restaurantChallenge=await sms.send(restaurant,'local');
+ await sms.update({enabled:false});
+ assert.equal((await sms.getStatus()).enabled,false);
+ assert.equal((await sms.getStatus('restaurant')).enabled,true);
+ assert.equal((await sms.recoveryStatus()).enabled,false);
+ await rejects(sms.send(issue,'local'),'REGISTRATION_SMS_DISABLED');
+ const restaurantProof=await sms.verify({challengeId:restaurantChallenge.challengeId,code:'123456'},'local');
+ await sms.requireProof(restaurant.phone,'restaurant',restaurantProof.proof);
+ await rejects(sms.requireProof(restaurant.phone,'restaurant',undefined),'REGISTRATION_SMS_REQUIRED');
+ await rejects(sms.update({enabled:true,apiKey:fixtureKey},'restaurant'),'REGISTRATION_SMS_INVALID_SETTINGS');
+ assert.equal(f.settings.ciphertext,initial.settings.ciphertext);
+ const old=await sms.send(restaurant,'local');
+ await sms.update({enabled:false,apiKey:fixtureKey});
+ await rejects(sms.verify({challengeId:old.challengeId,code:'123456'},'local'),'REGISTRATION_SMS_EXPIRED');
+ assert.equal((await sms.getStatus('restaurant')).enabled,true);
 });

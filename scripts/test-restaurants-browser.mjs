@@ -107,10 +107,65 @@ try{
    await evaluate('document.querySelector(".mb-home-portal-shortcut").click()');
    await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="რესტორნების მართვა")');
    await clickText('რესტორნების მართვა');
-   await wait('document.querySelector("#restaurant-admin-heading")&&document.querySelector("#restaurant-admin-heading").parentElement.innerText.includes("Our Restaurant")');
-   const finance=await evaluate('document.querySelector("#restaurant-admin-heading").parentElement.innerText.includes("ფასები ქალაქების მიხედვით")');
-   assert.equal(finance,role==='super','restaurant finance access matches role');
-   assert.ok(await evaluate('document.querySelector("#restaurant-admin-heading").parentElement.innerText.includes("დაბლოკილი:")'));
+   await wait('document.querySelector("#restaurant-admin-heading")');
+   const root='document.querySelector("#restaurant-admin-heading").parentElement';
+   if(role==='super'){
+     await wait(root+'.innerText.includes("რესტორნების სია და მართვა")');
+     assert.equal(await evaluate(root+'.querySelectorAll("[data-restaurant-admin-section]").length'),0,'initial menu only');
+     await clickText('რესტორნების სია და მართვა');
+     await wait(root+'.innerText.includes("Our Restaurant")');
+     assert.ok(await evaluate(root+'.innerText.includes("დაბლოკილი:")'));
+     await clickText('TOP 15 ტარიფები');
+     await wait(root+'.innerText.includes("ფასები ქალაქების მიხედვით")');
+     assert.equal(await evaluate(root+'.querySelectorAll("[data-restaurant-admin-section]").length'),1);
+     assert.equal(await evaluate(root+'.innerText.includes("Our Restaurant")'),false);
+     await clickText('TOP 15 უფასო აქციები');
+     await wait(root+'.querySelector("[data-restaurant-admin-section=campaigns]")');
+     // Use isolated fixture settings to prove each separate form preserves
+     // the other form's configuration, not just that the fields are hidden.
+     const readCity=()=>evaluate('(async()=>{const rows=await fetch("/api/v1/admin/restaurants/top15").then(r=>r.json());return rows.find(r=>r.cityId==="city1")})()');
+     const original=await readCity();
+     await evaluate('(()=>{const e='+root+'.querySelector("[data-restaurant-admin-section=campaigns] select");e.value="city1";e.dispatchEvent(new Event("change",{bubbles:true}));})()');
+     await wait(root+'.querySelector("input[name=limit]")');
+     assert.equal(await evaluate(root+'.querySelector("input[name=amount]")===null'),true);
+     await evaluate('(()=>{const f='+root+'.querySelector("[data-restaurant-admin-section=campaigns] form");f.elements.limit.value="100000";f.elements.startsAt.value="2035-01-01T09:00";f.elements.endsAt.value="2035-02-01T09:00";f.requestSubmit();})()');
+     await wait(root+'.innerText.includes("შენახულია")');
+     const campaignSaved=await readCity();assert.equal(campaignSaved.amountMinor,original.amountMinor);assert.equal(campaignSaved.campaign.limit,100000);
+     await clickText('TOP 15 ტარიფები');
+     await wait(root+'.querySelector("input[name=amount]")');
+     assert.equal(await evaluate(root+'.querySelector("input[name=limit]")===null'),true);
+     await evaluate('(()=>{const f='+root+'.querySelector("[data-restaurant-admin-section=prices] form");f.elements.amount.value="31.25";f.requestSubmit();})()');
+     await wait(root+'.innerText.includes("შენახულია")');
+     const priceSaved=await readCity();assert.equal(priceSaved.amountMinor,3125);assert.deepEqual(priceSaved.campaign,campaignSaved.campaign);
+     await clickText('TOP 15 სტატისტიკა და შემოსავლები');
+     await wait(root+'.querySelector("[data-restaurant-admin-section=stats]")');
+     await clickText('ბარათის ფერის ტარიფი');
+     await wait(root+'.querySelector("[data-restaurant-admin-section=color]")');
+     await clickText('რესტორნების SMS ვერიფიკაცია');
+     await wait(root+'.querySelector("[data-restaurant-admin-section=sms] [role=switch]")');
+     assert.equal(await evaluate(root+'.querySelectorAll("[data-restaurant-admin-section]").length'),1);
+     assert.equal(await evaluate(root+'.querySelector("[data-restaurant-admin-section=sms] input[type=password]")===null'),true,'shared API key has no duplicate input');
+     assert.equal(await evaluate(root+'.querySelector("[role=switch]").getAttribute("aria-checked")'),'false');
+     await evaluate(root+'.querySelector("[role=switch]").click()');
+     await wait(root+'.querySelector("[role=switch]").getAttribute("aria-checked")==="true"');
+     const state=await evaluate('(async()=>{let c=await fetch("/api/v1/auth/registration-sms").then(r=>r.json()),v=await fetch("/api/v1/auth/registration-sms?purpose=restaurant").then(r=>r.json());return [c.enabled,v.enabled]})()');
+     assert.deepEqual(state,[false,true]);
+     await evaluate(root+'.querySelector("[role=switch]").click()');
+     await wait(root+'.querySelector("[role=switch]").getAttribute("aria-checked")==="false"');
+     await clickText('რესტორნების SMS ვერიფიკაცია');
+     await wait(root+'.querySelectorAll("[data-restaurant-admin-section]").length===0');
+     await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+     await wait(root+'.clientWidth>0');
+     const menuLayout=await evaluate('(()=>{const e='+root+';return [e.clientWidth,e.scrollWidth]})()');assert.ok(menuLayout[1]<=menuLayout[0]+1);
+     await clickText('რესტორნების SMS ვერიფიკაცია');
+     await wait(root+'.querySelector("[data-restaurant-admin-section=sms] [role=switch]")');
+     const smsLayout=await evaluate('(()=>{const e='+root+';return [e.clientWidth,e.scrollWidth]})()');assert.ok(smsLayout[1]<=smsLayout[0]+1);
+   }else{
+     await wait(root+'.innerText.includes("Our Restaurant")');
+     assert.ok(await evaluate(root+'.innerText.includes("დაბლოკილი:")'));
+     assert.equal(await evaluate(root+'.innerText.includes("რესტორნების SMS ვერიფიკაცია")'),false);
+     assert.equal(await evaluate(root+'.innerText.includes("TOP 15 ტარიფები")'),false);
+   }
  }
  assert.deepEqual(errors,[]);
  if(output)await fs.writeFile(path.join(output,'browser-report.json'),JSON.stringify(report,null,2));

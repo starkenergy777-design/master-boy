@@ -277,6 +277,11 @@ try{
   assert.equal(fences.rows[0].n,5);
   console.log('PASS: full current schema, existing auth/persistence, restaurant ACL/menu/private photos, 15-slot free/paid checkout, idempotency, owner-only status, signature/mismatch rejection, fixed term, partial/full refunds, disabled-provider/feature-off reconciliation and five deployment fences; synthetic bank only');
   const smsPath='/auth/registration-sms', adminSms='/admin/registration-sms';
+  const restaurantSms='/admin/restaurants/registration-sms',restaurantSmsStatus=smsPath+'?purpose=restaurant';
+  assert.deepEqual(await req(restaurantSmsStatus),{enabled:false});
+  await req(restaurantSms,{token:'admin',status:403});
+  await req(restaurantSms,{token:one.sessionToken,status:403});
+  await req(restaurantSms,{method:'PUT',token:'admin',json:{enabled:true},status:403});
   assert.deepEqual(await req(smsPath),{enabled:false});
   await req(adminSms,{token:'admin',status:403});
   await req(adminSms,{method:'PUT',token:one.sessionToken,json:{enabled:true},status:403});
@@ -290,6 +295,10 @@ try{
   assert.match(secret.ciphertext,/^v1\./);assert.ok(!JSON.stringify(secret).includes(otpFixtureKey));
   assert.deepEqual(await req(adminSms,{token:'super'}),{enabled:false,keyConfigured:true});
   await req(adminSms,{method:'PUT',token:'super',json:{enabled:true}});
+  assert.deepEqual(await req(smsPath),{enabled:true});
+  assert.deepEqual(await req(restaurantSmsStatus),{enabled:false});
+  assert.deepEqual(await req(restaurantSms,{method:'PUT',token:'super',json:{enabled:true}}),{enabled:true,keyConfigured:true});
+  assert.deepEqual(await req(restaurantSmsStatus),{enabled:true});
   assert.deepEqual(await req(smsPath),{enabled:true});
   const completeSms=async(phone,purpose)=>{
     const {challengeId}=await req(smsPath+'/send',{method:'POST',json:{phone,purpose}});
@@ -346,6 +355,10 @@ try{
 
   db.configLock.locked=true;db.configLock.lockedUntil=new Date(Date.now()+60_000).toISOString();
   await req(adminSms,{method:'PUT',token:'super',json:{enabled:false}});
+  assert.deepEqual(await req(restaurantSmsStatus),{enabled:true});
+  assert.deepEqual(await req(smsPath),{enabled:false});
+  await req(restaurantSms,{method:'PUT',token:'super',json:{enabled:false}});
+  assert.deepEqual(await req(restaurantSmsStatus),{enabled:false});
   await req(adminSms,{method:'PUT',token:'super',json:{enabled:true},status:423});
   db.configLock.locked=false;db.configLock.lockedUntil=null;
   assert.deepEqual(await req(smsPath),{enabled:false});

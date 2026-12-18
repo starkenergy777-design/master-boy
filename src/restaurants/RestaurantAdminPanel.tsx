@@ -1,4 +1,6 @@
 import {CardColorAdmin,CardColorPrice} from '../components/CardColor.js';
+import {RegistrationSmsAdmin} from '../components/RegistrationSms.js';
+import {usePhoneView} from '../mobileBack.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import React, {useEffect,useRef,useState} from 'react';
 import {api} from '../api.js';
@@ -17,6 +19,12 @@ const crmCopy={
   ru:{search:'Поиск по названию, адресу или телефону',allCities:'Все города',allStatuses:'Все статусы',allPlaces:'Все размещения',inTop:'В TOP 15',outside:'Вне TOP 15',created:'Регистрация',started:'Активация',ends:'Окончание',left:'Осталось',days:'дн.',found:'Найдено ресторанов',confirm:(name:string,action:string)=>`«${name}» — подтвердить действие «${action}»?`},
   en:{search:'Search by name, address or phone',allCities:'All cities',allStatuses:'All statuses',allPlaces:'All placements',inTop:'In TOP 15',outside:'Outside TOP 15',created:'Registered',started:'Activated',ends:'Ends',left:'Time left',days:'d',found:'Restaurants found',confirm:(name:string,action:string)=>`Confirm “${action}” for “${name}”?`},
 };
+type AdminSection='venues'|'stats'|'prices'|'campaigns'|'color'|'sms';
+const sectionCopy:Record<Language,Record<AdminSection,string>>={
+  ka:{venues:'რესტორნების სია და მართვა',stats:'TOP 15 სტატისტიკა და შემოსავლები',prices:'TOP 15 ტარიფები',campaigns:'TOP 15 უფასო აქციები',color:'ბარათის ფერის ტარიფი',sms:'რესტორნების SMS ვერიფიკაცია'},
+  ru:{venues:'Список и управление ресторанами',stats:'TOP 15: статистика и доходы',prices:'TOP 15: тарифы',campaigns:'TOP 15: бесплатные акции',color:'Цена выделения карточки',sms:'SMS-проверка ресторанов'},
+  en:{venues:'Restaurant list and management',stats:'TOP 15 statistics and revenue',prices:'TOP 15 tariffs',campaigns:'TOP 15 free promotions',color:'Card highlight price',sms:'Restaurant SMS verification'},
+};
 function countdown(ms:number,days:string){
   const seconds=Math.max(0,Math.floor(ms/1000));
   const time=[Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60].map(value=>String(value).padStart(2,'0')).join(':');
@@ -24,7 +32,9 @@ function countdown(ms:number,days:string){
 }
 
 export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{cities:CatalogCity[];lang:Language;canManageFinances?:boolean}){
-  const t=portalCopy[lang], c=crmCopy[lang];
+  const t=portalCopy[lang], c=crmCopy[lang],sections=sectionCopy[lang];
+  const [section,setSection]=usePhoneView<AdminSection|null>('restaurant-management-section',null,{closeAtInitial:true});
+  const activeSection=canManageFinances?section:'venues';
   const refreshVersion = usePageRefresh();
   const [search,setSearch]=useState(''),[query,setQuery]=useState('');
   const [filterCity,setFilterCity]=useState(''),[status,setStatus]=useState(''),[placement,setPlacement]=useState('');
@@ -87,17 +97,28 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
   const net=stats.reduce((total,item)=>total+(/^-?\d+$/.test(item.netMinor)?BigInt(item.netMinor):0n),0n);
   function saveCity(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();
+    const editingCampaign=activeSection==='campaigns';
     const form=new FormData(event.currentTarget),amountMinor=parseTetri(String(form.get('amount')??''));
-    if(amountMinor===null||amountMinor<1||amountMinor>10_000_000){setError(t.invalidTariff);return;}
+    if(!editingCampaign&&(amountMinor===null||amountMinor<1||amountMinor>10_000_000)){setError(t.invalidTariff);return;}
     const limitText=String(form.get('limit')??'').trim(),rawStart=String(form.get('startsAt')??''),rawEnd=String(form.get('endsAt')??'');
     let campaign:Campaign|null=null;
-    if(limitText||rawStart||rawEnd){
+    if(editingCampaign&&(limitText||rawStart||rawEnd)){
       const startsAt=tbilisiDate(rawStart),endsAt=tbilisiDate(rawEnd),limit=Number(limitText);
       if(!/^\d+$/.test(limitText)||!Number.isSafeInteger(limit)||limit<1||limit>100000||!startsAt||!endsAt||startsAt>=endsAt){setError(t.invalidCampaign);return;}
       campaign={id:config?.campaign?.id??crypto.randomUUID(),limit,startsAt,endsAt};
     }
     void action(async()=>{
-      await api.request('/admin/restaurants/top15/'+encodeURIComponent(city),{method:'PUT',body:JSON.stringify({amountMinor,campaign})});
+      // The existing endpoint saves the city configuration atomically. Read
+      // its latest value so editing a tariff cannot erase or change a campaign
+      // and editing a campaign does not silently change a tariff.
+      const latest=(await api.request<CityStats[]>('/admin/restaurants/top15')).find(item=>item.cityId===city);
+      if(editingCampaign&&!latest)throw new Error('RESTAURANT_CONFIG_CHANGED');
+      const differs=editingCampaign
+        ? JSON.stringify(latest?.campaign??null)!==JSON.stringify(config?.campaign??null)
+        : latest?.amountMinor!==config?.amountMinor;
+      if(differs){setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);throw new Error('RESTAURANT_CONFIG_CHANGED');}
+      const body=editingCampaign?{amountMinor:latest!.amountMinor,campaign}:{amountMinor,campaign:latest?.campaign??null};
+      await api.request('/admin/restaurants/top15/'+encodeURIComponent(city),{method:'PUT',body:JSON.stringify(body)});
       setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);
     });
   }
@@ -105,9 +126,13 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
     <h2 id="restaurant-admin-heading" className="text-xl font-bold">{t.admin}</h2>
     {error&&<p role="alert" className="text-rose-300">{error}</p>}
     {success&&<p role="status" className="text-emerald-300">{success}</p>}
-    {loading?<p role="status">{t.loading}</p>:<>
-      {(listFailed||statsFailed)&&<div className={panelClass}><p role="alert">{t.genericError}</p><button type="button" className={buttonClass} onClick={()=>setRetry(n=>n+1)}>{t.reload}</button></div>}
-      <section className={panelClass}>
+    {canManageFinances&&<nav aria-label={t.admin} className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2">
+      {(Object.keys(sections) as AdminSection[]).map(key=><button key={key} type="button" aria-pressed={activeSection===key}
+        className={activeSection===key?primaryClass:buttonClass} disabled={busy} onClick={()=>{setError('');setSuccess('');setSection(activeSection===key?null:key);}}>{sections[key]}</button>)}
+    </nav>}
+    {(activeSection==='stats'||activeSection==='prices'||activeSection==='campaigns')&&loading?<p role="status">{t.loading}</p>:<>
+      {((activeSection==='venues'&&listFailed)||((activeSection==='stats'||activeSection==='prices'||activeSection==='campaigns')&&statsFailed))&&<div className={panelClass}><p role="alert">{t.genericError}</p><button type="button" className={buttonClass} onClick={()=>setRetry(n=>n+1)}>{t.reload}</button></div>}
+      {activeSection==='venues'&&<section className={panelClass} data-restaurant-admin-section="venues">
         {counts&&<div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3"><p className="text-emerald-300">{t.active}: {counts.active}</p><p>{t.draft}: {counts.draft}</p><p className="text-rose-300">{t.blocked}: {counts.blocked}</p></div>}
         <h3 className="text-lg font-bold">{query||filterCity||status||placement?c.found:t.venueCount}{!loadingRows&&!listFailed?': '+total:''}</h3>
         <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-2 min-[480px]:grid-cols-2">
@@ -155,27 +180,37 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
           const next=await api.request<VenuesPage>(listPath(rows.length));
           setRows(previous=>[...previous,...next.restaurants.filter(item=>!previous.some(p=>p.id===item.id))]);setTotal(next.total);setCounts(next.statusCounts??null);setMore(next.hasMore);
         },false)}>{t.more}</button>}
-      </section>
-      {canManageFinances&&!statsFailed&&<section className={panelClass}>
-        <h3 className="text-lg font-bold">{t.top15}</h3>
+      </section>}
+      {canManageFinances&&activeSection==='color'&&<section className={panelClass} data-restaurant-admin-section="color">
         <CardColorPrice lang={lang} kind="restaurant"/>
+      </section>}
+      {canManageFinances&&activeSection==='sms'&&<section className={panelClass} data-restaurant-admin-section="sms">
+        <h3 className="text-lg font-bold">{sections.sms}</h3>
+        <RegistrationSmsAdmin lang={lang} purpose="restaurant"/>
+      </section>}
+      {canManageFinances&&activeSection==='stats'&&!statsFailed&&<section className={panelClass} data-restaurant-admin-section="stats">
+        <h3 className="text-lg font-bold">{t.top15}</h3>
         <dl className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
           <div><dt>{t.occupied}</dt><dd className="font-semibold">{occupied}</dd></div>
           <div><dt>{t.vacant}</dt><dd className="font-semibold">{free}</dd></div>
           <div><dt>{t.revenue}</dt><dd className="font-semibold">{gelAmount(net)} GEL</dd></div><div><dt>{t.paymentReview}</dt><dd>{stats.reduce((n,x)=>n+(x.reviewCount??0),0)}</dd></div>
         </dl>
+      </section>}
+      {canManageFinances&&(activeSection==='prices'||activeSection==='campaigns')&&!statsFailed&&<section className={panelClass} data-restaurant-admin-section={activeSection}>
+        <h3 className="text-lg font-bold">{sections[activeSection]}</h3>
         <label className="block">{t.cityPrices}<select className={inputClass} value={city} onChange={event=>setCity(event.target.value)} disabled={busy}>
           <option value="">{t.selectCity}</option>
           {cities.filter(c=>c.isActive).map(c=><option key={c.id} value={c.id}>{cityLabel(c,lang)}</option>)}
         </select></label>
-        {city&&<form key={city+':'+version} className="space-y-3" onSubmit={saveCity}>
+        {city&&activeSection==='campaigns'&&!config&&<p>{t.invalidTariff}</p>}
+        {city&&(activeSection!=='campaigns'||config)&&<form key={activeSection+':'+city+':'+version} className="space-y-3" onSubmit={saveCity}>
           <p>{t.occupied}: {config?.occupied??0} · {t.vacant}: {config?.freeSlots??15} · {t.revenue}: {gelAmount(config?.netMinor??'0')} GEL</p>
           <fieldset className="space-y-3 min-w-0" disabled={busy}>
-            <label className="block">{t.price}<input name="amount" inputMode="decimal" required className={inputClass} defaultValue={config?gelAmount(config.amountMinor):''} aria-describedby="restaurant-tariff-help"/></label><p id="restaurant-tariff-help" className="text-slate-300">{t.tariffHelp}</p>
-            <label className="block">{t.campaignLimit}<input name="limit" type="number" min={1} step={1} className={inputClass} defaultValue={config?.campaign?.limit}/></label>
+            {activeSection==='prices'&&<><label className="block">{t.price}<input name="amount" inputMode="decimal" required className={inputClass} defaultValue={config?gelAmount(config.amountMinor):''} aria-describedby="restaurant-tariff-help"/></label><p id="restaurant-tariff-help" className="text-slate-300">{t.tariffHelp}</p></>}
+            {activeSection==='campaigns'&&<><label className="block">{t.campaignLimit}<input name="limit" type="number" min={1} step={1} className={inputClass} defaultValue={config?.campaign?.limit}/></label>
             <p className="text-slate-300">{t.campaignHelp}</p>
             <label className="block">{t.campaignStarts}<input name="startsAt" type="datetime-local" className={inputClass} defaultValue={tbilisiInputValue(config?.campaign?.startsAt)}/></label>
-            <label className="block">{t.campaignEnds}<input name="endsAt" type="datetime-local" className={inputClass} defaultValue={tbilisiInputValue(config?.campaign?.endsAt)}/></label>
+            <label className="block">{t.campaignEnds}<input name="endsAt" type="datetime-local" className={inputClass} defaultValue={tbilisiInputValue(config?.campaign?.endsAt)}/></label></>}
           </fieldset>
           <button type="submit" className={primaryClass} disabled={busy}>{t.save}</button>
         </form>}

@@ -1,6 +1,6 @@
 import {CardColorPrice} from '../components/CardColor.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
-import {RegistrationSmsAdmin,registrationSmsTitle} from '../components/RegistrationSms.js';
+import {RegistrationSmsAdmin} from '../components/RegistrationSms.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import { formatLocalizedDate, formatLocalizedTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
@@ -1247,7 +1247,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       </CabinetPanel>
 
       {/* 2. AI provider setup: Gemini and OpenAI */}
-      <CabinetPanel lang={lang} id="registration-sms" title={registrationSmsTitle[lang]} icon={<Key className="h-5 w-5" />} open={openPanel==='registration-sms'} onToggle={()=>togglePanel('registration-sms')}>
+      <CabinetPanel lang={lang} id="registration-sms" title={{ka:'ხელოსნების SMS ვერიფიკაცია',ru:'SMS-проверка мастеров',en:'Craftsman SMS verification'}[lang]} icon={<Key className="h-5 w-5" />} open={openPanel==='registration-sms'} onToggle={()=>togglePanel('registration-sms')}>
         {openPanel==='registration-sms'&&<RegistrationSmsAdmin lang={lang}/>}
       </CabinetPanel>
 
