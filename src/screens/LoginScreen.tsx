@@ -6,6 +6,7 @@ import { Phone, Lock, Eye, EyeOff, UserPlus, AlertCircle } from 'lucide-react';
 import { translations } from '../i18n.js';
 import { Language, User } from '../types.js';
 import { api } from '../api.js';
+import {offerCraftsmanAutoSignIn,supportsCraftsmanAutoSignIn} from '../craftsmanAutoSignIn.js';
 
 interface LoginScreenProps {
   titleOverride?: string;
@@ -56,6 +57,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       const res = await api.loginWithPassword(phone.trim(), password);
       if (res.sessionEstablished !== true) throw new Error('Sign-in was not confirmed. Please refresh and try again.');
       api.setBrowserSession(true);
+      void offerCraftsmanAutoSignIn(res.user,phone.trim(),password,values.has('remember-craftsman'));
       onLoginSuccess(res.user, res.isNewUser || false);
     } catch (err: any) {
       if (err.code === 'INVALID_CREDENTIALS') {
@@ -163,6 +165,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 </div>
               </div>
 
+              {supportsCraftsmanAutoSignIn()&&!titleOverride&&<label className="flex items-start gap-2 text-base text-slate-300"><input name="remember-craftsman" type="checkbox" className="mt-1 h-5 w-5 shrink-0"/> <span>{lang==='ka'?'ავტომატური შესვლა ამ მოწყობილობაზე (მხოლოდ ხელოსანი)':lang==='ru'?'Автоматический вход на этом устройстве (только мастер)':'Automatic sign-in on this device (craftsmen only)'}</span></label>}
               {/* Sign In Button */}
               <button
                 type="submit"

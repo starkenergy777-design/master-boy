@@ -1272,6 +1272,8 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], asy
   res.locals.runtimeSnapshotHandled = true;
   const rawPhone = req.body?.phone;
   const password = req.body?.password;
+  const autoSignIn = req.body?.craftsmanAutoSignIn === true;
+  const allowsAutoSignIn = (u: User) => !autoSignIn || (req.get('X-Master-Boy-Browser')==='session-v1' && u.roles.length===1 && u.roles[0]==='CRAFTSMAN' && req.body?.expectedUserId===u.id);
   const normalizedPhone = typeof rawPhone === 'string' && rawPhone.length <= 64 ? rawPhone.trim() : '';
   const clientIp = getClientIp(req);
   const phoneKey = normalizedPhone ? georgianSmsPhone(normalizedPhone) || normalizedPhone : '';
@@ -1294,7 +1296,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], asy
   }
 
   // 1. Check Super Admin Bootstrap credentials (§16.1)
-  if (db.bootstrap.enabled && normalizedPhone === db.bootstrap.phone && password === db.bootstrap.password) {
+  if (!autoSignIn && db.bootstrap.enabled && normalizedPhone === db.bootstrap.phone && password === db.bootstrap.password) {
     res.locals.runtimeSnapshotHandled = false;
     let superAdminUser: User | undefined;
     for (const u of db.users.values()) {
@@ -1356,14 +1358,14 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], asy
   // so the public login endpoint does not reveal which phone numbers exist.
   const checkedPasswordHash=foundUser?.password;
   const isPasswordValid = verifyPassword(password, foundUser?.password || DUMMY_LOGIN_PASSWORD_HASH);
-  if (!foundUser || foundUser.status !== 'ACTIVE' || !isPasswordValid || linkedCraftsmanBlocked(foundUser)) {
+  if (!foundUser || foundUser.status !== 'ACTIVE' || !isPasswordValid || linkedCraftsmanBlocked(foundUser) || !allowsAutoSignIn(foundUser)) {
     return res.status(401).json(INVALID_LOGIN_RESPONSE);
   }
 
   {
       const sessionToken = `mb_sess_${crypto.randomBytes(24).toString('hex')}`;
       await observeVerifiedCraftsman(req,res,foundUser);
-      if(foundUser.status!=='ACTIVE'||linkedCraftsmanBlocked(foundUser)||foundUser.password!==checkedPasswordHash)return res.status(401).json(INVALID_LOGIN_RESPONSE);
+      if(foundUser.status!=='ACTIVE'||linkedCraftsmanBlocked(foundUser)||foundUser.password!==checkedPasswordHash||!allowsAutoSignIn(foundUser))return res.status(401).json(INVALID_LOGIN_RESPONSE);
       db.sessions.set(sessionToken, { userId: foundUser.id, createdAt: Date.now() });
       recordAgentSession(foundUser, 'STAFF_LOGIN');
 

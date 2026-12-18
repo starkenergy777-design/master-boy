@@ -15,6 +15,8 @@ on:
       - 'scripts/test-pwa-login-browser.mjs'
       - 'scripts/test-password-manager-session.mjs'
       - 'src/sessionRestore.ts'
+      - 'src/craftsmanAutoSignIn.ts'
+      - 'scripts/test-craftsman-auto-sign-in.mjs'
       - 'src/pwaInstall.ts'
       - 'src/components/AppSharePanel.tsx'
       - 'src/screens/LoginScreen.tsx'
@@ -31,6 +33,8 @@ on:
       - 'scripts/test-pwa-login-browser.mjs'
       - 'scripts/test-password-manager-session.mjs'
       - 'src/sessionRestore.ts'
+      - 'src/craftsmanAutoSignIn.ts'
+      - 'scripts/test-craftsman-auto-sign-in.mjs'
       - 'src/pwaInstall.ts'
       - 'src/components/AppSharePanel.tsx'
       - 'src/screens/LoginScreen.tsx'
@@ -51,4 +55,5 @@ jobs:
       - run: node scripts/test-pwa-install.mjs
       - run: npm ci
       - run: node --import tsx scripts/test-password-manager-session.mjs
+      - run: node --import tsx scripts/test-craftsman-auto-sign-in.mjs
       - run: node scripts/test-pwa-login-browser.mjs

@@ -13,19 +13,41 @@ import '/src/index.css';
 import {AndroidFrame} from '/src/components/AndroidFrame.tsx';
 import {AppSharePanel} from '/src/components/AppSharePanel.tsx';
 import {LoginScreen} from '/src/screens/LoginScreen.tsx';
-const lang=new URLSearchParams(location.search).get('lang')||'ka';
-window.__login=null;window.__installCalls=0;
+const params=new URLSearchParams(location.search);
+const lang=params.get('lang')||'ka',auto=params.has('auto');
+const syntheticPhone='+995555123123',syntheticPassword='Fixture password 123';
+const user={id:'fixture',roles:['CRAFTSMAN'],status:'ACTIVE',phone:syntheticPhone};
+window.__login=null;window.__installCalls=0;window.__autoCalls=0;window.__nativeStores=0;window.__nativeGets=0;window.__nativePrevent=0;
+if(params.has('native')||auto){
+ Object.defineProperty(window,'PasswordCredential',{configurable:true,value:class {constructor({id,password}){this.id=id;this.password=password;this.type='password';}}});
+ Object.defineProperty(navigator,'credentials',{configurable:true,value:{
+  async store(credential){if(credential.id!==syntheticPhone||credential.password!==syntheticPassword)throw Error('fixture credential mismatch');window.__nativeStores++;return credential;},
+  async get(options){window.__nativeGets++;if(options.mediation!=='silent'||options.password!==true)throw Error('non-silent auto prompt');return {type:'password',id:syntheticPhone,password:syntheticPassword};},
+  async preventSilentAccess(){window.__nativePrevent++;}
+ }});
+}
+
 const original=fetch.bind(window);
 window.fetch=(url,init)=>{if(!String(url).includes('/api/v1/'))return original(url,init);
  if(String(url).includes('/auth/password/login')){
-   const data=JSON.parse(init.body);window.__login={phone:data.phone,match:data.password==='Fixture password 123'};
-   return Promise.resolve(Response.json({sessionEstablished:true,user:{id:'fixture',roles:['CRAFTSMAN'],status:'ACTIVE',phone:'+995555123123'}}));
+   const data=JSON.parse(init.body);window.__login={phone:data.phone,match:data.password===syntheticPassword};
+   if(data.craftsmanAutoSignIn===true){if(data.expectedUserId!==user.id)throw Error('Missing expected account');window.__autoCalls++;}
+   return Promise.resolve(Response.json({sessionEstablished:true,user,isNewUser:false,hasCraftsmanProfile:true}));
  }
+ const p=String(url).split('/api/v1')[1].split('?')[0];
+ if(p==='/auth/me')return Promise.resolve(Response.json({code:'INVALID_TOKEN'},{status:401}));
+ if(p==='/auth/logout')return Promise.resolve(Response.json({success:true}));
+ if(p==='/cities'||p==='/professions'||p==='/top15/me/memberships'||p==='/payments/bog/pending')return Promise.resolve(Response.json([]));
+ if(p==='/craftsmen/me')return Promise.resolve(Response.json({registered:true,craftsman:{id:'fixture-craft',userId:user.id,name:'Synthetic Master',phone:user.phone,status:'ACTIVE',photos:[],cityId:'fixture-city',professionId:'fixture-prof',workingHours:{}},top15FocusRequired:false,additionalProfessions:[]}));
+ if(p==='/craftsmen/me/financial-terms')return Promise.resolve(Response.json({accepted:true}));
+ if(p==='/craftsmen/me/listing')return Promise.resolve(Response.json({status:'ACTIVE',secondsRemaining:12345}));
+ if(p==='/public/home-top15')return Promise.resolve(Response.json({cards:[],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+3600000).toISOString()}));
  return Promise.resolve(Response.json({enabled:false}));
 };
+
 const root=createRoot(document.getElementById('root'));
 function Fixture(){const [login,setLogin]=React.useState(false);return <AndroidFrame><div className="mb-screen-viewport flex-1 overflow-y-auto"><div className="mb-home min-w-0 p-2"><AppSharePanel lang={lang} compact className="mb-home-share"/></div>{login?<p id="fixture-login-done">Signed in</p>:<LoginScreen lang={lang} onBack={()=>{}} onLoginSuccess={()=>setLogin(true)}/>}</div></AndroidFrame>;}
-root.render(<Fixture/>);
+if(auto){localStorage.setItem('mb_lang',lang);const {default:App}=await import('/src/App.tsx');root.render(<App/>);}else root.render(<Fixture/>);
 `;
 const id=path.resolve('.mb-pwa-login-fixture.tsx');
 const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'pwa-login-fixture',resolveId(src){if(src==='/__pwa_login_fixture.tsx'||src===id)return id;},load(src){if(src===id)return entry;},configureServer(server){server.middlewares.use('/__pwa_login',async(req,res)=>{res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__pwa_login','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="/desktop-business.css"></head><body><div id="root"></div><script src="/app-bootstrap.js"></script><script type="module" src="/__pwa_login_fixture.tsx"></script></body></html>'));});}}]});
@@ -63,5 +85,23 @@ try {
    assert.equal(await evaluate('JSON.stringify({...localStorage}).includes("Fixture password 123")'),false);
    console.log('PASS: install fallback, one prompt, password-manager metadata and synthetic native autofill at '+width+'×'+height+' '+lang);
  }
+ // Explicit opt-in is required before any simulated native store.
+ await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await cdp('Page.navigate',{url:origin+'/__pwa_login?lang=ka&native=1'});
+ await wait("document.querySelector('.mb-login input[name=remember-craftsman]')");
+ await evaluate(`(()=>{const f=document.querySelector('.mb-login form'),setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;f.querySelector('input[name="remember-craftsman"]').checked=true;setter.call(f.querySelector('input[type=tel]'),'+995555123123');setter.call(f.querySelector('input[type=password]'),'Fixture password 123');f.requestSubmit();})()`);
+ await wait('window.__nativeStores===1&&localStorage.getItem("mb_craftsman_auto_signin_v1")');
+ await cdp('Page.navigate',{url:origin+'/__pwa_login?lang=ka&auto=1'});
+ await wait("window.__autoCalls===1&&document.querySelector('[data-screen=dashboard]')");
+ assert.equal(await evaluate('window.__nativeGets'),1,'One silent native retrieval after simulated cookie expiry');
+ assert.ok(!await evaluate('JSON.stringify({...localStorage}).includes("Fixture password 123")'));
+ await wait('document.querySelector(".mb-logout-action")');
+ await evaluate('document.querySelector(".mb-logout-action").click()');
+ await wait('!localStorage.getItem("mb_craftsman_auto_signin_v1")&&window.__nativePrevent===1');
+ await cdp('Page.navigate',{url:origin+'/__pwa_login?lang=ka&auto=1'});
+ await wait('document.querySelector(".mb-home")');
+ await delay(500);
+ assert.equal(await evaluate('window.__nativeGets'),0,'Explicit logout prevents startup native retrieval');
+ console.log('PASS: opted-in native password manager automatically enters craftsman cabinet on simulated expiry; explicit logout prevents repeat.');
  await cdp('Browser.close');
 }finally{ws?.close();chrome.kill();await preview.close();await delay(500);await fs.rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
