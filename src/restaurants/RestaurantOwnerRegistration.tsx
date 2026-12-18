@@ -89,7 +89,7 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
   const [pending,setPending]=useState(false),[error,setError]=useState(''),[show,setShow]=useState(false);
   const busy=useRef(false),formRef=useRef<HTMLFormElement>(null),accountPhoneRef=useRef<HTMLInputElement>(null);
   const [accountPhone,setAccountPhone]=useState('');
-  const sms=useRegistrationSms(accountPhone);
+  const sms=useRegistrationSms(accountPhone,'restaurant');
   // Browser autofill need not dispatch a change event. Synchronize on any
   // interaction with the account step before the user requests verification.
   const syncAccountPhone=()=>{if(step===2&&!pending&&accountPhoneRef.current)setAccountPhone(accountPhoneRef.current.value);};
@@ -116,19 +116,21 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
     if(busy.current||api.getToken())return;
     const form=event.currentTarget;
     setError('');
-    if(step<2){if(check(step,form))setStep(step+1);return;}
+    if(step<2){if(check(step,form)){setStep(step+1);if(step===1)void sms.refresh().catch(()=>{});}return;}
     const submittedPhone=String(new FormData(form).get('accountPhone')??'');
-    if(submittedPhone!==accountPhone){
-      setAccountPhone(submittedPhone);
-      if(sms.enabled){setError(registrationSmsError(lang,{code:'REGISTRATION_SMS_REQUIRED'})!);return;} // Verify the submitted phone, not a stale one.
-    }
-    if(sms.enabled&&!sms.proof){setError(registrationSmsError(lang,{code:'REGISTRATION_SMS_REQUIRED'})!);return;}
+    if(submittedPhone!==accountPhone)setAccountPhone(submittedPhone);
     for(let n=0;n<=2;n++){if(!check(n,form)){if(n!==step)setStep(n,true);return;}}
     const values=new FormData(form);
     const venue=venueFromForm(values,t);
     busy.current=true;setPending(true);
     try{
-      const {user,sessionEstablished}=await registerOwner({...venue,...(sms.proof?{registrationSmsProof:sms.proof}:{}),accountPhone:submittedPhone,password:String(values.get('password')??'')});
+      // A super admin may change the restaurant switch while this form is
+      // open; the server is always authoritative and no stale proof is used.
+      const enabled=await sms.refresh().catch(()=>sms.enabled);
+      if(enabled&&(submittedPhone!==accountPhone||!sms.proof)){
+        setError(registrationSmsError(lang,{code:'REGISTRATION_SMS_REQUIRED'})!);return;
+      }
+      const {user,sessionEstablished}=await registerOwner({...venue,...(enabled&&sms.proof?{registrationSmsProof:sms.proof}:{}),accountPhone:submittedPhone,password:String(values.get('password')??'')});
       if(sessionEstablished!==true||!user)throw new Error('RESTAURANT_SIGN_IN_NOT_CONFIRMED');
       sms.submitted();api.setBrowserSession(true);onRegistered(user);
     }catch(error){sms.handleError(error);setError(registrationSmsError(lang,error)??apiError(error,t));}
