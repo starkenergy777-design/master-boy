@@ -10,6 +10,7 @@ export interface Restaurant {
   longitude: number;
   description: string;
   isTop15?: boolean;
+  highlightUntil?: string;
   isPaidPlacement?: boolean;
 }
 export interface RestaurantDish {

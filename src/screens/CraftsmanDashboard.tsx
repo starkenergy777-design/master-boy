@@ -1,3 +1,4 @@
+import {CardColorOwner} from '../components/CardColor.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i18n.js';
@@ -636,6 +637,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         </button>
       </div>
 
+      {activeTop15.map(m=><CardColorOwner key={m.id} lang={lang} kind="craftsman" id={m.id}/>)}
       <div className="flex items-start justify-between gap-3 text-xs">
         <button type="button" onClick={openFinancialCases} className="min-w-0 text-left text-xs text-amber-400 underline">{lang === 'ka' ? 'გადახდის დავა და დაბრუნების მოთხოვნა' : lang === 'ru' ? 'Спор по оплате и запрос возврата' : 'Payment dispute or refund request'}</button>
         {listing?.status === 'ACTIVE' && (

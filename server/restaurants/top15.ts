@@ -1,3 +1,4 @@
+import {highlightedIds} from '../card-color-public.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 
@@ -182,15 +183,16 @@ export async function listRankedRestaurants(pool: Pool, cityId: string, offset=0
   const current=Math.floor(Date.now()/1_800_000);
   if(rankingWindow!==undefined&&rankingWindow!==current) fail(409,'RESTAURANT_RANKING_WINDOW_CHANGED');
   const r=await pool.query(`SELECT r.id,r.city_id,r.name,r.address,r.phone,r.latitude,r.longitude,r.description,
-    o.id IS NOT NULL AS is_top15,COALESCE(o.amount_minor>0,false) AS is_paid_placement
+    o.id::text AS membership_id,o.ends_at AS membership_end,o.id IS NOT NULL AS is_top15,COALESCE(o.amount_minor>0,false) AS is_paid_placement
     FROM public.restaurants r JOIN public.cities c ON c.id=r.city_id JOIN public.users u ON u.id=r.owner_user_id
     LEFT JOIN ${table} o ON o.restaurant_id=r.id AND o.city_id=r.city_id AND o.state='ACTIVE' AND o.ends_at>clock_timestamp()
     WHERE r.city_id=$1 AND r.status='ACTIVE' AND c.is_active=true AND u.status='ACTIVE' AND 'RESTAURANT_OWNER'=ANY(u.roles::text[])
     ORDER BY (o.id IS NULL),CASE WHEN o.id IS NOT NULL THEN md5(r.id||':'||$3::text) END,r.name,r.id
     LIMIT 51 OFFSET $2`,[cityId,offset,current]);
+  const highlights=await highlightedIds(pool,'restaurant',r.rows.slice(0,50).map(row=>row.membership_id).filter(Boolean));
   return {restaurants:r.rows.slice(0,50).map(row=>({id:row.id,cityId:row.city_id,name:row.name,address:row.address,
     phone:row.phone,latitude:Number(row.latitude),longitude:Number(row.longitude),description:row.description,
-    isTop15:row.is_top15,isPaidPlacement:row.is_paid_placement})),hasMore:r.rows.length>50,rankingWindow:current};
+    isTop15:row.is_top15,isPaidPlacement:row.is_paid_placement,...(row.is_top15&&highlights.has(row.membership_id)?{highlightUntil:new Date(row.membership_end).toISOString()}:{})})),hasMore:r.rows.length>50,rankingWindow:current};
 }
 
 function internalBankView(row:any) {

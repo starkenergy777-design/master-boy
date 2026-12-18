@@ -1,3 +1,4 @@
+import {CardColorAdmin,CardColorPrice} from '../components/CardColor.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import React, {useEffect,useRef,useState} from 'react';
 import {api} from '../api.js';
@@ -9,7 +10,7 @@ import {gelAmount,tbilisiInputValue,tbilisiDate} from './portalMoney.js';
 
 type Campaign={id:string;limit:number;startsAt:string;endsAt:string};
 type CityStats={cityId:string;amountMinor:number;occupied:number;freeSlots:number;campaign:Campaign|null;netMinor:string;reviewCount?:number;campaignUsed?:number};
-type ManagedVenue=Venue & {createdAt:string;top15:{startsAt:string;endsAt:string}|null};
+type ManagedVenue=Venue & {createdAt:string;top15:{id?:string;startsAt:string;endsAt:string}|null};
 type VenuesPage={restaurants:ManagedVenue[];hasMore:boolean;total:number;statusCounts?:{active:number;draft:number;blocked:number}};
 const crmCopy={
   ka:{search:'ძიება სახელით, მისამართით ან ნომრით',allCities:'ყველა ქალაქი',allStatuses:'ყველა სტატუსი',allPlaces:'ყველა განთავსება',inTop:'TOP 15-ში',outside:'TOP 15-ის გარეშე',created:'რეგისტრაცია',started:'გააქტიურება',ends:'დასრულება',left:'დარჩენილი დრო',days:'დღე',found:'ნაპოვნი რესტორნები',confirm:(name:string,action:string)=>`${name} — დავადასტუროთ მოქმედება „${action}“?`},
@@ -143,6 +144,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
               <div><dt className="inline">{c.ends}: </dt><dd className="inline"><time dateTime={top.endsAt}>{date(top.endsAt)}</time></dd></div>
               <div><dt className="inline">{c.left}: </dt><dd className="inline font-mono">{countdown(remaining,c.days)}</dd></div>
             </dl>}
+            {canManageFinances&&top?.id&&<CardColorAdmin lang={lang} kind="restaurant" id={top.id}/>}
             <div className="flex flex-wrap gap-2">
               {venue.status!=='ACTIVE'&&<button type="button" className={primaryClass} disabled={busy} onClick={()=>moderate(venue,'ACTIVE')}>{venue.status==='BLOCKED'?t.unblock:t.activate}</button>}
               {venue.status!=='BLOCKED'&&<button type="button" className={buttonClass} disabled={busy} onClick={()=>moderate(venue,'BLOCKED')}>{t.block}</button>}
@@ -156,6 +158,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
       </section>
       {canManageFinances&&!statsFailed&&<section className={panelClass}>
         <h3 className="text-lg font-bold">{t.top15}</h3>
+        <CardColorPrice lang={lang} kind="restaurant"/>
         <dl className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
           <div><dt>{t.occupied}</dt><dd className="font-semibold">{occupied}</dd></div>
           <div><dt>{t.vacant}</dt><dd className="font-semibold">{free}</dd></div>

@@ -1,3 +1,4 @@
+import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneView } from '../mobileBack.js';
 import React,{useEffect,useRef,useState} from 'react';
@@ -69,6 +70,7 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
     return ()=>abort.abort();
   },[selected,retry,refreshVersion]);
 
+  const colorNow=useCardColorClock(rows);
   return <section className="w-full min-w-0 space-y-4 p-3 text-base text-slate-100 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <button type="button" className="min-h-11 rounded-lg border border-slate-500 px-4 py-2" onClick={()=>selected?setSelected(null):onBack()}>{t.back}</button>
@@ -94,7 +96,7 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
     </article>):rows.map(r=>{
       const directions=restaurantDirections(r);
       const phone=r.phone.replace(/[^+0-9]/g,'');
-      return <article key={r.id} className="space-y-2 rounded-xl border border-slate-700 bg-slate-900 p-4">
+      return <article key={r.id} data-top15-color={r.isTop15&&activeCardColor(r.highlightUntil,colorNow)?'on':undefined} className="space-y-2 rounded-xl border border-slate-700 bg-slate-900 p-4">
         {r.isTop15&&<p className="font-bold text-amber-300">{r.isPaidPlacement?t.paid:t.top}</p>}
         <h2 className="text-xl font-bold">{r.name}</h2><p>{r.address}</p><p>{r.description}</p>
         {/^(?:\+)?[0-9]{7,15}$/.test(phone)&&<a className="block py-2 underline" href={'tel:'+phone}>{r.phone}</a>}

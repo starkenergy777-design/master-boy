@@ -135,6 +135,7 @@ export interface CraftsmanPublic {
   photos: CraftsmanPhoto[];
   primaryPhotoUrl?: string;
   isTop15?: boolean;
+  highlightUntil?: string;
 }
 
 export interface CraftsmanDraft {
