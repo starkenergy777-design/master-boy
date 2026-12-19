@@ -127,7 +127,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
     {error&&<p role="alert" className="text-rose-300">{error}</p>}
     {success&&<p role="status" className="text-emerald-300">{success}</p>}
     {canManageFinances&&<nav aria-label={t.admin} className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2">
-      {(Object.keys(sections) as AdminSection[]).map(key=><button key={key} type="button" aria-pressed={activeSection===key}
+      {(Object.keys(sections) as AdminSection[]).map(key=><button key={key} type="button" aria-pressed={activeSection===key} data-cabinet-section={activeSection===key ? 'open' : undefined}
         className={activeSection===key?primaryClass:buttonClass} disabled={busy} onClick={()=>{setError('');setSuccess('');setSection(activeSection===key?null:key);}}>{sections[key]}</button>)}
     </nav>}
     {(activeSection==='stats'||activeSection==='prices'||activeSection==='campaigns')&&loading?<p role="status">{t.loading}</p>:<>

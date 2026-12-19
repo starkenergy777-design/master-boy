@@ -197,8 +197,8 @@ try{
       await contrastAudit(view);await screenshot(view+'-390');
       if(view==='detail')await paint('.mb-call-action','rgb(21, 128, 61)','rgb(255, 255, 255)');
       if(view==='craftsman'||view==='restaurant')await paint('.mb-logout-action','rgb(185, 28, 28)','rgb(255, 255, 255)');
-      const buttons=await evaluate("[...document.querySelectorAll('.mb-application button')].filter(b=>b.getClientRects().length&&!b.classList.contains('bg-green-600!')&&!b.classList.contains('bg-black!')).map(b=>({label:b.textContent.slice(0,40),destructive:b.dataset.destructive==='true',call:b.classList.contains('mb-call-action'),logout:b.classList.contains('mb-logout-action'),bg:getComputedStyle(b).backgroundColor,shadow:getComputedStyle(b).boxShadow}))");
-      for(const b of buttons){assert.ok(b.destructive?b.bg==='rgb(254, 226, 226)':b.call?b.bg==='rgb(21, 128, 61)':b.logout?b.bg==='rgb(185, 28, 28)':['rgb(229, 240, 248)','rgb(213, 232, 245)'].includes(b.bg),JSON.stringify({view,b}));assert.match(b.shadow,/inset/,'Raised highlight stays inside button bounds');}
+      const buttons=await evaluate("[...document.querySelectorAll('.mb-application button')].filter(b=>b.getClientRects().length&&!b.classList.contains('bg-green-600!')&&!b.classList.contains('bg-black!')).map(b=>({label:b.textContent.slice(0,40),destructive:b.dataset.destructive==='true',call:b.classList.contains('mb-call-action'),logout:b.classList.contains('mb-logout-action'),section:b.dataset.cabinetSection,bg:getComputedStyle(b).backgroundColor,shadow:getComputedStyle(b).boxShadow}))");
+      for(const b of buttons){assert.ok(b.destructive?b.bg==='rgb(254, 226, 226)':b.call?b.bg==='rgb(21, 128, 61)':b.logout?b.bg==='rgb(185, 28, 28)':b.section?b.bg===(b.section==='parent'?'rgb(99, 53, 30)':'rgb(133, 69, 31)'):['rgb(229, 240, 248)','rgb(213, 232, 245)'].includes(b.bg),JSON.stringify({view,b}));assert.match(b.shadow,/inset/,'Raised highlight stays inside button bounds');}
 
       console.log('PASS: readable '+view+' preview');
       if(view==='superadmin'){

@@ -655,7 +655,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
 
       {activeTop15.map(m=><CardColorOwner key={m.id} lang={lang} kind="craftsman" id={m.id}/>)}
       <div className="flex items-start justify-between gap-3 text-xs">
-        <button type="button" onClick={openFinancialCases} className="min-w-0 text-left text-xs text-amber-400 underline">{lang === 'ka' ? 'გადახდის დავა და დაბრუნების მოთხოვნა' : lang === 'ru' ? 'Спор по оплате и запрос возврата' : 'Payment dispute or refund request'}</button>
+        <button type="button" onClick={openFinancialCases} aria-haspopup="dialog" data-cabinet-section={financialCaseOpen ? 'open' : undefined} className="min-w-0 text-left text-xs text-amber-400 underline">{lang === 'ka' ? 'გადახდის დავა და დაბრუნების მოთხოვნა' : lang === 'ru' ? 'Спор по оплате и запрос возврата' : 'Payment dispute or refund request'}</button>
         {listing?.status === 'ACTIVE' && (
           <div className="flex shrink-0 flex-col items-end gap-1">
             <span className="whitespace-nowrap text-xs text-slate-300 tabular-nums" title={lang === 'ka' ? 'გამოწერის დარჩენილი დრო' : lang === 'ru' ? 'Оставшееся время подписки' : 'Listing time remaining'}>
@@ -770,7 +770,8 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
         <button
           type="button"
           data-cabinet-tab="true"
-          aria-pressed={true}
+          aria-haspopup="dialog"
+          data-cabinet-section={editingProfile ? 'open' : undefined}
           onClick={openProfileEditor}
           className="flex-1 py-2 rounded-xl transition-all bg-amber-500 text-slate-950 shadow"
         >

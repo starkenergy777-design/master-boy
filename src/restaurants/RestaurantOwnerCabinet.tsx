@@ -123,7 +123,7 @@ export function RestaurantOwnerCabinet({cities,lang,onBack,onLogout}:{
     {success&&<p role="status" className="text-emerald-300">{success}</p>}
     {loading?<p role="status">{t.loading}</p>:!venue?<button type="button" onClick={()=>setReload(n=>n+1)} className={buttonClass}>{t.reload}</button>:<>
       {venue.status==='ACTIVE'&&<p className="text-amber-300">{t.registrationNotice}</p>}
-      <nav className="grid grid-cols-2 gap-2" aria-label={t.ownerCabinet}>{([['venue',t.restaurantSettings],['menu',t.dishes+' / '+t.photo],['top15',t.top15],['jarvis','Jarvis AI']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} disabled={busy} className={tab===key?primaryClass:buttonClass} onClick={()=>{setError('');setSuccess('');setTab(key);}}>{label}</button>)}</nav>
+      <nav className="grid grid-cols-2 gap-2" aria-label={t.ownerCabinet}>{([['venue',t.restaurantSettings],['menu',t.dishes+' / '+t.photo],['top15',t.top15],['jarvis','Jarvis AI']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} data-cabinet-section={tab===key ? 'open' : undefined} disabled={busy} className={tab===key?primaryClass:buttonClass} onClick={()=>{setError('');setSuccess('');setTab(key);}}>{label}</button>)}</nav>
       <form hidden={tab!=='venue'} onSubmit={submitVenue} className={panelClass}>
         <h2 className="text-xl font-bold">{t.restaurantSettings}</h2>
         <p className="text-slate-200">{localizedStatus(venue.status,t)}</p>

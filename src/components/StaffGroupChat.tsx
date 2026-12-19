@@ -259,7 +259,7 @@ export function StaffGroupChat({ lang, onOpen, cabinetView, backgroundOnly = fal
   // Keep presence and unread badge updates without exposing chat controls in Craftsmen.
   if(backgroundOnly)return null;
   return <section className="min-w-0 rounded-2xl border border-emerald-400/30 bg-slate-900 text-slate-100">
-    <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="staff-group-chat-panel" data-cabinet-tab="true" aria-pressed={open}
+    <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="staff-group-chat-panel" data-cabinet-tab="true" aria-pressed={open} data-cabinet-section={open ? 'open' : undefined}
       className="flex min-h-16 w-full items-center gap-3 rounded-2xl px-5 py-4 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-emerald-300">
       <MessageCircle aria-hidden="true" className="h-5 w-5 shrink-0" /><span className="min-w-0 flex-1 break-words">{copy[lang].title}</span>
       {unread&&<span role="img" aria-label={t.unread} className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-600" />}

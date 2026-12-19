@@ -36,6 +36,12 @@ try {
  const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;requests.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
  const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
  const wait=async expression=>{for(let n=0;n<100;n++){if(await evaluate('Boolean('+expression+')'))return;await delay(100);}throw Error('UI timeout: '+expression+'\n'+await evaluate('document.body.innerText'));};
+ const color=async selector=>{
+   const read=evaluate;
+   const button='document.querySelector('+JSON.stringify(selector)+')';
+   return read('(async()=>{const el='+button+';void getComputedStyle(el).backgroundColor;await Promise.allSettled(el.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished));return getComputedStyle(el).backgroundColor;})()');
+ };
+ const parentBrown='rgb(99, 53, 30)', childBrown='rgb(133, 69, 31)';
  const visibleButtons=()=>evaluate("(()=>{const p=document.getElementById('superadmin-administrators-panel');return [...p.querySelectorAll('button')].filter(b=>b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden').map(b=>b.textContent.trim());})()");
  const tap=async(selector,mobile)=>{
   const rect=await evaluate("(()=>{const b=document.querySelector("+JSON.stringify(selector)+");if(!b)throw Error('Button missing');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
@@ -71,6 +77,7 @@ try {
     await tap('#craftsmen-tools-'+section,mobile);
     const visible=await state();
     assert.deepEqual(visible.active,['craftsmen-tools-'+section]);
+    assert.equal(await color('#craftsmen-tools-'+section),childBrown);
     assert.equal(visible.main>0,!finance);
     assert.equal(visible.chat,false);
     assert.equal(visible.finance,finance);
@@ -99,15 +106,24 @@ try {
   await wait("document.getElementById('superadmin-administrators-toggle')");
   assert.deepEqual(await visibleButtons(),[]);
   assert.equal(await evaluate('!!document.querySelector("#superadmin-listing-toggle,#superadmin-top15-toggle")'),false);
+  const closedParentColor=await color('#superadmin-administrators-toggle');
+  assert.notEqual(closedParentColor,parentBrown);
   await tap('#superadmin-administrators-toggle',mobile);
   await wait("document.getElementById('superadmin-administrators-toggle').getAttribute('aria-expanded')==='true'");
+  assert.equal(await color('#superadmin-administrators-toggle'),parentBrown);
+  const closedChildColor=await color('#superadmin-admins-toggle');
+  assert.notEqual(closedChildColor,childBrown);
   assert.deepEqual(await visibleButtons(),['ადმინისტრატორების საერთო ჩატი','ადმინისტრატორების მართვა']);
   assert.equal(await evaluate("[...document.querySelectorAll('.superadmin-dashboard button')].filter(b=>b.getClientRects().length && getComputedStyle(b).visibility!=='hidden').length"),3,'Only the group toggle and two administrator buttons may be visible');
   await tap('#superadmin-admins-toggle',mobile);
   await wait("document.getElementById('superadmin-admins-toggle').getAttribute('aria-expanded')==='true'");
+  assert.equal(await color('#superadmin-administrators-toggle'),parentBrown);
+  assert.equal(await color('#superadmin-admins-toggle'),childBrown);
   assert.ok((await visibleButtons()).includes('ადმინისტრატორის შექმნა'));
   await tap('#superadmin-admins-toggle',mobile);
   await wait("document.getElementById('superadmin-admins-toggle').getAttribute('aria-expanded')==='false'");
+  assert.notEqual(await color('#superadmin-admins-toggle'),childBrown);
+  assert.equal(await evaluate("document.getElementById('superadmin-admins-toggle').hasAttribute('data-cabinet-section')"),false);
   assert.equal((await visibleButtons()).length,2);
   await tap('button[aria-controls="staff-group-chat-panel"]',mobile);
   await wait("document.querySelector('button[aria-controls=\"staff-group-chat-panel\"]').getAttribute('aria-expanded')==='true'");
