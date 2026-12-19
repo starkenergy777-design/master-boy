@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createServer} from 'vite';
-const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');localStorage.setItem('mb_lang','ka');\nconst nativeFetch=window.fetch.bind(window);\nwindow.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(url.endsWith('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:'synthetic-superadmin',roles:['SUPER_ADMIN'],phone:'+995555000000',status:'ACTIVE'}),{headers:{'Content-Type':'application/json'}}));return url.includes('/api/')?new Promise(()=>{}):nativeFetch(input,init);};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);";
+const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');localStorage.setItem('mb_lang','ka');\nconst nativeFetch=window.fetch.bind(window);\nwindow.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(url.endsWith('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:'synthetic-superadmin',roles:['SUPER_ADMIN'],phone:'+995555000000',status:'ACTIVE'}),{headers:{'Content-Type':'application/json'}}));const fixture=url.endsWith('/admin/config/lock')?{locked:true}:url.endsWith('/admin/listing/price')?{amountMinor:1250,currency:'GEL'}:url.endsWith('/admin/top15/prices')?[]:url.endsWith('/cities')||url.endsWith('/professions')?[]:undefined;if(fixture!==undefined)return Promise.resolve(new Response(JSON.stringify(fixture),{headers:{'Content-Type':'application/json'}}));return url.includes('/api/')?new Promise(()=>{}):nativeFetch(input,init);};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);";
 const entryId = path.resolve('.superadmin-ui-regression.tsx');
 const preview = await createServer({
   logLevel:'error', server:{host:'127.0.0.1',port:0},
@@ -64,9 +64,9 @@ try {
       chat:!document.getElementById('staff-group-chat-panel').hidden,
       finance:!document.getElementById('craftsmen-tools-finance-panel').hidden };
   })()`);
-  assert.equal(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].filter(b=>b.getBoundingClientRect().height>=44 && parseFloat(getComputedStyle(b).fontSize)>=14).length"),6);
+  assert.equal(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].filter(b=>b.getBoundingClientRect().height>=44 && parseFloat(getComputedStyle(b).fontSize)>=14).length"),8);
   assert.deepEqual(await state(),{active:[],main:0,chat:false,finance:false});
-  for(const section of ['analytics','craftsmen','prices','top15','reports','finance','chat']){
+  for(const section of ['analytics','craftsmen','prices','top15','reports','finance','listing','top15-settings','chat']){
     const chat=section==='chat',finance=section==='finance';
     await tap(chat?'button[aria-controls="staff-group-chat-panel"]':'#craftsmen-tools-'+section,mobile);
     const visible=await state();
@@ -74,6 +74,14 @@ try {
     assert.equal(visible.main>0,!chat&&!finance);
     assert.equal(visible.chat,chat);
     assert.equal(visible.finance,finance);
+    if(section==='listing'){
+      await wait('document.querySelector("#craftsmen-tools-content input")?.value==="12.50"');
+      assert.equal(await evaluate('document.querySelector("#craftsmen-tools-content form button[type=submit]").disabled'),true);
+    }
+    if(section==='top15-settings'){
+      await wait('document.querySelectorAll("#craftsmen-tools-content form:first-of-type select").length>=2');
+      assert.equal(await evaluate('document.querySelector("#craftsmen-tools-content form button[type=submit]").disabled'),true);
+    }
   }
   await tap('button[aria-controls="staff-group-chat-panel"]',mobile);
   await wait("document.getElementById('staff-group-chat-panel').hidden");
@@ -92,6 +100,7 @@ try {
   await cdp('Page.navigate',{url:origin+'/__superadmin-ui'});
   await wait("document.getElementById('superadmin-administrators-toggle')");
   assert.deepEqual(await visibleButtons(),[]);
+  assert.equal(await evaluate('!!document.querySelector("#superadmin-listing-toggle,#superadmin-top15-toggle")'),false);
   await tap('#superadmin-administrators-toggle',mobile);
   await wait("document.getElementById('superadmin-administrators-toggle').getAttribute('aria-expanded')==='true'");
   assert.deepEqual(await visibleButtons(),['ადმინისტრატორების საერთო ჩატი','ადმინისტრატორების მართვა']);
