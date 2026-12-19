@@ -199,11 +199,11 @@ const pushText = {
   ru:{enable:'Включить пуш-уведомления',disable:'Выключить пуш-уведомления',unread:'Новое сообщение',denied:'Разрешите уведомления в настройках браузера или телефона.',error:'Не удалось изменить настройки уведомлений. Повторите попытку.'},
   en:{enable:'Enable push notifications',disable:'Disable push notifications',unread:'New message',denied:'Allow notifications in your browser or phone settings.',error:'Could not change notification settings. Try again.'},
 };
-export function StaffGroupChat({ lang, onOpen, cabinetView }: { lang: Language; onOpen?: () => void; cabinetView?: {open:boolean; setOpen:React.Dispatch<React.SetStateAction<boolean>>} }) {
+export function StaffGroupChat({ lang, onOpen, cabinetView, backgroundOnly = false }: { lang: Language; onOpen?: () => void; backgroundOnly?: boolean; cabinetView?: {open:boolean; setOpen:React.Dispatch<React.SetStateAction<boolean>>} }) {
   useStaffCabinetPresence();
-  const [openedFromPush] = useState(staffChatOpenedFromPush);
+  const [openedFromPush] = useState(()=>!backgroundOnly && staffChatOpenedFromPush());
   const [localOpen, setLocalOpen, , tracked] = usePhoneView('staff-shared-chat',openedFromPush,{dismissValue:false});
-  const open=cabinetView?.open ?? localOpen;
+  const open=!backgroundOnly && (cabinetView?.open ?? localOpen);
   const setOpen=cabinetView?.setOpen ?? setLocalOpen;
   // The controlled superadmin view already records its own native Back step.
   usePhoneDismiss(!cabinetView && openedFromPush && open && !tracked, () => setOpen(false));
@@ -225,8 +225,8 @@ export function StaffGroupChat({ lang, onOpen, cabinetView }: { lang: Language; 
   useEffect(()=>{
     if(openedFromPush && cabinetView)latestSetOpen.current(true);
     if(open)latestOnOpen.current?.();
-    if(staffChatOpenedFromPush())clearStaffChatLink();
-    if(supported)void currentStaffPush().then(setEnabled).catch(()=>{});
+    if(!backgroundOnly && staffChatOpenedFromPush())clearStaffChatLink();
+    if(!backgroundOnly && supported)void currentStaffPush().then(setEnabled).catch(()=>{});
     let live=true,inFlight=false;
     const refresh=async()=>{
       if(!live||inFlight||document.visibilityState==='hidden')return;
@@ -238,7 +238,7 @@ export function StaffGroupChat({ lang, onOpen, cabinetView }: { lang: Language; 
       }catch{/* a transient push error does not interrupt chat */}
       finally{inFlight=false;}
     };
-    const openChat=()=>{latestOnOpen.current?.();latestSetOpen.current(true);clearStaffChatLink();};
+    const openChat=()=>{if(backgroundOnly)return;latestOnOpen.current?.();latestSetOpen.current(true);clearStaffChatLink();};
     const signal=(event:MessageEvent)=>{
       if(event.data?.type==='masterboy-open-staff-chat')openChat();
       if(event.data?.type==='masterboy-staff-chat-unread')void refresh();
@@ -256,6 +256,8 @@ export function StaffGroupChat({ lang, onOpen, cabinetView }: { lang: Language; 
     catch(err){setPushError(err instanceof Error&&err.message==='DENIED'?t.denied:t.error);}
     finally{setBusy(false);}
   };
+  // Keep presence and unread badge updates without exposing chat controls in Craftsmen.
+  if(backgroundOnly)return null;
   return <section className="min-w-0 rounded-2xl border border-emerald-400/30 bg-slate-900 text-slate-100">
     <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="staff-group-chat-panel" data-cabinet-tab="true" aria-pressed={open}
       className="flex min-h-16 w-full items-center gap-3 rounded-2xl px-5 py-4 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-emerald-300">
