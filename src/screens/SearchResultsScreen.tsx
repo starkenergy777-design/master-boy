@@ -49,7 +49,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   const seoCities = craftSeoCities(allCraftsmen.filter(c => c.professionId === professionId), lang);
   const hasBothFilters = !!(cityId && professionId);
 
-  const fetchData = async (cId: string, pId: string) => {
+  const fetchData = async (cId: string, pId: string, retry = true): Promise<void> => {
     const requestId = ++searchRequestId.current;
     try {
       setLoading(true);
@@ -63,9 +63,20 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
       for (let page = 2; page <= totalPages; page++) {
         const nextPage = await api.search(cId, pId, page, 50);
         if (requestId !== searchRequestId.current) return;
+        // Page offsets are valid only within the same server-side shuffle.
+        if (nextPage.currentEpoch !== firstPage.currentEpoch ||
+            nextPage.items?.totalElements !== firstPage.items?.totalElements) {
+          if (retry) return fetchData(cId, pId, false);
+          throw new Error('Directory changed during pagination');
+        }
         craftsmen.push(...(nextPage.items?.content || []));
       }
       if (requestId !== searchRequestId.current) return;
+      if (totalPages > 1 && new Set([...(firstPage.top15 ?? []), ...craftsmen].map(c => c.id)).size !==
+          (firstPage.top15?.length ?? 0) + craftsmen.length) {
+        if (retry) return fetchData(cId, pId, false);
+        throw new Error('Duplicate directory entry during pagination');
+      }
       setTop15(firstPage.top15 || []);
       setAllCraftsmen(craftsmen);
       measure('craft_search',{city:cId,profession:pId});
@@ -86,13 +97,17 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
     }
   };
 
+  const metaRequest = useRef(0);
   const loadMeta = async () => {
+    const request = ++metaRequest.current;
     try {
       const [cList, pList] = await Promise.all([api.getCities(), api.getProfessions()]);
+      if (request !== metaRequest.current) return;
       setCities(cList);
       setProfessions(pList);
       setFilterError('');
     } catch (e) {
+      if (request !== metaRequest.current) return;
       console.error(e);
       setFilterError(lang === 'ka'
         ? 'ქალაქებისა და პროფესიების სია ვერ ჩაიტვირთა.'
@@ -105,6 +120,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   useEffect(() => {
     loadMeta();
     fetchData(cityId, professionId);
+    return () => { metaRequest.current++; searchRequestId.current++; };
   }, [lang, refreshVersion]);
 
   useEffect(() => {

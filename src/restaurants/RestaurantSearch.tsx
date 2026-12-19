@@ -29,20 +29,21 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
   const rankingWindow=useRef<number|undefined>(undefined);
   const [selected,setSelected]=usePhoneView<Restaurant|null>('restaurant-dishes',null,{closeAtInitial:true});
   const [dishes,setDishes]=useState<RestaurantDish[]>([]);
-  const [state,setState]=useState<'ready'|'loading'|'error'>('loading');
+  const [state,setState]=useState<'ready'|'loading'|'error'>('ready');
+  const [citiesLoading,setCitiesLoading]=useState(true);
   const [citiesError,setCitiesError]=useState(false);
   const [cityRetry,setCityRetry]=useState(0);
   const [retry,setRetry]=useState(0);
 
   useEffect(()=>{
     const abort=new AbortController();
-    setCitiesError(false);
+    setCitiesLoading(true);setCitiesError(false);
     void api.request<City[]>('/cities',{signal:abort.signal}).then(data=>{
-      if (!abort.signal.aborted) {setCities(data.filter(item=>item.isActive));setState(previous=>previous==='loading'&&!city?'ready':previous);}
-    }).catch(()=>{if(!abort.signal.aborted){setCitiesError(true);setState('ready');}});
+      if (!abort.signal.aborted) setCities(data.filter(item=>item.isActive));
+    }).catch(()=>{if(!abort.signal.aborted)setCitiesError(true);})
+      .finally(()=>{if(!abort.signal.aborted)setCitiesLoading(false);});
     return ()=>abort.abort();
     // City labels come from the existing catalog, localized on the server.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   },[lang,cityRetry,refreshVersion]);
 
   useEffect(()=>{
@@ -105,10 +106,10 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
         <button type="button" className="w-full rounded-lg bg-emerald-600 px-4 py-3 font-bold text-white" onClick={()=>{measure('restaurant_menu',{city:r.cityId});setSelected(r);}}>{t.menu}</button>
       </article>;
     })}
-    {state==='loading'&&<p role="status">{t.loading}</p>}
-    {(state==='error'||citiesError)&&<div role="alert" className="space-y-2"><p>{t.error}</p>
-      <button type="button" className="rounded-lg border px-4 py-2" onClick={()=>citiesError?setCityRetry(n=>n+1):setRetry(n=>n+1)}>{t.retry}</button></div>}
-    {state==='ready'&&!citiesError&&city&&(selected?dishes.length===0:rows.length===0)&&<p>{t.empty}</p>}
+    {(state==='loading'||(!selected&&!city&&citiesLoading))&&<p role="status">{t.loading}</p>}
+    {(state==='error'||(!selected&&citiesError))&&<div role="alert" className="space-y-2"><p>{t.error}</p>
+      <button type="button" className="rounded-lg border px-4 py-2" onClick={()=>!selected&&citiesError?setCityRetry(n=>n+1):setRetry(n=>n+1)}>{t.retry}</button></div>}
+    {state==='ready'&&(selected||!citiesError)&&city&&(selected?dishes.length===0:rows.length===0)&&<p>{t.empty}</p>}
     {!selected&&more&&state==='ready'&&<button type="button" className="w-full rounded-lg border px-4 py-3" onClick={()=>setOffset(n=>n+50)}>{t.more}</button>}
   </section>;
 }

@@ -22,6 +22,6 @@ for(const file of ['src/screens/RegistrationWizard.tsx','src/components/GuidedRe
 const restaurant=read('src/restaurants/RestaurantOwnerRegistration.tsx');
 assert.match(restaurant,/onPointerDownCapture=\{syncAccountPhone\}/);
 assert.match(restaurant,/const submittedPhone=String\(new FormData\(form\).get\('accountPhone'\)/);
-assert.match(restaurant,/if\(submittedPhone!==accountPhone\)\{[\s\S]*?if\(sms.enabled\)\{[^}]*\{code:'REGISTRATION_SMS_REQUIRED'\}\)![\s\S]*?return;/);
-assert.match(restaurant,/if\(sms.enabled&&!sms.proof\)\{[\s\S]*?return;/);
+assert.match(restaurant,/if\(submittedPhone!==accountPhone\)setAccountPhone\(submittedPhone\);/);
+assert.match(restaurant,/const enabled=await sms\.refresh\(\)\.catch\(\(\)=>sms.enabled\);\s*if\(enabled&&\(submittedPhone!==accountPhone\|\|!sms.proof\)\)\{\s*setError\(registrationSmsError\(lang,\{code:'REGISTRATION_SMS_REQUIRED'\}\)!\);return;\s*\}\s*const \{user,sessionEstablished\}=await registerOwner/);
 console.log('PASS: only authoritative session rejection clears the marker; credential field semantics and submit-time DOM reads');

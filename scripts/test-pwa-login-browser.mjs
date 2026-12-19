@@ -17,6 +17,7 @@ const params=new URLSearchParams(location.search);
 const lang=params.get('lang')||'ka',auto=params.has('auto');
 const syntheticPhone='+995555123123',syntheticPassword='Fixture password 123';
 const user={id:'fixture',roles:['CRAFTSMAN'],status:'ACTIVE',phone:syntheticPhone};
+window.__uiErrors=[];window.addEventListener('error',e=>window.__uiErrors.push(e.message));
 window.__login=null;window.__installCalls=0;window.__autoCalls=0;window.__nativeStores=0;window.__nativeGets=0;window.__nativePrevent=0;
 if(params.has('native')||auto){
  Object.defineProperty(window,'PasswordCredential',{configurable:true,value:class {constructor({id,password}){this.id=id;this.password=password;this.type='password';}}});
@@ -35,12 +36,14 @@ window.fetch=(url,init)=>{if(!String(url).includes('/api/v1/'))return original(u
    return Promise.resolve(Response.json({sessionEstablished:true,user,isNewUser:false,hasCraftsmanProfile:true}));
  }
  const p=String(url).split('/api/v1')[1].split('?')[0];
+ if(p==='/auth/me'&&window.__autoCalls===1)return Promise.resolve(Response.json(user));
  if(p==='/auth/me')return Promise.resolve(Response.json({code:'INVALID_TOKEN'},{status:401}));
  if(p==='/auth/logout')return Promise.resolve(Response.json({success:true}));
- if(p==='/cities'||p==='/professions'||p==='/top15/me/memberships'||p==='/payments/bog/pending')return Promise.resolve(Response.json([]));
+ if(p==='/top15/price')return Promise.resolve(Response.json({amountMinor:1000,currency:'GEL'}));
+ if(p==='/top15/providers'||p==='/public/tools/cities'||p==='/cities'||p==='/professions'||p==='/top15/me/memberships'||p==='/payments/bog/pending')return Promise.resolve(Response.json([]));
  if(p==='/craftsmen/me')return Promise.resolve(Response.json({registered:true,craftsman:{id:'fixture-craft',userId:user.id,name:'Synthetic Master',phone:user.phone,status:'ACTIVE',photos:[],cityId:'fixture-city',professionId:'fixture-prof',workingHours:{}},top15FocusRequired:false,additionalProfessions:[]}));
  if(p==='/craftsmen/me/financial-terms')return Promise.resolve(Response.json({accepted:true}));
- if(p==='/craftsmen/me/listing')return Promise.resolve(Response.json({status:'ACTIVE',secondsRemaining:12345}));
+ if(p==='/craftsmen/me/listing')return Promise.resolve(Response.json({status:'ACTIVE',secondsRemaining:12345,price:{amountMinor:0,currency:'GEL'}}));
  if(p==='/public/home-top15')return Promise.resolve(Response.json({cards:[],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+3600000).toISOString()}));
  return Promise.resolve(Response.json({enabled:false}));
 };
@@ -61,7 +64,7 @@ try {
  const tab=await (await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});let seq=0;const pending=new Map();ws.onmessage=({data})=>{const r=JSON.parse(data);if(!r.id)return;const p=pending.get(r.id);pending.delete(r.id);r.error?p?.reject(Error(JSON.stringify(r.error))):p?.resolve(r.result);};
  const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
  const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
- const wait=async expression=>{for(let n=0;n<100;n++){if(await evaluate('Boolean('+expression+')'))return;await delay(100);}throw Error('UI timeout: '+expression);};
+ const wait=async expression=>{for(let n=0;n<100;n++){if(await evaluate('Boolean('+expression+')'))return;await delay(100);}throw Error('UI timeout: '+expression+' '+JSON.stringify(await evaluate(`({screen:document.querySelector('[data-screen]')?.dataset.screen,gets:window.__nativeGets,calls:window.__autoCalls,errors:window.__uiErrors})`)));};
  await cdp('Page.enable');await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
  for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[430,932,'en'],[1440,900,'en']]){
    await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});

@@ -84,6 +84,41 @@ try {
       assert.deepEqual(await evaluate('[...document.querySelectorAll(".mb-home-featured-card strong")].map(x=>x.textContent)'),order);
     }
     await wait('!document.querySelector("[data-top15-color=on]")');
+    if(view==='searchAll'){
+      // The server's half-hour rotation changes between pages 1 and 2.
+      await evaluate(`(()=>{
+        const original=window.fetch;
+        window.pages=[];
+        window.fetch=(url,init)=>{
+          if(!String(url).includes('/api/v1/search?'))return original(url,init);
+          const page=Number(new URL(url,location.href).searchParams.get('page'));
+          window.pages.push(page);
+          const epoch=window.pages.length===1?1:2;
+          const id='epoch-'+epoch+'-page-'+page;
+          return Promise.resolve(Response.json({currentEpoch:epoch,top15:[],items:{totalPages:2,totalElements:2,content:[{id,name:id,cityName:'City',professionName:'Trade',phoneVisible:false}]}}));
+        };
+        window.__refreshHome();
+      })()`);
+      await wait('document.body.textContent.includes("epoch-2-page-2")');
+      assert.deepEqual(await evaluate('window.pages'),[1,2,1,2]);
+      assert.equal(await evaluate('document.body.textContent.includes("epoch-2-page-1") && !document.body.textContent.includes("epoch-1-page-1")'),true);
+    }
+    if(view==='restaurant'){
+      // A city catalog failure must not end a pending restaurant request.
+      await evaluate(`(()=>{
+        const original=window.fetch;
+        window.fetch=(url,init)=>{
+          if(String(url).endsWith('/cities'))return Promise.resolve(Response.json({},{status:400}));
+          if(String(url).includes('/restaurants?'))return new Promise(resolve=>{window.finishRows=()=>resolve(Response.json({restaurants:[],hasMore:false}));});
+          return original(url,init);
+        };
+        window.__refreshHome();
+      })()`);
+      await wait('window.finishRows && document.querySelector(".mb-restaurant-search [role=alert]")');
+      assert.ok(await evaluate('!!document.querySelector(".mb-restaurant-search [role=status]")'));
+      await evaluate('window.finishRows()');
+      await wait('!document.querySelector(".mb-restaurant-search [role=status]")');
+    }
    }else{
     await wait('document.querySelector("[data-card-color-admin] button") && document.querySelectorAll("input[type=number]").length===2 && document.querySelectorAll("input[type=checkbox]").length===2');
     assert.deepEqual(await evaluate('[...document.querySelectorAll("input[type=number]")].map(x=>x.value)'),['5.00','9.00']);

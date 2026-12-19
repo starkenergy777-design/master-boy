@@ -66,7 +66,9 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   const [publicChatOpen,setPublicChatOpen]=useState(false);
   const [loadError, setLoadError] = useState('');
 
+  const directoryRequest = React.useRef(0);
   const loadData = async () => {
+    const request = ++directoryRequest.current;
     try {
       setLoading(true);
       setLoadError('');
@@ -74,9 +76,11 @@ export const MainScreen: React.FC<MainScreenProps> = ({
         api.getCities(),
         api.getProfessions(),
       ]);
+      if (request !== directoryRequest.current) return;
       setCities(citiesData);
       setProfessions(professionsData);
     } catch (err) {
+      if (request !== directoryRequest.current) return;
       console.error('Failed to load initial directory data:', err);
       setLoadError(lang === 'ka'
         ? 'ქალაქებისა და პროფესიების სია ვერ ჩაიტვირთა.'
@@ -84,12 +88,13 @@ export const MainScreen: React.FC<MainScreenProps> = ({
           ? 'Не удалось загрузить список городов и профессий.'
           : 'Could not load the city and profession lists.');
     } finally {
-      setLoading(false);
+      if (request === directoryRequest.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadData();
+    return () => { directoryRequest.current++; };
   }, [lang, refreshVersion]);
 
   const handleCityChange = (cityId: string) => {
