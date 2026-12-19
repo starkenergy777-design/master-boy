@@ -263,5 +263,26 @@ try {
       assert.doesNotMatch(page, /\+995555000022|\+995555000023|seo-sewer-blocked/);
     }
   }
+  const paintingId = 'prof-painting';
+  addProfile('seo-paint-public', { professionId: paintingId, phone: '+995555000031', phoneVisible: true });
+  addProfile('seo-paint-hidden', { professionId: paintingId, phone: '+995555000032' });
+  addProfile('seo-paint-blocked', { professionId: paintingId, phone: '+995555000033', phoneVisible: true, status: 'BLOCKED' });
+  addProfile('seo-paint-outside', { professionId: paintingId, cityId: 'city-batumi', phone: '+995555000034', phoneVisible: true });
+  const paintingSitemap = await (await get('/sitemap.xml')).text();
+  for (const lang of craftSeoLanguages) {
+    const path = localizedCraftPath(`/xelosnebi/city-tbilisi/${paintingId}`, lang);
+    const heading = { ka: 'მალიარი თბილისში', ru: 'Маляр в Тбилиси', en: 'Painter in Tbilisi' }[lang];
+    const work = { ka: 'მალიარკა', ru: 'малярка', en: 'interior painting' }[lang];
+    const response = await get(path);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.ok(html.includes(`<title>${heading}`) && html.includes(`<h1>${heading}</h1>`));
+    assert.ok(html.includes(work));
+    assert.ok(html.includes('href="tel:+995555000031"'));
+    assert.doesNotMatch(html, /\+99555500003[234]|seo-paint-blocked|seo-paint-outside/);
+    for (const localPath of [path, localizedCraftPath('/xelosani/seo-paint-public', lang)]) {
+      assert.ok(paintingSitemap.includes(`<loc>https://master-boy.onrender.com${localPath}</loc>`));
+    }
+  }
   console.log('SEO HTTP checks passed: home discovery, metadata, structured data, public TOP 15 profiles, membership expiry, privacy, sitemap, bootstrap, assets, verification, financial terms, 32 professions in three languages, reciprocal hreflang, translated canonical URLs, 404, escaping.');
 } finally { listener.close(); }
