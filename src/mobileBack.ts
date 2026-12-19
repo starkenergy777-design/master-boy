@@ -36,6 +36,7 @@ type PhoneCloseWatcher = EventTarget & { destroy: () => void };
 type CloseWindow = Window & { CloseWatcher?: new () => PhoneCloseWatcher };
 const dismissals: Array<() => void | false> = [];
 let watcher: PhoneCloseWatcher | undefined;
+export const hasPhoneDismissal = () => dismissals.length > 0;
 
 // A temporary confirmation is cancelled, never restored by browser Forward.
 // Native dialogs already receive the Android close request without this hook.

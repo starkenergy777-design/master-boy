@@ -32,6 +32,8 @@ import { useCraftsmanSitePresence } from './craftsmanSitePresence.js';
 import { MobileBack, usePhoneBackEnabled } from './mobileBack.js';
 import { PageRefresh } from './pageRefresh.js';
 import { usePullToRefresh } from './pullToRefresh.js';
+import { useMobileSwipe } from './mobileSwipe.js';
+import { canSwipeView } from './swipeViews.js';
 
 import {rememberRestaurantReturn} from './restaurants/top15Checkout.js';
 import {getRestaurantAvailability} from './restaurants/catalog.js';
@@ -81,6 +83,10 @@ type BrowserEntry = {
   localViews?: Record<string, unknown>;
   localStep?: {key: string; previous: unknown; transient?: boolean};
 };
+
+// Kept in memory only, alongside existing browser snapshots.
+type SwipeLink = {session: string; previous?: string; next?: string};
+const swipeSession = (user: User | null) => user ? JSON.stringify([user.id, [...user.roles].sort()]) : 'visitor';
 
 export default function App() {
   captureGrowthSource();
@@ -134,6 +140,8 @@ export default function App() {
   // Browser entries carry only an opaque ID, not account or profile data.
   const browserEntries = useRef(new Map<string, BrowserEntry>());
   const browserBackPending = useRef(false);
+  const swipeLinks = useRef(new Map<string, SwipeLink>());
+  const swipePending = useRef<number | null>(null);
   const [wizardStep, setWizardStep] = useState<number>(1);
 
   // Contextual Data
@@ -192,7 +200,10 @@ export default function App() {
     setLocalViews(localViews ?? {});
   };
 
-  const recordBrowserEntry = (entry: BrowserEntry, replace = false) => {
+  const recordBrowserEntry = (entry: BrowserEntry, replace = false, user = currentUser) => {
+    const previousId = browserEntryId.current;
+    const matched = previousId !== null && window.history.state?.mbNavigationId === previousId;
+    const previousLink = matched ? swipeLinks.current.get(previousId) : undefined;
     try {
       const entryId = crypto.randomUUID();
       const state = {screen: entry.view.screen, mbNavigationId: entryId};
@@ -200,6 +211,17 @@ export default function App() {
       else window.history.pushState(state, '');
       browserEntryId.current = entryId;
       browserEntries.current.set(entryId, entry);
+      const session = swipeSession(user);
+      const adjacentId = replace ? previousLink?.previous : matched ? previousId : null;
+      const adjacent = adjacentId ? swipeLinks.current.get(adjacentId) : undefined;
+      // Replacing a picker consumes it; pushing after Back invalidates old Forward.
+      if (replace && matched) swipeLinks.current.delete(previousId);
+      if (adjacent && adjacentId && adjacent.session === session) {
+        adjacent.next = entryId;
+        swipeLinks.current.set(entryId, {session, previous: adjacentId});
+      } else {
+        swipeLinks.current.set(entryId, {session});
+      }
       return true;
     } catch { return false; }
   };
@@ -211,8 +233,14 @@ export default function App() {
       view: currentView(), trail: history, menuOpen: homeMenuOpen, hasPrevious: previous?.hasPrevious ?? false,
       localViews, localStep: previous?.localStep,
     };
-    if (id && window.history.state?.mbNavigationId === id) browserEntries.current.set(id, entry);
-    else recordBrowserEntry(entry, true);
+    if (id && window.history.state?.mbNavigationId === id) {
+      browserEntries.current.set(id, entry);
+      // Cookie restoration can finish after the public homepage has been shown.
+      // Start a fresh chain there; never reassign a private entry to a new session.
+      if (activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'] && swipeLinks.current.get(id)?.session !== swipeSession(currentUser)) {
+        swipeLinks.current.set(id, {session: swipeSession(currentUser)});
+      }
+    } else recordBrowserEntry(entry, true);
   };
 
   const requestBrowserBack = () => {
@@ -249,6 +277,7 @@ export default function App() {
     nextScreen: ScreenName,
     nextTab?: NavTab,
     params?: Pick<HistoryItem, 'cityId' | 'professionId' | 'craftsman'>,
+    user = currentUser,
   ) => {
     if (activeScreen === nextScreen &&
         (!nextTab || currentTab === nextTab) &&
@@ -271,7 +300,7 @@ export default function App() {
     // An answered picker is consumed by the new page; genuine subviews (the
     // homepage menu, a cabinet section, a dish list) remain separate steps.
     const id = browserEntryId.current;
-    recordBrowserEntry(entry, id ? !!browserEntries.current.get(id)?.localStep?.transient : false);
+    recordBrowserEntry(entry, id ? !!browserEntries.current.get(id)?.localStep?.transient : false, user);
     applyNavigation(entry);
   };
 
@@ -313,10 +342,51 @@ export default function App() {
     pushScreen('main', 'search', {craftsman: null});
   };
 
+  const swipeKey = () => {
+    if (browserBackPending.current || swipePending.current !== null || bogOrderId || colorReturn ||
+        (restaurantReturn && !restaurantReturnHandled.current) || staffChatOpenedFromPush()) return null;
+    if (activeScreen === 'dashboard' && top15Focus) return null;
+    const id = browserEntryId.current;
+    const entry = id ? browserEntries.current.get(id) : undefined;
+    const session = swipeSession(currentUser);
+    if ((window.history.state?.mbNavigationId ?? null) !== id ||
+        (entry && (entry.view.screen !== activeScreen || entry.menuOpen !== homeMenuOpen))) return null;
+    const closedHome = activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'];
+    if (!closedHome && (!id || swipeLinks.current.get(id)?.session !== session)) return null;
+    return canSwipeView({
+      view: currentView(), trail: history, localViews, localStep: entry?.localStep,
+    }, currentUser?.roles ?? []) ? JSON.stringify([session, id, activeScreen, homeMenuOpen]) : null;
+  };
+
+  useMobileSwipe(screenViewport, phoneBackEnabled, swipeKey, direction => {
+    if (!swipeKey()) return null;
+    const id = browserEntryId.current;
+    const link = id ? swipeLinks.current.get(id) : undefined;
+    const session = swipeSession(currentUser);
+    const adjacentId = direction === 'right' ? link?.previous : link?.next;
+    const adjacent = adjacentId ? browserEntries.current.get(adjacentId) : undefined;
+    const adjacentLink = adjacentId ? swipeLinks.current.get(adjacentId) : undefined;
+    const mutual = !!id && !!link && link.session === session && adjacentLink?.session === session &&
+      (direction === 'right' ? adjacentLink.next === id : adjacentLink.previous === id);
+    const closedHome = activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'];
+    if (closedHome && direction === 'right') return null;
+    if (closedHome && !(mutual && adjacent?.view.screen === 'main' && adjacent.menuOpen &&
+                         canSwipeView(adjacent, currentUser?.roles ?? []))) return toggleHomeMenu;
+    if (!mutual || !adjacent || !canSwipeView(adjacent, currentUser?.roles ?? [])) return null;
+    return () => {
+      saveCurrentEntry();
+      // A separate guard leaves the native Back mechanism untouched.
+      swipePending.current = window.setTimeout(() => { swipePending.current = null; }, 700);
+      window.history.go(direction === 'right' ? -1 : 1);
+    };
+  });
+
   // Back in the app and Back on the phone now restore the same saved view.
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
       browserBackPending.current = false;
+      if (swipePending.current !== null) window.clearTimeout(swipePending.current);
+      swipePending.current = null;
       const id = event.state?.mbNavigationId;
       if (id === browserEntryId.current) return;
       const entry = typeof id === 'string' ? browserEntries.current.get(id) : undefined;
@@ -325,7 +395,11 @@ export default function App() {
       applyNavigation(entry);
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      if (swipePending.current !== null) window.clearTimeout(swipePending.current);
+      swipePending.current = null;
+    };
   }, []);
 
   useEffect(()=>{
@@ -489,17 +563,17 @@ export default function App() {
     if(rememberedCraftsman()&&!rememberedCraftsman(user))forgetCraftsmanAutoSignIn();
     setCurrentUser(user);
     if (user.roles.includes('SUPER_ADMIN')) {
-      pushScreen('superadmin', 'craftsman');
+      pushScreen('superadmin', 'craftsman', undefined, user);
     } else if (user.roles.includes('ADMIN')) {
-      pushScreen('admin', 'craftsman');
+      pushScreen('admin', 'craftsman', undefined, user);
     } else if (user.roles.includes('RESTAURANT_OWNER')) {
-      pushScreen('restaurant-cabinet','craftsman');
+      pushScreen('restaurant-cabinet','craftsman',undefined,user);
     } else if (user.roles.includes('AD_PARTNER')) {
-      pushScreen('adpartner', 'craftsman');
+      pushScreen('adpartner', 'craftsman', undefined, user);
     } else if (isNewUser) {
-      pushScreen('wizard', 'craftsman');
+      pushScreen('wizard', 'craftsman', undefined, user);
     } else {
-      pushScreen('dashboard', 'craftsman');
+      pushScreen('dashboard', 'craftsman', undefined, user);
     }
   };
 
@@ -521,9 +595,12 @@ export default function App() {
     setCurrentUser(null);
     // Never restore a previous private view after signing out.
     browserEntries.current.clear();
+    swipeLinks.current.clear();
+    if (swipePending.current !== null) window.clearTimeout(swipePending.current);
+    swipePending.current = null;
     browserBackPending.current = false;
     const home: BrowserEntry = {view: {screen: 'main', tab: 'search'}, trail: [], menuOpen: false, hasPrevious: false};
-    recordBrowserEntry(home, true);
+    recordBrowserEntry(home, true, null);
     applyNavigation(home);
   };
 
@@ -607,7 +684,7 @@ export default function App() {
                       step={wizardStep}
                       onStepChange={changeWizardStep}
                       onCancel={goBack}
-                      onComplete={async () => { sessionRestoreEpoch.current++; const user = await api.getMe(); if(rememberedCraftsman()&&!rememberedCraftsman(user))forgetCraftsmanAutoSignIn(); setCurrentUser(user); pushScreen('dashboard', 'craftsman'); }}
+                      onComplete={async () => { sessionRestoreEpoch.current++; const user = await api.getMe(); if(rememberedCraftsman()&&!rememberedCraftsman(user))forgetCraftsmanAutoSignIn(); setCurrentUser(user); pushScreen('dashboard', 'craftsman', undefined, user); }}
                     />
                   )}
                 </HomeAccountPanel>
