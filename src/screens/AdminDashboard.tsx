@@ -578,7 +578,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <button
               type="button"
               onClick={() => openCredentialForm('phone')}
-              aria-expanded={credentialAction === 'phone'}
+              aria-expanded={credentialAction === 'phone'} data-cabinet-section={credentialAction === 'phone' ? 'open' : undefined}
               className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-left transition-colors hover:border-amber-400/50 hover:bg-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
             >
               <span>
@@ -590,7 +590,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <button
               type="button"
               onClick={() => openCredentialForm('password')}
-              aria-expanded={credentialAction === 'password'}
+              aria-expanded={credentialAction === 'password'} data-cabinet-section={credentialAction === 'password' ? 'open' : undefined}
               className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-left transition-colors hover:border-amber-400/50 hover:bg-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
             >
               <span className="block text-sm font-bold text-black">{securityText.passwordButton}</span>
@@ -728,7 +728,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ['top15-settings', craftsmanPricingTitles['top15-settings']],
           ] as const).map(([section, title]) => (
             <button key={section} id={`craftsmen-tools-${section}`} type="button"
-              data-cabinet-tab="true" aria-pressed={activeTab===section} aria-expanded={activeTab===section}
+              data-cabinet-tab="true" aria-pressed={activeTab===section} aria-expanded={activeTab===section} data-cabinet-section={activeTab===section ? 'open' : undefined}
               aria-controls={section==='finance' ? 'craftsmen-tools-finance-panel' : 'craftsmen-tools-content'}
               onClick={() => selectCraftsmenSection(section)}
               className={`min-h-12 min-w-0 break-words rounded-xl border border-slate-700 px-4 py-3 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${activeTab===section?'bg-amber-500 text-slate-950 shadow':'bg-slate-900 text-slate-100'}`}>
@@ -740,7 +740,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <button
           type="button"
           data-cabinet-tab="true"
-          aria-pressed={activeTab === 'analytics'}
+          aria-pressed={activeTab === 'analytics'} data-cabinet-section={activeTab === 'analytics' ? 'open' : undefined}
           onClick={() => setActiveTab('analytics')}
           className={`min-h-11 flex-1 px-3 py-2.5 text-sm rounded-xl transition-all ${
             activeTab === 'analytics' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'
@@ -751,7 +751,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <button
           type="button"
           data-cabinet-tab="true"
-          aria-pressed={activeTab === 'craftsmen'}
+          aria-pressed={activeTab === 'craftsmen'} data-cabinet-section={activeTab === 'craftsmen' ? 'open' : undefined}
           onClick={() => setActiveTab('craftsmen')}
           className={`min-h-11 flex-1 px-3 py-2.5 text-sm rounded-xl transition-all ${
             activeTab === 'craftsmen' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'
@@ -762,7 +762,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <button
           type="button"
           data-cabinet-tab="true"
-          aria-pressed={activeTab === 'prices'}
+          aria-pressed={activeTab === 'prices'} data-cabinet-section={activeTab === 'prices' ? 'open' : undefined}
           onClick={() => setActiveTab('prices')}
           className={`min-h-11 flex-1 px-3 py-2.5 text-sm rounded-xl transition-all ${
             activeTab === 'prices' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'
@@ -773,7 +773,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <button
           type="button"
           data-cabinet-tab="true"
-          aria-pressed={activeTab === 'top15'}
+          aria-pressed={activeTab === 'top15'} data-cabinet-section={activeTab === 'top15' ? 'open' : undefined}
           onClick={() => setActiveTab('top15')}
           className={`min-h-11 flex-1 px-3 py-2.5 text-sm rounded-xl transition-all ${
             activeTab === 'top15' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'
@@ -784,7 +784,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <button
           type="button"
           data-cabinet-tab="true"
-          aria-pressed={activeTab === 'reports'}
+          aria-pressed={activeTab === 'reports'} data-cabinet-section={activeTab === 'reports' ? 'open' : undefined}
           onClick={() => setActiveTab('reports')}
           className={`min-h-11 flex-1 px-3 py-2.5 text-sm rounded-xl transition-all ${
             activeTab === 'reports' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'
@@ -799,7 +799,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <FinancialCasesAdmin lang={lang}/>
       </div>}
 
-      {restaurantPanel&&<button type="button" aria-pressed={activeTab==='restaurants'} onClick={()=>setActiveTab('restaurants')} className={"w-full min-h-12 rounded-xl border border-slate-700 p-3 text-base font-bold "+(activeTab==='restaurants'?'bg-emerald-600 text-white':'bg-slate-900 text-slate-100')}>{lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'}</button>}
+      {restaurantPanel&&<button type="button" aria-pressed={activeTab==='restaurants'} data-cabinet-section={activeTab==='restaurants' ? 'parent' : undefined} onClick={()=>setActiveTab('restaurants')} className={"w-full min-h-12 rounded-xl border border-slate-700 p-3 text-base font-bold "+(activeTab==='restaurants'?'bg-emerald-600 text-white':'bg-slate-900 text-slate-100')}>{lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'}</button>}
       {activeTab==='restaurants'&&restaurantPanel}
       <div id={isSuperAdmin ? 'craftsmen-tools-content' : undefined} className="contents">
       {isSuperAdmin && (activeTab==='listing'||activeTab==='top15-settings') && (

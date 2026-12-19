@@ -81,6 +81,11 @@ try{
 
  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Log.enable');await cdp('Network.enable');
  await cdp('Network.setBlockedURLs',{urls:['https://*']});
+ const childBrown='rgb(133, 69, 31)';
+ const color=async(selector,context)=>{
+   const button='document.querySelector('+JSON.stringify(selector)+')';
+   return evaluate('(async()=>{const el='+button+';void getComputedStyle(el).backgroundColor;await Promise.allSettled(el.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished));return getComputedStyle(el).backgroundColor;})()',context);
+ };
  // Production uses an opaque origin; inspect it via DevTools, not parent DOM access.
  async function frameContext(){
    for(let i=0;i<100;i++){const tree=await cdp('Page.getFrameTree');const child=tree.frameTree.childFrames?.find(x=>x.frame.url==='about:srcdoc');if(child){
@@ -117,6 +122,8 @@ try{
        assert.equal(await evaluate('document.querySelector("[data-growth-analytics]").scrollWidth<=document.querySelector("[data-growth-analytics]").clientWidth+1',context),true);
        await click('.admin-console-tabs > button:nth-child(2)',context);
        await wait('document.querySelector(".admin-console-row")',context);
+       assert.equal(await color('.admin-console-tabs > button:nth-child(2)',context),childBrown);
+       assert.notEqual(await color('.admin-console-tabs > button:first-child',context),childBrown);
        await assertVisible('.admin-console-row button:last-of-type',context);
        assert.equal(await evaluate('!!document.querySelector("#superadmin-adviser-toggle")',context),false);
      }
@@ -131,8 +138,11 @@ try{
        await assertVisible('input[name=longitude]',context);
        const save=await assertVisible('form:not([hidden]) button[type=submit]',context);
        if(width<980)assert.ok(save.scrollTop>0,'Restaurant form must really scroll to Save');
+       assert.equal(await color('nav button:first-child',context),childBrown);
        await click('nav button:nth-child(2)',context);
        await wait('document.querySelector("article h3")',context);
+       assert.equal(await color('nav button:nth-child(2)',context),childBrown);
+       assert.notEqual(await color('nav button:first-child',context),childBrown);
        await click('article button:first-of-type',context);
        await wait('document.querySelector("form input[name=name]")',context);
        await evaluate('document.querySelectorAll("form")[1].dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))',context);
@@ -166,6 +176,17 @@ try{
    await cdp('Page.navigate',{url:origin+'/__cabinet-preview?real=1&role='+role+'&lang=en'});
    const root={SUPER_ADMIN:'.superadmin-dashboard',ADMIN:'.admin-console',CRAFTSMAN:'.craftsman-dashboard',RESTAURANT_OWNER:'#restaurant-owner-heading'}[role];
    await wait('document.querySelector('+JSON.stringify(root)+')');
+   if(role==='SUPER_ADMIN'){
+     await click('#superadmin-restaurants-toggle');
+     const restaurantTab='#superadmin-restaurants-panel nav button:first-child';
+     await wait('document.querySelector('+JSON.stringify(restaurantTab)+')');
+     assert.equal(await color('#superadmin-restaurants-toggle'),'rgb(99, 53, 30)');
+     assert.notEqual(await color(restaurantTab),childBrown);
+     await click(restaurantTab);
+     await wait('document.querySelector('+JSON.stringify(restaurantTab)+').getAttribute("aria-pressed")==="true"');
+     assert.equal(await color(restaurantTab),childBrown);
+     await click('#superadmin-restaurants-toggle');
+   }
    if(role==='SUPER_ADMIN'||role==='ADMIN'){
      if(role==='SUPER_ADMIN')await click('#superadmin-growth-analytics-toggle');
      await wait('document.querySelector("[data-growth-analytics] details")');
@@ -182,7 +203,18 @@ try{
      await wait('document.querySelector("form input[name=name]")');await assertVisible('section:not([hidden]) form:not([hidden]) button[type=submit]');
    }else{
      if(role==='ADMIN'){await click('.admin-console-tabs > button:nth-child(2)');await wait('document.querySelector(".admin-console-row")');}
-     if(role==='CRAFTSMAN'){await wait('document.body.innerText.includes("Example craftsman")');}
+     if(role==='CRAFTSMAN'){
+       await wait('document.body.innerText.includes("Example craftsman")');
+       const profile='.craftsman-dashboard button[data-cabinet-tab="true"]';
+       const closed=await color(profile);
+       assert.notEqual(closed,childBrown);
+       await click(profile);
+       await wait('document.querySelector(".craftsman-dashboard form[role=dialog]")');
+       assert.equal(await color(profile),childBrown);
+       await click('.craftsman-dashboard form[role=dialog] button[type=button]');
+       await wait('!document.querySelector(".craftsman-dashboard form[role=dialog]")');
+       assert.equal(await color(profile),closed);
+     }
      const result=await evaluate(`(()=>{const root=document.querySelector(${JSON.stringify(root)}),elements=[...root.querySelectorAll('button,input,select,textarea,a[href]')].filter(e=>e.getClientRects().length&&!e.closest('[hidden]'));const el=elements.sort((a,b)=>a.getBoundingClientRect().bottom-b.getBoundingClientRect().bottom).at(-1);if(!el)throw Error('No visible controls');el.dataset.scrollTestLast='1';return el.textContent.trim().slice(0,60);})()`);
      assert.ok(typeof result==='string');
      await assertVisible('[data-scroll-test-last="1"]');

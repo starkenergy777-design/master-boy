@@ -36,7 +36,7 @@ import { api } from '../api.js';
 
 const CabinetPanel: React.FC<{id:string;lang:Language;title:string;icon:React.ReactNode;open:boolean;onToggle:()=>void;children:React.ReactNode}> = ({id,lang,title,icon,open,onToggle,children}) => (
   <section className={open ? 'min-w-0 space-y-3 @min-[640px]/superadmin:col-span-2' : 'min-w-0'}>
-    <button type="button" id={`superadmin-${id}-toggle`} aria-expanded={open} aria-controls={`superadmin-${id}-panel`} data-cabinet-tab="true" aria-pressed={open} onClick={onToggle}
+    <button type="button" id={`superadmin-${id}-toggle`} aria-expanded={open} aria-controls={`superadmin-${id}-panel`} data-cabinet-tab="true" aria-pressed={open} data-cabinet-section={open ? (['administrators', 'adviser', 'restaurants'].includes(id) ? 'parent' : 'open') : undefined} onClick={onToggle}
       style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300">
       {icon}<span className="min-w-0 flex-1 break-words">{title}</span><ChevronDown aria-hidden="true" className={`h-5 w-5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
     </button>
@@ -832,6 +832,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
               setAdminError('');
               setAdminNotice('');
             }}
+            aria-expanded={showCreateAdmin} data-cabinet-section={showCreateAdmin ? 'open' : undefined}
             disabled={configLock.locked || adminSaving}
             className="min-h-10 shrink-0 rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-4 py-2 text-sm font-bold text-cyan-100 transition-colors hover:border-cyan-200/40 hover:bg-cyan-300/15 disabled:cursor-not-allowed disabled:opacity-50"
           >

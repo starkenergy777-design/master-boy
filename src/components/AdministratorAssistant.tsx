@@ -26,7 +26,7 @@ export const AdministratorAssistant:React.FC<{lang:Language;restaurantOwner?:boo
     catch{setError(t.error);}finally{setBusy(false);}
   };
   return <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3" data-administrator-assistant={restaurantOwner?undefined:"true"} data-restaurant-assistant={restaurantOwner?"true":undefined}>
-    <button type="button" aria-expanded={open} aria-controls={chatId} onClick={()=>setOpen(value=>!value)} className="w-full text-left text-sm font-bold text-amber-300">{restaurantOwner&&<img src="/images/jarvis-avatar.png" alt="" className="mr-2 inline-block h-7 w-7 rounded-full"/>}{t.title}</button>
+    <button type="button" aria-expanded={open} data-cabinet-section={open ? 'open' : undefined} aria-controls={chatId} onClick={()=>setOpen(value=>!value)} className="w-full text-left text-sm font-bold text-amber-300">{restaurantOwner&&<img src="/images/jarvis-avatar.png" alt="" className="mr-2 inline-block h-7 w-7 rounded-full"/>}{t.title}</button>
     <div id={chatId} hidden={!open} className="space-y-3">
       <p className="text-xs text-slate-400">{t.hint}</p>
       <div aria-live="polite" className="max-h-80 space-y-2 overflow-y-auto">{messages.map((message,index)=><p key={index} className={`whitespace-pre-wrap break-words rounded-xl p-3 text-xs ${message.role==='user'?'bg-indigo-600/20 text-indigo-100':'bg-slate-800 text-slate-200'}`}>{restaurantOwner&&message.role==='assistant'&&<strong className="mb-1 block">jarvis</strong>}{message.text}</p>)}</div>
