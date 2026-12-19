@@ -52,6 +52,38 @@ try {
   assert.deepEqual(layout.otherVisible,['superadmin-adviser-toggle','superadmin-agent-rules-toggle','superadmin-ai-toggle']);
   console.log('PASS: Jarvis chat-first layout, full-width vertical composer and settings below');
  };
+ const openCraftsmenTools=async mobile=>{
+  await evaluate("(()=>{const b=[...document.querySelectorAll('.superadmin-dashboard button')].find(b=>b.textContent.trim()==='ხელოსნები');b.id='test-craftsmen-tools';})()");
+  await tap('#test-craftsmen-tools',mobile);
+  await wait("document.querySelector('#craftsmen-tools-content')");
+  const state=()=>evaluate(`(()=>{
+    const panel=document.getElementById('craftsmen-tools-content');
+    const active=[...document.querySelectorAll('.admin-console [aria-expanded=true][data-cabinet-tab=true]')]
+      .map(b=>b.id||b.getAttribute('aria-controls'));
+    return { active, main:panel.childElementCount,
+      chat:!document.getElementById('staff-group-chat-panel').hidden,
+      finance:!document.getElementById('craftsmen-tools-finance-panel').hidden };
+  })()`);
+  assert.equal(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].filter(b=>b.getBoundingClientRect().height>=44 && parseFloat(getComputedStyle(b).fontSize)>=14).length"),6);
+  assert.deepEqual(await state(),{active:[],main:0,chat:false,finance:false});
+  for(const section of ['analytics','craftsmen','prices','top15','reports','finance','chat']){
+    const chat=section==='chat',finance=section==='finance';
+    await tap(chat?'button[aria-controls="staff-group-chat-panel"]':'#craftsmen-tools-'+section,mobile);
+    const visible=await state();
+    assert.deepEqual(visible.active,[chat?'staff-group-chat-panel':'craftsmen-tools-'+section]);
+    assert.equal(visible.main>0,!chat&&!finance);
+    assert.equal(visible.chat,chat);
+    assert.equal(visible.finance,finance);
+  }
+  await tap('button[aria-controls="staff-group-chat-panel"]',mobile);
+  await wait("document.getElementById('staff-group-chat-panel').hidden");
+  assert.deepEqual(await state(),{active:[],main:0,chat:false,finance:false});
+  await evaluate("window.dispatchEvent(new Event('masterboy-open-staff-chat'))");
+  await wait("!document.getElementById('staff-group-chat-panel').hidden");
+  await tap('button[aria-controls="staff-group-chat-panel"]',mobile);
+  await wait("document.getElementById('staff-group-chat-panel').hidden");
+  console.log('PASS: collapsed Craftsmen menu, all seven buttons open only their own panel, and chat notification still opens chat');
+ };
  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');
  await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
  for(const [width,height,mobile] of [[390,844,true],[320,568,true],[1440,900,false]]){
@@ -85,7 +117,11 @@ try {
     await tap('#superadmin-adviser-toggle',mobile);
     await assertJarvisLayout();
   }
-  // Every nested cabinet view must consume exactly one native Back step.
+   if(!mobile){
+    await tap('#superadmin-adviser-toggle',mobile);
+    await openCraftsmenTools(mobile);
+  }
+ // Every nested cabinet view must consume exactly one native Back step.
   if(mobile){
     await tap('#superadmin-administrators-toggle',mobile);
     await wait("document.getElementById('superadmin-administrators-toggle').getAttribute('aria-expanded')==='false'");
@@ -109,10 +145,10 @@ try {
     await tap('#superadmin-ai-toggle',mobile);
     await back("document.getElementById('superadmin-adviser-toggle')?.getAttribute('aria-expanded')==='true' && document.getElementById('superadmin-ai-toggle')?.getAttribute('aria-expanded')==='false'");
     await back("document.getElementById('superadmin-adviser-toggle')?.getAttribute('aria-expanded')==='false'");
-    await evaluate("(()=>{const b=[...document.querySelectorAll('.superadmin-dashboard button')].find(b=>b.textContent.trim()==='ხელოსნები');b.id='test-craftsmen-tools';})()");
-    await tap('#test-craftsmen-tools',mobile);
-    await wait("document.querySelector('.admin-console-tabs')");
-    assert.equal(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].every(b=>b.getBoundingClientRect().height>=44 && parseFloat(getComputedStyle(b).fontSize)>=14)"),true);
+    await openCraftsmenTools(mobile);
+    await tap('#craftsmen-tools-analytics',mobile);
+    await tap('#craftsmen-tools-craftsmen',mobile);
+    await back("document.querySelector('.admin-console-tabs') && !document.querySelector('.admin-console-tabs [aria-expanded=true]')");
     await back("document.getElementById('superadmin-administrators-toggle')");
     await cdp('Page.navigate',{url:origin+'/__superadmin-ui?start=main'});
     await wait("document.querySelector('.mb-home-logout')");

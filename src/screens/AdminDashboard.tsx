@@ -140,7 +140,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const adminShareMissing = lang === 'ka' ? 'წილი მინიჭებული არ არის' : lang === 'ru' ? 'Доля не назначена' : 'No share assigned';
 
   const refreshVersion = usePageRefresh();
-  const [activeTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15' | 'restaurants'>('admin-tab', 'analytics');
+  const [activeTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'menu' | 'chat' | 'finance'>(
+    'admin-tab', isSuperAdmin ? 'menu' : 'analytics', {closeAtInitial:isSuperAdmin}
+  );
+  const selectCraftsmenSection = (section: typeof activeTab) => {
+    const next = activeTab === section ? 'menu' : section;
+    setActiveTab(next, activeTab !== 'menu' && next !== 'menu');
+  };
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [craftsmen, setCraftsmen] = useState<any[]>([]);
   const [prices, setPrices] = useState<any[]>([]);
@@ -556,9 +562,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       </header>
 
-      <StaffGroupChat lang={lang} />
+      {!isSuperAdmin && <StaffGroupChat lang={lang} />}
       {isStaffAdmin && <AdministratorAssistant lang={lang} />}
-      <FinancialCasesAdmin lang={lang} />
+      {!isSuperAdmin && <FinancialCasesAdmin lang={lang} />}
 
       {isStaffAdmin && (
         <section className="admin-console-panel rounded-2xl border border-slate-700/70 bg-slate-950/60 p-4 sm:p-5 space-y-4" aria-labelledby="admin-account-security-title">
@@ -708,7 +714,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* Tabs */}
-      <div className="admin-console-tabs grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-700/70 bg-slate-950/50 p-1.5 text-xs font-semibold sm:grid-cols-5">
+      {isSuperAdmin ? (
+        <div className="admin-console-tabs grid grid-cols-1 gap-2 rounded-2xl border border-slate-700/70 bg-slate-950/50 p-2 sm:grid-cols-2">
+          {([
+            ['analytics', {ka:'ანალიტიკა', ru:'Аналитика', en:'Analytics'}],
+            ['craftsmen', {ka:'ხელოსნები (CRM)', ru:'Мастера (CRM)', en:'Craftsmen (CRM)'}],
+            ['prices', {ka:'Top 15 ფასები', ru:'Цены Top 15', en:'Top 15 Prices'}],
+            ['top15', {ka:'Top 15 წევრები', ru:'Участники Top 15', en:'Top 15 Members'}],
+            ['reports', {ka:'AI ანგარიშები', ru:'AI Отчёты', en:'AI Reports'}],
+            ['finance', {ka:'ფინანსური დავები', ru:'Финансовые споры', en:'Financial cases'}],
+          ] as const).map(([section, title]) => (
+            <button key={section} id={`craftsmen-tools-${section}`} type="button"
+              data-cabinet-tab="true" aria-pressed={activeTab===section} aria-expanded={activeTab===section}
+              aria-controls={section==='finance' ? 'craftsmen-tools-finance-panel' : 'craftsmen-tools-content'}
+              onClick={() => selectCraftsmenSection(section)}
+              className={`min-h-12 min-w-0 break-words rounded-xl border border-slate-700 px-4 py-3 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${activeTab===section?'bg-amber-500 text-slate-950 shadow':'bg-slate-900 text-slate-100'}`}>
+              {title[lang]}
+            </button>
+          ))}
+        </div>
+      ) : <div className="admin-console-tabs grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-700/70 bg-slate-950/50 p-1.5 text-xs font-semibold sm:grid-cols-5">
         <button
           type="button"
           data-cabinet-tab="true"
@@ -764,10 +789,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         >
           {lang === 'ka' ? 'AI ანგარიშები' : lang === 'ru' ? 'AI Отчёты' : 'AI Reports'}
         </button>
-      </div>
+      </div>}
+
+      {isSuperAdmin && <StaffGroupChat lang={lang} cabinetView={{
+        open:activeTab==='chat',
+        setOpen:update=>{
+          const open = typeof update === 'function' ? update(activeTab==='chat') : update;
+          if (open !== (activeTab==='chat')) selectCraftsmenSection('chat');
+        },
+      }}/>}
+      {isSuperAdmin && <div id="craftsmen-tools-finance-panel" hidden={activeTab!=='finance'}>
+        <FinancialCasesAdmin lang={lang}/>
+      </div>}
 
       {restaurantPanel&&<button type="button" aria-pressed={activeTab==='restaurants'} onClick={()=>setActiveTab('restaurants')} className={"w-full min-h-12 rounded-xl border border-slate-700 p-3 text-base font-bold "+(activeTab==='restaurants'?'bg-emerald-600 text-white':'bg-slate-900 text-slate-100')}>{lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'}</button>}
       {activeTab==='restaurants'&&restaurantPanel}
+      <div id={isSuperAdmin ? 'craftsmen-tools-content' : undefined} className="contents">
       {/* Current Top 15 members */}
       {activeTab === 'top15' && (
         <div className="space-y-3">
@@ -1145,6 +1182,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
+      </div>
       {/* Edit Top 15 Price Modal (Replaces window.prompt) */}
       {editingPrice && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
