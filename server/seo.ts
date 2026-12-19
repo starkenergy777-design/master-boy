@@ -118,19 +118,31 @@ export function seoRouter(templatePath: string) {
       }
       const professionInfo = profession && getProfessionSeo(profession.id, lang);
       const top15Label = (profile ? profile.isTop15 : selected.some(c => c.isTop15)) ? ' — TOP 15' : '';
-      const title = profile ? `${profile.name} — ${profile.professionName}, ${profile.cityName}${top15Label} | ${copy.brand}` : isCategory ? `${selected[0].professionName} — ${selected[0].cityName}${top15Label} | ${copy.brand}` : profession && professionInfo ? `${profession.name[lang]}${top15Label} — ${professionInfo.also} | ${copy.brand}` : 'Master Boy | მასტერ ბოი — ხელოსნები და რესტორნები საქართველოში';
-      const description = profile ? `${profile.name}: ${profile.professionName}, ${profile.cityName}. ${profile.description || ''}`.slice(0, 300)
+      const sewerDirectory = !profile && (isCategory || isProfession) && req.params.profession === 'prof-sewer-cleaning';
+      const sewerCity = isCategory ? selected[0].cityName : undefined;
+      const sewerHeading = {
+        ka: sewerCity ? `კანალიზაციის გაწმენდა: ${sewerCity}` : 'კანალიზაციის გაწმენდა საქართველოში',
+        ru: sewerCity ? `Прочистка канализации: ${sewerCity}` : 'Прочистка канализации в Грузии',
+        en: sewerCity ? `Drain and sewer cleaning: ${sewerCity}` : 'Drain and sewer cleaning in Georgia',
+      }[lang];
+      const sewerDescription = {
+        ka: `${sewerHeading}. იპოვეთ სპეციალისტები გაჭედილი კანალიზაციის მილების გასაწმენდად და დაუკავშირდით მათ პირდაპირ Master Boy-ზე.`,
+        ru: `${sewerHeading}. Найдите специалистов по устранению засоров и свяжитесь с ними напрямую на Master Boy.`,
+        en: `${sewerHeading}. Find specialists who unblock drains and clean sewer pipes and contact them directly on Master Boy.`,
+      }[lang];
+      const title = sewerDirectory ? `${sewerHeading} | ${copy.brand}` : profile ? `${profile.name} — ${profile.professionName}, ${profile.cityName}${top15Label} | ${copy.brand}` : isCategory ? `${selected[0].professionName} — ${selected[0].cityName}${top15Label} | ${copy.brand}` : profession && professionInfo ? `${profession.name[lang]}${top15Label} — ${professionInfo.also} | ${copy.brand}` : 'Master Boy | მასტერ ბოი — ხელოსნები და რესტორნები საქართველოში';
+      const description = sewerDirectory ? sewerDescription : profile ? `${profile.name}: ${profile.professionName}, ${profile.cityName}. ${profile.description || ''}`.slice(0, 300)
         : isCategory ? (lang === 'ka' ? `მოძებნეთ ხელოსანი მასტერ ბოიში რეგისტრაციის გარეშე. ქალაქი — ${selected[0].cityName}, პროფესია — ${selected[0].professionName}.` : `${selected[0].professionName} — ${selected[0].cityName}. ${copy.find}`)
         : professionInfo ? `${professionInfo.service} ${professionInfo.also}. ${copy.find}`
         : 'მოძებნე ხელოსანი ქალაქისა და პროფესიის მიხედვით ან რესტორანი ქალაქის მიხედვით საქართველოში. ნახე კერძები და ფასები. ძიება რეგისტრაციის გარეშე.';
       const basePath = profile ? profilePath(profile.id) : isCategory ? categoryPath(req.params.city, req.params.profession) : profession ? professionPath(profession.id) : '/';
       const canonical = origin + pathFor(basePath);
       const ordered = [...selected].sort((a, b) => Number(!!b.isTop15) - Number(!!a.isTop15));
-      const links = (profile ? [profile] : ordered).map(c => `<li><a href="${pathFor(profilePath(c.id))}">${escapeHtml(c.name)} — ${escapeHtml(c.professionName)}, ${escapeHtml(c.cityName)}</a>${c.isTop15 ? ' <span>TOP 15</span>' : ''}</li>`).join('');
+      const links = (profile ? [profile] : ordered).map(c => `<li><a href="${pathFor(profilePath(c.id))}">${escapeHtml(c.name)} — ${escapeHtml(c.professionName)}, ${escapeHtml(c.cityName)}</a>${c.isTop15 ? ' <span>TOP 15</span>' : ''}${sewerDirectory && c.phoneVisible && c.phone && /^\+?[0-9]{7,15}$/.test(c.phone) ? ` · <a href="tel:${escapeHtml(c.phone)}">${escapeHtml(c.phone)}</a>` : ''}</li>`).join('');
       const professionContent = professionInfo ? `<p>${escapeHtml(professionInfo.service)}</p><p>${escapeHtml(professionInfo.ask)}</p><p>${escapeHtml(copy.synonyms)}: ${escapeHtml(professionInfo.also)}.</p><p>${escapeHtml(copy.choose)}</p><p>${escapeHtml(copy.top15Hint)}</p>` : '';
       const cityLinks = profession ? craftSeoCities(selected, lang) : [];
       const cityNavigation = cityLinks.length ? `<nav aria-label="${escapeHtml(copy.citiesTitle)}"><h2>${escapeHtml(copy.citiesTitle)}</h2><ul>${cityLinks.map(city => `<li><a href="${pathFor(categoryPath(city.id, profession!.id))}">${escapeHtml(city.name)}${city.hasTop15 ? ' — TOP 15' : ''}</a></li>`).join('')}</ul></nav>` : '';
-      const content = `<main style="max-width:512px;margin:auto;padding:24px"><a href="/">მასტერ ბოი — Master Boy</a><h1>${escapeHtml(profession?.name[lang] || title)}</h1>${professionContent || `<p>${escapeHtml(description)}</p>`}${profile?.phone ? `<p>${escapeHtml(profile.phone)}</p>` : ''}${profile?.primaryPhotoUrl ? `<img src="${escapeHtml(publicImage(profile.primaryPhotoUrl, origin))}" alt="${escapeHtml(profile.name)}" width="240" />` : ''}${cityNavigation}${links ? `<ul>${links}</ul>` : ''}${profession && !links ? `<p>${escapeHtml(copy.empty)}</p>` : ''}${!profile && !profession ? `<nav>${[...new Map(selected.map(c => [categoryPath(c.cityId,c.professionId),c])).entries()].map(([p,c]) => `<p><a href="${pathFor(p)}">${escapeHtml(c.professionName)} — ${escapeHtml(c.cityName)}</a></p>`).join('')}</nav>` : ''}</main>`;
+      const content = `<main style="max-width:512px;margin:auto;padding:24px"><a href="/">მასტერ ბოი — Master Boy</a><h1>${escapeHtml(sewerDirectory ? sewerHeading : profession?.name[lang] || title)}</h1>${professionContent || `<p>${escapeHtml(description)}</p>`}${profile?.phone ? `<p>${escapeHtml(profile.phone)}</p>` : ''}${profile?.primaryPhotoUrl ? `<img src="${escapeHtml(publicImage(profile.primaryPhotoUrl, origin))}" alt="${escapeHtml(profile.name)}" width="240" />` : ''}${cityNavigation}${links ? `<ul>${links}</ul>` : ''}${profession && !links ? `<p>${escapeHtml(copy.empty)}</p>` : ''}${!profile && !profession ? `<nav>${[...new Map(selected.map(c => [categoryPath(c.cityId,c.professionId),c])).entries()].map(([p,c]) => `<p><a href="${pathFor(p)}">${escapeHtml(c.professionName)} — ${escapeHtml(c.cityName)}</a></p>`).join('')}</nav>` : ''}</main>`;
       const bootstrap = { language: basePath === '/' ? undefined : lang, screen: profile ? 'detail' : isCategory || profession ? 'results' : 'main', title, description, craftsman: profile || null, cityId: req.params.city, professionId: req.params.profession };
       const website = { '@type': 'WebSite', '@id': `${origin}/#website`, name: 'Master Boy', alternateName: ['მასტერ ბოი', 'MASTER_BOY'], url: `${origin}/`, inLanguage: 'ka' };
       const graph: unknown[] = [website, {

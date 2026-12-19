@@ -244,5 +244,24 @@ try {
   assert.match(expiredDirectory, /href="\/xelosnebi\/city-tbilisi\/prof-plumber"/);
   assert.doesNotMatch(expiredDirectory, / — TOP 15<\/a>|<title>[^<]* — TOP 15/);
   assert.match(await (await get('/sitemap.xml')).text(), /\/xelosani\/seo-top<\/loc>/);
+  const sewerId = 'prof-sewer-cleaning';
+  addProfile('seo-sewer-public', { professionId: sewerId, phone: '+995555000021', phoneVisible: true });
+  addProfile('seo-sewer-hidden', { professionId: sewerId, phone: '+995555000022' });
+  addProfile('seo-sewer-blocked', { professionId: sewerId, phone: '+995555000023', phoneVisible: true, status: 'BLOCKED' });
+  const sewerSitemap = await (await get('/sitemap.xml')).text();
+  for (const lang of craftSeoLanguages) {
+    const phrase = { ka: 'კანალიზაციის გაწმენდა', ru: 'Прочистка канализации', en: 'Drain and sewer cleaning' }[lang];
+    for (const suffix of [`/profesiebi/${sewerId}`, `/xelosnebi/city-tbilisi/${sewerId}`]) {
+      const path = localizedCraftPath(suffix, lang);
+      const response = await get(path);
+      assert.equal(response.status, 200);
+      const page = await response.text();
+      assert.ok(page.includes(`<title>${phrase}`) && page.includes(`<h1>${phrase}`));
+      assert.ok(sewerSitemap.includes(`<loc>https://master-boy.onrender.com${path}</loc>`));
+      assert.ok(page.includes(`href="${localizedCraftPath('/xelosani/seo-sewer-public', lang)}"`));
+      assert.ok(page.includes('href="tel:+995555000021"'));
+      assert.doesNotMatch(page, /\+995555000022|\+995555000023|seo-sewer-blocked/);
+    }
+  }
   console.log('SEO HTTP checks passed: home discovery, metadata, structured data, public TOP 15 profiles, membership expiry, privacy, sitemap, bootstrap, assets, verification, financial terms, 32 professions in three languages, reciprocal hreflang, translated canonical URLs, 404, escaping.');
 } finally { listener.close(); }
