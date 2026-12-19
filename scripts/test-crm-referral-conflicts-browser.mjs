@@ -57,6 +57,11 @@ try{
  for(const role of ['admin','super'])for(const lang of ['ka','ru','en']){
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await cdp('Page.navigate',{url:origin+'/__crm_referral_conflicts?role='+role+'&lang='+lang});
+  await wait('document.querySelector(".admin-console-tabs")');
+  if(role==='super'){
+    assert.equal(await evaluate('document.querySelectorAll(".admin-console-tabs [aria-expanded=true]").length'),0);
+    await evaluate('document.getElementById("craftsmen-tools-analytics").click()');
+  }
   await wait('document.querySelector(".admin-console-tabs") && document.body.innerText.toLowerCase().includes('+JSON.stringify(labels[lang][1].toLowerCase())+')');
   await evaluate('document.querySelectorAll(".admin-console-tabs > button")[1].click()');
   await wait('document.querySelectorAll(".admin-console-row").length===3');
