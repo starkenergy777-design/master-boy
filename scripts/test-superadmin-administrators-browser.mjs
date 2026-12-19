@@ -61,18 +61,18 @@ try {
     const active=[...document.querySelectorAll('.admin-console [aria-expanded=true][data-cabinet-tab=true]')]
       .map(b=>b.id||b.getAttribute('aria-controls'));
     return { active, main:panel.childElementCount,
-      chat:!document.getElementById('staff-group-chat-panel').hidden,
+      chat:!!document.querySelector('#staff-group-chat-panel, button[aria-controls="staff-group-chat-panel"]'),
       finance:!document.getElementById('craftsmen-tools-finance-panel').hidden };
   })()`);
   assert.equal(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].filter(b=>b.getBoundingClientRect().height>=44 && parseFloat(getComputedStyle(b).fontSize)>=14).length"),8);
   assert.deepEqual(await state(),{active:[],main:0,chat:false,finance:false});
-  for(const section of ['analytics','craftsmen','prices','top15','reports','finance','listing','top15-settings','chat']){
-    const chat=section==='chat',finance=section==='finance';
-    await tap(chat?'button[aria-controls="staff-group-chat-panel"]':'#craftsmen-tools-'+section,mobile);
+  for(const section of ['analytics','craftsmen','prices','top15','reports','finance','listing','top15-settings']){
+    const finance=section==='finance';
+    await tap('#craftsmen-tools-'+section,mobile);
     const visible=await state();
-    assert.deepEqual(visible.active,[chat?'staff-group-chat-panel':'craftsmen-tools-'+section]);
-    assert.equal(visible.main>0,!chat&&!finance);
-    assert.equal(visible.chat,chat);
+    assert.deepEqual(visible.active,['craftsmen-tools-'+section]);
+    assert.equal(visible.main>0,!finance);
+    assert.equal(visible.chat,false);
     assert.equal(visible.finance,finance);
     if(section==='listing'){
       await wait('document.querySelector("#craftsmen-tools-content input")?.value==="12.50"');
@@ -83,14 +83,12 @@ try {
       assert.equal(await evaluate('document.querySelector("#craftsmen-tools-content form button[type=submit]").disabled'),true);
     }
   }
-  await tap('button[aria-controls="staff-group-chat-panel"]',mobile);
-  await wait("document.getElementById('staff-group-chat-panel').hidden");
-  assert.deepEqual(await state(),{active:[],main:0,chat:false,finance:false});
   await evaluate("window.dispatchEvent(new Event('masterboy-open-staff-chat'))");
-  await wait("!document.getElementById('staff-group-chat-panel').hidden");
-  await tap('button[aria-controls="staff-group-chat-panel"]',mobile);
-  await wait("document.getElementById('staff-group-chat-panel').hidden");
-  console.log('PASS: collapsed Craftsmen menu, all seven buttons open only their own panel, and chat notification still opens chat');
+  assert.deepEqual(await state(),{active:['craftsmen-tools-top15-settings'],main:1,chat:false,finance:false});
+  await tap('#craftsmen-tools-top15-settings',mobile);
+  await wait("!document.querySelector('.admin-console-tabs [aria-expanded=true]')");
+  assert.deepEqual(await state(),{active:[],main:0,chat:false,finance:false});
+  console.log('PASS: eight exclusive Craftsmen subsections without shared staff chat');
  };
  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');
  await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});

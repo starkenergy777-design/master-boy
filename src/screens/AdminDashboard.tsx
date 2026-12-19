@@ -141,7 +141,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const adminShareMissing = lang === 'ka' ? 'წილი მინიჭებული არ არის' : lang === 'ru' ? 'Доля не назначена' : 'No share assigned';
 
   const refreshVersion = usePageRefresh();
-  const [activeTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'menu' | 'chat' | 'finance' | keyof typeof craftsmanPricingTitles>(
+  const [activeTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'menu' | 'finance' | keyof typeof craftsmanPricingTitles>(
     'admin-tab', isSuperAdmin ? 'menu' : 'analytics', {closeAtInitial:isSuperAdmin}
   );
   const selectCraftsmenSection = (section: typeof activeTab) => {
@@ -794,13 +794,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </button>
       </div>}
 
-      {isSuperAdmin && <StaffGroupChat lang={lang} cabinetView={{
-        open:activeTab==='chat',
-        setOpen:update=>{
-          const open = typeof update === 'function' ? update(activeTab==='chat') : update;
-          if (open !== (activeTab==='chat')) selectCraftsmenSection('chat');
-        },
-      }}/>}
+      {isSuperAdmin && <StaffGroupChat lang={lang} backgroundOnly />}
       {isSuperAdmin && <div id="craftsmen-tools-finance-panel" hidden={activeTab!=='finance'}>
         <FinancialCasesAdmin lang={lang}/>
       </div>}
