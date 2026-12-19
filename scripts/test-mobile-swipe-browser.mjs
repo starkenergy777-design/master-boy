@@ -147,6 +147,41 @@ try {
   await cdp('Page.enable');await cdp('Network.enable');
   await cdp('Network.setBlockedURLs',{urls:['https://*']});
 
+
+  // Use real, visible homepage targets, not the neutral overlay used below.
+  // A tap on the same button must keep working after swiping is supported.
+  const homePoint=async selector=>{
+    const key=JSON.stringify(selector);
+    await wait('document.querySelector('+key+')?.getClientRects().length');
+    return await evaluate(`(async()=>{
+      const control=document.querySelector(${key});
+      control.scrollIntoView({block:'center',behavior:'instant'});
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const box=control.getBoundingClientRect(),x=box.x+box.width*.75,y=box.y+box.height*.5;
+      if(!control.contains(document.elementFromPoint(x,y)))throw Error('Actual homepage target is covered: '+${key});
+      return {x,y};
+    })()`);
+  };
+  const dragFrom=async ({x,y})=>touch([[x,y],[x-33,y+1],[x-69,y+2],[x-115,y+4]]);
+  for(const [width,lang] of [[320,'ka'],[390,'en'],[430,'ru']]){
+    await open(width,'lang='+lang);
+    const target=await homePoint('.mb-restaurant-link');
+    await dragFrom(target);
+    await wait(home('menu'));
+    assert.equal(await evaluate(screen('restaurants')),false,'A drag starting on the Restaurants button must not activate it');
+    await native('back');await wait(home('search'));
+    const sameButton=await homePoint('.mb-restaurant-link');
+    await touch([[sameButton.x,sameButton.y]]);
+    await wait(screen('restaurants'));
+  }
+  await open(390);
+  const cityControl=await homePoint('.mb-home-selector');
+  await unchanged(()=>touch([[cityControl.x,cityControl.y],[cityControl.x-1,cityControl.y+32],[cityControl.x-2,cityControl.y+110]]),'Vertical drag over a homepage control must not navigate');
+  await wait('document.querySelector("[role=status]")?.textContent?.includes("Refreshing")');
+  await dragFrom(await homePoint('.mb-home-selector'));
+  await wait(home('menu'));
+  console.log('PASS: actual homepage controls accept horizontal swipes and ordinary taps; vertical drag still refreshes');
+
   for(const [width,lang] of [[320,'ka'],[390,'en'],[430,'ru']]){
     await open(width,'lang='+lang);await wait('document.querySelector(".mb-restaurant-link")');
     await pad();

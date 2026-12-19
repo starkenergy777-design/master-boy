@@ -358,7 +358,8 @@ export default function App() {
     }, currentUser?.roles ?? []) ? JSON.stringify([session, id, activeScreen, homeMenuOpen]) : null;
   };
 
-  useMobileSwipe(screenViewport, phoneBackEnabled, swipeKey, direction => {
+  const swipeHome = activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'];
+  useMobileSwipe(screenViewport, phoneBackEnabled, swipeHome, swipeKey, direction => {
     if (!swipeKey()) return null;
     const id = browserEntryId.current;
     const link = id ? swipeLinks.current.get(id) : undefined;

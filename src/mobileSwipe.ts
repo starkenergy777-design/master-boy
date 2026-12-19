@@ -5,7 +5,8 @@ export type SwipeDirection = 'left' | 'right';
 type SwipeAction = () => void;
 
 const protectedSurface = 'form, dialog[open], [role="dialog"], [aria-modal="true"], [data-cabinet-preview="viewer"], [data-mobile-swipe="off"]';
-const interactive = 'a, button, label, input, textarea, select, iframe, video, audio, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="slider"], [role="listbox"], [aria-roledescription="carousel"]';
+const tapTarget = 'a, button, [role="button"]';
+const reservedTarget = 'label, input, textarea, select, iframe, video, audio, [draggable="true"], [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="listbox"], [aria-roledescription="carousel"]';
 const visible = (el: Element) => !!el.getClientRects().length &&
   (el.checkVisibility?.({visibilityProperty: true}) ?? getComputedStyle(el).visibility === 'visible') &&
   !el.closest('[hidden], [inert], [aria-hidden="true"]');
@@ -19,10 +20,13 @@ function hasProtectedSurface(viewport: HTMLElement) {
     !(window.getSelection()?.isCollapsed ?? true);
 }
 
-function canStartAt(target: Element, viewport: HTMLElement) {
-  if (target.closest(interactive)) return false;
+function canStartAt(target: Element, viewport: HTMLElement, home: boolean) {
+  // The public homepage is mostly buttons and cards. A drag can start on a
+  // tap target there; editing controls and true horizontal scrollers still own their gestures.
+  if (target.closest(reservedTarget) || (!home && target.closest(tapTarget))) return false;
   for (let el: Element | null = target; el && el !== viewport; el = el.parentElement) {
-    if (/^(auto|scroll|overlay)$/.test(getComputedStyle(el).overflowX)) return false;
+    if (/^(auto|scroll|overlay)$/.test(getComputedStyle(el).overflowX) &&
+        (!home || el.scrollWidth > el.clientWidth + 1)) return false;
   }
   return true;
 }
@@ -30,6 +34,7 @@ function canStartAt(target: Element, viewport: HTMLElement) {
 export function useMobileSwipe(
   viewport: {current: HTMLElement | null},
   enabled: boolean,
+  home: boolean,
   getKey: () => string | null,
   getAction: (direction: SwipeDirection) => SwipeAction | null,
 ) {
@@ -51,7 +56,7 @@ export function useMobileSwipe(
       // Leave the edges to Android and the browser, including gesture navigation.
       if (touch.clientX < 32 || touch.clientX > width - 32 || (window.visualViewport?.scale ?? 1) > 1.01) return;
       const key = latest.current.getKey();
-      if (!key || !canStartAt(event.target, surface) || hasProtectedSurface(surface)) return;
+      if (!key || !canStartAt(event.target, surface, home) || hasProtectedSurface(surface)) return;
       gesture = {id: touch.identifier, x: touch.clientX, y: touch.clientY, key};
     };
     const move = (event: TouchEvent) => {
@@ -66,6 +71,10 @@ export function useMobileSwipe(
       const direction = dx < 0 ? 'left' : 'right';
       if (distance < dy * 1.5 || (gesture.direction && gesture.direction !== direction)) return reset();
       gesture.direction = direction;
+      // Claim only an eligible, leftward landing-page drag before Android
+      // turns it into scrolling or a synthesized button tap. Never claim a tap,
+      // a vertical drag, the system edge, a form, or a horizontal widget.
+      if (home && direction === 'left' && event.cancelable) event.preventDefault();
     };
     const end = (event: TouchEvent) => {
       const finished = gesture;
@@ -83,7 +92,7 @@ export function useMobileSwipe(
     };
     // Don't take ownership of vertical scrolling, zoom, or horizontal widgets.
     surface.addEventListener('touchstart', start, {capture: true, passive: true});
-    surface.addEventListener('touchmove', move, {capture: true, passive: true});
+    surface.addEventListener('touchmove', move, {capture: true, passive: !home});
     surface.addEventListener('touchend', end, {capture: true, passive: false});
     surface.addEventListener('touchcancel', reset, true);
     // A second finger may land outside the app viewport.
@@ -98,5 +107,5 @@ export function useMobileSwipe(
       document.removeEventListener('touchstart', multiTouch, true);
       window.removeEventListener('blur', reset);
     };
-  }, [viewport, enabled]);
+  }, [viewport, enabled, home]);
 }
