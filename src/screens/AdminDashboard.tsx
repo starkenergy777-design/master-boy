@@ -1,3 +1,4 @@
+import { SuperAdminCraftsmanPricing, craftsmanPricingTitles } from '../components/SuperAdminCraftsmanPricing.js';
 import {GrowthAnalyticsPanel} from '../components/GrowthAnalyticsPanel.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
 import {CardColorAdmin} from '../components/CardColor.js';
@@ -140,7 +141,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const adminShareMissing = lang === 'ka' ? 'წილი მინიჭებული არ არის' : lang === 'ru' ? 'Доля не назначена' : 'No share assigned';
 
   const refreshVersion = usePageRefresh();
-  const [activeTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'menu' | 'chat' | 'finance'>(
+  const [activeTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'menu' | 'chat' | 'finance' | keyof typeof craftsmanPricingTitles>(
     'admin-tab', isSuperAdmin ? 'menu' : 'analytics', {closeAtInitial:isSuperAdmin}
   );
   const selectCraftsmenSection = (section: typeof activeTab) => {
@@ -723,6 +724,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ['top15', {ka:'Top 15 წევრები', ru:'Участники Top 15', en:'Top 15 Members'}],
             ['reports', {ka:'AI ანგარიშები', ru:'AI Отчёты', en:'AI Reports'}],
             ['finance', {ka:'ფინანსური დავები', ru:'Финансовые споры', en:'Financial cases'}],
+            ['listing', craftsmanPricingTitles.listing],
+            ['top15-settings', craftsmanPricingTitles['top15-settings']],
           ] as const).map(([section, title]) => (
             <button key={section} id={`craftsmen-tools-${section}`} type="button"
               data-cabinet-tab="true" aria-pressed={activeTab===section} aria-expanded={activeTab===section}
@@ -805,6 +808,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {restaurantPanel&&<button type="button" aria-pressed={activeTab==='restaurants'} onClick={()=>setActiveTab('restaurants')} className={"w-full min-h-12 rounded-xl border border-slate-700 p-3 text-base font-bold "+(activeTab==='restaurants'?'bg-emerald-600 text-white':'bg-slate-900 text-slate-100')}>{lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'}</button>}
       {activeTab==='restaurants'&&restaurantPanel}
       <div id={isSuperAdmin ? 'craftsmen-tools-content' : undefined} className="contents">
+      {isSuperAdmin && (activeTab==='listing'||activeTab==='top15-settings') && (
+        <SuperAdminCraftsmanPricing key={activeTab} lang={lang} section={activeTab}
+          onTop15Saved={price=>setPrices(previous=>[...previous.filter(row=>row.cityId!==price.cityId||row.professionId!==price.professionId),price])}/>
+      )}
       {/* Current Top 15 members */}
       {activeTab === 'top15' && (
         <div className="space-y-3">

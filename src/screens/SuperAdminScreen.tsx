@@ -1,12 +1,9 @@
 import {GrowthAnalyticsPanel,growthTitle} from '../components/GrowthAnalyticsPanel.js';
-import {CardColorPrice} from '../components/CardColor.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
 import {RegistrationSmsAdmin} from '../components/RegistrationSms.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import { formatLocalizedDate, formatLocalizedTime, localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
-import { Top15OfferPanel } from '../components/Top15OfferPanel.js';
-import { ReferralAdminPanel } from '../components/ReferralAdminPanel.js';
 import {ReferralAgentProposals} from '../components/ReferralAgentProposals.js';
 import {AgentRulesPanel} from '../components/AgentRulesPanel.js';
 import { StaffGroupChat } from '../components/StaffGroupChat.js';
@@ -48,9 +45,9 @@ const CabinetPanel: React.FC<{id:string;lang:Language;title:string;icon:React.Re
 );
 
 const cabinetPanelCopy = {
-  ka: {hint:'აირჩიეთ სამართავი განყოფილება',recipient:'გადახდის მიმღების რეკვიზიტები',listing:'ხელოსნის განცხადების ფასი',top15:'TOP 15 — ფასები და შეთავაზებები',credentials:'უსაფრთხოების მონაცემების განახლება',payments:'გადახდის სისტემების მართვა',advertisements:'სარეკლამო ბანერების მართვა',backend:'სერვერთან კავშირის მონაცემები',storage:'პარამეტრების მუდმივი შენახვა'},
-  ru: {hint:'Выберите раздел управления',recipient:'Реквизиты получателя платежа',listing:'Цена размещения мастера',top15:'TOP 15 — цены и предложения',credentials:'Обновление данных безопасности',payments:'Управление платёжными системами',advertisements:'Управление рекламными баннерами',backend:'Данные подключения к серверу',storage:'Постоянное хранение настроек'},
-  en: {hint:'Choose a management section',recipient:'Payment recipient details',listing:'Craftsman listing price',top15:'TOP 15 — prices and offers',credentials:'Security credential update',payments:'Payment system management',advertisements:'Advertisement management',backend:'Server connection details',storage:'Persistent settings storage'},
+  ka: {hint:'აირჩიეთ სამართავი განყოფილება',recipient:'გადახდის მიმღების რეკვიზიტები',credentials:'უსაფრთხოების მონაცემების განახლება',payments:'გადახდის სისტემების მართვა',advertisements:'სარეკლამო ბანერების მართვა',backend:'სერვერთან კავშირის მონაცემები',storage:'პარამეტრების მუდმივი შენახვა'},
+  ru: {hint:'Выберите раздел управления',recipient:'Реквизиты получателя платежа',credentials:'Обновление данных безопасности',payments:'Управление платёжными системами',advertisements:'Управление рекламными баннерами',backend:'Данные подключения к серверу',storage:'Постоянное хранение настроек'},
+  en: {hint:'Choose a management section',recipient:'Payment recipient details',credentials:'Security credential update',payments:'Payment system management',advertisements:'Advertisement management',backend:'Server connection details',storage:'Persistent settings storage'},
 } as const;
 
 const agentPanelTitles = {
@@ -344,20 +341,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   // Backend Config (§16.4)
   const [backendConfig, setBackendConfig] = useState<any>(null);
 
-  // Craftsman Listing Price (§6.6, R-25)
-  const [listingPrice, setListingPrice] = useState<{ amountMinor: number; currency: string }>({ amountMinor: 1000, currency: 'GEL' });
-  const [newListingPriceGEL, setNewListingPriceGEL] = useState('10');
-
-  const [top15Cities, setTop15Cities] = useState<Array<{id:string;name:string}>>([]);
-  const [top15Professions, setTop15Professions] = useState<Array<{id:string;name:string}>>([]);
-  const [top15Prices, setTop15Prices] = useState<Array<{cityId:string;professionId:string;amountMinor:number}>>([]);
-  const [top15CityId, setTop15CityId] = useState('');
-  const [top15ProfessionId, setTop15ProfessionId] = useState('');
-  const [top15PriceGEL, setTop15PriceGEL] = useState('');
-  const [top15Busy, setTop15Busy] = useState(false);
-  const [top15Error, setTop15Error] = useState('');
-  const [top15Notice, setTop15Notice] = useState('');
-
   // Payment Providers State (Bank of Georgia, TBC Bank, Stripe)
   const [paymentProviders, setPaymentProviders] = useState<any[]>([]);
   const [editingProvider, setEditingProvider] = useState<any | null>(null);
@@ -405,18 +388,12 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   const loadAll = async (hydrateInputs = true) => {
     try {
       setLoading(true);
-      void Promise.all([api.getCities(), api.getProfessions(), api.getAdminTop15Prices()])
-        .then(([cities, professions, prices]) => {
-          setTop15Cities(cities); setTop15Professions(professions); setTop15Prices(prices); setTop15Error('');
-        })
-        .catch(() => setTop15Error('Top 15-ის ფასები ვერ ჩაიტვირთა.'));
-      const [aiStat, recStat, lockStat, bootStat, backStat, listPriceStat, provStat, adsStat, persistStat, agentStat, adminsStat] = await Promise.all([
+      const [aiStat, recStat, lockStat, bootStat, backStat, provStat, adsStat, persistStat, agentStat, adminsStat] = await Promise.all([
         api.getAiProviderStatus(),
         api.getRecipientAccount(),
         api.getConfigLock(),
         api.getBootstrapStatus(),
         api.getBackendConfig(),
-        api.getListingPrice().catch(() => null),
         api.getProviders('payment').catch(() => []),
         api.getAdminAds().catch(() => []),
         api.getPersistenceStatus().catch(() => null),
@@ -438,10 +415,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       setBootstrapStatus(bootStat);
       setBackendConfig(backStat);
       setPersistenceStatus(persistStat);
-      if (listPriceStat) {
-        setListingPrice(listPriceStat);
-        if (hydrateInputs) setNewListingPriceGEL((listPriceStat.amountMinor / 100).toString());
-      }
       setPaymentProviders(provStat || []);
       setAds(adsStat || []);
       if (adminsStat) {
@@ -664,54 +637,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
     } finally {
       setLoading(false);
     }
-  };
-
-  // Update Listing Subscription Price (§6.6, R-25)
-  const handleUpdateListingPrice = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg('');
-    setSuccessMsg('');
-    try {
-      setLoading(true);
-      const val = parseFloat(newListingPriceGEL);
-      if (!Number.isFinite(val) || val < 0) {
-        setErrorMsg('Enter a valid price of 0 GEL or more');
-        return;
-      }
-      const res = await api.updateListingPrice(Math.round(val * 100));
-      setListingPrice(res);
-      setSuccessMsg(`Listing subscription price updated to ${val} GEL.`);
-    } catch (err: any) {
-      if (err.status === 423) {
-        setErrorMsg('423 CONFIG_LOCKED: Cannot modify listing price during 6-month lock.');
-      } else {
-        setErrorMsg(err.message || 'Failed to update listing price');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const selectedTop15Price = top15Prices.find(p => p.cityId === top15CityId && p.professionId === top15ProfessionId);
-  useEffect(() => {
-    setTop15PriceGEL(selectedTop15Price ? (selectedTop15Price.amountMinor / 100).toFixed(2) : '');
-  }, [top15CityId, top15ProfessionId, selectedTop15Price?.amountMinor]);
-
-  const handleUpdateTop15Price = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setTop15Error(''); setTop15Notice('');
-    const amount = Number(top15PriceGEL);
-    if (!top15CityId || !top15ProfessionId || !top15PriceGEL.trim() || !Number.isFinite(amount) || amount <= 0 || !/^\d+(?:\.\d{1,2})?$/.test(top15PriceGEL.trim())) {
-      setTop15Error('აირჩიე ქალაქი, პროფესია და დადებითი ფასი, მაქსიმუმ ორი ათწილადით.'); return;
-    }
-    try {
-      setTop15Busy(true);
-      const result = await api.updateTop15Price(top15CityId, top15ProfessionId, Math.round(amount * 100));
-      setTop15Prices(current => [...current.filter(p => !(p.cityId === top15CityId && p.professionId === top15ProfessionId)), result]);
-      setTop15Notice('Top 15-ის ფასი შენახულია.');
-    } catch (err: any) {
-      setTop15Error(err.status === 423 ? 'ფასის შეცვლა დაბლოკილია კონფიგურაციის საკეტით.' : (err.message || 'Top 15-ის ფასი ვერ შეიცვალა.'));
-    } finally { setTop15Busy(false); }
   };
 
   // Payment Providers Handlers (Bank of Georgia, TBC, Stripe)
@@ -1320,90 +1245,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
             Update Recipient Details
           </button>
         </form>
-      </div>
-      </CabinetPanel>
-
-      {/* 4. Craftsman Listing Subscription Price (§6.6, R-25) */}
-      <CabinetPanel lang={lang} id="listing" title={panelCopy.listing} icon={<CreditCard className="h-5 w-5" />} open={openPanel==='listing'} onToggle={()=>togglePanel('listing')}>
-      <div className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
-        <div className="superadmin-action-row flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30">
-              <CreditCard className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-xs font-bold text-white">Craftsman Listing Price (R-25)</h3>
-              <p className="text-[10px] text-slate-400">180-day subscription for "Other craftsmen" visibility</p>
-            </div>
-          </div>
-          <span className="text-xs font-mono font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-lg border border-amber-500/30">
-            {(listingPrice.amountMinor / 100).toFixed(2)} {listingPrice.currency}
-          </span>
-        </div>
-
-        <form onSubmit={handleUpdateListingPrice} className="space-y-2 text-xs">
-          <div className="space-y-1">
-            <label className="text-[10px] text-slate-400">Price in GEL (0 GEL enables free registration)</label>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              value={newListingPriceGEL}
-              onChange={(e) => setNewListingPriceGEL(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-amber-400"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading || configLock.locked}
-            className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2 rounded-xl text-xs transition-colors disabled:opacity-50"
-          >
-            Update Listing Subscription Price
-          </button>
-        </form>
-      </div>
-      </CabinetPanel>
-
-      {/* Top 15 pricing beside standard listing pricing. */}
-      <CabinetPanel lang={lang} id="top15" title={panelCopy.top15} icon={<CreditCard className="h-5 w-5" />} open={openPanel==='top15'} onToggle={()=>togglePanel('top15')}>
-      <div className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <CreditCard className="w-5 h-5 text-amber-400" />
-          <div>
-            <h3 className="text-xs font-bold text-white">Top 15-ის ფასის რეგულირება</h3>
-            <p className="text-[10px] text-slate-400">ცალკე ფასი თითოეული ქალაქისა და პროფესიისთვის</p>
-          </div>
-        </div>
-        <form onSubmit={handleUpdateTop15Price} className="space-y-3 text-xs">
-          <label className="block space-y-1">
-            <span className="text-slate-400">ქალაქი / City</span>
-            <select required value={top15CityId} onChange={e => setTop15CityId(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
-              <option value="">აირჩიე ქალაქი</option>
-              {top15Cities.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}
-            </select>
-          </label>
-          <label className="block space-y-1">
-            <span className="text-slate-400">პროფესია / Profession</span>
-            <select required value={top15ProfessionId} onChange={e => setTop15ProfessionId(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
-              <option value="">აირჩიე პროფესია</option>
-              {top15Professions.map(prof => <option key={prof.id} value={prof.id}>{prof.name}</option>)}
-            </select>
-          </label>
-          {top15CityId && top15ProfessionId && <p className="text-amber-400">მიმდინარე ფასი: {selectedTop15Price ? (selectedTop15Price.amountMinor / 100).toFixed(2) + ' GEL' : '—'}</p>}
-          <label className="block space-y-1">
-            <span className="text-slate-400">Top 15-ის ფასი (GEL)</span>
-            <input type="number" required min="0.01" step="0.01" value={top15PriceGEL} onChange={e => setTop15PriceGEL(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono" />
-          </label>
-          {top15Error && <p role="alert" className="text-red-400">{top15Error}</p>}
-          {top15Notice && <p role="status" className="text-emerald-400">{top15Notice}</p>}
-          <button type="submit" disabled={top15Busy || configLock.locked || !top15CityId || !top15ProfessionId} className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2 rounded-xl text-xs disabled:opacity-50">
-            {top15Busy ? '...' : 'Top 15-ის ფასის შენახვა'}
-          </button>
-        </form>
-        <CardColorPrice lang={lang} kind="craftsman" locked={configLock.locked}/>
-        <Top15OfferPanel lang={lang} cities={top15Cities} professions={top15Professions} locked={configLock.locked} />
-        <ReferralAdminPanel lang={lang} cities={top15Cities} professions={top15Professions} locked={configLock.locked} />
       </div>
       </CabinetPanel>
 
