@@ -361,7 +361,10 @@ try{
   assert.equal(sentNumbers.length,before);
   smsBalance=25;
 
-  const recovery='/auth/password/recovery';
+  const recovery='/auth/password/recovery', recoverySettings=adminSms+'/recovery';
+  // Craftsman and restaurant registration do not enable account recovery.
+  assert.deepEqual(await req(recovery),{enabled:false});
+  await req(recoverySettings,{method:'PUT',token:'super',json:{enabled:true}});
   assert.deepEqual(await req(recovery),{enabled:true});
   const blockedRecovery=await req(recovery+'/send',{method:'POST',json:{phone:'+995555399999'}});
   const unknown=await req(recovery+'/send',{method:'POST',json:{phone:'+995555398111'}});
@@ -423,6 +426,9 @@ try{
   assert.equal((await pg.query('SELECT gross_minor FROM masterboy_restaurant_top15.orders WHERE id=$1',[paidHistoryId])).rows[0].gross_minor,3000);
   console.log('PASS: expired restaurant account removed from live auth; paid-history anchor anonymized in memory and SQL, ledger preserved');
   assert.equal(smsRequests,13);
+  // Disabling both registration switches does not disable recovery.
+  assert.deepEqual(await req(recovery),{enabled:true});
+  await req(recoverySettings,{method:'PUT',token:'super',json:{enabled:false}});
   assert.deepEqual(await req(recovery),{enabled:false});
   await req(recovery+'/send',{method:'POST',json:{phone:'+995555399998'},status:409});
   console.log('PASS: durable combined budget, GoSMS low balance, protected recovery, role preservation, session revocation and new password');
