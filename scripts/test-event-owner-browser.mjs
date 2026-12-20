@@ -199,8 +199,10 @@ try{
   assert.equal(await evaluate('document.querySelector('+JSON.stringify(field('hall-title'))+').value'),'Fixture Owner Hall');
   await textButton(reg,'Continue');await wait('document.querySelector('+JSON.stringify(field('organizer-title'))+')');
   await set(field('organizer-title'),'Fixture Owner Organizer');
-  await click(field('organizer-cities'));
   await set(field('organizer-description'),'Organizer details');
+  await textButton(reg,'Continue');
+  await wait(scopeText(reg,'Select at least one service city.'));
+  await click(field('organizer-cities'));
   const gallery='[data-testid="event-gallery-input"]';
   const loadGallery=(count,color='#bc3219')=>evaluate(`(async()=>{
     const input=document.querySelector(${JSON.stringify(gallery)});
@@ -217,6 +219,8 @@ try{
   await textButton(reg,'Continue');
   await wait('document.querySelector('+JSON.stringify(field('accountPhone'))+')');
   await wait(scopeText(reg,'Free registration'));
+  await wait(scopeText(reg,'At least 12 characters.'));
+  await wait(scopeText(reg,'confirm registration activation'));
   await set(field('accountPhone'),'555010500');
   await set(field('password'),'fixture-password-strong');
   await set(field('confirmation'),'fixture-password-strong');

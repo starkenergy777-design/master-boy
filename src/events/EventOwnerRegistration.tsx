@@ -7,6 +7,11 @@ import type {EventListingKind} from './EventDirectory.js';
 import {button,canonicalOwnerPhone,EventOwnerFields,freshOwnerDraft,input,ownerCopy,prepareOwnerDraft,primary,surface} from './EventOwnerFields.js';
 
 const continueCopy={ka:'გაგრძელება',ru:'Продолжить',en:'Continue'} as const;
+const guidance={
+  ka:{size:'ფოტოების ზომა დასაშვებ ზღვარს აჭარბებს. შეამცირე ფოტოების რაოდენობა.',city:'აირჩიე მომსახურების მინიმუმ ერთი ქალაქი.',mobile:'ანგარიშისთვის მიუთითე მობილურის ნომერი ფორმატით 5XX XX XX XX.',lists:'თითოეულ ველში მძიმით გამოყავი მაქსიმუმ 12 ჩანაწერი, თითოეული 120 სიმბოლომდე.',limit:'მცდელობების ლიმიტი ამოიწურა. სცადე ერთ საათში.',activate:'ანგარიშის შექმნის შემდეგ ორგანიზატორის ბარათზე გახსენი „რეგისტრაცია და ფასიანი განთავსება“ და დაადასტურე რეგისტრაციის აქტივაცია უფასო ტარიფის შემთხვევაშიც.'},
+  ru:{size:'Фотографии слишком большие. Уменьшите их количество.',city:'Выберите хотя бы один город обслуживания.',mobile:'Для аккаунта укажите мобильный номер в формате 5XX XX XX XX.',lists:'До 12 записей в каждом поле через запятую, не более 120 символов в каждой.',limit:'Слишком много попыток. Повторите через час.',activate:'После создания аккаунта откройте раздел регистрации и размещения в карточке организатора и подтвердите активацию даже при бесплатном тарифе.'},
+  en:{size:'Upload fewer photos to reduce the request size.',city:'Select at least one service city.',mobile:'Use a mobile number such as 5XX XX XX XX for the account.',lists:'Use up to 12 comma-separated entries per field, up to 120 characters each.',limit:'Too many attempts. Try again in an hour.',activate:'After creating your account, open registration and placement on the organizer card and confirm registration activation, even when free.'},
+} as const;
 const afterCopy={
   ka:'ანგარიში შეიქმნება; ბარათი გადამოწმებამდე და რეგისტრაციის აქტივაციამდე კატალოგში არ გამოჩნდება.',
   ru:'Учётная запись будет создана. Карточка появится после проверки и активации регистрации.',
@@ -23,6 +28,8 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
 }) {
   const t=ownerCopy[lang];
   const [choice,setChoice]=useState<ServiceChoice>('hall');
+  const organizer=choice!=='hall',help=guidance[lang];
+  const alert=useRef<HTMLParagraphElement>(null);
   const [businessName,setBusinessName]=useState(''),[phone,setPhone]=useState('');
   const [drafts,setDrafts]=useState(()=>({hall:freshOwnerDraft('hall'),organizer:freshOwnerDraft('organizer')}));
   const [cities,setCities]=useState<City[]>([]);
@@ -76,6 +83,9 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
     if(viewport)viewport.scrollTop=0;
     heading.current?.focus({preventScroll:true});
   },[step]);
+  useEffect(()=>{
+    if(organizer&&message)alert.current?.scrollIntoView({block:'center'});
+  },[message,organizer]);
   function goBack(){
     if(busy)return;
     setMessage('');
@@ -92,6 +102,14 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
       setStep(1);return;
     }
     if(step<finalStep){
+      const draft=drafts[services[step-1]];
+      if(draft.kind==='organizer'){
+        if(!draft.cityIds.length){setMessage(help.city);return;}
+        if([draft.eventTypes,draft.services].some(value=>{
+          const items=new Set(value.split(',').map(entry=>entry.trim()).filter(Boolean));
+          return items.size>12||[...items].some(item=>item.length>120);
+        })){setMessage(help.lists);return;}
+      }
       const listing=prepareOwnerDraft(drafts[services[step-1]],cities);
       if('error'in listing){setMessage(t[listing.error??invalid]);return;}
       setStep(value=>value+1);return;
@@ -104,6 +122,8 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
     const repeated=String(values.get('confirmation')??'');
     const canonicalAccount=canonicalOwnerPhone(submittedPhone);
     const contact=canonicalOwnerPhone(phone);
+    if(organizer&&!canonicalAccount?.startsWith('+9955')){setMessage(help.mobile);return;}
+    if(organizer&&submittedPassword.length<12){setMessage(t.passwordHint);return;}
     if(!canonicalAccount?.startsWith('+9955')||!contact||submittedPassword.length<12||submittedPassword.length>128){setMessage(t.invalid);return;}
     if(submittedPassword!==repeated){setMessage(t.passwordMismatch);return;}
     if(!quoteReady||!consent||sms.loading||sms.error){setMessage(t.invalid);return;}
@@ -131,6 +151,9 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
       const {status,code}=error as {status?:number;code?:string};
       const smsMessage=registrationSmsError(lang,error);
       if(smsMessage){setMessage(smsMessage);sms.handleError(error);sms.setProof('');}
+      else if(organizer&&status===429)setMessage(help.limit);
+      else if(organizer&&status===413)setMessage(help.size);
+      else if(organizer&&code==='EVENT_INVALID_CITY')setMessage(t.unavailable);
       else if(status===409)setMessage(t.accountExists);
       else if(code==='EVENT_CITY_UNAVAILABLE')setMessage(t.unavailable);
       else setMessage(t.failed);
@@ -144,7 +167,7 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
     <h1 className="text-2xl font-bold" ref={heading} tabIndex={-1}>{t.registration}</h1>
     <p>{t.introduction}</p>
     <p aria-live="polite">{step+1} / {finalStep+1}</p>
-    {message&&<p role="alert" className="rounded-lg border border-rose-600 p-2">{message}</p>}
+    {!organizer&&message&&<p role="alert" className="rounded-lg border border-rose-600 p-2">{message}</p>}
     <form className={surface} onSubmit={next}>
       {step===0&&<>
         <fieldset className="grid gap-1">
@@ -160,7 +183,7 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
         {citiesLoading&&<p role="status">{t.loading}</p>}
         {citiesError&&<p role="alert">{t.failed} <button type="button" className={button} onClick={()=>setAgain(n=>n+1)}>{t.retry}</button></p>}
         {!citiesError&&!citiesLoading&&<EventOwnerFields key={services[step-1]} lang={lang} cities={cities} draft={drafts[services[step-1]]}
-          onChange={draft=>setDrafts(previous=>({...previous,[draft.kind]:draft}))}/>}
+          onChange={draft=>{if(organizer)setMessage('');setDrafts(previous=>({...previous,[draft.kind]:draft}));}}/>}
       </>}
       {step===finalStep&&<>
         {quoteReady?<ul aria-label={t.payment}>{services.map(kind=><li key={kind}>{t[kind]} · {cities.find(city=>city.id===cityFor(kind))?.name??cityFor(kind)} · {quote[kind]===0?t.free:currency.format(quote[kind]!/100)}</li>)}</ul>:
@@ -168,8 +191,10 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
           <p role="status">{t.loading}</p>}
         <label>{t.accountPhone}<input name="accountPhone" className={input} required maxLength={32} type="tel" inputMode="tel" autoComplete="username"
           value={accountPhone} disabled={busy} onChange={e=>setAccountPhone(e.target.value)}/></label>
+        {organizer&&<p className="text-sm">{help.mobile}</p>}
         <label>{t.password}<input name="password" className={input} required minLength={12} maxLength={128} type="password" autoComplete="new-password"
           value={password} disabled={busy} onChange={e=>setPassword(e.target.value)}/></label>
+        {organizer&&<p className="text-sm">{t.passwordHint}</p>}
         <label>{t.confirmPassword}<input name="confirmation" className={input} required minLength={12} maxLength={128} type="password" autoComplete="new-password"
           value={confirmation} disabled={busy} onChange={e=>setConfirmation(e.target.value)}/></label>
         {sms.loading&&<p role="status">{t.loading}</p>}
@@ -180,7 +205,9 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
           <input type="checkbox" checked={consent} required disabled={busy} onChange={e=>setConsent(e.target.checked)}/>{t.publicConsent}
         </label>
         <p>{afterCopy[lang]}</p>
+        {organizer&&<p>{help.activate}</p>}
       </>}
+      {organizer&&message&&<p ref={alert} role="alert" className="rounded-lg border border-rose-600 p-2">{message}</p>}
       <button type="submit" className={primary} disabled={busy||(step>0&&step<finalStep&&(citiesLoading||citiesError||drafts[services[step-1]].galleryPending))||
         (step===finalStep&&(!quoteReady||sms.loading||sms.error||!!(sms.enabled&&!sms.proof)))}>
         {busy?t.saving:step===finalStep?t.submit:continueCopy[lang]}
