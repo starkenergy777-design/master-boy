@@ -25,7 +25,7 @@
   padding: .55rem .8rem;
   font-weight: 650;
 }
-.mb-event-directory button:not(:disabled) { cursor: pointer; }
+.mb-event-directory button:not(:disabled):not([aria-disabled="true"]) { cursor: pointer; }
 .mb-event-directory a { display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 .mb-event-directory :is(button,a):hover { border-color: #b9cbed; }
 .mb-event-header, .mb-event-filters { display: grid; gap: .65rem; }
@@ -51,3 +51,6 @@
 .mb-event-description { white-space: pre-line; }
 .mb-event-card .mb-event-tag { padding: .15rem .5rem; background: #164c37; color: #d9ffe8; border-radius: .4rem; width: fit-content; }
 .mb-event-directory .mb-event-primary { background: #176640; border-color: #79d4a5; }
+
+.mb-event-directory button[aria-disabled="true"] { opacity: .7; cursor: default; }
+.mb-event-directory :is(h1,h2):focus-visible { outline: 2px solid #fcd34d; outline-offset: 3px; }

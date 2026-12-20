@@ -1,0 +1,83 @@
+// Synthetic loopback-only UI regression: no production login, cookies or API access.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {createServer} from 'vite';
+const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');\nlocalStorage.setItem('mb_lang','en');\nconst fetchReal=window.fetch.bind(window);\nconst hall={id:'fixture-hall',businessId:'fixture-business',revision:1,status:'DRAFT',kind:'hall',cityIds:['kutaisi'],businessName:'Example Business',title:'Example Hall',description:'Synthetic event listing',phone:'+995555010400',address:'Example Street 2',eventTypes:['Training'],services:['Projector'],capacity:20,photos:['https://example.org/photo.webp']};\nlet current={...hall};\nwindow.__changes=[];\nwindow.__staffChange=()=>{current={...current,title:'Latest approved title',revision:current.revision+1};};\nwindow.fetch=(input,init)=>{\n  const path=String(input instanceof Request?input.url:input);\n  if(!path.includes('/api/v1/'))return fetchReal(input,init);\n  const endpoint=path.split('/api/v1')[1].split('?')[0];\n  const method=init?.method??'GET';\n  const reply=(body,status=200)=>Promise.resolve(Response.json(body,{status}));\n  if(endpoint==='/auth/me')return reply({id:'events-test-super',roles:['SUPER_ADMIN'],phone:'+995555010000',status:'ACTIVE'});\n  if(endpoint==='/events/availability')return reply({enabled:true});\n  if(endpoint==='/restaurants/availability')return reply({enabled:false});\n  if(endpoint==='/cities')return reply([{id:'kutaisi',name:'Kutaisi',isActive:true},{id:'batumi',name:'Batumi',isActive:true}]);\n  if(endpoint==='/events/admin/listings'&&method==='GET')return reply({listings:[current],hasMore:false});\n  if(endpoint==='/events/admin/listings/'+current.id&&method==='GET')return reply({listing:current});\n  if(endpoint.startsWith('/events/admin/listings')&&['PATCH','POST'].includes(method)){\n    const body=JSON.parse(init.body);\n    window.__changes.push({method,...body});\n    if(body.revision!==current.revision)return reply({code:'EVENT_REVISION_CONFLICT'},409);\n    current={...current,...body,revision:current.revision+1};\n    if(method==='POST')current.status='DRAFT';\n    return reply({listing:current});\n  }\n  return endpoint==='/professions'?reply([]):new Promise(()=>{});\n};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);\n";
+const entryId = path.resolve('.event-admin-ui-regression.tsx');
+const preview = await createServer({
+  logLevel:'error', server:{host:'127.0.0.1',port:0},
+  plugins:[{name:'isolated-event-admin-ui',
+    resolveId(id){if(id==='/__event-admin-ui.tsx'||id===entryId)return entryId;},
+    load(id){if(id===entryId)return entry;},
+    configureServer(server){server.middlewares.use('/__event-admin-ui',async(req,res,next)=>{if(!['/',''].includes((req.url||'').split('?')[0]))return next();
+      res.setHeader('Content-Type','text/html');
+      res.end(await server.transformIndexHtml('/__event-admin-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script type="application/json" id="mb-public-page">{"screen":"superadmin"}</script><div id="root"></div><script type="module" src="/__event-admin-ui.tsx"></script></body></html>'.replace('{"screen":"superadmin"}',JSON.stringify({screen:req.url?.includes('start=main')?'main':'superadmin'}))));
+    });}
+  }]
+});
+await preview.listen();
+const origin='http://127.0.0.1:'+preview.httpServer.address().port;
+const profile=await fs.mkdtemp(path.join(os.tmpdir(),'master-boy-admin-ui-'));
+const chrome=spawn(process.env.CHROME_BIN||'/usr/bin/google-chrome',['--headless=new','--no-sandbox','--disable-gpu','--disable-extensions','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+let ws;
+try {
+ let port;
+ for(let n=0;n<100;n++){try{port=Number((await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);break;}catch{await delay(100);}}
+ assert.ok(port,'Chrome startup');
+ const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
+ ws=new WebSocket(target.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+ let seq=0;const requests=new Map();
+ ws.onmessage=({data})=>{const m=JSON.parse(data);if(m.id){const r=requests.get(m.id);requests.delete(m.id);if(m.error)r?.reject(Error(JSON.stringify(m.error)));else r?.resolve(m.result);}};
+ const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;requests.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+ const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
+ const wait=async expression=>{for(let n=0;n<100;n++){if(await evaluate('Boolean('+expression+')'))return;await delay(100);}throw Error('UI timeout: '+expression+'\n'+await evaluate('document.body.innerText'));};
+
+ await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*/*']});
+ await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:850,deviceScaleFactor:1,mobile:true});
+ await cdp('Page.navigate',{url:origin+'/__event-admin-ui'});
+ const panel='[data-testid="events-admin"]';
+ const el=selector=>'document.querySelector('+JSON.stringify(selector)+')';
+ const button=(label,scope=panel)=>'(Array.from('+el(scope)+'?.querySelectorAll("button")??[]).find(b=>b.textContent.trim()==='+JSON.stringify(label)+'))';
+ const click=async expression=>{await wait(expression);await evaluate(expression+'.click()');};
+ const text=label=>el(panel)+'?.innerText.includes('+JSON.stringify(label)+')';
+ await click(el('#superadmin-events-toggle'));
+ await wait(text('Example Hall'));
+ await click(button('Publish'));
+ await wait(el('[data-testid="event-publish-review"]'));
+ assert.equal(await evaluate(button('Confirm publication')+'.disabled'),true);
+ assert.equal(await evaluate('window.__changes.length'),0);
+ await click(el('[data-testid="event-publish-review"] input[type=checkbox]'));
+ await click(button('Confirm publication'));
+ await wait(text('Published'));
+ assert.deepEqual(await evaluate('window.__changes[0]'),{method:'PATCH',status:'APPROVED',revision:1,publicationConfirmed:true});
+ await click(button('Edit'));
+ await wait(el(panel+' form'));
+ assert.equal(await evaluate(button('New listing')+'.disabled'),true);
+ const title='[data-testid="events-admin"] form input[maxlength="120"]';
+ await evaluate(`(()=>{const input=document.querySelectorAll(${JSON.stringify(title)})[1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'My unsaved event name');input.dispatchEvent(new Event('input',{bubbles:true}));window.__staffChange();})()`);
+ await click(button('Save draft'));
+ await wait(text('Another administrator updated this listing'));
+ assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(title)+')[1].value'),'My unsaved event name');
+ assert.equal(await evaluate(button('Save draft')+'.disabled'),true);
+ await click(button('Load the latest version and discard this draft'));
+ await wait('document.querySelectorAll('+JSON.stringify(title)+')[1]?.value==="Latest approved title"');
+ await click(button('Save draft'));
+ await wait(text('Draft'));
+ assert.equal(await evaluate('window.__changes.at(-1).revision'),3);
+ await click(button('Block'));
+ await wait(text('Blocked'));
+ await click(button('Unblock and return to draft'));
+ await wait(text('Draft'));
+ assert.equal(await evaluate(el(panel)+'.scrollWidth<='+el(panel)+'.clientWidth+1'),true);
+ console.log('PASS: actual Super Admin event panel; review and consent, concurrent edit recovery, preserved draft, block/unblock, mobile layout.');
+}finally{
+ ws?.close();
+ if(chrome.exitCode===null){chrome.kill('SIGKILL');await Promise.race([new Promise(resolve=>chrome.once('exit',resolve)),delay(1000)]);}
+ await preview.close();
+ await fs.rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:150});
+}

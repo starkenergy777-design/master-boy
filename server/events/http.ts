@@ -1,6 +1,6 @@
 import {Router,type RequestHandler,type Response} from 'express';
-import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventStatus,parseEventInput} from './model.js';
-import {listEvents,listEventsForStaff,saveEvent,setEventStatus,type EventPool} from './repository.js';
+import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventInput} from './model.js';
+import {getStaffEvent,listEvents,listEventsForStaff,saveEvent,setEventStatus,type EventPool} from './repository.js';
 
 type EventRouterOptions = {
   pool: () => EventPool;
@@ -54,6 +54,11 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled}: EventRou
     try { return res.json(await listEventsForStaff(pool(),offset)); }
     catch (error) { return handleFailure(res,error); }
   });
+  router.get('/admin/listings/:id',async (req,res) => {
+    if (!isEventId(req.params.id)) return reject(res);
+    try { return res.json({listing:await getStaffEvent(pool(),req.params.id)}); }
+    catch (error) { return handleFailure(res,error); }
+  });
   router.post('/admin/listings',async (req,res) => {
     try {
       const input=parseEventInput(req.body);
@@ -64,8 +69,12 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled}: EventRou
   router.patch('/admin/listings/:id/status',async (req,res) => {
     const {id}=req.params;
     const status: unknown=req.body?.status;
-    if (!isEventId(id) || !isEventStatus(status)) return reject(res);
-    try { return res.json({listing:await setEventStatus(pool(),id,status)}); }
+    const revision: unknown=req.body?.revision;
+    if (!isEventId(id) || !isEventStatus(status) || !isEventRevision(revision)) return reject(res);
+    if (status === 'APPROVED' && req.body?.publicationConfirmed !== true) {
+      return res.status(400).json({code:'EVENT_PUBLICATION_CONFIRMATION_REQUIRED'});
+    }
+    try { return res.json({listing:await setEventStatus(pool(),id,status,revision)}); }
     catch (error) { return handleFailure(res,error); }
   });
   return router;

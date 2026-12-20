@@ -9,15 +9,16 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const profile=await mkdtemp(path.join(tmpdir(),'master-boy-events-'));
 const cities=['kutaisi','batumi'].map(id=>({id,name:id,isActive:true,lat:0,lng:0}));
 const record=(id,kind,cityIds,extra={})=>({
-  id,kind,cityIds,businessName:'Test Business',title:'Fixture '+id,description:'Sample listing only.',
+  id,kind,cityIds,businessName:'Test Business',title:'Fixture '+id.replace('-', ' '),description:'Sample listing only.',
   phone:'+995 555 010 500',eventTypes:['Conference'],services:['Projector'],photos:[],...extra,
 });
+const photo=(suffix)=>'/api/v1/photos/00000000-0000-0000-0000-00000000000'+suffix;
 const listings=[
-  record('Hall','hall',['kutaisi'],{capacity:75,address:'Test Address',catering:true}),
-  record('Second Hall','hall',['kutaisi']),
+  record('Hall','hall',['kutaisi'],{capacity:75,address:'Test Address',catering:true,photos:[photo('1'),photo('2'),photo('3')]}),
+  record('Second-Hall','hall',['kutaisi']),
   record('Organizer','organizer',['kutaisi','batumi']),
 ];
-let enabled=false, fail=0, listingDelay=0;
+let enabled=false, fail=0, listingDelay=0, badCities=false, badListings=false, partialPage=false, firstPageReads=0;
 const mock={name:'events-browser-fixtures',configureServer(vite){
   vite.middlewares.use((req,res,next)=>{
     const url=new URL(req.url,'http://127.0.0.1');
@@ -31,12 +32,24 @@ const mock={name:'events-browser-fixtures',configureServer(vite){
     switch(url.pathname){
       case '/api/v1/events/availability':return json({enabled});
       case '/api/v1/restaurants/availability':return json({enabled:false});
-      case '/api/v1/cities':return json(cities);
+      case '/api/v1/cities':return json(badCities?{cities}:cities);
+      case photo('1'):
+      case photo('3'):
+        res.setHeader('Content-Type','image/svg+xml');
+        return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="teal"/></svg>');
+      case photo('2'):return json({code:'FIXTURE_PHOTO_UNAVAILABLE'},404);
       case '/api/v1/events/listings':{
+        if(badListings)return json({listings:{},hasMore:false});
         if(fail>0){fail--;return json({code:'FIXTURE_UNAVAILABLE'},503);}
         const kind=url.searchParams.get('kind'),place=url.searchParams.get('cityId');
         const rows=listings.filter(item=>item.kind===kind&&(!place||item.cityIds.includes(place)));
         const offset=Number(url.searchParams.get('offset'));
+        if(!offset)firstPageReads++;
+        if(partialPage&&kind==='hall'){
+          if(!offset)return json({listings:[{...rows[0],eventTypes:null},null,rows[0]],hasMore:true});
+          if(offset===3)return json({listings:[{...rows[1],services:[false,null,'Projector']}],hasMore:false});
+          return json({listings:[],hasMore:false});
+        }
         const result=rows.slice(offset,offset+1),hasMore=rows.length>offset+1;
         if(listingDelay&&kind==='hall')return setTimeout(()=>json({listings:result,hasMore}),listingDelay);
         return json({listings:result,hasMore});
@@ -91,6 +104,11 @@ try{
     for(let i=0;i<120;i++){if(await evaluate('Boolean('+expression+')'))return;await pause(100);}
     throw Error('Did not appear: '+expression+'\n'+await evaluate('document.body?.innerText'));
   };
+  const focus=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').focus()');
+  const enter=async()=>{
+    await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:String.fromCharCode(13),unmodifiedText:String.fromCharCode(13)});
+    await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  };
   const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
   const fillCity=cityId=>evaluate("(()=>{const select=document.querySelector('.mb-event-city select');select.value="+JSON.stringify(cityId)+";select.dispatchEvent(new Event('change',{bubbles:true}));})()");
   const root='document.querySelector(".mb-event-directory")';
@@ -117,6 +135,7 @@ try{
     await click(home);await wait(has('Fixture Hall'));
     await wait(root+'?.querySelector("option[value=batumi]")');
     assert.equal(await evaluate(root+'.querySelector("h1").textContent'),title);
+    assert.equal(await evaluate('document.activeElement.id'),'mb-event-directory-title');
     assert.equal(await evaluate(root+'.querySelector(".mb-event-kinds button:last-child").textContent'),organizerLabel);
     assert.equal(await evaluate(root+'.querySelector('+JSON.stringify('a[href^="tel:"]')+').getAttribute("href")'),'tel:+995555010500');
     const layout=await evaluate('(()=>{const el='+root+';return [el.clientWidth,el.scrollWidth,Array.from(el.querySelectorAll(".mb-event-kinds button"),b=>b.getBoundingClientRect().height)];})()');
@@ -131,15 +150,42 @@ try{
   fail=3;
   await click(home);await wait(root+'?.querySelector(".mb-event-status[role=alert] button")');
   await click('.mb-event-status[role=alert] button');await wait(has('Fixture Hall'));
-  await click('.mb-event-directory > .mb-event-actions button');await wait(has('Fixture Second Hall'));
+  const nextPhoto='.mb-event-photo-navigation button:last-child';
+  const photoEl=root+'.querySelector(".mb-event-photos img")';
+  await wait(photoEl+'?.naturalWidth > 0');
+  await focus(nextPhoto);await enter();
+  await wait(photoEl+'?.getAttribute("src")==='+JSON.stringify(photo('3')));
+  await wait(photoEl+'?.naturalWidth > 0');
+  assert.equal(await evaluate('document.activeElement.getAttribute("aria-label")'),'Next photo','a failed photo should not lose gallery keyboard focus');
+  const more='.mb-event-directory > .mb-event-actions button';
+  await focus(more);await enter();await wait(has('Fixture Second Hall'));
+  assert.equal(await evaluate('document.activeElement.id'),'event-listing-Second-Hall','keyboard focus follows newly loaded card');
   assert.equal(await evaluate('Boolean('+root+'.querySelector('+JSON.stringify(':scope > .mb-event-actions button')+'))'),false,'last page hides Load more');
   listingDelay=800;
   await click('.mb-event-kinds button:last-child');await wait(has('Fixture Organizer'));
+  const reads=firstPageReads;
   await click('.mb-event-kinds button:first-child');await wait(root+'?.querySelector(".mb-event-status[role=status]")');
+  for(let i=0;i<20&&firstPageReads===reads;i++)await pause(20);
+  assert.ok(firstPageReads>reads,'slow hall request reached fixture before tab switch');
+
   await click('.mb-event-kinds button:last-child');await wait(has('Fixture Organizer'));
   await pause(1000);assert.equal(await evaluate(has('Fixture Hall')),false,'late responses do not replace newly selected category');
+  listingDelay=0;
+  await click('.mb-event-header-nav button:first-child');await wait('!'+root);
+  badCities=true;badListings=true;
+  await click(home);await wait(has('Could not load cities.'));
+  await wait(has('Could not load results.'));
+  assert.ok(await evaluate('Boolean('+root+')'),'unexpected envelopes do not crash the directory');
+  badCities=false;badListings=false;partialPage=true;
+  await click('.mb-event-filters .mb-event-status button');
+  await wait(root+'?.querySelector("option[value=kutaisi]")');
+  await click('.mb-event-directory > .mb-event-status button');
+  await wait(has('Fixture Hall'));
+  assert.equal(await evaluate(root+'.querySelectorAll("article").length'),1,'duplicate and invalid payload rows are not rendered');
+  await click(more);await wait(has('Fixture Second Hall'));
+  assert.ok(await evaluate(has('Projector')),'malformed optional list items are ignored');
   assert.deepEqual(errors,[]);
-  console.log('Events browser checked: feature flag, navigation, filtering, contact, retry, request ordering, 3 languages × 3 viewport widths.');
+  console.log('Events browser checked: feature flag, navigation, filtering, contact, retry, request ordering, keyboard/gallery/fallback, payload validation, 3 languages × 3 viewport widths.');
 }finally{
   ws?.close();
   if(chrome&&chrome.exitCode===null){

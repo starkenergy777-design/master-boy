@@ -2,7 +2,6 @@ export type EventKind = 'hall' | 'organizer';
 export type EventStatus = 'DRAFT' | 'APPROVED' | 'BLOCKED';
 export type EventListing = {
   id: string;
-  businessId: string;
   kind: EventKind;
   cityIds: string[];
   businessName: string;
@@ -17,8 +16,8 @@ export type EventListing = {
   photos: string[];
   catering: boolean;
 };
-export type StaffEventListing = EventListing & {status: EventStatus};
-export type EventInput = Omit<EventListing, 'id' | 'businessId'> & {id?: string; businessId?: string};
+export type StaffEventListing = EventListing & {businessId: string; status: EventStatus; revision: number};
+export type EventInput = Omit<EventListing, 'id'> & {id?: string; businessId?: string; revision?: number};
 
 export class EventDirectoryError extends Error {
   constructor(public status: number, public code: string) { super(code); }
@@ -32,6 +31,8 @@ export const isEventId = (input: unknown): input is string =>
 export const isEventKind = (input: unknown): input is EventKind => input === 'hall' || input === 'organizer';
 export const isEventStatus = (input: unknown): input is EventStatus =>
   input === 'APPROVED' || input === 'DRAFT' || input === 'BLOCKED';
+export const isEventRevision = (input: unknown): input is number =>
+  typeof input === 'number' && Number.isInteger(input) && input >= 1 && input <= 2147483647;
 const noControls = (s: string) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(s);
 const str = (input: unknown, max: number, required = false): string => {
   const value = typeof input === 'string' ? input.trim() : input == null ? '' : invalid();
@@ -67,9 +68,10 @@ const photoUrl = (input: unknown) => {
 export function parseEventInput(input: unknown): EventInput {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid();
   const row = input as Record<string, unknown>;
-  const {kind, id, businessId} = row;
+  const {kind, id, businessId, revision} = row;
   if (!isEventKind(kind) || (id != null && !isEventId(id)) ||
-      (businessId != null && !isEventId(businessId))) return invalid();
+      (businessId != null && !isEventId(businessId)) ||
+      (id != null ? !isEventRevision(revision) : revision !== undefined)) return invalid();
   const cityIds = list(row.cityIds, 64, value => isEventCityKey(value) ? value : invalid());
   if (!cityIds.length || (kind === 'hall' && cityIds.length !== 1)) return invalid();
   const capacity = row.capacity;
@@ -81,6 +83,7 @@ export function parseEventInput(input: unknown): EventInput {
   return {
     id: isEventId(id) ? id.toLowerCase() : undefined,
     businessId: isEventId(businessId) ? businessId.toLowerCase() : undefined,
+    revision: isEventRevision(revision) ? revision : undefined,
     kind, cityIds, businessName: name, title: str(row.title, 120, true),
     description: str(row.description, 2500), phone: normalizePhone(row.phone),
     address: kind === 'hall' ? str(row.address, 240, true) : undefined,

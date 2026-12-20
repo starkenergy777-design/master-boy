@@ -58,6 +58,7 @@ const copy = {
   },
 } as const;
 type Label = typeof copy[Language];
+type EventCity = Pick<City, 'id' | 'name' | 'isActive'>;
 
 function photoUrl(value: string): string | null {
   if (/^\/api\/v1\/photos\/[\da-f-]{36}$/i.test(value)) return value;
@@ -75,27 +76,33 @@ function dialUrl(value: string): string | null {
   return digits.length >= 7 && digits.length <= 15 ? 'tel:' + (value.startsWith('+') ? '+' : '') + digits : null;
 }
 
-function EventCard({item, cities, labels}: {item: EventListing; cities: City[]; labels: Label}) {
+function EventCard({item, cities, labels}: {item: EventListing; cities: EventCity[]; labels: Label}) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
-  const photos = [...new Set(item.photos.map(photoUrl).filter((src): src is string => !!src && !failedPhotos.includes(src)))];
+  const cardHeading = useRef<HTMLHeadingElement>(null);
+  const gallery = useRef<HTMLDivElement>(null);
+  const sources = [...new Set(item.photos.map(photoUrl).filter((src): src is string => !!src))];
+  const photos = sources.filter(src => !failedPhotos.includes(src));
   const index = Math.min(photoIndex, photos.length - 1), src = photos[index];
   const phone = dialUrl(item.phone);
   const cityNames = item.cityIds.map(id => cities.find(city => city.id === id)?.name).filter(Boolean);
   const mapQuery = [item.address, cityNames[0]].filter(Boolean).join(', ');
   const headingId = 'event-listing-' + item.id;
   return <article className="mb-event-card" aria-labelledby={headingId}>
-    {src && <div className="mb-event-photos">
+    {src && <div className="mb-event-photos" ref={gallery}>
       <img src={src} alt={item.title} loading="lazy" decoding="async" referrerPolicy="no-referrer"
-        onError={() => setFailedPhotos(list => list.includes(src) ? list : [...list, src])}/>
-      {photos.length > 1 && <div className="mb-event-photo-navigation">
-        <button type="button" aria-label={labels.previousPhoto} onClick={() => setPhotoIndex((index + photos.length - 1) % photos.length)}>‹</button>
+        onError={() => {
+          if (photos.length === 1 && gallery.current?.contains(document.activeElement)) cardHeading.current?.focus();
+          setFailedPhotos(list => list.includes(src) ? list : [...list, src]);
+        }}/>
+      {sources.length > 1 && <div className="mb-event-photo-navigation">
+        <button type="button" aria-label={labels.previousPhoto} aria-disabled={photos.length < 2} onClick={() => { if (photos.length > 1) setPhotoIndex((index + photos.length - 1) % photos.length); }}>‹</button>
         <span aria-live="polite">{index + 1} / {photos.length}</span>
-        <button type="button" aria-label={labels.nextPhoto} onClick={() => setPhotoIndex((index + 1) % photos.length)}>›</button>
+        <button type="button" aria-label={labels.nextPhoto} aria-disabled={photos.length < 2} onClick={() => { if (photos.length > 1) setPhotoIndex((index + 1) % photos.length); }}>›</button>
       </div>}
     </div>}
     <div className="mb-event-card-content">
-      <h2 id={headingId}>{item.title}</h2>
+      <h2 id={headingId} ref={cardHeading} tabIndex={-1}>{item.title}</h2>
       {item.businessName && item.businessName !== item.title && <p className="mb-event-business">{item.businessName}</p>}
       <p className="mb-event-description">{item.description}</p>
       <dl>
@@ -124,17 +131,52 @@ type Results = {
   hasMore: boolean;
   pageStatus?: 'loading' | 'error';
 };
-type Page = {listings: EventListing[]; hasMore: boolean};
+const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+const stringList = (value: unknown) => Array.isArray(value)
+  ? [...new Set(value.filter((item): item is string => typeof item === 'string' && !!item.trim()))]
+  : [];
+const stringValue = (value: unknown) => typeof value === 'string' ? value : '';
+
+function readListing(value: unknown, kind: EventListingKind): EventListing | null {
+  const row = asRecord(value);
+  if (!row || row.kind !== kind || typeof row.id !== 'string' || !/^[a-z0-9_-]{1,64}$/i.test(row.id) ||
+      typeof row.title !== 'string' || !row.title.trim()) return null;
+  return {
+    id: row.id, kind, title: row.title, cityIds: stringList(row.cityIds), businessName: stringValue(row.businessName),
+    description: stringValue(row.description), phone: stringValue(row.phone), address: stringValue(row.address),
+    capacity: typeof row.capacity === 'number' && Number.isInteger(row.capacity) ? row.capacity : undefined,
+    eventTypes: stringList(row.eventTypes), services: stringList(row.services), priceText: stringValue(row.priceText),
+    photos: stringList(row.photos), catering: row.catering === true,
+  };
+}
+function parseCityPage(value: unknown): EventCity[] {
+  if (!Array.isArray(value)) throw new Error('Invalid city response');
+  const cities = value.filter((item): item is EventCity => {
+    const row = asRecord(item);
+    return !!row && typeof row.id === 'string' && row.id.length > 0 && typeof row.name === 'string' &&
+      row.name.trim().length > 0 && typeof row.isActive === 'boolean';
+  });
+  if (value.length > 0 && cities.length === 0) throw new Error('Invalid city records');
+  return [...new Map(cities.map(city => [city.id, city])).values()];
+}
+
 const noResults: Results = {key: '', status: 'loading', listings: [], nextOffset: 0, hasMore: false};
 
-function getPage(kind: EventListingKind, cityId: string, offset: number, signal: AbortSignal) {
+async function getPage(kind: EventListingKind, cityId: string, offset: number, signal: AbortSignal) {
   const query = new URLSearchParams({kind});
   if (cityId) query.set('cityId', cityId);
   if (offset) query.set('offset', String(offset));
-  return api.request<Page>('/events/listings?' + query, {signal});
+  const data = asRecord(await api.request<unknown>('/events/listings?' + query, {signal}));
+  if (!data || !Array.isArray(data.listings) || typeof data.hasMore !== 'boolean') throw new Error('Invalid events response');
+  const records = data.listings.map(value => readListing(value, kind)).filter((row): row is EventListing => row !== null);
+  if (data.listings.length > 0 && records.length === 0) throw new Error('Invalid event records');
+  return {listings: [...new Map(records.map(row => [row.id, row])).values()], hasMore: data.hasMore,
+    count: data.listings.length};
+
 }
 
-type Props = {lang: Language; onBack: () => void; cities?: City[]; onRegister?: () => void};
+type Props = {lang: Language; onBack: () => void; cities?: EventCity[]; onRegister?: () => void};
 
 export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister}: Props) {
   const t = copy[lang];
@@ -143,19 +185,38 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
   const [cityId, setCityId] = useState('');
   const [results, setResults] = useState<Results>(noResults);
   const paging = useRef<AbortController | null>(null);
-  const [loadedCities, setLoadedCities] = useState<City[]>([]);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const citySelect = useRef<HTMLSelectElement>(null);
+  const paginationButton = useRef<HTMLButtonElement>(null);
+  const focusNewCard = useRef<string | null>(null);
+  const [queryRevision, setQueryRevision] = useState(0);
+  const [loadedCities, setLoadedCities] = useState<EventCity[]>([]);
   const [cityState, setCityState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [cityRetry, setCityRetry] = useState(0);
   const [retry, setRetry] = useState(0);
   const cities = (suppliedCities ?? loadedCities).filter(city => city.isActive);
-  const queryKey = [kind, cityId, retry, refreshVersion].join(':');
+  const queryKey = [kind, cityId, retry, refreshVersion, queryRevision].join(':');
   const display = results.key === queryKey ? results : noResults;
+
+  useEffect(() => {
+    heading.current?.focus({preventScroll: true});
+  }, []);
+
+  useEffect(() => {
+    const target = focusNewCard.current;
+    if (!target) return;
+    focusNewCard.current = null;
+    if (document.activeElement === paginationButton.current || document.activeElement === document.body) {
+      document.getElementById('event-listing-' + target)?.focus();
+    }
+  }, [results]);
 
   useEffect(() => {
     if (suppliedCities !== undefined) return;
     const request = new AbortController();
     setCityState('loading');
-    void api.request<City[]>('/cities', {signal: request.signal})
+    void api.request<unknown>('/cities', {signal: request.signal})
+      .then(parseCityPage)
       .then(data => {
         if (request.signal.aborted) return;
         setLoadedCities(data);
@@ -171,7 +232,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
       .then(data => {
         if (!request.signal.aborted) setResults({
           key: queryKey, status: 'ready', listings: data.listings,
-          nextOffset: data.listings.length, hasMore: data.hasMore && data.listings.length > 0,
+          nextOffset: data.count, hasMore: data.hasMore && data.count > 0,
         });
       }).catch(() => {
         if (!request.signal.aborted) setResults({...noResults, key: queryKey, status: 'error'});
@@ -180,23 +241,29 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
       request.abort();
       paging.current?.abort();
       paging.current = null;
+      focusNewCard.current = null;
     };
   }, [kind, cityId, queryKey]);
 
   function loadMore() {
-    if (display.status !== 'ready' || !display.hasMore || paging.current) return;
+    if (display.status !== 'ready' || !display.hasMore || display.pageStatus === 'loading' || paging.current) return;
     const request = new AbortController();
     paging.current = request;
     setResults(previous => previous.key === queryKey ? {...previous, pageStatus: 'loading'} : previous);
     void getPage(kind, cityId, display.nextOffset, request.signal)
       .then(data => {
         if (request.signal.aborted) return;
+        if (document.activeElement === paginationButton.current) {
+          const newCard = data.listings.find(row => !display.listings.some(known => known.id === row.id));
+          focusNewCard.current = newCard?.id ?? null;
+          if (!newCard && (!data.hasMore || data.count === 0)) heading.current?.focus({preventScroll: true});
+        }
         setResults(previous => {
           if (previous.key !== queryKey) return previous;
           const rows = new Map(previous.listings.map(row => [row.id, row]));
           for (const row of data.listings) if (!rows.has(row.id)) rows.set(row.id, row);
-          return {...previous, listings: [...rows.values()], nextOffset: previous.nextOffset + data.listings.length,
-            hasMore: data.hasMore && data.listings.length > 0, pageStatus: undefined};
+          return {...previous, listings: [...rows.values()], nextOffset: previous.nextOffset + data.count,
+            hasMore: data.hasMore && data.count > 0, pageStatus: undefined};
         });
       }).catch(() => {
         if (!request.signal.aborted) setResults(previous => previous.key === queryKey ? {...previous, pageStatus: 'error'} : previous);
@@ -209,35 +276,37 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
         <button type="button" onClick={onBack}>{t.back}</button>
         {onRegister && <button type="button" onClick={onRegister}>{t.register}</button>}
       </div>
-      <h1 id="mb-event-directory-title">{t.title}</h1>
+      <h1 id="mb-event-directory-title" ref={heading} tabIndex={-1}>{t.title}</h1>
       <p>{t.intro}</p>
     </header>
     <div className="mb-event-filters">
       <div className="mb-event-kinds" role="group" aria-label={t.category}>
         {(['hall', 'organizer'] as const).map(option => <button key={option} type="button"
-          aria-pressed={kind === option} onClick={() => setKind(option)}>{t[option]}</button>)}
+          aria-pressed={kind === option} onClick={() => { if (kind !== option) { setKind(option); setQueryRevision(value => value + 1); } }}>{t[option]}</button>)}
       </div>
       <label className="mb-event-city">{t.city}
-        <select value={cityId} onChange={event => setCityId(event.target.value)}>
+        <select ref={citySelect} value={cityId} onChange={event => {
+          if (cityId !== event.target.value) { setCityId(event.target.value); setQueryRevision(value => value + 1); }
+        }}>
           <option value="">{t.all}</option>
           {cities.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}
         </select>
       </label>
       {suppliedCities === undefined && cityState === 'loading' && <p role="status">{t.citiesLoading}</p>}
       {suppliedCities === undefined && cityState === 'error' && <div className="mb-event-status" role="alert">
-        <p>{t.citiesError}</p><button type="button" onClick={() => setCityRetry(value => value + 1)}>{t.retry}</button>
+        <p>{t.citiesError}</p><button type="button" onClick={() => { citySelect.current?.focus({preventScroll: true}); setCityRetry(value => value + 1); }}>{t.retry}</button>
       </div>}
     </div>
     {display.status === 'loading' && <p className="mb-event-status" role="status">{t.loading}</p>}
     {display.status === 'error' && <div className="mb-event-status" role="alert">
-      <p>{t.error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>{t.retry}</button>
+      <p>{t.error}</p><button type="button" onClick={() => { heading.current?.focus({preventScroll: true}); setRetry(value => value + 1); }}>{t.retry}</button>
     </div>}
     {display.status === 'ready' && (display.listings.length
       ? <div className="mb-event-grid">{display.listings.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t}/>)}</div>
       : <p className="mb-event-status" role="status">{kind === 'hall' ? t.emptyHall : t.emptyOrganizer}</p>)}
     {display.status === 'ready' && display.hasMore && <div className="mb-event-actions">
       {display.pageStatus === 'error' && <p role="alert">{t.error}</p>}
-      <button type="button" disabled={display.pageStatus === 'loading'} onClick={loadMore}>
+      <button type="button" ref={paginationButton} aria-disabled={display.pageStatus === 'loading'} onClick={loadMore}>
         {display.pageStatus === 'loading' ? t.loading : display.pageStatus === 'error' ? t.retry : t.more}
       </button>
     </div>}

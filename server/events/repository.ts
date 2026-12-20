@@ -8,8 +8,9 @@ import {
 export type EventPool = Pick<Pool, 'query' | 'connect'>;
 const missing = () => new EventDirectoryError(404, 'EVENT_LISTING_NOT_FOUND');
 const businessConflict = () => new EventDirectoryError(409, 'EVENT_BUSINESS_DETAILS_CONFLICT');
+const revisionConflict = () => new EventDirectoryError(409, 'EVENT_REVISION_CONFLICT');
 const invalidCity = () => new EventDirectoryError(400, 'EVENT_CITY_UNAVAILABLE');
-const readonlyParams = 'l.id,l.business_id,l.kind,l.title,l.description,l.address,l.capacity,l.event_types,l.services,l.price_text,l.photos,l.catering';
+const readonlyParams = 'l.id,l.kind,l.title,l.description,l.address,l.capacity,l.event_types,l.services,l.price_text,l.photos,l.catering';
 const cityProjection = `ARRAY(SELECT ids.city_id FROM unnest(l.city_ids) WITH ORDINALITY ids(city_id, ord)
   JOIN public.cities c ON c.id=ids.city_id AND c.is_active ORDER BY ids.ord)::varchar(64)[]`;
 const base = 'FROM masterboy_events.listings l JOIN masterboy_events.businesses b ON b.id=l.business_id';
@@ -17,17 +18,17 @@ const base = 'FROM masterboy_events.listings l JOIN masterboy_events.businesses 
 type ListingRow = {
   id: string; business_id: string; kind: EventKind; city_ids: string[]; title: string; description: string;
   address: string | null; capacity: number | null; event_types: string[]; services: string[];
-  price_text: string | null; photos: string[]; catering: boolean; name: string; phone: string; status: EventStatus;
+  price_text: string | null; photos: string[]; catering: boolean; name: string; phone: string; status: EventStatus; revision: number;
 };
 function toPublic(row: ListingRow): EventListing {
   const {id, kind, title, description, phone, photos, catering} = row;
-  return {id, businessId: row.business_id, kind, cityIds: row.city_ids, businessName: row.name, title, description,
+  return {id, kind, cityIds: row.city_ids, businessName: row.name, title, description,
     phone, ...(row.address == null ? {} : {address: row.address}),
     ...(row.capacity == null ? {} : {capacity: row.capacity}),
     eventTypes: row.event_types, services: row.services,
     ...(row.price_text == null ? {} : {priceText: row.price_text}), photos, catering};
 }
-const toStaff = (row: ListingRow): StaffEventListing => ({...toPublic(row), status: row.status});
+const toStaff = (row: ListingRow): StaffEventListing => ({...toPublic(row), businessId: row.business_id, status: row.status, revision: row.revision});
 
 export async function listEvents(
   pool: EventPool, options: {kind?: EventKind; cityId?: string; offset?: number} = {},
@@ -50,7 +51,7 @@ export async function listEvents(
 export async function listEventsForStaff(pool: EventPool, offset = 0): Promise<{listings: StaffEventListing[]; hasMore: boolean}> {
   const pageSize = 100;
   const result = await pool.query<ListingRow>(`
-    SELECT ${readonlyParams},l.city_ids,b.name,b.phone,l.status
+    SELECT ${readonlyParams},l.business_id,l.city_ids,b.name,b.phone,l.status,l.revision
     ${base} ORDER BY l.updated_at DESC,l.id LIMIT $1 OFFSET $2
   `, [pageSize+1,offset]);
   return {listings: result.rows.slice(0,pageSize).map(toStaff), hasMore: result.rows.length > pageSize};
@@ -84,9 +85,9 @@ async function requireActiveCities(client: PoolClient, cityIds: string[]) {
   if (rows.length !== cityIds.length) throw invalidCity();
 }
 
-async function getListing(client: PoolClient, id: string): Promise<StaffEventListing> {
+export async function getStaffEvent(client: Pick<PoolClient, 'query'>, id: string): Promise<StaffEventListing> {
   const {rows} = await client.query<ListingRow>(`
-    SELECT ${readonlyParams},l.city_ids,b.name,b.phone,l.status ${base} WHERE l.id=$1`, [id]);
+    SELECT ${readonlyParams},l.business_id,l.city_ids,b.name,b.phone,l.status,l.revision ${base} WHERE l.id=$1`, [id]);
   if (!rows[0]) throw missing();
   return toStaff(rows[0]);
 }
@@ -96,10 +97,11 @@ export async function saveEvent(pool: EventPool, input: EventInput): Promise<Sta
     let businessId = input.businessId;
     const id = input.id ?? randomUUID();
     if (input.id) {
-      const result = await client.query<{id: string; business_id: string; kind: EventKind}>(
-        'SELECT id,business_id,kind FROM masterboy_events.listings WHERE id=$1 FOR UPDATE', [id]);
+      const result = await client.query<{id: string; business_id: string; kind: EventKind; revision: number}>(
+        'SELECT id,business_id,kind,revision FROM masterboy_events.listings WHERE id=$1 FOR UPDATE', [id]);
       const old = result.rows[0];
       if (!old) throw missing();
+      if (old.revision !== input.revision) throw revisionConflict();
       if (old.kind !== input.kind) throw new EventDirectoryError(409, 'EVENT_KIND_IMMUTABLE');
       if (businessId && businessId !== old.business_id) throw businessConflict();
       businessId = old.business_id;
@@ -137,24 +139,26 @@ export async function saveEvent(pool: EventPool, input: EventInput): Promise<Sta
     if (input.id) {
       await client.query(`UPDATE masterboy_events.listings SET city_ids=$2,title=$3,description=$4,address=$5,
         capacity=$6,event_types=$7,services=$8,price_text=$9,photos=$10,catering=$11,
-        status=CASE WHEN status='BLOCKED' THEN status ELSE 'DRAFT' END,updated_at=now()
+        status=CASE WHEN status='BLOCKED' THEN status ELSE 'DRAFT' END,revision=revision+1,updated_at=now()
         WHERE id=$1`, [id,...fields]);
     } else {
       await client.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,description,
         address,capacity,event_types,services,price_text,photos,catering)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [id,businessId,input.kind,...fields]);
     }
-    return getListing(client,id);
+    return getStaffEvent(client,id);
   });
 }
 
-export async function setEventStatus(pool: EventPool, id: string, status: EventStatus): Promise<StaffEventListing> {
+export async function setEventStatus(pool: EventPool, id: string, status: EventStatus, revision: number): Promise<StaffEventListing> {
   return transact(pool, async client => {
-    const {rows} = await client.query<{city_ids: string[]}>(
-      'SELECT city_ids FROM masterboy_events.listings WHERE id=$1 FOR UPDATE', [id]);
+    const {rows} = await client.query<{city_ids: string[];status: EventStatus;revision: number}>(
+      'SELECT city_ids,status,revision FROM masterboy_events.listings WHERE id=$1 FOR UPDATE', [id]);
     if (!rows[0]) throw missing();
+    if (rows[0].revision !== revision) throw revisionConflict();
+    if (rows[0].status === status) return getStaffEvent(client,id);
     if (status === 'APPROVED') await requireActiveCities(client,rows[0].city_ids);
-    await client.query('UPDATE masterboy_events.listings SET status=$2,updated_at=now() WHERE id=$1',[id,status]);
-    return getListing(client,id);
+    await client.query('UPDATE masterboy_events.listings SET status=$2,revision=revision+1,updated_at=now() WHERE id=$1',[id,status]);
+    return getStaffEvent(client,id);
   });
 }

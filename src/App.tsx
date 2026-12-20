@@ -131,7 +131,7 @@ export default function App() {
     const controller=new AbortController();
     void api.request<{enabled:boolean}>('/events/availability',{signal:controller.signal})
       .then(({enabled})=>{if(!controller.signal.aborted)setEventsEnabled(enabled===true);})
-      .catch(()=>{if(!controller.signal.aborted)setEventsEnabled(false);});
+      .catch(()=>{/* On a network failure, keep the last confirmed availability. */});
     return ()=>controller.abort();
   },[refreshVersion]);
   const [restaurantCities,setRestaurantCities]=useState<City[]>([]);
@@ -705,7 +705,7 @@ export default function App() {
             />
           )}
 
-          {eventsEnabled&&activeScreen==='events'&&<Suspense fallback={cabinetLoading}><EventDirectory lang={lang} onBack={goBack}/></Suspense>}
+          {activeScreen==='events'&&(eventsEnabled?<Suspense fallback={cabinetLoading}><EventDirectory lang={lang} onBack={goBack}/></Suspense>:<section className="space-y-3 p-4"><p role="status">{lang==='ka'?'ღონისძიებების განყოფილება დროებით მიუწვდომელია.':lang==='ru'?'Раздел мероприятий временно недоступен.':'The event directory is temporarily unavailable.'}</p><button type="button" onClick={goBack} className="min-h-11 rounded-lg border px-4">{lang==='ka'?'უკან':lang==='ru'?'Назад':'Back'}</button></section>)}
           {restaurantsEnabled&&<Suspense fallback={<p role="status" className="p-4">{lang==='ka'?'იტვირთება…':lang==='ru'?'Загрузка…':'Loading…'}</p>}>
             {activeScreen==='restaurants'&&<RestaurantSearch lang={lang} onBack={goBack} onRegister={()=>pushScreen('restaurant-registration','craftsman')} onCabinet={()=>currentUser?.roles.includes('RESTAURANT_OWNER')?pushScreen('restaurant-cabinet','craftsman'):pushScreen('restaurant-login','craftsman')} />}
             {activeScreen==='restaurant-login'&&<LoginScreen lang={lang} titleOverride={lang==='ka'?'რესტორნის კაბინეტში შესვლა':lang==='ru'?'Вход в кабинет ресторана':'Restaurant sign in'} onBack={goBack} onLoginSuccess={handleLoginSuccess} onOpenRegister={()=>pushScreen('restaurant-registration','craftsman')}/>}
