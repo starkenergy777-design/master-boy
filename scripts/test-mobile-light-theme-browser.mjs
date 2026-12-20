@@ -137,7 +137,7 @@ try{
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
       await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&featured=1&rotate=1&lang='+lang});await wait("document.querySelectorAll('.mb-home-featured-card').length===6");
       const layout=await evaluate("(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();return {chat:rect('.mb-jarvis-mobile-launcher').bottom,login:rect('.mb-mobile-home-login').top,restaurant:rect('.mb-restaurant-link').top,restaurantHeight:rect('.mb-restaurant-link').height,cards:rect('.mb-mobile-home-top15').bottom,art:getComputedStyle(document.querySelector('.mb-restaurant-link')).backgroundImage,overflow:document.querySelector('.mb-screen-viewport').scrollWidth-document.querySelector('.mb-screen-viewport').clientWidth};})()");
-      assert.ok(layout.chat<=layout.login&&layout.cards<=layout.restaurant&&layout.restaurantHeight>=70&&layout.art.includes('home-restaurant-place-setting.svg')&&layout.overflow<=1,JSON.stringify(layout));
+      assert.ok(layout.chat<=layout.login&&layout.cards<=layout.restaurant&&layout.restaurantHeight>=70&&layout.art.includes('home-restaurant-place-setting.svg?v=2')&&layout.overflow<=1,JSON.stringify(layout));
       assert.equal(await evaluate("document.querySelector('.mb-mobile-home-top15 h2')"),null,'Homepage TOP 15 label is removed');
       const labelGeometry=await evaluate("(()=>{const section=document.querySelector('.mb-mobile-home-top15'),grid=section.querySelector('.mb-home-featured-grid');const sizes=()=>[...grid.children].map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height];});const after={top:grid.getBoundingClientRect().top,sizes:sizes()};const heading=document.createElement('h2');heading.textContent='TOP 15';section.prepend(heading);const before={top:grid.getBoundingClientRect().top,sizes:sizes()};heading.remove();return {before,after};})()");
       assert.deepEqual(labelGeometry.after.sizes,labelGeometry.before.sizes,'Removing the label preserves every card size');
@@ -145,12 +145,14 @@ try{
       // Compare card geometry with the section's original parent/position without altering its contents.
       const geometry=await evaluate("(()=>{const section=document.querySelector('.mb-mobile-home-top15'),parent=section.parentElement,next=section.nextSibling,home=document.querySelector('.mb-home');const sizes=()=>[...section.querySelectorAll('.mb-home-featured-card')].map(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return [r.width,r.height,s.padding,s.fontSize];});const after=sizes();home.append(section);const before=sizes();parent.insertBefore(section,next);return {before,after};})()");
       assert.deepEqual(geometry.after,geometry.before,'Featured cards keep their original dimensions and padding');
-      assert.equal(await evaluate("fetch('/images/home-restaurant-place-setting.svg').then(r=>r.ok)"),true);
+      assert.equal(await evaluate("fetch('/images/home-restaurant-place-setting.svg?v=2').then(r=>r.ok)"),true);
       await screenshot('featured-'+width+'-'+lang);
       await wait("Number(document.querySelector('.mb-home-featured-card')?.textContent.match(/Master (\\d+)/)?.[1])>=6");
       await tap('.mb-mobile-home-login');await wait("document.querySelector('.mb-home-account-login input[type=password]')");
     }
     console.log('PASS: mobile login follows Jarvis, six public cards precede restaurants, and login opens its existing form');
+    const steelUtensils=await evaluate(`fetch('/images/home-restaurant-place-setting.svg?v=2').then(r=>r.text()).then(svg=>[...new DOMParser().parseFromString(svg,'image/svg+xml').querySelectorAll('[data-utensil]')].map(e=>[e.getAttribute('data-utensil'),e.getAttribute('fill'),e.getAttribute('transform').includes('scale(1.16)')]))`);
+    assert.deepEqual(steelUtensils,[['fork','url(#steel)',true],['knife','url(#steel)',true]]);
     for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[430,932,'en'],[980,600,'ru'],[1036,606,'en'],[1366,768,'ka'],[1920,1080,'en']]){
       const mobile=width<980;
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
@@ -165,7 +167,7 @@ try{
         assert.ok(Math.abs(art.events.width-art.restaurant.width)<1&&Math.abs(art.events.height-art.restaurant.height)<1&&Math.abs(art.events.left-art.restaurant.left)<1,JSON.stringify({width,lang,art}));
         assert.ok(art.events.height>=70&&!art.events.overflows&&!art.restaurant.overflows);
         assert.match(art.events.art,/home-events-celebration/);
-        assert.match(art.restaurant.art,/home-restaurant-place-setting/);
+        assert.match(art.restaurant.art,/home-restaurant-place-setting\.svg\?v=2/);
         assert.match(art.restaurant.art,/home-restaurant-wood/);
         assert.equal(await evaluate("fetch('/images/home-restaurant-wood.svg').then(r=>r.ok)"),true);
         assert.equal(art.events.color,'rgb(255, 220, 133)');assert.ok(art.events.font>16&&art.events.shadow!=='none');
@@ -177,8 +179,8 @@ try{
       }else{
         assert.ok(Math.abs(art.events.width-art.restaurant.width)<1&&Math.abs(art.events.height-art.restaurant.height)<1,JSON.stringify({width,lang,art}));
         assert.ok(art.events.height>=52&&!art.events.overflows&&!art.restaurant.overflows,JSON.stringify({width,lang,art}));
-        assert.match(art.events.art,/home-events-celebration/);assert.match(art.restaurant.art,/home-restaurant-place-setting/);
-        assert.doesNotMatch(art.restaurant.art,/home-restaurant-wood/);
+        assert.match(art.events.art,/home-events-celebration/);assert.match(art.restaurant.art,/home-restaurant-place-setting\.svg\?v=2/);
+        assert.match(art.restaurant.art,/home-restaurant-wood/);
         assert.equal(art.events.color,'rgb(255, 220, 133)');assert.equal(art.events.font,17);assert.notEqual(art.events.shadow,'none');
         await evaluate("document.querySelector('[data-testid=home-events]').scrollIntoView({block:'center',behavior:'instant'})");
         await screenshot('desktop-home-buttons-'+width+'-'+lang);

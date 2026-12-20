@@ -876,7 +876,7 @@
     min-height: 70px;
     padding: 12px;
     background-color: #e6bf8a !important;
-    background-image: url("/images/home-restaurant-place-setting.svg"), url("/images/home-restaurant-wood.svg") !important;
+    background-image: url("/images/home-restaurant-place-setting.svg?v=2"), url("/images/home-restaurant-wood.svg") !important;
     background-position: center;
     background-size: cover;
     background-repeat: no-repeat;
@@ -1111,8 +1111,8 @@
     line-height: 1.25;
   }
   #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information .mb-restaurant-tools-group > .mb-restaurant-link {
-    background-color: #e5f0f8;
-    background-image: url("/images/home-restaurant-place-setting.svg"), linear-gradient(180deg, #f8fcff 0%, #e5f0f8 55%, #d2e3ef 100%);
+    background-color: #e6bf8a;
+    background-image: url("/images/home-restaurant-place-setting.svg?v=2"), url("/images/home-restaurant-wood.svg");
     color: #111827;
     font-size: 13px;
     font-weight: 800;
