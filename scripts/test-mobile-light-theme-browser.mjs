@@ -89,7 +89,7 @@ try{
     assert.equal(await evaluate("!document.querySelector('.mb-home-portal-shortcut') && !document.querySelector('.mb-home-account-trigger')"),true,'Registration must hide both login shortcuts and the registration trigger');
     assert.equal(await evaluate("document.querySelectorAll('.mb-home-account-actions > button').length"),1,'The existing close control remains available');
   };
-  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
+  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Network.setCacheDisabled',{cacheDisabled:true});await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
 
   const phase=process.env.MB_THEME_PHASE||'after',out='.audit-guided/mobile-theme';await fs.mkdir(out,{recursive:true});
   const screenshot=async(name)=>{await evaluate('document.fonts.ready');await delay(200);await fs.writeFile(out+'/'+phase+'-'+name+'.png',Buffer.from((await cdp('Page.captureScreenshot',{format:'png'})).data,'base64'));};
@@ -155,7 +155,7 @@ try{
       const mobile=width<980;
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
       await cdp('Emulation.setTouchEmulationEnabled',{enabled:mobile});
-      await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&lang='+lang});
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&lang='+lang+'&size='+width});
       await wait("document.querySelector('[data-testid=home-events]')&&document.querySelector('.mb-restaurant-link')");
       await evaluate('document.fonts.ready');await delay(100);
       const art=await evaluate(`(()=>{const inspect=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect(),css=getComputedStyle(e);
@@ -172,7 +172,7 @@ try{
         await evaluate("document.querySelector('[data-testid=home-events]').scrollIntoView({block:'center',behavior:'instant'})");
         await screenshot('home-buttons-'+width+'-'+lang);
         await tap('[data-testid=home-events]');await wait("document.querySelector('[data-screen=events]')");
-        await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&lang='+lang});
+        await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&lang='+lang+'&size='+width+'&return=1'});
         await wait("document.querySelector('.mb-restaurant-link')");await tap('.mb-restaurant-link');await wait("document.querySelector('[data-screen=restaurants]')");
       }else{
         assert.ok(Math.abs(art.events.width-art.restaurant.width)<1&&Math.abs(art.events.height-art.restaurant.height)<1,JSON.stringify({width,lang,art}));
@@ -183,7 +183,7 @@ try{
         await evaluate("document.querySelector('[data-testid=home-events]').scrollIntoView({block:'center',behavior:'instant'})");
         await screenshot('desktop-home-buttons-'+width+'-'+lang);
         await tap('[data-testid=home-events]');await wait("document.querySelector('[data-screen=events]')");
-        await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&lang='+lang});
+        await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&lang='+lang+'&size='+width+'&return=1'});
         await wait("document.querySelector('.mb-restaurant-link')");await tap('.mb-restaurant-link');await wait("document.querySelector('[data-screen=restaurants]')");
       }
     }
