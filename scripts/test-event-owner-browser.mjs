@@ -156,6 +156,33 @@ try{
   await cdp('Page.navigate',{url:origin});await wait('document.querySelector(".mb-home")');
   await evaluate('localStorage.setItem("mb_lang","en")');await cdp('Page.navigate',{url:origin});await wait('document.querySelector('+JSON.stringify(home)+')');
   await click(home);await wait(scopeText('.mb-event-directory','Add a business'));
+  const registrationPaint=()=>evaluate(`[...document.querySelectorAll('.mb-event-header-nav > button')].map(button=>{
+    const style=getComputedStyle(button);
+    return {register:button.classList.contains('mb-event-register'),background:style.backgroundImage,color:style.color};
+  })`);
+  const assertGreenRegister=async (green)=>{
+    const buttons=await registrationPaint();
+    assert.equal(buttons.length,3);
+    assert.equal(buttons.filter(button=>button.register).length,1);
+    const register=buttons.find(button=>button.register);
+    assert.ok(register.background.includes(green),JSON.stringify(buttons));
+    const luminance=rgb=>rgb.split(',').reduce((sum,component,index)=>{
+      const x=Number(component)/255;
+      return sum+[.2126,.7152,.0722][index]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+    },0);
+    const foreground=luminance(register.color.match(/rgb\(([^)]+)\)/)[1]);
+    for (const [,rgb] of register.background.matchAll(/rgb\(([^)]+)\)/g)){
+      const background=luminance(rgb);
+      assert.ok((Math.max(foreground,background)+.05)/(Math.min(foreground,background)+.05)>=4.5,JSON.stringify(register));
+    }
+    assert.ok(buttons.filter(button=>!button.register).every(button=>!button.background.includes(green)),JSON.stringify(buttons));
+  };
+  await assertGreenRegister('134, 213, 163');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+  await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await assertGreenRegister('22, 101, 52');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:800,deviceScaleFactor:1,mobile:false});
+  await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   await textButton('.mb-event-directory','Add a business');await wait('document.querySelector('+JSON.stringify(reg)+')');
   await click(reg+' [value="both"]');
   await set(field('businessName'),'Synthetic Events Business');

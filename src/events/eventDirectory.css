@@ -31,6 +31,17 @@
 .mb-event-header, .mb-event-filters { display: grid; gap: .65rem; }
 .mb-event-header p, .mb-event-card .mb-event-business { color: var(--event-secondary); }
 .mb-event-header-nav, .mb-event-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+#root .mb-application .mb-event-directory .mb-event-header-nav > .mb-event-register {
+  background-color: #166534 !important;
+  background-image: linear-gradient(180deg, #15803d, #166534) !important;
+}
+@media (max-width: 979px) {
+  #root .mb-application .mb-event-directory .mb-event-header-nav > .mb-event-register {
+    background-color: #86d5a3 !important;
+    background-image: linear-gradient(180deg, #bbf7d0, #86d5a3) !important;
+  }
+}
+
 .mb-event-kinds { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .6rem; }
 .mb-event-kinds button { min-width: 0; line-height: 1.35; }
 .mb-event-kinds button[aria-pressed="true"] { background: #174a65; border-color: #81d7f5; }
