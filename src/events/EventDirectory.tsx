@@ -365,7 +365,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
     <header className="mb-event-header">
       <div className="mb-event-header-nav">
         <button type="button" onClick={onBack}>{t.back}</button>
-        {onRegister && <button type="button" onClick={onRegister}>{t.register}</button>}
+        {onRegister && <button className="mb-event-register" type="button" onClick={onRegister}>{t.register}</button>}
         {onCabinet && <button type="button" onClick={onCabinet}>{t.cabinet}</button>}
       </div>
       <h1 id="mb-event-directory-title" ref={heading} tabIndex={-1}>{t.title}</h1>
