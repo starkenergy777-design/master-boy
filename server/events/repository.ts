@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import type {Pool, PoolClient} from 'pg';
 import {
   businessKey, EventDirectoryError, type EventInput, type EventKind, type EventListing,
@@ -29,6 +29,21 @@ function toPublic(row: ListingRow): EventListing {
     ...(row.price_text == null ? {} : {priceText: row.price_text}), photos, catering};
 }
 const toStaff = (row: ListingRow): StaffEventListing => ({...toPublic(row), businessId: row.business_id, status: row.status, revision: row.revision});
+
+export async function eventSchemaReady(pool: EventPool): Promise<boolean> {
+  // Resolve the actual schema and SELECT privileges without loading any business
+  // rows. A partial migration or missing application grants keeps the gate shut.
+  await pool.query(`SELECT l.revision,b.id,c.is_active,i.idempotency_key,i.fingerprint,i.listing_id
+    FROM masterboy_events.listings l,masterboy_events.businesses b,public.cities c,
+      masterboy_events.create_intents i LIMIT 0`);
+  const {rows} = await pool.query<{ready: boolean}>(`SELECT
+    has_table_privilege('masterboy_events.listings','INSERT')
+    AND has_table_privilege('masterboy_events.listings','UPDATE')
+    AND has_table_privilege('masterboy_events.businesses','INSERT')
+    AND has_table_privilege('masterboy_events.businesses','UPDATE')
+    AND has_table_privilege('masterboy_events.create_intents','INSERT') AS ready`);
+  return rows[0]?.ready === true;
+}
 
 export async function listEvents(
   pool: EventPool, options: {kind?: EventKind; cityId?: string; offset?: number} = {},
@@ -92,10 +107,39 @@ export async function getStaffEvent(client: Pick<PoolClient, 'query'>, id: strin
   return toStaff(rows[0]);
 }
 
-export async function saveEvent(pool: EventPool, input: EventInput): Promise<StaffEventListing> {
+function creationFingerprint(input: EventInput): string {
+  // Fingerprint a fixed versioned set of validated fields, not raw JSON.
+  const {businessId,kind,cityIds,businessName,title,description,phone,address,capacity,
+    eventTypes,services,priceText,photos,catering} = input;
+  return createHash('sha256').update(JSON.stringify([1,businessId ?? null,kind,[...cityIds].sort(),
+    businessName,title,description,phone,address ?? null,capacity ?? null,
+    eventTypes,services,priceText ?? null,photos,catering])).digest('hex');
+}
+
+export async function saveEvent(pool: EventPool, input: EventInput):
+  Promise<{listing: StaffEventListing; replayed: boolean}> {
   return transact(pool, async client => {
     let businessId = input.businessId;
     const id = input.id ?? randomUUID();
+    if (!input.id) {
+      if (!input.idempotencyKey) throw new EventDirectoryError(400, 'EVENT_INVALID_INPUT');
+      const fingerprint = creationFingerprint(input);
+      // Reserve the intent first. PostgreSQL serializes inserts on the unique
+      // key; the deferred FK ensures a committed intent always has a listing.
+      const {rows: inserted} = await client.query(`
+        INSERT INTO masterboy_events.create_intents(idempotency_key,fingerprint,listing_id)
+        VALUES($1,$2,$3) ON CONFLICT(idempotency_key) DO NOTHING RETURNING listing_id`,
+        [input.idempotencyKey,fingerprint,id]);
+      if (!inserted.length) {
+        const {rows: existing} = await client.query<{fingerprint: string;listing_id: string}>(
+          'SELECT fingerprint,listing_id FROM masterboy_events.create_intents WHERE idempotency_key=$1',
+          [input.idempotencyKey]);
+        if (existing[0]?.fingerprint !== fingerprint) {
+          throw new EventDirectoryError(409, 'EVENT_CREATE_INTENT_CONFLICT');
+        }
+        return {listing: await getStaffEvent(client,existing[0].listing_id), replayed: true};
+      }
+    }
     if (input.id) {
       const result = await client.query<{id: string; business_id: string; kind: EventKind; revision: number}>(
         'SELECT id,business_id,kind,revision FROM masterboy_events.listings WHERE id=$1 FOR UPDATE', [id]);
@@ -146,7 +190,7 @@ export async function saveEvent(pool: EventPool, input: EventInput): Promise<Sta
         address,capacity,event_types,services,price_text,photos,catering)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [id,businessId,input.kind,...fields]);
     }
-    return getStaffEvent(client,id);
+    return {listing: await getStaffEvent(client,id), replayed: false};
   });
 }
 

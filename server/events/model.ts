@@ -17,7 +17,7 @@ export type EventListing = {
   catering: boolean;
 };
 export type StaffEventListing = EventListing & {businessId: string; status: EventStatus; revision: number};
-export type EventInput = Omit<EventListing, 'id'> & {id?: string; businessId?: string; revision?: number};
+export type EventInput = Omit<EventListing, 'id'> & {id?: string; businessId?: string; revision?: number; idempotencyKey?: string};
 
 export class EventDirectoryError extends Error {
   constructor(public status: number, public code: string) { super(code); }
@@ -68,10 +68,11 @@ const photoUrl = (input: unknown) => {
 export function parseEventInput(input: unknown): EventInput {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid();
   const row = input as Record<string, unknown>;
-  const {kind, id, businessId, revision} = row;
+  const {kind, id, businessId, revision, idempotencyKey} = row;
   if (!isEventKind(kind) || (id != null && !isEventId(id)) ||
       (businessId != null && !isEventId(businessId)) ||
-      (id != null ? !isEventRevision(revision) : revision !== undefined)) return invalid();
+      (id != null ? (!isEventRevision(revision) || idempotencyKey !== undefined) :
+        (revision !== undefined || !isEventId(idempotencyKey)))) return invalid();
   const cityIds = list(row.cityIds, 64, value => isEventCityKey(value) ? value : invalid());
   if (!cityIds.length || (kind === 'hall' && cityIds.length !== 1)) return invalid();
   const capacity = row.capacity;
@@ -84,6 +85,7 @@ export function parseEventInput(input: unknown): EventInput {
     id: isEventId(id) ? id.toLowerCase() : undefined,
     businessId: isEventId(businessId) ? businessId.toLowerCase() : undefined,
     revision: isEventRevision(revision) ? revision : undefined,
+    idempotencyKey: isEventId(idempotencyKey) ? idempotencyKey.toLowerCase() : undefined,
     kind, cityIds, businessName: name, title: str(row.title, 120, true),
     description: str(row.description, 2500), phone: normalizePhone(row.phone),
     address: kind === 'hall' ? str(row.address, 240, true) : undefined,

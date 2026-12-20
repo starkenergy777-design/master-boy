@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import express from 'express';
 import {PGlite} from '@electric-sql/pglite';
+import type {PoolClient} from 'pg';
 import {createEventDirectoryRouter} from './http.js';
 import type {EventPool} from './repository.js';
 
@@ -29,7 +30,26 @@ test('event directory: private writes, shared business, revision checks, approva
   await assert.rejects(db.query('SELECT * FROM masterboy_events.businesses'),{code:'42501'});
   await db.exec('RESET ROLE; SET ROLE masterboy_app;');
   await assert.rejects(db.query('DELETE FROM masterboy_events.listings'),{code:'42501'});
-  const pool = {query:db.query.bind(db),async connect(){return {query:db.query.bind(db),release(){}};}} as unknown as EventPool;
+  // PGlite models one session; serialize leases so simultaneous HTTP requests
+  // do not accidentally share another request's in-progress transaction.
+  let tail=Promise.resolve();
+  async function acquire() {
+    const previous=tail;
+    let release!:()=>void;
+    tail=new Promise<void>(resolve => {release=resolve;});
+    await previous;
+    return release;
+  }
+  const pool = {
+    async query(query:string,values?:unknown[]) {
+      const release=await acquire();
+      try {return await db.query(query,values);}
+      finally {release();}
+    },
+    async connect() {
+      return {query:db.query.bind(db),release:await acquire()} as unknown as PoolClient;
+    },
+  } as unknown as EventPool;
   let enabled=false;
   const app=express();
   app.use(express.json());
@@ -55,31 +75,55 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.deepEqual((await call('/availability')).body,{enabled:false});
     assert.equal((await call('/listings')).response.status,404);
     enabled=true;
+    assert.deepEqual((await call('/availability')).body,{enabled:false},'revision alone does not complete readiness');
+    assert.equal((await call('/listings')).response.status,503);
+    assert.equal((await call('/admin/listings','GET',undefined,'signed-test-admin')).response.status,503);
+    await db.exec('RESET ROLE;');
+    await db.exec(await readFile(new URL('../../migrations/20261220000400_event_create_intents.sql',import.meta.url),'utf8'));
+    await db.exec('SET ROLE authenticated;');
+    await assert.rejects(db.query('SELECT * FROM masterboy_events.create_intents'),{code:'42501'});
+    await db.exec('RESET ROLE; REVOKE INSERT ON masterboy_events.create_intents FROM masterboy_app; SET ROLE masterboy_app;');
+    assert.deepEqual((await call('/availability')).body,{enabled:false},'incomplete application grants keep gate shut');
+    await db.exec('RESET ROLE; GRANT INSERT ON masterboy_events.create_intents TO masterboy_app; SET ROLE masterboy_app;');
+    await assert.rejects(db.query('DELETE FROM masterboy_events.create_intents'),{code:'42501'});
     assert.deepEqual((await call('/availability')).body,{enabled:true});
     assert.equal((await call('/admin/listings')).response.status,401);
     assert.equal((await call('/admin/listings','GET',undefined,'nonadmin')).response.status,403);
     const hall={kind:'hall',cityIds:['city-kutaisi'],businessName:'Example Events',title:'Hall A',
       description:'Trilingual-ready catalog record',phone:'+995 555 123 456',address:'Example Street 1',
       capacity:39,eventTypes:['Training'],services:['Projector'],photos:['https://photo.example.com/hall.webp'],catering:true};
+    const intent=(n:number)=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
     assert.equal((await call('/admin/listings','POST',hall)).response.status,401);
-    assert.equal((await call('/admin/listings','POST',{...hall,photos:['http://photo.example.com/hall.webp']},staff)).response.status,400);
-    assert.equal((await call('/admin/listings','POST',{...hall,photos:['https://127.0.0.1/hall.webp']},staff)).response.status,400);
-    assert.equal((await call('/admin/listings','POST',{...hall,cityIds:['city-inactive']},staff)).body.code,'EVENT_CITY_UNAVAILABLE');
-    const created=await call('/admin/listings','POST',{...hall,status:'APPROVED'},staff);
-    assert.equal(created.response.status,201);
+    assert.equal((await call('/admin/listings','POST',hall,staff)).response.status,400);
+    assert.equal((await call('/admin/listings','POST',{...hall,idempotencyKey:intent(1),photos:['http://photo.example.com/hall.webp']},staff)).response.status,400);
+    assert.equal((await call('/admin/listings','POST',{...hall,idempotencyKey:intent(1),photos:['https://127.0.0.1/hall.webp']},staff)).response.status,400);
+    assert.equal((await call('/admin/listings','POST',{...hall,idempotencyKey:intent(1),cityIds:['city-inactive']},staff)).body.code,'EVENT_CITY_UNAVAILABLE');
+    const responses=await Promise.all([
+      call('/admin/listings','POST',{...hall,idempotencyKey:intent(1),status:'APPROVED'},staff),
+      call('/admin/listings','POST',{...hall,idempotencyKey:intent(1),phone:'555123456'},staff),
+    ]);
+    assert.deepEqual(responses.map(item=>item.response.status).sort((a,b)=>a-b),[200,201]);
+    const created=responses.find(item=>item.response.status===201)!;
+    assert.deepEqual(responses[0].body,responses[1].body);
     const saved=created.body.listing;
     assert.equal(saved.status,'DRAFT');
     assert.equal(saved.revision,1);
+    const replay=await call('/admin/listings','POST',{...hall,phone:'555123456',idempotencyKey:intent(1)},staff);
+    assert.equal(replay.response.status,200);
+    assert.deepEqual(replay.body.listing,saved);
+    assert.equal((await call('/admin/listings','POST',{...hall,title:'Different',idempotencyKey:intent(1)},staff)).body.code,
+      'EVENT_CREATE_INTENT_CONFLICT');
+    assert.equal((await db.query<{count:number}>('SELECT COUNT(*)::int AS count FROM masterboy_events.create_intents')).rows[0].count,1);
     assert.equal(saved.phone,'+995555123456');
     assert.deepEqual((await call('/listings')).body.listings,[]);
-    const second=await call('/admin/listings','POST',{...hall,title:'Hall B',cityIds:['city-poti']},staff);
+    const second=await call('/admin/listings','POST',{...hall,title:'Hall B',idempotencyKey:intent(2),cityIds:['city-poti']},staff);
     assert.equal(second.body.listing.businessId,saved.businessId);
-    const organizer={...hall,businessName:'example  events',title:'Events Organizer',kind:'organizer',
+    const organizer={...hall,businessName:'example  events',title:'Events Organizer',kind:'organizer',idempotencyKey:intent(3),
       cityIds:['city-kutaisi','city-poti'],address:undefined,capacity:undefined};
     const o=await call('/admin/listings','POST',organizer,staff);
     assert.equal(o.response.status,201);
     assert.equal(o.body.listing.businessId,saved.businessId);
-    assert.equal((await call('/admin/listings','POST',organizer,staff)).body.code,'EVENT_ORGANIZER_ALREADY_EXISTS');
+    assert.equal((await call('/admin/listings','POST',{...organizer,idempotencyKey:intent(4)},staff)).body.code,'EVENT_ORGANIZER_ALREADY_EXISTS');
     assert.equal((await call('/admin/listings/'+saved.id+'/status','PATCH',{status:'APPROVED'},staff)).response.status,400);
     assert.equal((await call('/admin/listings/'+saved.id+'/status','PATCH',
       {status:'APPROVED',revision:saved.revision},staff)).body.code,'EVENT_PUBLICATION_CONFIRMATION_REQUIRED');
@@ -90,6 +134,9 @@ test('event directory: private writes, shared business, revision checks, approva
     const approvedOrganizer=await moderate(o.body.listing.id,'APPROVED',o.body.listing.revision);
     assert.equal(approved.response.status,200);
     assert.equal(approved.body.listing.revision,2);
+    const approvedReplay=await call('/admin/listings','POST',{...hall,idempotencyKey:intent(1)},staff);
+    assert.equal(approvedReplay.response.status,200);
+    assert.deepEqual(approvedReplay.body.listing,approved.body.listing);
     assert.equal(approvedOrganizer.response.status,200);
     assert.equal((await moderate(saved.id,'APPROVED',approved.body.listing.revision)).body.listing.revision,2);
     assert.equal((await moderate(saved.id,'BLOCKED',saved.revision)).body.code,'EVENT_REVISION_CONFLICT');

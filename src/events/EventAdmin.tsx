@@ -11,15 +11,20 @@ const copy = {
   en: ['New listing','Venue','Organizer','Business name','Listing title','Phone','Cities','Address','Capacity (guests)','Description','Event types (comma-separated)','Services (comma-separated)','Price (optional)','HTTPS photo links (one per line)','Catering available','Save draft','Edit','Publish','Hide','Block','Draft','Published','Blocked','Loading…','Could not load listings','Could not save. Check the fields and business details.','Saved','No listings yet','Select at least one city','Cancel','New listing for this business','Retry','Category','Previous page','Next page','Editing a published listing requires publishing it again.',"Another administrator updated this listing. Your text is preserved; review the latest version.","Load the latest version and discard this draft","The business has authorized publication of its phone, address, and photos.","Confirm publication","This business already has an organizer listing. Edit its existing card.","The business name or phone does not match its linked listings.","One of the selected cities is no longer active.","An active administrator session is required.","Could not load the latest version.","Choose an active city and fill in required fields.","Use up to eight photo links, each beginning with https://.","Listing contact","Photo links","Unblock and return to draft","Use a trusted public photo link."],
 } as const;
 
+const createConflictCopy = {
+  ka:'იმავე მონახაზის მოთხოვნა უკვე დამუშავდა. ახალი ბარათის დაწყებამდე გადაამოწმე სია.',
+  ru:'Этот запрос уже обработан. Проверьте список перед созданием новой карточки.',
+  en:'This draft request was already processed. Check the listings before creating another card.',
+} as const;
 const inputClass = 'w-full min-h-11 rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-sm text-slate-100';
 const buttonClass = 'min-h-11 rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-100 disabled:opacity-50';
 type Draft = {
-  id?: string; businessId?: string; revision?: number; kind: EventListingKind; businessName: string;
+  id?: string; businessId?: string; revision?: number; idempotencyKey?: string; kind: EventListingKind; businessName: string;
   title: string; phone: string; cityIds: string[]; address: string; capacity: string;
   description: string; eventTypes: string; services: string; priceText: string; photos: string; catering: boolean;
 };
-const empty = ():Draft=>({kind:'hall',businessName:'',title:'',phone:'',cityIds:[],address:'',capacity:'',description:'',eventTypes:'',services:'',priceText:'',photos:'',catering:false});
-const editing = (item:Listing):Draft=>({...empty(),...item,address:item.address??'',capacity:item.capacity==null?'':String(item.capacity),eventTypes:item.eventTypes.join(', '),services:item.services.join(', '),photos:item.photos.join('\n'),priceText:item.priceText??'',catering:!!item.catering});
+const empty = ():Draft=>({idempotencyKey:crypto.randomUUID(),kind:'hall',businessName:'',title:'',phone:'',cityIds:[],address:'',capacity:'',description:'',eventTypes:'',services:'',priceText:'',photos:'',catering:false});
+const editing = (item:Listing):Draft=>({...empty(),...item,idempotencyKey:undefined,address:item.address??'',capacity:item.capacity==null?'':String(item.capacity),eventTypes:item.eventTypes.join(', '),services:item.services.join(', '),photos:item.photos.join('\n'),priceText:item.priceText??'',catering:!!item.catering});
 
 export function EventAdmin({lang}: {lang: Language}) {
   const t=copy[lang];
@@ -32,7 +37,7 @@ export function EventAdmin({lang}: {lang: Language}) {
   const [page,setPage]=useState(0);
   const [hasMore,setHasMore]=useState(false);
   const [busy,setBusy]=useState(false);
-  type Notice = 'saved'|'error'|'cities'|'stale'|'organizer'|'business'|'inactive'|'authorization'|'reload'|'invalid'|'photos';
+  type Notice = 'saved'|'error'|'cities'|'stale'|'organizer'|'business'|'inactive'|'authorization'|'reload'|'invalid'|'photos'|'duplicate';
   const [notice,setNotice]=useState<Notice|null>(null);
   const [publish,setPublish]=useState<{item:Listing;consent:boolean}|null>(null);
   const inFlight=useRef(false);
@@ -61,6 +66,7 @@ export function EventAdmin({lang}: {lang: Language}) {
   function fail(error:unknown) {
     const {code,status}=error as {code?:string;status?:number};
     if(code==='EVENT_REVISION_CONFLICT'){setNotice('stale');setRetry(n=>n+1);}
+    else if(code==='EVENT_CREATE_INTENT_CONFLICT'){setNotice('duplicate');setRetry(n=>n+1);}
     else if(code==='EVENT_ORGANIZER_ALREADY_EXISTS')setNotice('organizer');
     else if(code==='EVENT_BUSINESS_DETAILS_CONFLICT')setNotice('business');
     else if(code==='EVENT_CITY_UNAVAILABLE')setNotice('inactive');
@@ -70,7 +76,7 @@ export function EventAdmin({lang}: {lang: Language}) {
   async function save(e:React.FormEvent) {
     e.preventDefault();
     if(!form||inFlight.current||notice==='stale')return;
-    const {kind,businessName,title,phone,cityIds,description,address,capacity,catering,priceText,id,businessId,revision}=form;
+    const {kind,businessName,title,phone,cityIds,description,address,capacity,catering,priceText,id,businessId,revision,idempotencyKey}=form;
     const photos=split(form.photos,/\r?\n/);
     if(!cityIds.length){setNotice('cities');return;}
     const known=new Set(cities.map(city=>city.id));
@@ -81,7 +87,7 @@ export function EventAdmin({lang}: {lang: Language}) {
     inFlight.current=true;setBusy(true);setNotice(null);
     try {
       await api.request('/events/admin/listings',{method:'POST',body:JSON.stringify({
-        id,businessId,revision,kind,businessName,title,phone,cityIds,description,priceText:priceText.trim()||undefined,
+        id,businessId,revision,idempotencyKey:id?undefined:idempotencyKey,kind,businessName,title,phone,cityIds,description,priceText:priceText.trim()||undefined,
         ...(kind==='hall'?{address,capacity:Number(capacity),catering}:{}),
         eventTypes:split(form.eventTypes,/,/),services:split(form.services,/,/),photos,
       })});
@@ -112,7 +118,7 @@ export function EventAdmin({lang}: {lang: Language}) {
   }
   const noticeText:Record<Notice,string>={
     saved:t[26],error:t[25],cities:t[28],stale:t[36],organizer:t[40],business:t[41],inactive:t[42],
-    authorization:t[43],reload:t[44],invalid:t[45],photos:t[46],
+    authorization:t[43],reload:t[44],invalid:t[45],photos:t[46],duplicate:createConflictCopy[lang],
   };
   const commandsLocked=busy||loading||loadFailed||editingOpen||publicationOpen;
   const statusLabel=(s:Status)=>s==='APPROVED'?t[21]:s==='BLOCKED'?t[22]:t[20];

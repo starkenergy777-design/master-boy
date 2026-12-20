@@ -160,6 +160,17 @@ export default function App() {
   const [selectedProfessionId, setSelectedProfessionId] = useState<string | undefined>(publicPage.professionId);
   const [selectedCraftsman, setSelectedCraftsman] = useState<CraftsmanPublic | null>(publicPage.craftsman || null);
   const isHomeSurface = activeScreen === 'main' || activeScreen === 'login' || activeScreen === 'wizard';
+  const previousEventScreen = useRef(activeScreen);
+  useEffect(() => {
+    const returnedHome = previousEventScreen.current === 'events' && activeScreen === 'main';
+    previousEventScreen.current = activeScreen;
+    if (!returnedHome) return;
+    const frame = window.requestAnimationFrame(() => {
+      screenViewport.current?.querySelector<HTMLElement>('[data-testid="home-events"]')?.focus({preventScroll:true});
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeScreen]);
+
   const homeAccountMode = activeScreen === 'login' ? 'login' : activeScreen === 'wizard' ? 'register' : null;
 
   useEffect(() => {
@@ -705,7 +716,7 @@ export default function App() {
             />
           )}
 
-          {activeScreen==='events'&&(eventsEnabled?<Suspense fallback={cabinetLoading}><EventDirectory lang={lang} onBack={goBack}/></Suspense>:<section className="space-y-3 p-4"><p role="status">{lang==='ka'?'ღონისძიებების განყოფილება დროებით მიუწვდომელია.':lang==='ru'?'Раздел мероприятий временно недоступен.':'The event directory is temporarily unavailable.'}</p><button type="button" onClick={goBack} className="min-h-11 rounded-lg border px-4">{lang==='ka'?'უკან':lang==='ru'?'Назад':'Back'}</button></section>)}
+          {activeScreen==='events'&&(eventsEnabled?<Suspense fallback={cabinetLoading}><EventDirectory key={browserEntryId.current??'events'} lang={lang} onBack={goBack} navigationEntryId={browserEntryId.current??undefined}/></Suspense>:<section className="space-y-3 p-4"><p role="status">{lang==='ka'?'ღონისძიებების განყოფილება დროებით მიუწვდომელია.':lang==='ru'?'Раздел мероприятий временно недоступен.':'The event directory is temporarily unavailable.'}</p><button type="button" onClick={goBack} className="min-h-11 rounded-lg border px-4">{lang==='ka'?'უკან':lang==='ru'?'Назад':'Back'}</button></section>)}
           {restaurantsEnabled&&<Suspense fallback={<p role="status" className="p-4">{lang==='ka'?'იტვირთება…':lang==='ru'?'Загрузка…':'Loading…'}</p>}>
             {activeScreen==='restaurants'&&<RestaurantSearch lang={lang} onBack={goBack} onRegister={()=>pushScreen('restaurant-registration','craftsman')} onCabinet={()=>currentUser?.roles.includes('RESTAURANT_OWNER')?pushScreen('restaurant-cabinet','craftsman'):pushScreen('restaurant-login','craftsman')} />}
             {activeScreen==='restaurant-login'&&<LoginScreen lang={lang} titleOverride={lang==='ka'?'რესტორნის კაბინეტში შესვლა':lang==='ru'?'Вход в кабинет ресторана':'Restaurant sign in'} onBack={goBack} onLoginSuccess={handleLoginSuccess} onOpenRegister={()=>pushScreen('restaurant-registration','craftsman')}/>}

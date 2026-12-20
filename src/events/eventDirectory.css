@@ -54,3 +54,20 @@
 
 .mb-event-directory button[aria-disabled="true"] { opacity: .7; cursor: default; }
 .mb-event-directory :is(h1,h2):focus-visible { outline: 2px solid #fcd34d; outline-offset: 3px; }
+
+@media (max-width: 979px) {
+  /* App's mobile theme gives these panels a light reading surface. Scope
+     the matching foreground here without changing the dark listing cards. */
+  .mb-event-directory > :is(.mb-event-header, .mb-event-filters, .mb-event-status, .mb-event-pagination) {
+    color: #172337;
+    border-radius: .75rem;
+    padding: .75rem;
+  }
+  .mb-event-directory .mb-event-header p { color: #465871; }
+  .mb-event-directory :is(.mb-event-header, .mb-event-filters, .mb-event-status, .mb-event-pagination) :is(button, select) {
+    color: #172337;
+  }
+  .mb-event-directory :is(.mb-event-header, .mb-event-filters, .mb-event-status, .mb-event-pagination) :is(h1,button,select):focus-visible {
+    outline-color: #075985;
+  }
+}

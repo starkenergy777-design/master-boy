@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {api} from '../api.js';
 import {usePageRefresh} from '../pageRefresh.js';
 import type {City, Language} from '../types.js';
@@ -176,13 +176,31 @@ async function getPage(kind: EventListingKind, cityId: string, offset: number, s
 
 }
 
-type Props = {lang: Language; onBack: () => void; cities?: EventCity[]; onRegister?: () => void};
+type SavedView = {kind: EventListingKind; cityId: string; scrollTop: number; loadedCount: number};
+const visitedViews = new Map<string, SavedView>();
+const MAX_SAVED_VIEWS = 24;
+const MAX_RESTORED_PAGES = 12;
+const saveView = (entryId: string, view: SavedView) => {
+  visitedViews.delete(entryId);
+  visitedViews.set(entryId, view);
+  if (visitedViews.size > MAX_SAVED_VIEWS) {
+    const oldest = visitedViews.keys().next().value;
+    if (oldest) visitedViews.delete(oldest);
+  }
+};
 
-export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister}: Props) {
+type Props = {lang: Language; onBack: () => void; cities?: EventCity[]; onRegister?: () => void; navigationEntryId?: string};
+
+export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister, navigationEntryId}: Props) {
   const t = copy[lang];
   const refreshVersion = usePageRefresh();
-  const [kind, setKind] = useState<EventListingKind>('hall');
-  const [cityId, setCityId] = useState('');
+  // Session-only state is isolated by the App's history entry: Forward restores
+  // the old visit; reopening Events from the homepage is a clean search.
+  const [savedView] = useState(() => navigationEntryId ? visitedViews.get(navigationEntryId) : undefined);
+  const restore = useRef(savedView);
+  const [kind, setKind] = useState<EventListingKind>(() => savedView?.kind ?? 'hall');
+  const [cityId, setCityId] = useState(() => savedView?.cityId ?? '');
+  const directory = useRef<HTMLElement>(null);
   const [results, setResults] = useState<Results>(noResults);
   const paging = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -201,6 +219,24 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
   useEffect(() => {
     heading.current?.focus({preventScroll: true});
   }, []);
+
+  useLayoutEffect(() => {
+    const viewport = directory.current?.closest<HTMLElement>('.mb-screen-viewport');
+    if (!navigationEntryId || !viewport) return;
+    const pending = restore.current;
+    // Wait for the correct result set and the original pagination depth before
+    // scrolling, rather than letting the temporary loading panel clamp it.
+    if (pending && display.status !== 'ready') return;
+    if (pending) {
+      restore.current = undefined;
+      viewport.scrollTop = pending.scrollTop;
+    }
+    const remember = () => saveView(navigationEntryId, {kind, cityId, scrollTop: viewport.scrollTop,
+      loadedCount: display.nextOffset});
+    remember();
+    viewport.addEventListener('scroll', remember, {passive: true});
+    return () => viewport.removeEventListener('scroll', remember);
+  }, [navigationEntryId, kind, cityId, display.status, display.nextOffset]);
 
   useEffect(() => {
     const target = focusNewCard.current;
@@ -228,11 +264,24 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
 
   useEffect(() => {
     const request = new AbortController();
+    const restoreCount = restore.current?.kind === kind && restore.current.cityId === cityId
+      ? restore.current.loadedCount : 0;
     void getPage(kind, cityId, 0, request.signal)
-      .then(data => {
+      .then(async first => {
+        const listings = new Map(first.listings.map(row => [row.id, row]));
+        let nextOffset = first.count, hasMore = first.hasMore && first.count > 0;
+        // Entries never cache public record content; load fresh listing
+        // statuses, also restoring pagination without an unbounded request loop.
+        for (let page = 1; page < MAX_RESTORED_PAGES && hasMore && nextOffset < restoreCount && !request.signal.aborted; page++) {
+          try {
+            const data = await getPage(kind, cityId, nextOffset, request.signal);
+            for (const row of data.listings) if (!listings.has(row.id)) listings.set(row.id, row);
+            nextOffset += data.count;
+            hasMore = data.hasMore && data.count > 0;
+          } catch { break; }
+        }
         if (!request.signal.aborted) setResults({
-          key: queryKey, status: 'ready', listings: data.listings,
-          nextOffset: data.count, hasMore: data.hasMore && data.count > 0,
+          key: queryKey, status: 'ready', listings: [...listings.values()], nextOffset, hasMore,
         });
       }).catch(() => {
         if (!request.signal.aborted) setResults({...noResults, key: queryKey, status: 'error'});
@@ -270,7 +319,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
       }).finally(() => { if (paging.current === request) paging.current = null; });
   }
 
-  return <section className="mb-event-directory" aria-labelledby="mb-event-directory-title">
+  return <section className="mb-event-directory" ref={directory} aria-labelledby="mb-event-directory-title">
     <header className="mb-event-header">
       <div className="mb-event-header-nav">
         <button type="button" onClick={onBack}>{t.back}</button>
@@ -282,11 +331,11 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
     <div className="mb-event-filters">
       <div className="mb-event-kinds" role="group" aria-label={t.category}>
         {(['hall', 'organizer'] as const).map(option => <button key={option} type="button"
-          aria-pressed={kind === option} onClick={() => { if (kind !== option) { setKind(option); setQueryRevision(value => value + 1); } }}>{t[option]}</button>)}
+          aria-pressed={kind === option} onClick={() => { if (kind !== option) { restore.current = undefined; setKind(option); setQueryRevision(value => value + 1); } }}>{t[option]}</button>)}
       </div>
       <label className="mb-event-city">{t.city}
         <select ref={citySelect} value={cityId} onChange={event => {
-          if (cityId !== event.target.value) { setCityId(event.target.value); setQueryRevision(value => value + 1); }
+          if (cityId !== event.target.value) { restore.current = undefined; setCityId(event.target.value); setQueryRevision(value => value + 1); }
         }}>
           <option value="">{t.all}</option>
           {cities.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}
@@ -304,11 +353,12 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
     {display.status === 'ready' && (display.listings.length
       ? <div className="mb-event-grid">{display.listings.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t}/>)}</div>
       : <p className="mb-event-status" role="status">{kind === 'hall' ? t.emptyHall : t.emptyOrganizer}</p>)}
-    {display.status === 'ready' && display.hasMore && <div className="mb-event-actions">
+    {display.status === 'ready' && display.hasMore && <div className="mb-event-actions mb-event-pagination">
       {display.pageStatus === 'error' && <p role="alert">{t.error}</p>}
       <button type="button" ref={paginationButton} aria-disabled={display.pageStatus === 'loading'} onClick={loadMore}>
-        {display.pageStatus === 'loading' ? t.loading : display.pageStatus === 'error' ? t.retry : t.more}
+        {display.pageStatus === 'error' ? t.retry : t.more}
       </button>
+      <span role="status" aria-atomic="true">{display.pageStatus === 'loading' ? t.loading : ''}</span>
     </div>}
   </section>;
 }

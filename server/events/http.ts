@@ -1,6 +1,6 @@
 import {Router,type RequestHandler,type Response} from 'express';
 import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventInput} from './model.js';
-import {getStaffEvent,listEvents,listEventsForStaff,saveEvent,setEventStatus,type EventPool} from './repository.js';
+import {eventSchemaReady,getStaffEvent,listEvents,listEventsForStaff,saveEvent,setEventStatus,type EventPool} from './repository.js';
 
 type EventRouterOptions = {
   pool: () => EventPool;
@@ -32,9 +32,14 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled}: EventRou
     }
     return next();
   });
-  router.get('/availability',(_req,res) => res.json({enabled:enabled()}));
-  router.use((_req,res,next) => {
+  const ready = async () => {
+    try { return await eventSchemaReady(pool()); }
+    catch { return false; }
+  };
+  router.get('/availability',async (_req,res) => res.json({enabled:enabled() && await ready()}));
+  router.use(async (_req,res,next) => {
     if (!enabled()) return res.status(404).json({code:'EVENT_DIRECTORY_DISABLED'});
+    if (!await ready()) return res.status(503).json({code:'EVENT_STORAGE_UNAVAILABLE'});
     next();
   });
   router.get('/listings',async (req,res) => {
@@ -62,8 +67,8 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled}: EventRou
   router.post('/admin/listings',async (req,res) => {
     try {
       const input=parseEventInput(req.body);
-      const listing=await saveEvent(pool(),input);
-      return res.status(input.id ? 200 : 201).json({listing});
+      const {listing,replayed}=await saveEvent(pool(),input);
+      return res.status(input.id || replayed ? 200 : 201).json({listing});
     } catch (error) { return handleFailure(res,error); }
   });
   router.patch('/admin/listings/:id/status',async (req,res) => {

@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createServer} from 'vite';
-const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');\nlocalStorage.setItem('mb_lang','en');\nconst fetchReal=window.fetch.bind(window);\nconst hall={id:'fixture-hall',businessId:'fixture-business',revision:1,status:'DRAFT',kind:'hall',cityIds:['kutaisi'],businessName:'Example Business',title:'Example Hall',description:'Synthetic event listing',phone:'+995555010400',address:'Example Street 2',eventTypes:['Training'],services:['Projector'],capacity:20,photos:['https://example.org/photo.webp']};\nlet current={...hall};\nwindow.__changes=[];\nwindow.__staffChange=()=>{current={...current,title:'Latest approved title',revision:current.revision+1};};\nwindow.fetch=(input,init)=>{\n  const path=String(input instanceof Request?input.url:input);\n  if(!path.includes('/api/v1/'))return fetchReal(input,init);\n  const endpoint=path.split('/api/v1')[1].split('?')[0];\n  const method=init?.method??'GET';\n  const reply=(body,status=200)=>Promise.resolve(Response.json(body,{status}));\n  if(endpoint==='/auth/me')return reply({id:'events-test-super',roles:['SUPER_ADMIN'],phone:'+995555010000',status:'ACTIVE'});\n  if(endpoint==='/events/availability')return reply({enabled:true});\n  if(endpoint==='/restaurants/availability')return reply({enabled:false});\n  if(endpoint==='/cities')return reply([{id:'kutaisi',name:'Kutaisi',isActive:true},{id:'batumi',name:'Batumi',isActive:true}]);\n  if(endpoint==='/events/admin/listings'&&method==='GET')return reply({listings:[current],hasMore:false});\n  if(endpoint==='/events/admin/listings/'+current.id&&method==='GET')return reply({listing:current});\n  if(endpoint.startsWith('/events/admin/listings')&&['PATCH','POST'].includes(method)){\n    const body=JSON.parse(init.body);\n    window.__changes.push({method,...body});\n    if(body.revision!==current.revision)return reply({code:'EVENT_REVISION_CONFLICT'},409);\n    current={...current,...body,revision:current.revision+1};\n    if(method==='POST')current.status='DRAFT';\n    return reply({listing:current});\n  }\n  return endpoint==='/professions'?reply([]):new Promise(()=>{});\n};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);\n";
+const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');\nlocalStorage.setItem('mb_lang','en');\nconst fetchReal=window.fetch.bind(window);\nconst hall={id:'fixture-hall',businessId:'fixture-business',revision:1,status:'DRAFT',kind:'hall',cityIds:['kutaisi'],businessName:'Example Business',title:'Example Hall',description:'Synthetic event listing',phone:'+995555010400',address:'Example Street 2',eventTypes:['Training'],services:['Projector'],capacity:20,photos:['https://example.org/photo.webp']};\nlet current={...hall};\nconst role=new URLSearchParams(location.search).get('role')==='regular'?'ADMIN':'SUPER_ADMIN';\nconst created=new Map();\nwindow.__changes=[];\nwindow.__staffChange=()=>{current={...current,title:'Latest approved title',revision:current.revision+1};};\nwindow.fetch=(input,init)=>{\n  const path=String(input instanceof Request?input.url:input);\n  if(!path.includes('/api/v1/'))return fetchReal(input,init);\n  const endpoint=path.split('/api/v1')[1].split('?')[0];\n  const method=init?.method??'GET';\n  const reply=(body,status=200)=>Promise.resolve(Response.json(body,{status}));\n  if(endpoint==='/auth/me')return reply({id:'events-test-super',roles:[role],phone:'+995555010000',status:'ACTIVE'});\n  if(endpoint==='/events/availability')return reply({enabled:true});\n  if(endpoint==='/restaurants/availability')return reply({enabled:false});\n  if(endpoint==='/cities')return reply([{id:'kutaisi',name:'Kutaisi',isActive:true},{id:'batumi',name:'Batumi',isActive:true}]);\n  if(endpoint==='/events/admin/listings'&&method==='GET')return reply({listings:[current,...created.values()],hasMore:false});\n  if(endpoint==='/events/admin/listings/'+current.id&&method==='GET')return reply({listing:current});\n  if(endpoint.startsWith('/events/admin/listings')&&['PATCH','POST'].includes(method)){\n    const body=JSON.parse(init.body);\n    window.__changes.push({method,...body});\n    if(method==='POST'&&!body.id){\n      if(!body.idempotencyKey)return reply({code:'EVENT_INVALID_INPUT'},400);\n      if(created.has(body.idempotencyKey))return reply({listing:created.get(body.idempotencyKey)});\n      created.set(body.idempotencyKey,{...body,id:'new-fixture-hall',businessId:current.businessId,revision:1,status:'DRAFT'});\n      return reply({code:'SIMULATED_RESPONSE_LOSS'},503);\n    }\n    if(body.revision!==current.revision)return reply({code:'EVENT_REVISION_CONFLICT'},409);\n    current={...current,...body,revision:current.revision+1};\n    if(method==='POST')current.status='DRAFT';\n    return reply({listing:current});\n  }\n  return endpoint==='/professions'?reply([]):new Promise(()=>{});\n};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);\n";
 const entryId = path.resolve('.event-admin-ui-regression.tsx');
 const preview = await createServer({
   logLevel:'error', server:{host:'127.0.0.1',port:0},
@@ -14,7 +14,7 @@ const preview = await createServer({
     load(id){if(id===entryId)return entry;},
     configureServer(server){server.middlewares.use('/__event-admin-ui',async(req,res,next)=>{if(!['/',''].includes((req.url||'').split('?')[0]))return next();
       res.setHeader('Content-Type','text/html');
-      res.end(await server.transformIndexHtml('/__event-admin-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script type="application/json" id="mb-public-page">{"screen":"superadmin"}</script><div id="root"></div><script type="module" src="/__event-admin-ui.tsx"></script></body></html>'.replace('{"screen":"superadmin"}',JSON.stringify({screen:req.url?.includes('start=main')?'main':'superadmin'}))));
+      res.end(await server.transformIndexHtml('/__event-admin-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script type="application/json" id="mb-public-page">{"screen":"superadmin"}</script><div id="root"></div><script type="module" src="/__event-admin-ui.tsx"></script></body></html>'.replace('{"screen":"superadmin"}',JSON.stringify({screen:req.url?.includes('role=regular')?'admin':'superadmin'}))));
     });}
   }]
 });
@@ -75,6 +75,42 @@ try {
  await wait(text('Draft'));
  assert.equal(await evaluate(el(panel)+'.scrollWidth<='+el(panel)+'.clientWidth+1'),true);
  console.log('PASS: actual Super Admin event panel; review and consent, concurrent edit recovery, preserved draft, block/unblock, mobile layout.');
+ await cdp('Page.navigate',{url:origin+'/__event-admin-ui?role=regular'});
+ const toggle=button('Event directory management','body');
+ await click(toggle);
+ await wait(text('Example Hall'));
+ await click(button('Edit'));
+ const fill=(selector,value)=>evaluate(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});const proto=input.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+ // Select by displayed form label; other business fields can share the same maximum length.
+ const labeled=async(label)=>{await evaluate(`(()=>{const field=[...document.querySelectorAll(${JSON.stringify(panel+' form label')})].find(x=>x.firstChild?.textContent===${JSON.stringify(label)});field.querySelector('input,textarea').dataset.auditField='yes';})()`);return panel+' [data-audit-field="yes"]';};
+ const editTitle=await labeled('Listing title');
+ await fill(editTitle,'Unsaved Hall');
+ await click(toggle);
+ await wait(el('#events-admin-tab')+'?.hidden');
+ await click(toggle);
+ await wait('!'+el('#events-admin-tab')+'?.hidden');
+ assert.equal(await evaluate(el(editTitle)+'.value'),'Unsaved Hall');
+ await click(button('Cancel'));
+ await click(button('New listing for this business'));
+ const enter=async(label,value)=>{
+   const field=await labeled(label);await fill(field,value);
+   await evaluate(el(field)+'.removeAttribute("data-audit-field")');
+ };
+ await enter('Listing title','Retried new hall');
+ await enter('Address','Example Street 3');
+ await enter('Capacity (guests)','17');
+ await enter('Description','A valid new hall retry test');
+ await click(button('Save draft'));
+ await wait(text('Could not save.'));
+ await click(button('Save draft'));
+ await wait(text('Retried new hall'));
+ const createdRequests=await evaluate('window.__changes.filter(x=>x.method==="POST"&&!x.id)');
+ assert.equal(createdRequests.length,2);
+ assert.match(createdRequests[0].idempotencyKey,/^[a-f0-9-]{36}$/);
+ assert.equal(createdRequests[0].idempotencyKey,createdRequests[1].idempotencyKey);
+ assert.equal(await evaluate('['+el(panel)+'.querySelectorAll("article")].flatMap(x=>Array.from(x)).filter(x=>x.textContent.includes("Retried new hall")).length'),1);
+ console.log('PASS: ordinary Administrator retains unsaved text across section collapse and acknowledges a retried creation with the same request ID.');
+
 }finally{
  ws?.close();
  if(chrome.exitCode===null){chrome.kill('SIGKILL');await Promise.race([new Promise(resolve=>chrome.once('exit',resolve)),delay(1000)]);}
