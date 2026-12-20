@@ -876,7 +876,7 @@
     min-height: 70px;
     padding: 12px;
     background-color: #e5f0f8 !important;
-    background-image: url("/images/georgian-dishes.svg"), linear-gradient(180deg, #f8fcff 0%, #e5f0f8 55%, #d2e3ef 100%) !important;
+    background-image: url("/images/home-restaurant-place-setting.svg"), linear-gradient(180deg, #f8fcff 0%, #e5f0f8 55%, #d2e3ef 100%) !important;
     background-position: center;
     background-size: cover;
     background-repeat: no-repeat;
@@ -884,6 +884,24 @@
     font-size: 20px;
     font-weight: 800;
     line-height: 1.25;
+  }
+  #root .mb-home[data-mobile-home-view="search"] .mb-home-information > [data-testid="home-events"] {
+    min-height: 70px;
+    min-width: 0;
+    margin-inline: 0;
+    padding: 12px;
+    background-color: #112339 !important;
+    background-image: url("/images/home-events-celebration.svg"), linear-gradient(180deg, #1d3551, #101e32 72%, #0c1729) !important;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    color: #ffdc85 !important;
+    border-color: #c5a358 !important;
+    font-size: clamp(19px, 5.7vw, 22px);
+    font-weight: 900;
+    line-height: 1.25;
+    text-shadow: 0 -1px 0 #fff0b7, 0 1px 0 #ac722b, 0 2px 0 #754410, 0 3px 0 #4c2b06, 0 4px 5px #060d1c;
+    box-shadow: inset 0 1px 0 #efdba060, inset 0 -3px 0 #0a1324, 0 4px 10px rgb(8 33 57 / 20%);
   }
 
   .mb-home[data-mobile-home-view="menu"] .mb-home-account { order: -1; }
