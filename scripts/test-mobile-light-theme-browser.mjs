@@ -166,6 +166,8 @@ try{
         assert.ok(art.events.height>=70&&!art.events.overflows&&!art.restaurant.overflows);
         assert.match(art.events.art,/home-events-celebration/);
         assert.match(art.restaurant.art,/home-restaurant-place-setting/);
+        assert.match(art.restaurant.art,/home-restaurant-wood/);
+        assert.equal(await evaluate("fetch('/images/home-restaurant-wood.svg').then(r=>r.ok)"),true);
         assert.equal(art.events.color,'rgb(255, 220, 133)');assert.ok(art.events.font>16&&art.events.shadow!=='none');
         await evaluate("document.querySelector('[data-testid=home-events]').scrollIntoView({block:'center',behavior:'instant'})");
         await screenshot('home-buttons-'+width+'-'+lang);
@@ -176,6 +178,7 @@ try{
         assert.ok(Math.abs(art.events.width-art.restaurant.width)<1&&Math.abs(art.events.height-art.restaurant.height)<1,JSON.stringify({width,lang,art}));
         assert.ok(art.events.height>=52&&!art.events.overflows&&!art.restaurant.overflows,JSON.stringify({width,lang,art}));
         assert.match(art.events.art,/home-events-celebration/);assert.match(art.restaurant.art,/home-restaurant-place-setting/);
+        assert.doesNotMatch(art.restaurant.art,/home-restaurant-wood/);
         assert.equal(art.events.color,'rgb(255, 220, 133)');assert.equal(art.events.font,17);assert.notEqual(art.events.shadow,'none');
         await evaluate("document.querySelector('[data-testid=home-events]').scrollIntoView({block:'center',behavior:'instant'})");
         await screenshot('desktop-home-buttons-'+width+'-'+lang);
