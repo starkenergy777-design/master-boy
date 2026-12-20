@@ -65,6 +65,20 @@ const copy = {
   },
 } as const;
 
+const campaignCopy={
+  ka:{overrides:'ჩანაცვლდება ქალაქების შემდეგი ცალკე ტარიფები:',replaced:'ჩანაცვლებული ქალაქების ტარიფები:',pause:'ამ ტარიფის შენახვა შეაჩერებს შემდეგ TOP 15-ის უფასო აქციებს:',paused:'შეჩერებული TOP 15-ის უფასო აქციები:',confirm:'დაადასტურე ჩამოთვლილი ცვლილებები და შეინახე',none:'მოქმედი აქციების სია შეიცვალა. თავიდან გადაამოწმე ცვლილება.',keep:'უკვე გააქტიურებული განთავსებები და გადახდები უცვლელია.'},
+  ru:{overrides:'Будут заменены следующие отдельные городские тарифы:',replaced:'Заменённые городские тарифы:',pause:'Сохранение приостановит следующие бесплатные акции TOP 15:',paused:'Приостановленные бесплатные акции TOP 15:',confirm:'Подтвердить перечисленные изменения и сохранить',none:'Список действующих акций изменился. Проверьте изменение повторно.',keep:'Ранее активированные размещения и платежи не изменятся.'},
+  en:{overrides:'These separate city tariffs will be replaced:',replaced:'Replaced city tariffs:',pause:'Saving will pause these free TOP 15 promotions:',paused:'Paused free TOP 15 promotions:',confirm:'Confirm the listed changes and save',none:'The list of active promotions changed. Review the change again.',keep:'Existing activations and payments are unchanged.'},
+} as const;
+type CampaignConflict={id:string;revision:number;cityId:string;startsAt:string;endsAt:string};
+const isConflict=(v:unknown):v is CampaignConflict=>!!v&&typeof v==='object'&&
+  ['id','cityId','startsAt','endsAt'].every(key=>typeof (v as Record<string,unknown>)[key]==='string')&&
+  Number.isSafeInteger((v as CampaignConflict).revision);
+type OverrideConflict={cityId:string;product:Tariff;amountMinor:number};
+const isOverride=(v:unknown):v is OverrideConflict=>!!v&&typeof v==='object'&&
+  typeof (v as OverrideConflict).cityId==='string'&&tariffs.includes((v as OverrideConflict).product)&&
+  Number.isSafeInteger((v as OverrideConflict).amountMinor);
+type Preview={campaigns:CampaignConflict[];overrides:OverrideConflict[]};
 type Notice = 'saved'|'loadError'|'writeError'|'invalid'|'conflict'|'denied';
 export type EventSettingsSection = 'registration'|'top15'|'color'|'tariffs'|'sms'|'staff';
 // Mirrors EVENT_MAX_FEE_TETRI in the event settings API.
@@ -101,7 +115,7 @@ export function EventServiceSettings(props:EventServiceSettingsProps) {
   return <SettingsPanel key={props.kind+':'+props.section} {...props}/>;
 }
 function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsProps) {
-  const t=copy[lang];
+  const t=copy[lang], warning=campaignCopy[lang];
   const base='/events/admin/settings/'+kind;
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
   const [cities,setCities]=useState<City[]>([]);
@@ -109,6 +123,8 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
   const [cityId,setCityId]=useState('');
   const [city,setCity]=useState<CityDraft>({registration:'',top15:'',color:''});
   const [confirmBulk,setConfirmBulk]=useState(false);
+  const [conflicts,setConflicts]=useState<Preview|null>(null);
+  const [paused,setPaused]=useState<Preview|null>(null);
   const [adminId,setAdminId]=useState('');
   const [enabled,setEnabled]=useState(false);
   const [busy,setBusy]=useState(true);
@@ -120,13 +136,13 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
   selectedRef.current=selected;
   function apply(current:Snapshot,cid:string,aid:string) {
     setSnapshot(current);setCore(coreDraft(current));setCity(cityDraft(current,cid));
-    setEnabled(current.staffUserIds.includes(aid));setConfirmBulk(false);
+    setEnabled(current.staffUserIds.includes(aid));setConfirmBulk(false);setConflicts(null);
   }
   useEffect(()=>{
     const ctl=new AbortController();
     const token=Symbol();operation.current=token;
     setBusy(true);
-    setNotice(null);
+    setNotice(null);setPaused(null);
     void Promise.all([api.request<Snapshot>(base,{signal:ctl.signal}),api.request<City[]>('/cities',{signal:ctl.signal})])
       .then(([result,catalog])=>{
         if(operation.current!==token)return;
@@ -153,11 +169,12 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
     ||(isBulk&&confirmBulk));
   function discard() {
     if(!snapshot)return;
-    apply(snapshot,cityId,adminId);
+    apply(snapshot,cityId,adminId);setPaused(null);
     if(notice!=='conflict'&&notice!=='denied'&&notice!=='loadError')setNotice(null);
   }
-  async function save(e:React.FormEvent) {
-    e.preventDefault();
+  async function save(e?:React.FormEvent, confirm=false) {
+    e?.preventDefault();
+    if(conflicts&&!confirm)return;
     if(!snapshot||blocked||operation.current||!draftChanged)return;
     const {revision}=snapshot.settings;
     let path=base;
@@ -188,14 +205,19 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
       }
     }
     const token=Symbol();operation.current=token;
-    setBusy(true);setNotice(null);
+    setBusy(true);setNotice(null);setPaused(null);
     try{
-      const result=await api.request<Snapshot>(path,{method:'PUT',body:JSON.stringify({...fields,revision})});
+      const confirmPause=confirm?conflicts?.campaigns.map(({id,revision})=>({id,revision})):undefined;
+      const confirmOverrides=confirm&&isBulk?conflicts?.overrides:undefined;
+      const result=await api.request<Snapshot>(path,{method:'PUT',body:JSON.stringify({...fields,revision,confirmPause,confirmOverrides})});
       if(operation.current!==token)return;
-      apply(checkSnapshot(result,kind),cityId,adminId);setNotice('saved');
+      apply(checkSnapshot(result,kind),cityId,adminId);if(confirm&&conflicts)setPaused(conflicts);setNotice('saved');
     }catch(error){
       if(operation.current!==token)return;
-      const detail=error as {status?:number;code?:string};
+      const detail=error as {status?:number;code?:string;data?:{campaigns?:unknown[];overrides?:unknown[]}};
+      if(detail?.code==='EVENT_TOP15_CAMPAIGNS_PAUSE_CONFIRMATION'&&Array.isArray(detail.data?.campaigns)&&detail.data.campaigns.every(isConflict)&&Array.isArray(detail.data.overrides)&&detail.data.overrides.every(isOverride)){
+        setConflicts({campaigns:detail.data.campaigns,overrides:detail.data.overrides});return;
+      }
       setNotice(detail?.code==='EVENT_SETTINGS_REVISION_CONFLICT'||detail?.status===409?'conflict':
         detail?.status===401||detail?.status===403?'denied':'writeError');
     }finally{
@@ -207,12 +229,21 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
       <input type="text" inputMode="decimal" className={input} required={required} maxLength={14}
         value={value} placeholder={placeholder} onChange={e=>onChange(e.target.value)}/>
     </label>;
+  const list=(items:CampaignConflict[])=>{
+    const format=(stamp:string)=>new Date(stamp).toLocaleDateString(lang==='ka'?'ka-GE':lang==='ru'?'ru-RU':'en-GB',{timeZone:'Asia/Tbilisi'});
+    return <ul className="list-disc ps-6">{items.map(c=><li key={c.id}>{cities.find(row=>row.id===c.cityId)?.name??c.cityId}: {format(c.startsAt)} – {format(c.endsAt)}</li>)}</ul>;
+  };
+  const overrideList=(items:OverrideConflict[])=><ul className="list-disc ps-6">{items.map(o=><li key={o.cityId+':'+o.product}>{cities.find(c=>c.id===o.cityId)?.name??o.cityId}: {t[o.product]} {displayMoney(o.amountMinor)} ₾</li>)}</ul>;
   return <section className="space-y-3 rounded-xl border border-slate-700 p-3 text-slate-100" data-testid={`event-service-settings-${kind}`}>
     {busy&&<p role="status">{t.busy}</p>}
     {notice&&<p role={notice==='saved'?'status':'alert'} className={notice==='saved'?'text-emerald-300':'text-rose-300'}>{t[notice]}</p>}
     {(notice==='conflict'||notice==='loadError'||notice==='denied')&&<button className={button} type="button" disabled={busy} onClick={()=>setReload(n=>n+1)}>{t.reload}</button>}
+    {paused&&<div role="status" className="text-emerald-300">
+      {paused.campaigns.length>0&&<>{warning.paused}{list(paused.campaigns)}</>}
+      {paused.overrides.length>0&&<>{warning.replaced}{overrideList(paused.overrides)}</>}
+    </div>}
     {snapshot&&<form onSubmit={e=>void save(e)} className="space-y-3">
-      <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2" disabled={blocked}>
+      <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2" disabled={blocked||!!conflicts}>
         {section==='sms'&&<label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={core.sms} onChange={e=>setCore({...core,sms:e.target.checked})}/>{t.sms}</label>}
         {editingTariffs.length>0&&<>
           <label className="grid min-w-0 gap-1 text-sm">{t.city}
@@ -247,9 +278,18 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
           </label>}
         </>)}
       </fieldset>
+      {conflicts&&<div role="alert" className="space-y-2 break-words rounded-md border border-amber-400 p-3">
+        {conflicts.campaigns.length>0&&<><p>{warning.pause}</p>{list(conflicts.campaigns)}</>}
+        {conflicts.overrides.length>0&&<><p>{warning.overrides}</p>{overrideList(conflicts.overrides)}</>}
+        <p>{conflicts.campaigns.length+conflicts.overrides.length>0?warning.keep:warning.none}</p>
+        <div className="flex flex-wrap gap-2">
+          {conflicts.campaigns.length+conflicts.overrides.length>0&&<button type="button" className={button} disabled={blocked} onClick={()=>void save(undefined,true)}>{warning.confirm}</button>}
+          <button type="button" className={button} disabled={busy} onClick={()=>setConflicts(null)}>{t.cancel}</button>
+        </div>
+      </div>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className={button+' border-emerald-500'} disabled={blocked||!draftChanged||(isBulk&&!confirmBulk)}>{t.save}</button>
-        {draftChanged&&<button type="button" className={button} disabled={busy} onClick={discard}>{t.cancel}</button>}
+        <button type="submit" className={button+' border-emerald-500'} disabled={blocked||!!conflicts||!draftChanged||(isBulk&&!confirmBulk)}>{t.save}</button>
+        {draftChanged&&!conflicts&&<button type="button" className={button} disabled={busy} onClick={discard}>{t.cancel}</button>}
       </div>
     </form>}
   </section>;

@@ -87,17 +87,32 @@ export async function restaurantColorAdminPrices(pool:Pool,actor:string){
  const ids=(await pool.query('SELECT id FROM public.cities WHERE is_active')).rows.map(r=>r.id as string);
  return {defaultAmountMinor:global?.amount_minor??null,cities:await restaurantColorFees(pool,ids)};
 }
-export async function setRestaurantColorCityPrice(pool:Pool,actor:string,scope:unknown,amount:unknown,inherit:unknown){
+type ColorSnapshot={defaultAmountMinor:number|null;overrides:{cityId:string;amountMinor:number|null}[]};
+const validMinor=(amount:unknown):amount is number|null=>amount===null||(typeof amount==='number'&&Number.isSafeInteger(amount)&&amount>=1&&amount<=10000000);
+function snapshotKey(raw:unknown){
+ if(!raw||typeof raw!=='object')return null;
+ const value=raw as Partial<ColorSnapshot>;
+ if(!validMinor(value.defaultAmountMinor)||!Array.isArray(value.overrides)||value.overrides.length>1000||
+   value.overrides.some(row=>!row||!validColorId(row.cityId)||!validMinor(row.amountMinor))||
+   new Set(value.overrides.map(r=>r.cityId)).size!==value.overrides.length)return null;
+ return JSON.stringify([value.defaultAmountMinor,value.overrides.map(r=>[r.cityId,r.amountMinor]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
+}
+export async function setRestaurantColorCityPrice(pool:Pool,actor:string,scope:unknown,amount:unknown,inherit:unknown,expected?:unknown){
  if(scope!=='all'&&!validColorId(scope))reject(400,'COLOR_INVALID_CITY');
  if(typeof inherit!=='boolean'||(scope==='all'&&inherit)||(!inherit&&amount!==null&&(!Number.isSafeInteger(amount)||Number(amount)<1||Number(amount)>10000000)))
   reject(400,'COLOR_INVALID_PRICE');
  await tx(pool,async q=>{
   await staff(q,actor);
   if(!await cityColorReady(q))reject(503,'COLOR_CITY_TARIFFS_UNAVAILABLE');
-  await q.query(`SELECT kind FROM ${schema}.prices WHERE kind='restaurant' FOR UPDATE`);
+  const {rows:[global]}=await q.query(`SELECT amount_minor FROM ${schema}.prices WHERE kind='restaurant' FOR UPDATE`);
+  if(!global)reject(503,'COLOR_CITY_TARIFFS_UNAVAILABLE');
   if(scope==='all'){
+   const {rows:overrides}=await q.query(`SELECT p.city_id AS "cityId",p.amount_minor AS "amountMinor" FROM ${schema}.restaurant_city_prices p
+     JOIN public.cities c ON c.id=p.city_id WHERE c.is_active`);
+   const expectedKey=snapshotKey(expected);
+   if(!expectedKey||expectedKey!==snapshotKey({defaultAmountMinor:global.amount_minor,overrides}))reject(409,'COLOR_TARIFF_CONFLICT');
    await q.query(`UPDATE ${schema}.prices SET amount_minor=$1,updated_by=$2,updated_at=clock_timestamp() WHERE kind='restaurant'`,[amount,actor]);
-   await q.query(`DELETE FROM ${schema}.restaurant_city_prices`);
+   await q.query(`DELETE FROM ${schema}.restaurant_city_prices p USING public.cities c WHERE c.id=p.city_id AND c.is_active`);
   }else{
    if(!(await q.query('SELECT id FROM public.cities WHERE id=$1 AND is_active',[scope])).rows.length)reject(400,'COLOR_INVALID_CITY');
    if(inherit)await q.query(`DELETE FROM ${schema}.restaurant_city_prices WHERE city_id=$1`,[scope]);

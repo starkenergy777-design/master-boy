@@ -105,9 +105,9 @@ function GlobalCardColorPrice({lang,kind,locked}:{lang:Language;kind:Kind;locked
  </section>;
 }
 const cityColorCopy={
- ka:{city:'ქალაქი',all:'ყველა ქალაქი',current:'მოქმედი ფასი',inherit:'საერთო ფასის გამოყენება',confirm:'დადასტურება: ყველა ქალაქის ცალკე ფერის ტარიფი ჩანაცვლდება',cancel:'გაუქმება',varies:'ქალაქების მიხედვით განსხვავდება'},
- en:{city:'City',all:'All cities',current:'Current price',inherit:'Use default price',confirm:'Confirm: individual city color tariffs will be replaced',cancel:'Cancel',varies:'Varies by city'},
- ru:{city:'Город',all:'Все города',current:'Текущая цена',inherit:'Использовать общий тариф',confirm:'Подтвердите замену отдельных городских тарифов цвета',cancel:'Отмена',varies:'Зависит от города'},
+ ka:{city:'ქალაქი',all:'ყველა ქალაქი',current:'მოქმედი ფასი',inherit:'საერთო ფასის გამოყენება',confirm:'ვადასტურებ ცვლილებას',replaced:'გაუქმდება ქალაქების ფერის ცალკე ფასები',changed:'ფასები ამ შუალედში შეიცვალა. გადაამოწმეთ ახალი მონაცემები.',cancel:'გაუქმება',varies:'ქალაქების მიხედვით განსხვავდება'},
+ en:{city:'City',all:'All cities',current:'Current price',inherit:'Use default price',confirm:'Confirm change',replaced:'These city-specific highlight prices will be removed',changed:'Prices changed in the meantime. Review the updated values.',cancel:'Cancel',varies:'Varies by city'},
+ ru:{city:'Город',all:'Все города',current:'Текущая цена',inherit:'Использовать общий тариф',confirm:'Подтвердить изменение',replaced:'Эти отдельные городские тарифы выделения будут отменены',changed:'Тарифы успели измениться. Проверьте обновлённые значения.',cancel:'Отмена',varies:'Зависит от города'},
 } as const;
 type CityColorPrices={defaultAmountMinor:number|null;cities:{cityId:string;amountMinor:number|null;overridden:boolean}[]};
 function RestaurantColorCityPrice({lang,cities,locked}:{lang:Language;cities:CatalogCity[];locked:boolean}){
@@ -131,8 +131,13 @@ function RestaurantColorCityPrice({lang,cities,locked}:{lang:Language;cities:Cat
   if(mode==='set'&&(!/^\d+(?:\.\d{1,2})?$/.test(value)||minor===null||minor<1||minor>10000000)){setNotice(t.error);return;}
   if(scope==='all'&&!confirmed){if(mode!=='inherit')setConfirm(mode);return;}
   setBusy(true);setNotice('');setConfirm(null);
-  try{setPrices(await api.request<CityColorPrices>(path,{method:'PUT',body:JSON.stringify({scope,amountMinor:minor,inherit:mode==='inherit'})}));setNotice(t.saved);}
-  catch{setNotice(t.error);}finally{setBusy(false);}
+  const expected=scope==='all'?{defaultAmountMinor:prices.defaultAmountMinor,overrides:prices.cities.filter(c=>c.overridden).map(({cityId,amountMinor})=>({cityId,amountMinor}))}:undefined;
+  try{setPrices(await api.request<CityColorPrices>(path,{method:'PUT',body:JSON.stringify({scope,amountMinor:minor,inherit:mode==='inherit',expected})}));setNotice(t.saved);}
+  catch(error){
+   if((error as {code?:string})?.code==='COLOR_TARIFF_CONFLICT'){
+    try{setPrices(await api.request<CityColorPrices>(path));setNotice(u.changed);}catch{setNotice(t.error);}
+   }else setNotice(t.error);
+  }finally{setBusy(false);}
  }
  return <section className="min-w-0 space-y-2 rounded-xl border border-violet-500/70 p-3" aria-label={t.restaurant}>
   <h4 className="font-bold">{t.restaurant}</h4>
@@ -148,9 +153,14 @@ function RestaurantColorCityPrice({lang,cities,locked}:{lang:Language;cities:Cat
    <button type="button" disabled={locked||busy||!prices} className={btn} onClick={()=>void save('disable')}>{t.disable}</button>
    {row?.overridden&&<button type="button" disabled={locked||busy} className={btn} onClick={()=>void save('inherit')}>{u.inherit}</button>}
   </div>
-  {confirm&&<div role="group" className="flex flex-wrap gap-2">
-   <button type="button" className={btn} disabled={locked||busy} onClick={()=>void save(confirm,true)}>{u.confirm}</button>
-   <button type="button" className={btn} onClick={()=>setConfirm(null)}>{u.cancel}</button>
+  {confirm&&<div role="group" className="space-y-2 break-words">
+   <p>{u.all}: {display(prices?.defaultAmountMinor)} → {confirm==='disable'?t.disabled:gel(Math.round(Number(value)*100))}</p>
+   {prices?.cities.some(c=>c.overridden)&&<><p>{u.replaced}:</p><ul className="list-disc pl-5">{prices.cities.filter(c=>c.overridden).map(c=>{
+    const city=cities.find(item=>item.id===c.cityId);
+    return <li key={c.cityId}>{city?cityLabel(city,lang):c.cityId}: {display(c.amountMinor)}</li>;
+   })}</ul></>}
+   <div className="flex flex-wrap gap-2"><button type="button" className={btn} disabled={locked||busy} onClick={()=>void save(confirm,true)}>{u.confirm}</button>
+   <button type="button" className={btn} onClick={()=>setConfirm(null)}>{u.cancel}</button></div>
   </div>}
   {notice&&<p role="status">{notice}</p>}
   {reviews.length>0&&<div className="space-y-1 break-all"><strong>{t.reviews}: {reviews.length}</strong>{reviews.map(r=><p key={r.id} className="text-xs">{r.id} · {gel(r.amountMinor)} · {r.reason}</p>)}</div>}

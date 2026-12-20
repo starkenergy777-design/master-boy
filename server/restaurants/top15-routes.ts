@@ -38,12 +38,12 @@ export function mountRestaurantTop15OwnerRoutes(router:Router,deps:OwnerRouteDep
     res.json({...quote,paidCheckoutAvailable:deps.bank?.isAvailable()===true,termsVersion:deps.bank?.activeFinancialTermsVersion});
   }));
   router.post('/restaurants/me/top15',deps.enabled,deps.requireOwner,route('start',async(req,res,{pool,ownerId,restaurantId})=>{
-    const {requestKey,expectedAmountMinor,acceptedTermsVersion,bankAccount}=req.body??{};
+    const {requestKey,expectedAmountMinor,expectedCampaignId,acceptedTermsVersion,bankAccount}=req.body??{};
     if(typeof requestKey!=='string'||!Number.isSafeInteger(expectedAmountMinor)||expectedAmountMinor<0
       ||acceptedTermsVersion!==undefined&&typeof acceptedTermsVersion!=='string'){
       res.status(400).json({code:'INVALID_RESTAURANT_TOP15_REQUEST'});return;
     }
-    const order=await openRestaurantTop15(pool,{ownerId,restaurantId,requestKey,expectedAmountMinor,acceptedTermsVersion,bankAccount},deps.bank);
+    const order=await openRestaurantTop15(pool,{ownerId,restaurantId,requestKey,expectedAmountMinor,expectedCampaignId,acceptedTermsVersion,bankAccount},deps.bank);
     res.status(201).json(order);
   }));
   router.put('/restaurants/me/top15/bank-account',deps.enabled,deps.requireOwner,route('start',async(req,res,{pool,ownerId,restaurantId})=>{

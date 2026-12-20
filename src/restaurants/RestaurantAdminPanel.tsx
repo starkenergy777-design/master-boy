@@ -14,6 +14,16 @@ import {gelAmount,tbilisiInputValue,tbilisiDate} from './portalMoney.js';
 
 type Campaign={id:string;limit:number;startsAt:string;endsAt:string};
 type CityStats={cityId:string;amountMinor:number;occupied:number;freeSlots:number;campaign:Campaign|null;netMinor:string;reviewCount?:number;campaignUsed?:number};
+const priceConflicts={
+ ka:{registration:'მოიხსნება ქალაქის ცალკე რეგისტრაციის ტარიფები:',top:'ჩანაცვლდება TOP 15-ის მოქმედი ფასები:',changed:'ტარიფები შეიცვალა. გადაამოწმეთ და კვლავ დაადასტურეთ.'},
+ ru:{registration:'Будут сняты отдельные тарифы регистрации:',top:'Будут заменены действующие цены TOP 15:',changed:'Тарифы изменились. Проверьте и повторите подтверждение.'},
+ en:{registration:'These city registration overrides will be removed:',top:'These current TOP 15 prices will be replaced:',changed:'Tariffs changed. Review and confirm again.'},
+} as const;
+const campaignConflicts={
+  ka:{replace:'არსებული აქციის ჩანაცვლება',stop:'არსებული აქციის გამორთვა',old:'გამოირთვება TOP 15-ის უფასო აქცია',base:'ჩვეულებრივი ტარიფი და უკვე მინიჭებული ადგილები უცვლელი დარჩება.',changed:'აქციის პირობები შეიცვალა. გადაამოწმეთ მიმდინარე პირობები.'},
+  ru:{replace:'Заменить текущую акцию',stop:'Отключить текущую акцию',old:'Будет отключена бесплатная акция TOP 15',base:'Базовый тариф и уже выданные места не изменятся.',changed:'Акция изменилась. Проверьте действующие условия.'},
+  en:{replace:'Replace current promotion',stop:'Disable current promotion',old:'This free TOP 15 promotion will be disabled',base:'The regular tariff and already granted places stay unchanged.',changed:'The promotion changed. Review the current terms.'},
+} as const;
 type ManagedVenue=Venue & {createdAt:string;top15:{id?:string;startsAt:string;endsAt:string}|null};
 type VenuesPage={restaurants:ManagedVenue[];hasMore:boolean;total:number;statusCounts?:{active:number;draft:number;blocked:number}};
 const crmCopy={
@@ -114,46 +124,66 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
   const activeCities=cities.filter(item=>item.isActive);
   const allCityTopValues=new Set(activeCities.map(item=>stats.find(row=>row.cityId===item.id)?.amountMinor));
   const commonTop=allCityTopValues.size===1?[...allCityTopValues][0]:undefined;
+  const tariffConflict=priceConflicts[lang];
+  const tariffRows=(rows:{cityId:string;amountMinor:number|null}[])=>rows.map(r=>{
+    const name=activeCities.find(c=>c.id===r.cityId);
+    return `${name?cityLabel(name,lang):r.cityId} — ${r.amountMinor===null?pricing.noTariff:gelAmount(r.amountMinor)+' GEL'}`;
+  }).join('\n');
   function saveRegistration(amountMinor:number|null,replaceAll=false){
-    if(replaceAll&&!window.confirm(pricing.confirmRegistration))return;
+    const expected=(registrationRates??[]).filter(r=>activeCities.some(c=>c.id===r.cityId));
+    if(replaceAll&&!window.confirm([pricing.confirmRegistration,...(expected.length?[tariffConflict.registration,tariffRows(expected)]:[])].join('\n')))return;
     void action(async()=>{
-      await api.request('/admin/restaurants/registration-tariffs',{method:'PUT',body:JSON.stringify({scope:registrationScope,amountMinor,replaceAll})});
-      setRegistrationVersion(n=>n+1);
-    });
+      try{await api.request('/admin/restaurants/registration-tariffs',{method:'PUT',body:JSON.stringify({scope:registrationScope,amountMinor,replaceAll,expected:replaceAll?expected:undefined})});}
+      catch(e){if((e as {code?:string})?.code==='RESTAURANT_TARIFFS_CHANGED'){setRegistrationVersion(n=>n+1);setError(tariffConflict.changed);return;}throw e;}
+      setRegistrationVersion(n=>n+1);setSuccess(t.saved);
+    },false);
   }
   const occupied=stats.reduce((total,item)=>total+item.occupied,0);
   const free=stats.reduce((total,item)=>total+item.freeSlots,0) + 15*cities.filter(item=>item.isActive&&!stats.some(row=>row.cityId===item.id)).length;
   const net=stats.reduce((total,item)=>total+(/^-?\d+$/.test(item.netMinor)?BigInt(item.netMinor):0n),0n);
+  const conflict=campaignConflicts[lang];
+  const campaignDescription=(existing:Campaign)=>`${cityLabel(activeCities.find(c=>c.id===city)??{id:city,name:city,isActive:true},lang)} · ${tbilisiInputValue(existing.startsAt)} – ${tbilisiInputValue(existing.endsAt)} · ${t.campaignLimit}: ${existing.limit}`;
   function saveCity(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();
     const editingCampaign=activeSection==='campaigns';
     const form=new FormData(event.currentTarget),amountMinor=parseTetri(String(form.get('amount')??''));
     if(!editingCampaign&&(amountMinor===null||amountMinor<1||amountMinor>10_000_000)){setError(t.invalidTariff);return;}
     if(!editingCampaign){
-      if(city==='*'&&!window.confirm(pricing.confirmTop))return;
+      const expected=city==='*'?activeCities.map(c=>({cityId:c.id,amountMinor:stats.find(row=>row.cityId===c.id)?.amountMinor??null})):undefined;
+      const impacted=expected?.filter(r=>r.amountMinor!==null&&r.amountMinor!==amountMinor)??[];
+      if(expected&&!window.confirm([pricing.confirmTop,...(impacted.length?[tariffConflict.top,tariffRows(impacted)]:[])].join('\n')))return;
       void action(async()=>{
-        await api.request('/admin/restaurants/top15-tariffs',{method:'PUT',body:JSON.stringify({cityId:city,amountMinor})});
-        setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);
-      });
+        try{await api.request('/admin/restaurants/top15-tariffs',{method:'PUT',body:JSON.stringify({cityId:city,amountMinor,expected})});}
+        catch(e){if((e as {code?:string})?.code==='RESTAURANT_TARIFFS_CHANGED'){setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(n=>n+1);setError(tariffConflict.changed);return;}throw e;}
+        setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);setSuccess(t.saved);
+      },false);
       return;
     }
     const limitText=String(form.get('limit')??'').trim(),rawStart=String(form.get('startsAt')??''),rawEnd=String(form.get('endsAt')??'');
     let campaign:Campaign|null=null;
-    if(editingCampaign&&(limitText||rawStart||rawEnd)){
+    const submitter=(event.nativeEvent as SubmitEvent).submitter;
+    const operation=submitter instanceof HTMLButtonElement ? submitter.value : '';
+    const old=config?.campaign??null;
+    if(operation!=='stop'&&(limitText||rawStart||rawEnd)){
       const startsAt=tbilisiDate(rawStart),endsAt=tbilisiDate(rawEnd),limit=Number(limitText);
       if(!/^\d+$/.test(limitText)||!Number.isSafeInteger(limit)||limit<1||limit>100000||!startsAt||!endsAt||startsAt>=endsAt){setError(t.invalidCampaign);return;}
-      campaign={id:config?.campaign?.id??crypto.randomUUID(),limit,startsAt,endsAt};
+      campaign={id:operation==='replace'?crypto.randomUUID():old?.id??crypto.randomUUID(),limit,startsAt,endsAt};
     }
+    const replaces=!!old&&campaign?.id!==old.id;
+    if(old&&replaces&&!window.confirm(`${conflict.old}: ${campaignDescription(old)}. ${conflict.base}`))return;
+    const body={amountMinor:config?.amountMinor,campaign,expectedCampaign:old,confirmReplacement:replaces};
     void action(async()=>{
-      // Avoid overwriting a campaign changed from another cabinet.
-      const latest=(await api.request<CityStats[]>('/admin/restaurants/top15')).find(item=>item.cityId===city);
-      if(!latest)throw new Error('RESTAURANT_CONFIG_CHANGED');
-      const differs=JSON.stringify(latest.campaign??null)!==JSON.stringify(config?.campaign??null);
-      if(differs){setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);throw new Error('RESTAURANT_CONFIG_CHANGED');}
-      const body={amountMinor:latest.amountMinor,campaign};
-      await api.request('/admin/restaurants/top15/'+encodeURIComponent(city),{method:'PUT',body:JSON.stringify(body)});
-      setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);
-    });
+      try{await api.request('/admin/restaurants/top15/'+encodeURIComponent(city),{method:'PUT',body:JSON.stringify(body)});}
+      catch(error){
+        if((error as {code?:string})?.code==='RESTAURANT_CAMPAIGN_CHANGED'){
+          setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);
+          setError(conflict.changed);return;
+        }
+        throw error;
+      }
+      setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);setSuccess(t.saved);
+    },false);
+
   }
   return <section className="w-full min-w-0 space-y-4 p-3 text-base text-slate-100" aria-labelledby="restaurant-admin-heading">
     <h2 id="restaurant-admin-heading" className="text-xl font-bold">{t.admin}</h2>
@@ -274,6 +304,10 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
             <label className="block">{t.campaignEnds}<input name="endsAt" type="datetime-local" className={inputClass} defaultValue={tbilisiInputValue(config?.campaign?.endsAt)}/></label></>}
           </fieldset>
           <button type="submit" className={primaryClass} disabled={busy}>{t.save}</button>
+          {activeSection==='campaigns'&&config?.campaign&&<div className="flex flex-wrap gap-2">
+            <button type="submit" value="replace" className={buttonClass} disabled={busy}>{conflict.replace}</button>
+            <button type="submit" value="stop" className={buttonClass} disabled={busy}>{conflict.stop}</button>
+          </div>}
         </form>}
       </section>}
     </>}

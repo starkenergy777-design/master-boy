@@ -103,15 +103,15 @@ export function restaurantOwnerRouter(auth:RequestHandler,staffAdmin:RequestHand
       respond(res,()=>restaurantRegistrationTariffs(storage.extensionDatabase(),req.user!.id)));
     router.put('/admin/restaurants/registration-tariffs',restaurantGate,options.requireSuperAdmin,options.checkConfigLock,(req:AuthRequest,res)=>{
       if(!limit('restaurant-tariff-admin:'+req.user!.id,20,60_000))return res.sendStatus(429);
-      const {scope,amountMinor,replaceAll}=req.body??{};
+      const {scope,amountMinor,replaceAll,expected}=req.body??{};
       if(typeof scope!=='string'||amountMinor!==null&&typeof amountMinor!=='number'||typeof replaceAll!=='boolean')return res.sendStatus(400);
-      return respond(res,()=>saveRestaurantRegistrationTariff(storage.extensionDatabase(),req.user!.id,scope,amountMinor,replaceAll));
+      return respond(res,()=>saveRestaurantRegistrationTariff(storage.extensionDatabase(),req.user!.id,scope,amountMinor,replaceAll,expected));
     });
     router.put('/admin/restaurants/top15-tariffs',restaurantGate,options.requireSuperAdmin,options.checkConfigLock,(req:AuthRequest,res)=>{
       if(!limit('restaurant-tariff-admin:'+req.user!.id,20,60_000))return res.sendStatus(429);
-      const {cityId,amountMinor}=req.body??{};
+      const {cityId,amountMinor,expected}=req.body??{};
       if(typeof cityId!=='string'||typeof amountMinor!=='number')return res.sendStatus(400);
-      return respond(res,()=>setRestaurantTop15Prices(storage.extensionDatabase(),req.user!.id,cityId,amountMinor));
+      return respond(res,()=>setRestaurantTop15Prices(storage.extensionDatabase(),req.user!.id,cityId,amountMinor,expected));
     });
   }
   router.get('/restaurants/me',restaurantGate,owner,(req:AuthRequest,res)=>respond(res,()=>getOwnedRestaurant(storage.extensionDatabase(),req.user!.id)));

@@ -88,8 +88,16 @@ test('event settings separate kinds, scoped admin grants and city price override
     assert.equal((await send('/admin/settings/hall/bulk','PUT',{registrationFeeTetri:2300,revision:6},'ordinary-admin')).status,403);
     assert.equal((await config('hall/bulk',{registrationFeeTetri:null,revision:6})).status,400);
     assert.equal((await config('hall/bulk',{registrationFeeTetri:2300,revision:5})).status,409);
-    const bulk=await config('hall/bulk',{registrationFeeTetri:2300,top15FeeTetri:900,revision:6});
+    await db.exec("INSERT INTO masterboy_events.tariffs VALUES('hall','city-inactive','registration',2501)");
+    const draft={registrationFeeTetri:2300,top15FeeTetri:900,revision:6};
+    const preview=await config('hall/bulk',draft);
+    assert.equal(preview.status,409);
+    assert.deepEqual(preview.body.overrides,[{cityId:'city-a',product:'registration',amountMinor:1100}]);
+    assert.equal((await send('/settings?kind=hall&cityId=city-a')).body.settings.registrationFeeTetri,1100);
+    assert.equal((await config('hall/bulk',{...draft,confirmOverrides:[{...preview.body.overrides[0],amountMinor:1101}]})).status,409);
+    const bulk=await config('hall/bulk',{...draft,confirmOverrides:preview.body.overrides});
     assert.equal(bulk.status,200);
+    assert.equal((await db.query<{amount_minor:number}>("SELECT amount_minor FROM masterboy_events.tariffs WHERE kind='hall' AND city_id='city-inactive' AND product='registration'")).rows[0]?.amount_minor,2501);
     assert.deepEqual(bulk.body.cityFees,[{cityId:'city-a',registrationFeeTetri:null,top15FeeTetri:null,colorFeeTetri:0}]);
     assert.equal((await send('/settings?kind=hall&cityId=city-a')).body.settings.registrationFeeTetri,2300);
     assert.equal((await send('/settings?kind=hall&cityId=city-b')).body.settings.registrationFeeTetri,2300);

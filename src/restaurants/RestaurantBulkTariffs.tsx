@@ -8,14 +8,19 @@ const copy={
  en:{title:'Prices and tariffs',city:'City',all:'All cities',registration:'Registration price',top15:'TOP 15 price',color:'Card highlight price',current:'Current price',missing:'Not configured',mixed:'Varies by city',disable:'Disable sales',save:'Save selected prices',confirm:'Confirm: change the selected prices in all active cities',dismiss:'Cancel',invalid:'Enter valid amounts. Registration may be GEL 0.',error:'Could not load or save prices.',saved:'Prices saved'},
  ru:{title:'Цены и тарифы',city:'Город',all:'Все города',registration:'Цена регистрации',top15:'Цена TOP 15',color:'Цена выделения карточки',current:'Текущая цена',missing:'Не настроена',mixed:'Отличается по городам',disable:'Отключить продажи',save:'Сохранить выбранные цены',confirm:'Подтвердите изменение выбранных цен во всех активных городах',dismiss:'Отмена',invalid:'Введите допустимые суммы. Регистрация может стоить 0 лари.',error:'Не удалось загрузить или сохранить цены.',saved:'Цены сохранены'},
 } as const;
+const changes={
+ ka:{heading:'ჩანაცვლდება შემდეგი ტარიფები:',exception:'ქალაქის ცალკე ტარიფი მოიხსნება',stale:'ტარიფები შეიცვალა. შეამოწმეთ და კვლავ დაადასტურეთ.',campaign:'მოქმედი უფასო აქციები არ გამოირთვება.'},
+ en:{heading:'These tariffs will be replaced:',exception:'City override will be removed',stale:'Tariffs changed. Review and confirm again.',campaign:'Existing free promotions will stay on.'},
+ ru:{heading:'Будут заменены следующие тарифы:',exception:'Отдельный тариф города будет снят',stale:'Тарифы изменились. Проверьте и повторите подтверждение.',campaign:'Действующие бесплатные акции сохранятся.'},
+} as const;
 const path='/admin/restaurants/tariffs';
 const products=['registration','top15','color'] as const;
 type Product=typeof products[number];
-type PriceRow={cityId:string;registration:number|null;top15:number|null;color:number|null};
+type PriceRow={cityId:string;registration:number|null;top15:number|null;color:number|null;registrationOverride:boolean;colorOverride:boolean};
 const blank=():Record<Product,string>=>({registration:'',top15:'',color:''});
 
 export function RestaurantBulkTariffs({lang,cities}:{lang:Language;cities:CatalogCity[]}){
- const t=copy[lang],refresh=usePageRefresh();
+ const t=copy[lang],impact=changes[lang],refresh=usePageRefresh();
  const [rows,setRows]=useState<PriceRow[]|null>(null),[scope,setScope]=useState('*'),[drafts,setDrafts]=useState(blank);
  const [selected,setSelected]=useState<Partial<Record<Product,boolean>>>({}),[disable,setDisable]=useState(false);
  const [busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[message,setMessage]=useState('');
@@ -24,13 +29,14 @@ export function RestaurantBulkTariffs({lang,cities}:{lang:Language;cities:Catalo
   return()=>abort.abort();
  },[refresh,t.error]);
  function clear(){setDrafts(blank());setSelected({});setDisable(false);setConfirm(false);}
+ function label(value:number|null|undefined){return value==null?t.missing:`${(value/100).toFixed(2)} GEL`;}
  function current(product:Product){
   const values=(rows??[]).filter(row=>scope==='*'||scope===row.cityId).map(row=>row[product]);
   if(new Set(values).size>1)return t.mixed;
-  return values[0]==null?t.missing:`${(values[0]/100).toFixed(2)} GEL`;
+  return label(values[0]);
  }
  async function save(confirmed=false){
-  const body:{cityId:string}&Partial<Record<Product,number|null>>={cityId:scope};
+  const body:{cityId:string;expected?:PriceRow[]}&Partial<Record<Product,number|null>>={cityId:scope};
   for(const p of products){
    if(!selected[p])continue;
    if(p==='color'&&disable){body[p]=null;continue;}
@@ -39,10 +45,16 @@ export function RestaurantBulkTariffs({lang,cities}:{lang:Language;cities:Catalo
    body[p]=value;
   }
   if(scope==='*'&&!confirmed){setConfirm(true);setMessage('');return;}
+  if(scope==='*'&&rows)body.expected=rows;
   setBusy(true);setConfirm(false);setMessage('');
   try{await api.request(path,{method:'PUT',body:JSON.stringify(body)});
    setRows((await api.request<{cities:PriceRow[]}>(path)).cities);clear();setMessage(t.saved);
-  }catch{setMessage(t.error);}finally{setBusy(false);}
+  }catch(e){
+    if((e as {code?:string})?.code==='RESTAURANT_TARIFFS_CHANGED'){
+      try{setRows((await api.request<{cities:PriceRow[]}>(path)).cities);setMessage(impact.stale);}
+      catch{setMessage(t.error);}
+    }else setMessage(t.error);
+   }finally{setBusy(false);}
  }
  return <section aria-label={t.title} className={panelClass}>
   <label className="block">{t.city}<select className={inputClass} value={scope} disabled={busy||!rows} onChange={e=>{setScope(e.target.value);clear();setMessage('');}}>
@@ -59,7 +71,16 @@ export function RestaurantBulkTariffs({lang,cities}:{lang:Language;cities:Catalo
    </>}
   </div>)}
   <button type="button" className={primaryClass} disabled={busy||!rows||!products.some(p=>selected[p])} onClick={()=>void save()}>{t.save}</button>
-  {confirm&&<div className="flex flex-wrap gap-2" role="group"><button type="button" className={buttonClass} disabled={busy} onClick={()=>void save(true)}>{t.confirm}</button><button type="button" className={buttonClass} onClick={()=>setConfirm(false)}>{t.dismiss}</button></div>}
+  {confirm&&<div className="space-y-2 rounded-lg border border-slate-600 p-3" role="group">
+    <p className="font-semibold">{impact.heading}</p>
+    <ul className="space-y-1 text-sm">{(rows??[]).flatMap(r=>products.filter(p=>selected[p]).map(p=>{
+     const previous=r[p],next=p==='color'&&disable?null:parseTetri(drafts[p]);
+     const override=p==='registration'?r.registrationOverride:p==='color'?r.colorOverride:false;
+     const name=cities.find(c=>c.id===r.cityId);
+     return previous!==next||override?<li key={r.cityId+':'+p}>{name?cityLabel(name,lang):r.cityId} · {t[p]}: {label(previous)} → {label(next)}{override?' · '+impact.exception:''}</li>:null;
+    }))}</ul>
+    {selected.top15&&<p>{impact.campaign}</p>}
+    <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass} disabled={busy} onClick={()=>void save(true)}>{t.confirm}</button><button type="button" className={buttonClass} onClick={()=>setConfirm(false)}>{t.dismiss}</button></div></div>}
   {message&&<p role="status">{message}</p>}
  </section>;
 }

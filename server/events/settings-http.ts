@@ -1,7 +1,7 @@
 import {Router,type RequestHandler,type Response} from 'express';
 import {EventDirectoryError,isEventCityKey,isEventKind} from './model.js';
 import type {EventPool} from './repository.js';
-import {isEventStaffId,loadEventSettings,parseEventCityFeeWrite,parseEventConfigWrite,parseEventBulkFeeWrite,saveEventBulkFees,
+import {EventTariffCampaignConflict,isEventStaffId,loadEventSettings,parseEventCityFeeWrite,parseEventConfigWrite,parseEventBulkFeeWrite,saveEventBulkFees,
   parseEventStaffScopeWrite,resolveEventFees,saveEventCityFees,saveEventSettings,saveEventStaffScope} from './settings.js';
 
 type EventSettingsRouterOptions = {
@@ -12,6 +12,7 @@ type EventSettingsRouterOptions = {
 };
 const malformed=(res:Response)=>res.status(400).json({code:'EVENT_SETTINGS_INVALID_INPUT'});
 function failure(res:Response,error:unknown) {
+  if(error instanceof EventTariffCampaignConflict)return res.status(error.status).json({code:error.code,campaigns:error.campaigns,overrides:error.overrides});
   if (error instanceof EventDirectoryError) return res.status(error.status).json({code:error.code});
   console.warn('[MASTER_BOY] Event service settings unavailable.');
   return res.status(503).json({code:'EVENT_SERVICE_SETTINGS_UNAVAILABLE'});

@@ -36,7 +36,7 @@ export function mountColorRoutes(router:Router,deps:{requireAuth:RequestHandler;
  }));
  router.put('/admin/card-colors/prices/restaurant/cities',deps.requireSuperAdmin,deps.checkConfigLock,wrap(async req=>{
   if(process.env.RESTAURANTS_ENABLED!=='true')throw new ColorError(404,'COLOR_UNAVAILABLE');
-  return setRestaurantColorCityPrice(storage.extensionDatabase(),req.user!.id,req.body?.scope,req.body?.amountMinor,req.body?.inherit);
+  return setRestaurantColorCityPrice(storage.extensionDatabase(),req.user!.id,req.body?.scope,req.body?.amountMinor,req.body?.inherit,req.body?.expected);
  },true));
 
  router.put('/admin/card-colors/prices/:kind',deps.requireSuperAdmin,deps.checkConfigLock,wrap(async req=>setColorPrice(storage.extensionDatabase(),req.user!.id,req.params.kind as any,req.body?.amountMinor),true));

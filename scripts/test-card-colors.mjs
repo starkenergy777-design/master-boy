@@ -72,17 +72,29 @@ try{
  await setRestaurantColorCityPrice(pool,'super','city',null,true);
  assert.equal((await colorQuote(pool,'restaurant',rid,'ra')).amountMinor,900);
  await setRestaurantColorCityPrice(pool,'super','city-two',500,false);
- const bulk=await setRestaurantColorCityPrice(pool,'super','all',900,false);
+ await catchCode(setRestaurantColorCityPrice(pool,'super','all',900,false),'COLOR_TARIFF_CONFLICT');
+ const beforeBulk=await restaurantColorAdminPrices(pool,'super');
+ const expected={defaultAmountMinor:beforeBulk.defaultAmountMinor,overrides:beforeBulk.cities.filter(r=>r.overridden)};
+ await setRestaurantColorCityPrice(pool,'super','city-two',600,false);
+ await catchCode(setRestaurantColorCityPrice(pool,'super','all',900,false,expected),'COLOR_TARIFF_CONFLICT');
+ const bulk=await setRestaurantColorCityPrice(pool,'super','all',900,false,{...expected,overrides:[{cityId:'city-two',amountMinor:600}]});
  assert.ok(bulk.cities.every(c=>c.amountMinor===900&&!c.overridden));
  assert.equal((await colorQuote(pool,'craftsman','mca','a')).amountMinor,500);
- await catchCode(saveRestaurantBulkTariffs(pool,'admin',{cityId:'*',registration:200}),'RESTAURANT_TARIFF_FORBIDDEN');
+ await catchCode(saveRestaurantBulkTariffs(pool,'admin',{cityId:'city',registration:200}),'RESTAURANT_TARIFF_FORBIDDEN');
  await catchCode(saveRestaurantBulkTariffs(pool,'super',{cityId:'*',registration:200,top15:0,color:900}),'RESTAURANT_TARIFF_INVALID');
  assert.equal((await restaurantBulkTariffs(pool,'super')).cities[0].registration,0);
  await saveRestaurantBulkTariffs(pool,'super',{cityId:'city-two',registration:200,top15:1500,color:null});
  assert.deepEqual((await restaurantBulkTariffs(pool,'super')).cities,[
-   {cityId:'city',registration:0,top15:1000,color:900},{cityId:'city-two',registration:200,top15:1500,color:null}
+   {cityId:'city',registration:0,top15:1000,color:900,registrationOverride:false,colorOverride:false},
+   {cityId:'city-two',registration:200,top15:1500,color:null,registrationOverride:true,colorOverride:true}
  ]);
- assert.deepEqual(await saveRestaurantBulkTariffs(pool,'super',{cityId:'*',registration:0,top15:1000,color:900}),{ok:true,affectedCities:2});
+ const expectedBulk=(await restaurantBulkTariffs(pool,'super')).cities;
+ await saveRestaurantBulkTariffs(pool,'super',{cityId:'city-two',registration:300});
+ await catchCode(saveRestaurantBulkTariffs(pool,'super',{cityId:'*',registration:0,top15:1000,color:900,expected:expectedBulk}),'RESTAURANT_TARIFFS_CHANGED');
+ assert.equal((await restaurantBulkTariffs(pool,'super')).cities[1].registration,300);
+ assert.equal((await restaurantBulkTariffs(pool,'super')).cities[1].top15,1500);
+ const refreshed=(await restaurantBulkTariffs(pool,'super')).cities;
+ assert.deepEqual(await saveRestaurantBulkTariffs(pool,'super',{cityId:'*',registration:0,top15:1000,color:900,expected:refreshed}),{ok:true,affectedCities:2});
  for(const row of (await restaurantBulkTariffs(pool,'super')).cities)assert.deepEqual([row.registration,row.top15,row.color],[0,1000,900]);
 
 
@@ -116,7 +128,7 @@ try{
  await setColorGrant(pool,'super','restaurant',rid,false);
  const ro=await order('restaurant',rid,'ra',900);receipt={status:'completed',settledMinor:900,refundedMinor:0};
  assert.equal((await reconcileColor(pool,ro.id,'ra',undefined,()=>bank)).state,'PAID');
- await setRestaurantColorCityPrice(pool,'super','all',500,false);
+ await setRestaurantColorCityPrice(pool,'super','all',500,false,{defaultAmountMinor:900,overrides:[]});
  const previouslyPaid=await colorQuote(pool,'restaurant',rid,'ra');
  assert.equal(previouslyPaid.amountMinor,500);
  assert.equal(previouslyPaid.purchase.amount_minor,900);

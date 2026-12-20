@@ -1,11 +1,12 @@
 import type {Pool,PoolClient} from 'pg';
 import {Router,type RequestHandler,type Request} from 'express';
-import {restaurantColorFees} from '../card-color.js';
+import {lockRestaurantTop15Tariffs} from './top15.js';
 
 const registration='masterboy_restaurant_top15.registration_tariffs',top='masterboy_restaurant_top15.city_config';
 const color='masterboy_card_color.restaurant_city_prices',globalColor='masterboy_card_color.prices';
 type Query=Pick<Pool|PoolClient,'query'>;
-type Patch={cityId:string;registration?:number;top15?:number;color?:number|null};
+type PriceRow={cityId:string;registration:number;top15:number|null;color:number|null;registrationOverride:boolean;colorOverride:boolean};
+type Patch={cityId:string;registration?:number;top15?:number;color?:number|null;expected?:PriceRow[]};
 const own=(p:object,k:string)=>Object.prototype.hasOwnProperty.call(p,k);
 class TariffError extends Error{constructor(readonly status:number,readonly code:string){super(code)}}
 const fail=(status:number,code:string):never=>{throw new TariffError(status,code)};
@@ -15,9 +16,12 @@ function parse(raw:unknown):Patch{
  const p=raw as Patch;
  if(typeof p.cityId!=='string'||!/^([a-z0-9_-]{1,64}|\*)$/i.test(p.cityId)||
     !['registration','top15','color'].some(k=>own(p,k)) ||
-    Object.keys(p).some(k=>!['cityId','registration','top15','color'].includes(k)) ||
+    Object.keys(p).some(k=>!['cityId','registration','top15','color','expected'].includes(k)) ||
     (own(p,'registration')&&!price(p.registration,0)) || (own(p,'top15')&&!price(p.top15,1)) ||
-    (own(p,'color')&&p.color!==null&&!price(p.color,1)))return fail(400,'RESTAURANT_TARIFF_INVALID');
+    (own(p,'color')&&p.color!==null&&!price(p.color,1)) ||
+    (p.cityId==='*'&&(!Array.isArray(p.expected)||p.expected.length>1000||p.expected.some(x=>!x||typeof x.cityId!=='string'
+      ||typeof x.registrationOverride!=='boolean'||typeof x.colorOverride!=='boolean'||!price(x.registration,0)
+      ||x.top15!==null&&!price(x.top15,1)||x.color!==null&&!price(x.color,1)))))return fail(400,'RESTAURANT_TARIFF_INVALID');
  return p;
 }
 async function check(q:Query,actor:string){
@@ -26,14 +30,17 @@ async function check(q:Query,actor:string){
  const {rows:[r]}=await q.query(`SELECT to_regclass('${registration}') IS NOT NULL AND to_regclass('${color}') IS NOT NULL AS ready`);
  if(!r?.ready)fail(503,'RESTAURANT_TARIFF_UNAVAILABLE');
 }
+async function readTariffs(q:Query){
+ return (await q.query<PriceRow>(`SELECT c.id AS "cityId",COALESCE(r.amount_minor,d.amount_minor) AS registration,
+  t.amount_minor AS top15,CASE WHEN co.city_id IS NULL THEN cg.amount_minor ELSE co.amount_minor END AS color,
+  (r.scope IS NOT NULL) AS "registrationOverride",(co.city_id IS NOT NULL) AS "colorOverride"
+  FROM public.cities c CROSS JOIN ${registration} d CROSS JOIN ${globalColor} cg
+  LEFT JOIN ${registration} r ON r.scope=c.id LEFT JOIN ${top} t ON t.city_id=c.id
+  LEFT JOIN ${color} co ON co.city_id=c.id WHERE c.is_active AND d.scope='*' AND cg.kind='restaurant' ORDER BY c.id`)).rows;
+}
 export async function restaurantBulkTariffs(pool:Pool,actor:string){
  await check(pool,actor);
- const {rows}=await pool.query(`SELECT c.id AS "cityId",COALESCE(r.amount_minor,d.amount_minor) AS registration,t.amount_minor AS top15
-  FROM public.cities c CROSS JOIN ${registration} d
-  LEFT JOIN ${registration} r ON r.scope=c.id LEFT JOIN ${top} t ON t.city_id=c.id
-  WHERE c.is_active AND d.scope='*' ORDER BY c.id`);
- const colors=await restaurantColorFees(pool,rows.map(r=>r.cityId));
- return {cities:rows.map(r=>({...r,color:colors.find(v=>v.cityId===r.cityId)?.amountMinor??null}))};
+ return {cities:await readTariffs(pool)};
 }
 export async function saveRestaurantBulkTariffs(pool:Pool,actor:string,input:unknown){
  const p=parse(input), c=await pool.connect();
@@ -41,8 +48,18 @@ export async function saveRestaurantBulkTariffs(pool:Pool,actor:string,input:unk
   await c.query('BEGIN');await check(c,actor);
   const {rows}=await c.query("SELECT id FROM public.cities WHERE is_active AND ($1='*' OR id=$1) ORDER BY id FOR SHARE",[p.cityId]);
   if(!rows.length)fail(404,'RESTAURANT_TARIFF_INVALID_CITY');
+  if(p.registration!==undefined)await c.query(`SELECT scope FROM ${registration} WHERE scope='*' FOR UPDATE`);
+  if(p.top15!==undefined)await lockRestaurantTop15Tariffs(c);
+  if(p.color!==undefined)await c.query(`SELECT kind FROM ${globalColor} WHERE kind='restaurant' FOR UPDATE`);
+  if(p.cityId==='*'){
+   const current=await readTariffs(c),expected=new Map(p.expected!.map(x=>[x.cityId,x]));
+   if(p.expected!.length!==current.length||expected.size!==current.length||current.some(x=>{
+    const prior=expected.get(x.cityId);
+    return !prior||(p.registration!==undefined&&(x.registration!==prior.registration||x.registrationOverride!==prior.registrationOverride))
+     ||(p.top15!==undefined&&x.top15!==prior.top15)||(p.color!==undefined&&(x.color!==prior.color||x.colorOverride!==prior.colorOverride));
+   }))fail(409,'RESTAURANT_TARIFFS_CHANGED');
+  }
   if(p.registration!==undefined){
-   await c.query(`SELECT scope FROM ${registration} WHERE scope='*' FOR UPDATE`);
    if(p.cityId==='*')await c.query(`DELETE FROM ${registration} WHERE scope<>'*' AND scope IN (SELECT id FROM public.cities WHERE is_active)`);
    await c.query(`INSERT INTO ${registration}(scope,amount_minor) VALUES($1,$2) ON CONFLICT(scope) DO UPDATE SET amount_minor=excluded.amount_minor`,[p.cityId,p.registration]);
   }
@@ -51,7 +68,6 @@ export async function saveRestaurantBulkTariffs(pool:Pool,actor:string,input:unk
     ON CONFLICT(city_id) DO UPDATE SET amount_minor=excluded.amount_minor,updated_by=excluded.updated_by,updated_at=clock_timestamp()`,[p.cityId,p.top15,actor]);
   }
   if(p.color!==undefined){
-   await c.query(`SELECT kind FROM ${globalColor} WHERE kind='restaurant' FOR UPDATE`);
    if(p.cityId==='*'){
     await c.query(`UPDATE ${globalColor} SET amount_minor=$1,updated_by=$2,updated_at=clock_timestamp() WHERE kind='restaurant'`,[p.color,actor]);
     await c.query(`DELETE FROM ${color} WHERE city_id IN (SELECT id FROM public.cities WHERE is_active)`);

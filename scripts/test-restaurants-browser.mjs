@@ -137,6 +137,11 @@ try{
      await evaluate('(()=>{const f='+root+'.querySelector("[data-restaurant-admin-section=campaigns] form");f.elements.limit.value="100000";f.elements.startsAt.value="2035-01-01T09:00";f.elements.endsAt.value="2035-02-01T09:00";f.requestSubmit();})()');
      await wait(root+'.innerText.includes("შენახულია")');
      const campaignSaved=await readCity();assert.equal(campaignSaved.amountMinor,original.amountMinor);assert.equal(campaignSaved.campaign.limit,100000);
+     await evaluate('window.confirm=(msg)=>{window.lastConfirm=msg;return false}');
+     await clickText('არსებული აქციის ჩანაცვლება','[data-restaurant-admin-section=campaigns] button');
+     assert.match(await evaluate('window.lastConfirm'),/გამოირთვება TOP 15-ის უფასო აქცია: ფოთი/);
+     assert.deepEqual((await readCity()).campaign,campaignSaved.campaign);
+
      await clickText('TOP 15 ტარიფები');
      await wait(root+'.querySelector("input[name=amount]")');
      assert.equal(await evaluate(root+'.querySelector("input[name=limit]")===null'),true);
@@ -152,10 +157,12 @@ try{
        [...p.querySelectorAll('input[inputmode=decimal]')].forEach((e,i)=>{set.call(e,['4.25','31.25','3.50'][i]);e.dispatchEvent(new Event('input',{bubbles:true}));});})()`);
      await clickText('არჩეული ფასების შენახვა','[data-restaurant-admin-section=tariffs] button');
      await wait(tariffs+'.textContent.includes("ყველა აქტიურ ქალაქში შეიცვლება")');
+     assert.match(await evaluate(tariffs+'.innerText'),/ფოთი · რეგისტრაციის ფასი: 0\.00 GEL → 4\.25 GEL/);
+
      await clickText('დადასტურება: არჩეული ფასები ყველა აქტიურ ქალაქში შეიცვლება','[data-restaurant-admin-section=tariffs] button');
      await wait(tariffs+'.innerText.includes("ფასები შენახულია")');
      const combined=await evaluate(`fetch('/api/v1/admin/restaurants/tariffs',{headers:{'X-Master-Boy-Browser':'session-v1'}}).then(r=>r.json()).then(x=>x.cities.find(c=>c.cityId==='city1'))`);
-     assert.deepEqual(combined,{cityId:'city1',registration:425,top15:3125,color:350});
+     assert.deepEqual(combined,{cityId:'city1',registration:425,top15:3125,color:350,registrationOverride:false,colorOverride:false});
      assert.deepEqual((await readCity()).campaign,campaignSaved.campaign);
      await clickText('TOP 15 სტატისტიკა და შემოსავლები');
      await wait(root+'.querySelector("[data-restaurant-admin-section=stats]")');

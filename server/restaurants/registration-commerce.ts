@@ -35,14 +35,21 @@ export async function restaurantRegistrationTariffs(pool:Pool,userId:string){
  if(!await restaurantRegistrationTableReady(pool))fail(503,'RESTAURANT_REGISTRATION_PRICE_UNAVAILABLE');
  return (await pool.query<{cityId:string;amountMinor:number}>(`SELECT scope AS "cityId",amount_minor AS "amountMinor" FROM ${tariffs} ORDER BY scope`)).rows;
 }
-export async function saveRestaurantRegistrationTariff(pool:Pool,userId:string,scope:string,amount:number|null,replaceAll:boolean){
+export async function saveRestaurantRegistrationTariff(pool:Pool,userId:string,scope:string,amount:number|null,replaceAll:boolean,expected?:unknown){
  if(scope!=='*'&&!scopeKey.test(scope)||amount===null&&scope==='*'||amount!==null&&(!Number.isSafeInteger(amount)||amount<0||amount>10000000)||replaceAll&&scope!=='*')fail(400,'INVALID_RESTAURANT_REGISTRATION_PRICE');
  return tx(pool,async c=>{
   await requireAdmin(c,userId);
   if(!await restaurantRegistrationTableReady(c))fail(503,'RESTAURANT_REGISTRATION_PRICE_UNAVAILABLE');
   await defaultLock(c);
   if(scope!=='*')await activeCity(c,scope);
-  if(replaceAll)await c.query(`DELETE FROM ${tariffs} WHERE scope<>'*' AND scope IN (SELECT id FROM public.cities WHERE is_active)`);
+  if(replaceAll){
+   const {rows}=await c.query(`SELECT scope AS "cityId",amount_minor AS "amountMinor" FROM ${tariffs}
+    WHERE scope<>'*' AND scope IN (SELECT id FROM public.cities WHERE is_active)`);
+   const entries=Array.isArray(expected)?expected:[], prior=new Map(entries.map(x=>[x?.cityId,x?.amountMinor]));
+   if(entries.length!==rows.length||prior.size!==rows.length||rows.some(r=>!prior.has(r.cityId)||prior.get(r.cityId)!==r.amountMinor))
+    fail(409,'RESTAURANT_TARIFFS_CHANGED');
+   await c.query(`DELETE FROM ${tariffs} WHERE scope<>'*' AND scope IN (SELECT id FROM public.cities WHERE is_active)`);
+  }
   if(amount===null)await c.query(`DELETE FROM ${tariffs} WHERE scope=$1`,[scope]);
   else await c.query(`INSERT INTO ${tariffs}(scope,amount_minor) VALUES($1,$2) ON CONFLICT(scope) DO UPDATE SET amount_minor=excluded.amount_minor`,[scope,amount]);
   return {ok:true};

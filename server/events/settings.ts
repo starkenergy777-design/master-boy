@@ -31,10 +31,19 @@ export type EventSettingsSnapshot = {
   cityFees: EventCityFees[];
   staffUserIds: string[];
 };
-export type EventConfigWrite = Omit<EventServiceConfig,'kind'>;
+type CampaignRevision = {id:string;revision:number};
+type TariffConfirmation = {confirmPause?:CampaignRevision[]};
+export type CampaignConflict = CampaignRevision & {cityId:string;startsAt:Date;endsAt:Date};
+type TariffOverride = {cityId:string;product:Product;amountMinor:number};
+export class EventTariffCampaignConflict extends EventDirectoryError {
+  constructor(readonly campaigns:CampaignConflict[],readonly overrides:TariffOverride[]=[]) {
+    super(409,'EVENT_TOP15_CAMPAIGNS_PAUSE_CONFIRMATION');
+  }
+}
+export type EventConfigWrite = Omit<EventServiceConfig,'kind'> & TariffConfirmation;
 type TariffPatch = Partial<Omit<EventCityFees,'cityId'>>;
-export type EventCityFeeWrite = TariffPatch & {revision:number};
-export type EventBulkFeeWrite = Partial<Record<keyof TariffPatch,number>> & {revision:number};
+export type EventCityFeeWrite = TariffPatch & {revision:number} & TariffConfirmation;
+export type EventBulkFeeWrite = Partial<Record<keyof TariffPatch,number>> & {revision:number;confirmOverrides?:TariffOverride[]} & TariffConfirmation;
 const tariffFields={registrationFeeTetri:'registration',top15FeeTetri:'top15',colorFeeTetri:'color'} as const;
 const tariffKeys=Object.keys(tariffFields) as Array<keyof TariffPatch>;
 export type EventStaffScopeWrite = {enabled: boolean; revision: number};
@@ -53,15 +62,22 @@ function object(value: unknown): Record<string,unknown> {
   if (!value || typeof value!=='object' || Array.isArray(value)) return invalid();
   return value as Record<string,unknown>;
 }
+function parseTariffConfirmation(v:unknown):TariffConfirmation {
+  if(v===undefined)return {};
+  if(!Array.isArray(v)||v.length>1000||!v.every(row=>row&&typeof row.id==='string'&&
+      /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(row.id)&&isEventRevision(row.revision)))return invalid();
+  if(new Set(v.map(row=>row.id)).size!==v.length)return invalid();
+  return {confirmPause:v.map(({id,revision})=>({id,revision}))};
+}
 export function parseEventConfigWrite(value: unknown): EventConfigWrite {
-  const {registrationFeeTetri,top15FeeTetri,defaultColorFeeTetri,smsEnabled,revision}=object(value);
+  const {registrationFeeTetri,top15FeeTetri,defaultColorFeeTetri,smsEnabled,revision,confirmPause}=object(value);
   if (!fee(registrationFeeTetri)||!fee(top15FeeTetri)||!fee(defaultColorFeeTetri)||
       typeof smsEnabled!=='boolean'||!isEventRevision(revision)) return invalid();
-  return {registrationFeeTetri,top15FeeTetri,defaultColorFeeTetri,smsEnabled,revision};
+  return {registrationFeeTetri,top15FeeTetri,defaultColorFeeTetri,smsEnabled,revision,...parseTariffConfirmation(confirmPause)};
 }
 function parseTariffPatch(value:unknown,allowInherit:boolean):EventCityFeeWrite {
-  const fields=object(value),{revision}=fields;
-  if(!isEventRevision(revision)||Object.keys(fields).some(k=>k!=='revision'&&!Object.hasOwn(tariffFields,k)))return invalid();
+  const fields=object(value),{revision,confirmPause}=fields;
+  if(!isEventRevision(revision)||Object.keys(fields).some(k=>k!=='revision'&&k!=='confirmPause'&&!Object.hasOwn(tariffFields,k)))return invalid();
   const result:EventCityFeeWrite={revision};
   for(const field of tariffKeys){
     if(!Object.hasOwn(fields,field))continue;
@@ -70,10 +86,17 @@ function parseTariffPatch(value:unknown,allowInherit:boolean):EventCityFeeWrite 
     result[field]=amount as number|null;
   }
   if(Object.keys(result).length===1)return invalid();
-  return result;
+  return {...result,...parseTariffConfirmation(confirmPause)};
 }
 export const parseEventCityFeeWrite=(value:unknown)=>parseTariffPatch(value,true);
-export const parseEventBulkFeeWrite=(value:unknown)=>parseTariffPatch(value,false) as EventBulkFeeWrite;
+export function parseEventBulkFeeWrite(value:unknown):EventBulkFeeWrite {
+  const {confirmOverrides,...fields}=object(value);
+  const result=parseTariffPatch(fields,false) as EventBulkFeeWrite;
+  if(confirmOverrides===undefined)return result;
+  if(!Array.isArray(confirmOverrides)||confirmOverrides.length>3000||!confirmOverrides.every(row=>row&&
+      isEventCityKey(row.cityId)&&Object.values(tariffFields).includes(row.product)&&fee(row.amountMinor)))return invalid();
+  return {...result,confirmOverrides:confirmOverrides.map(({cityId,product,amountMinor})=>({cityId,product,amountMinor}))};
+}
 export function parseEventStaffScopeWrite(value: unknown): EventStaffScopeWrite {
   const {enabled,revision}=object(value);
   if (typeof enabled!=='boolean'||!isEventRevision(revision)) return invalid();
@@ -198,11 +221,37 @@ async function setFee(sql:Sql,kind:EventKind,cityId:string,product:Product,amoun
     VALUES($1,$2,$3,$4) ON CONFLICT(kind,city_id,product)
     DO UPDATE SET amount_minor=EXCLUDED.amount_minor`,[kind,cityId,product,amount]);
 }
+// Called only under the category settings row's write lock, also held by
+// campaign edits and checkout. An unconfirmed transaction rolls tariffs back.
+async function pauseConflictingCampaigns(sql:Sql,kind:EventKind,scope:string,confirmation?:CampaignRevision[],
+  defaultOnly=false,overrides:TariffOverride[]=[],confirmOverrides:TariffOverride[]=[],checkCampaigns=true){
+  const installed=checkCampaigns&&(await sql.query("SELECT to_regclass('masterboy_events.top15_campaigns') IS NOT NULL AS ready")).rows[0]?.ready;
+  const rows=installed?(await sql.query<CampaignConflict>(`
+    SELECT c.id,c.revision,c.city_id AS "cityId",c.starts_at AS "startsAt",c.ends_at AS "endsAt"
+    FROM masterboy_events.top15_campaigns c
+    JOIN public.cities city ON city.id=c.city_id AND city.is_active
+    JOIN masterboy_events.tariffs d ON d.kind=c.kind AND d.product='top15' AND d.city_id=''
+    LEFT JOIN masterboy_events.tariffs l ON l.kind=c.kind AND l.product=d.product AND l.city_id=c.city_id
+    WHERE c.kind=$1 AND ($2='' OR c.city_id=$2) AND c.is_current AND c.enabled
+      AND c.ends_at>clock_timestamp() AND ($3=false OR l.city_id IS NULL)
+      AND COALESCE(l.amount_minor,d.amount_minor)=0 ORDER BY c.city_id,c.id`,[kind,scope,defaultOnly])).rows:[];
+  const confirmed=new Map((confirmation??[]).map(row=>[row.id,row.revision]));
+  const overrideKey=(r:TariffOverride)=>`${r.cityId}:${r.product}:${r.amountMinor}`;
+  const confirmedOverrides=new Set(confirmOverrides.map(overrideKey));
+  if(rows.length!==confirmed.size||rows.some(row=>confirmed.get(row.id)!==row.revision)||
+    overrides.length!==confirmedOverrides.size||overrides.some(row=>!confirmedOverrides.has(overrideKey(row))))
+    throw new EventTariffCampaignConflict(rows,overrides);
+  if(rows.length)await sql.query(`UPDATE masterboy_events.top15_campaigns SET enabled=false,revision=revision+1
+    WHERE id=ANY($1::uuid[])`,[rows.map(row=>row.id)]);
+}
 export function saveEventSettings(pool:EventPool,kind:EventKind,write:EventConfigWrite) {
   return mutate(pool,kind,write.revision,async client=>{
+    const before=(await resolveEventFees(client,kind)).top15FeeTetri;
     await setFee(client,kind,'','registration',write.registrationFeeTetri);
     await setFee(client,kind,'','top15',write.top15FeeTetri);
     await setFee(client,kind,'','color',write.defaultColorFeeTetri);
+    if((before!==0&&write.top15FeeTetri===0)||write.confirmPause)
+      await pauseConflictingCampaigns(client,kind,'',write.confirmPause,true);
   },write.smsEnabled);
 }
 export function saveEventCityFees(pool:EventPool,kind:EventKind,cityId:string,write:EventCityFeeWrite) {
@@ -212,18 +261,26 @@ export function saveEventCityFees(pool:EventPool,kind:EventKind,cityId:string,wr
       const value=write[field];
       if(value!==undefined)await setFee(client,kind,cityId,tariffFields[field],value);
     }
+    if(write.top15FeeTetri!==undefined||write.confirmPause)await pauseConflictingCampaigns(client,kind,cityId,write.confirmPause);
   });
 }
 // Replaces overrides for only the selected category and products; existing orders are immutable.
 export function saveEventBulkFees(pool:EventPool,kind:EventKind,write:EventBulkFeeWrite) {
   return mutate(pool,kind,write.revision,async client=>{
+    const replaced:TariffOverride[]=[];
     for(const field of tariffKeys) {
       const amount=write[field];
       if(amount===undefined)continue;
       const product=tariffFields[field];
       await setFee(client,kind,'',product,amount);
-      await client.query(`DELETE FROM masterboy_events.tariffs WHERE kind=$1 AND city_id<>'' AND product=$2`,[kind,product]);
+      const {rows}=await client.query<TariffOverride>(`DELETE FROM masterboy_events.tariffs tariff USING public.cities city
+        WHERE tariff.kind=$1 AND tariff.city_id=city.id AND city.is_active AND tariff.product=$2
+        RETURNING tariff.city_id AS "cityId",tariff.product,tariff.amount_minor AS "amountMinor"`,[kind,product]);
+      replaced.push(...rows);
     }
+    replaced.sort((a,b)=>a.cityId.localeCompare(b.cityId)||a.product.localeCompare(b.product));
+    await pauseConflictingCampaigns(client,kind,'',write.confirmPause,false,replaced,write.confirmOverrides,
+      write.top15FeeTetri!==undefined||write.confirmPause!==undefined);
   });
 }
 export function saveEventStaffScope(pool:EventPool,kind:EventKind,userId:string,write:EventStaffScopeWrite,

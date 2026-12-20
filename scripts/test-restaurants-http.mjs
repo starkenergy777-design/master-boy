@@ -247,7 +247,19 @@ try{
   Object.assign(process.env,{BOG_PAYMENT_ENV:'sandbox',APP_ORIGIN:'https://restaurant-fixture.example',BOG_SANDBOX_CLIENT_ID:'fixture-id',BOG_SANDBOX_CLIENT_SECRET:'fixture-secret'});
   db.providerConfig.payment=[{id:'prov-bog',isActive:true,clientId:'unused-live-fixture',secretKey:'unused-live-fixture'}];
   await req('/admin/restaurants/'+two.restaurant.id+'/status',{method:'PATCH',token:'super',json:{status:'ACTIVE'}});
-  await req('/admin/restaurants/top15/'+catalog,{method:'PUT',token:'super',json:{amountMinor:500,campaign:null}});
+  const previousCampaign=(await req('/admin/restaurants/top15',{token:'super'})).find(row=>row.cityId===catalog).campaign;
+  const renewal={id:randomUUID(),limit:4,startsAt:new Date(Date.now()-30000).toISOString(),endsAt:new Date(Date.now()+300000).toISOString()};
+  const campaignPath='/admin/restaurants/top15/'+catalog;
+  await req(campaignPath,{method:'PUT',token:'super',json:{amountMinor:500,campaign:renewal,expectedCampaign:previousCampaign},status:409});
+  const updatedCampaign=await req(campaignPath,{method:'PUT',token:'super',json:{amountMinor:800,campaign:renewal,expectedCampaign:previousCampaign,confirmReplacement:true}});
+  assert.equal(updatedCampaign.amountMinor,500,'campaign edits never replace regular tariff');
+  assert.equal(updatedCampaign.campaign.id,renewal.id);
+  await req(campaignPath,{method:'PUT',token:'super',json:{amountMinor:500,campaign:null,expectedCampaign:previousCampaign,confirmReplacement:true},status:409});
+  assert.equal((await req('/admin/restaurants/top15',{token:'super'})).find(row=>row.cityId===catalog).campaign.id,renewal.id);
+  assert.equal((await pg.query('SELECT state,campaign_id FROM masterboy_restaurant_top15.orders WHERE id=$1',[start.id])).rows[0].campaign_id,previousCampaign.id);
+  assert.equal((await req('/restaurants/me/top15',{method:'POST',token:two.sessionToken,status:409,
+    json:{requestKey:randomUUID(),expectedAmountMinor:0,expectedCampaignId:previousCampaign.id}})).code,'RESTAURANT_TOP15_PRICE_CHANGED');
+  await req(campaignPath,{method:'PUT',token:'super',json:{amountMinor:500,campaign:null,expectedCampaign:renewal,confirmReplacement:true}});
   const quote=await req('/restaurants/me/top15',{token:two.sessionToken});assert.equal(quote.paidCheckoutAvailable,true);
   const missing={requestKey:randomUUID(),expectedAmountMinor:500,acceptedTermsVersion:quote.termsVersion};
   assert.equal(quote.bankAccount,null);
@@ -429,9 +441,11 @@ try{
   assert.equal((await activeCityRate(catalog)).amountMinor,0);
   await req(registrationAdmin,{token:adminLogin.sessionToken,status:403});
   await req(registrationAdmin,{method:'PUT',token:adminLogin.sessionToken,json:{scope:catalog,amountMinor:250,replaceAll:false},status:403});
-  const setPrice=(scope,amountMinor,replaceAll=false)=>req(registrationAdmin,{method:'PUT',token:'super',json:{scope,amountMinor,replaceAll}});
+  const setPrice=async(scope,amountMinor,replaceAll=false)=>req(registrationAdmin,{method:'PUT',token:'super',json:{scope,amountMinor,replaceAll,
+    expected:replaceAll?(await req(registrationAdmin,{token:'super'})).filter(row=>row.cityId!=='*'):undefined}});
   await setPrice('*',999);
   await setPrice(catalog,777);
+  assert.equal((await req(registrationAdmin,{method:'PUT',token:'super',json:{scope:'*',amountMinor:555,replaceAll:true,expected:[]},status:409})).code,'RESTAURANT_TARIFFS_CHANGED');
   assert.equal((await activeCityRate(cityTwo)).amountMinor,999);
   assert.equal((await activeCityRate(catalog)).amountMinor,777);
   fixtureBank=true;db.providerConfig.payment[0].isActive=true;
