@@ -138,8 +138,8 @@ export function prepareOwnerDraft(form:OwnerDraft,cities:ReadonlyArray<City>) {
   }} as const;
 }
 
-export function EventOwnerFields({lang,draft,cities,onChange,showLogo=false}:{
-  lang:Language;draft:OwnerDraft;cities:ReadonlyArray<City>;onChange:(draft:OwnerDraft)=>void;showLogo?:boolean;
+export function EventOwnerFields({lang,draft,cities,onChange,titleLabel,showLogo=false}:{
+  lang:Language;draft:OwnerDraft;cities:ReadonlyArray<City>;onChange:(draft:OwnerDraft)=>void;showLogo?:boolean;titleLabel?:string;
 }) {
   const t=ownerCopy[lang], hint=useId();
   const current=useRef(draft);current.current=draft;
@@ -148,7 +148,7 @@ export function EventOwnerFields({lang,draft,cities,onChange,showLogo=false}:{
   const list=cities.filter(city=>city.isActive);
   return <fieldset className={surface} data-event-kind={draft.kind}>
     <legend className="px-1 font-bold">{t[draft.kind]}</legend>
-    <label>{t.title}<input name={draft.kind+'-title'} className={input} required maxLength={120} value={draft.title} onChange={e=>update('title',e.target.value)}/></label>
+    <label>{titleLabel??t.title}<input name={draft.kind+'-title'} className={input} required maxLength={120} value={draft.title} onChange={e=>update('title',e.target.value)}/></label>
     {draft.kind==='hall'?<>
       <label>{t.city}<select name="hall-city" className={input} required value={draft.cityIds[0]??''} onChange={e=>update('cityIds',e.target.value?[e.target.value]:[])}>
         <option value="">{t.chooseCity}</option>{list.map(city=><option key={city.id} value={city.id}>{city.name}</option>)}

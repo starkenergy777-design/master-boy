@@ -6,6 +6,7 @@ import type {City,Language,User} from '../types.js';
 import type {EventListingKind} from './EventDirectory.js';
 import {button,canonicalOwnerPhone,EventOwnerFields,freshOwnerDraft,input,ownerCopy,prepareOwnerDraft,primary,surface} from './EventOwnerFields.js';
 
+const organizerNameLabel={ka:'კომპანიის სახელი',ru:'Название компании',en:'Company name'} as const;
 const continueCopy={ka:'გაგრძელება',ru:'Продолжить',en:'Continue'} as const;
 const guidance={
   ka:{size:'ფოტოების ზომა დასაშვებ ზღვარს აჭარბებს. შეამცირე ფოტოების რაოდენობა.',city:'აირჩიე მომსახურების მინიმუმ ერთი ქალაქი.',mobile:'ანგარიშისთვის მიუთითე მობილურის ნომერი ფორმატით 5XX XX XX XX.',lists:'თითოეულ ველში მძიმით გამოყავი მაქსიმუმ 12 ჩანაწერი, თითოეული 120 სიმბოლომდე.',limit:'მცდელობების ლიმიტი ამოიწურა. სცადე ერთ საათში.',activate:'ანგარიშის შექმნის შემდეგ ორგანიზატორის ბარათზე გახსენი „რეგისტრაცია და ფასიანი განთავსება“ და დაადასტურე რეგისტრაციის აქტივაცია უფასო ტარიფის შემთხვევაშიც.'},
@@ -183,6 +184,7 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
         {citiesLoading&&<p role="status">{t.loading}</p>}
         {citiesError&&<p role="alert">{t.failed} <button type="button" className={button} onClick={()=>setAgain(n=>n+1)}>{t.retry}</button></p>}
         {!citiesError&&!citiesLoading&&<EventOwnerFields key={services[step-1]} lang={lang} cities={cities} draft={drafts[services[step-1]]}
+          titleLabel={services[step-1]==='organizer'?organizerNameLabel[lang]:undefined}
           onChange={draft=>{if(organizer)setMessage('');setDrafts(previous=>({...previous,[draft.kind]:draft}));}}/>}
       </>}
       {step===finalStep&&<>
