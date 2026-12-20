@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 140" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="dough" x2="0.6" y2="1"><stop stop-color="#fff4d8"/><stop offset="1" stop-color="#c7a778"/></linearGradient>
+    <g id="khinkali" stroke="#9f825e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path fill="url(#dough)" d="M-28 14C-30 2-21-7-6-22L-5-30Q0-34 5-30L6-22C21-7 30 2 28 14C26 27-26 27-28 14Z"/>
+      <path fill="none" opacity=".8" d="M-4-22Q-22 0-22 15M-2-22Q-13-1-12 18M0-22V19M2-22Q13-1 12 18M4-22Q22 0 22 15"/>
+      <path fill="#ddc49b" d="M-6-29Q0-34 6-29L5-21Q0-18-5-21Z"/>
+    </g>
+  </defs>
+  <g opacity=".55">
+    <!-- Place setting: fork, porcelain plate, and dinner knife. -->
+    <g transform="translate(39 70) scale(.56)" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse rx="40" ry="40" fill="#f9fdff" stroke="#50728a" stroke-width="2.7"/>
+      <ellipse rx="29" ry="29" fill="#dfeaf1" stroke="#7991a2" stroke-width="1.5"/>
+      <path d="M-20-11q4-9 14-12" fill="none" stroke="#fff" stroke-width="2.5"/>
+      <path d="M-58-30v20m5-20v20m5-20v20m-10-9v8q0 6 5 7 5-1 5-7v-8m-5 15v30" fill="none" stroke="#38536d" stroke-width="2.6"/>
+      <path d="M54-31q-7 7-7 20v8h7v31m0-59v28" fill="#dfeaf1" stroke="#38536d" stroke-width="2.7"/>
+    </g>
+    <!-- Khinkali on a plate, hand-folded pleats. -->
+    <g transform="translate(562 69) rotate(13) scale(.45)">
+      <ellipse rx="71" ry="60" fill="#f9fdff" stroke="#a4b7c4" stroke-width="2"/>
+      <ellipse rx="59" ry="47" fill="#e4edf2" opacity=".65"/>
+      <use href="#khinkali" transform="translate(-24 -11) rotate(-13) scale(.95)"/>
+      <use href="#khinkali" transform="translate(24 -12) rotate(12) scale(.9)"/>
+      <use href="#khinkali" transform="translate(0 23) scale(1.02)"/>
+    </g>
+  </g>
+</svg>

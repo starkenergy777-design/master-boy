@@ -23,6 +23,9 @@ if(p==='/search')return reply({content:[craft],totalPages:1,totalElements:1});
 if(p==='/platform-information')return reply({merchant:{legalName:'Synthetic merchant',identificationCode:'000000000',address:'Synthetic address',phone:'+995555123123',email:'fixture@example.invalid'},listing:{amountMinor:0,currency:'GEL'},top15:[{city:'თბილისი',profession:'ელექტრიკოსი',amountMinor:1000,currency:'GEL'}]});
 if(p==='/merchant-disclosure')return reply({legalName:'Synthetic merchant',identificationCode:'000000000',address:'Synthetic address',phone:'+995555123123',email:'fixture@example.invalid',configured:true});
 if(p==='/restaurants/availability')return reply({enabled:true});
+if(p==='/events/availability')return reply({enabled:qs.has('eventbuttons')});
+if(p==='/events/listings')return reply({listings:[],hasMore:false,nextCursor:null});
+if(p==='/restaurants')return reply({restaurants:[],hasMore:false});
 if(p==='/craftsmen/registration-price')return reply({amountMinor:window.__paid?3000:0,currency:'GEL'});
 if(p==='/auth/registration-sms')return reply({enabled:window.__sms});
 if(p==='/auth/registration-sms/send')return reply({challengeId:'fixture-challenge'});
@@ -134,7 +137,7 @@ try{
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
       await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&featured=1&rotate=1&lang='+lang});await wait("document.querySelectorAll('.mb-home-featured-card').length===6");
       const layout=await evaluate("(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();return {chat:rect('.mb-jarvis-mobile-launcher').bottom,login:rect('.mb-mobile-home-login').top,restaurant:rect('.mb-restaurant-link').top,restaurantHeight:rect('.mb-restaurant-link').height,cards:rect('.mb-mobile-home-top15').bottom,art:getComputedStyle(document.querySelector('.mb-restaurant-link')).backgroundImage,overflow:document.querySelector('.mb-screen-viewport').scrollWidth-document.querySelector('.mb-screen-viewport').clientWidth};})()");
-      assert.ok(layout.chat<=layout.login&&layout.cards<=layout.restaurant&&layout.restaurantHeight>=70&&layout.art.includes('georgian-dishes.svg')&&layout.overflow<=1,JSON.stringify(layout));
+      assert.ok(layout.chat<=layout.login&&layout.cards<=layout.restaurant&&layout.restaurantHeight>=70&&layout.art.includes('home-restaurant-place-setting.svg')&&layout.overflow<=1,JSON.stringify(layout));
       assert.equal(await evaluate("document.querySelector('.mb-mobile-home-top15 h2')"),null,'Homepage TOP 15 label is removed');
       const labelGeometry=await evaluate("(()=>{const section=document.querySelector('.mb-mobile-home-top15'),grid=section.querySelector('.mb-home-featured-grid');const sizes=()=>[...grid.children].map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height];});const after={top:grid.getBoundingClientRect().top,sizes:sizes()};const heading=document.createElement('h2');heading.textContent='TOP 15';section.prepend(heading);const before={top:grid.getBoundingClientRect().top,sizes:sizes()};heading.remove();return {before,after};})()");
       assert.deepEqual(labelGeometry.after.sizes,labelGeometry.before.sizes,'Removing the label preserves every card size');
@@ -142,12 +145,40 @@ try{
       // Compare card geometry with the section's original parent/position without altering its contents.
       const geometry=await evaluate("(()=>{const section=document.querySelector('.mb-mobile-home-top15'),parent=section.parentElement,next=section.nextSibling,home=document.querySelector('.mb-home');const sizes=()=>[...section.querySelectorAll('.mb-home-featured-card')].map(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return [r.width,r.height,s.padding,s.fontSize];});const after=sizes();home.append(section);const before=sizes();parent.insertBefore(section,next);return {before,after};})()");
       assert.deepEqual(geometry.after,geometry.before,'Featured cards keep their original dimensions and padding');
-      assert.equal(await evaluate("fetch('/images/georgian-dishes.svg').then(r=>r.ok)"),true);
+      assert.equal(await evaluate("fetch('/images/home-restaurant-place-setting.svg').then(r=>r.ok)"),true);
       await screenshot('featured-'+width+'-'+lang);
       await wait("Number(document.querySelector('.mb-home-featured-card')?.textContent.match(/Master (\\d+)/)?.[1])>=6");
       await tap('.mb-mobile-home-login');await wait("document.querySelector('.mb-home-account-login input[type=password]')");
     }
     console.log('PASS: mobile login follows Jarvis, six public cards precede restaurants, and login opens its existing form');
+    for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[430,932,'en'],[1366,768,'ka']]){
+      const mobile=width<980;
+      await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+      await cdp('Emulation.setTouchEmulationEnabled',{enabled:mobile});
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&lang='+lang});
+      await wait("document.querySelector('[data-testid=home-events]')&&document.querySelector('.mb-restaurant-link')");
+      await evaluate('document.fonts.ready');await delay(100);
+      const art=await evaluate(`(()=>{const inspect=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect(),css=getComputedStyle(e);
+        return {width:r.width,height:r.height,left:r.left,art:css.backgroundImage,color:css.color,shadow:css.textShadow,font:parseFloat(css.fontSize),overflows:e.scrollWidth>e.clientWidth+1};};
+        return {events:inspect('[data-testid=home-events]'),restaurant:inspect('.mb-restaurant-link')};})()`);
+      if(mobile){
+        assert.ok(Math.abs(art.events.width-art.restaurant.width)<1&&Math.abs(art.events.height-art.restaurant.height)<1&&Math.abs(art.events.left-art.restaurant.left)<1,JSON.stringify({width,lang,art}));
+        assert.ok(art.events.height>=70&&!art.events.overflows&&!art.restaurant.overflows);
+        assert.match(art.events.art,/home-events-celebration/);
+        assert.match(art.restaurant.art,/home-restaurant-place-setting/);
+        assert.equal(art.events.color,'rgb(255, 220, 133)');assert.ok(art.events.font>16&&art.events.shadow!=='none');
+        await evaluate("document.querySelector('[data-testid=home-events]').scrollIntoView({block:'center',behavior:'instant'})");
+        await screenshot('home-buttons-'+width+'-'+lang);
+        await tap('[data-testid=home-events]');await wait("document.querySelector('[data-screen=events]')");
+        await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&lang='+lang});
+        await wait("document.querySelector('.mb-restaurant-link')");await tap('.mb-restaurant-link');await wait("document.querySelector('[data-screen=restaurants]')");
+      }else{
+        assert.doesNotMatch(art.events.art,/home-events-celebration/);assert.doesNotMatch(art.restaurant.art,/home-restaurant-place-setting/);
+        assert.equal(art.events.font,10);assert.equal(art.events.shadow,'none');
+      }
+    }
+    console.log('PASS: matching mobile home buttons, localized artwork and navigation, desktop styles unchanged');
+
     for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[1366,768,'en']]){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
       await cdp('Page.navigate',{url:origin+'/__theme-ui?view=detail&lang='+lang});await wait("document.querySelector('.mb-craftsman-photo img')?.complete");
