@@ -1048,3 +1048,19 @@
 #root .mb-application button[data-cabinet-section] .text-black {
   color: inherit;
 }
+
+/* Scoped confirmation: green means the TOP 15 price was committed. */
+#root .mb-application #top15-rate-save[data-saved="true"] {
+  color: #052e16 !important;
+  background: #86efac !important;
+  border-color: #15803d !important;
+  opacity: 1 !important;
+  animation: mb-top15-rate-saved 200ms ease-out;
+}
+@keyframes mb-top15-rate-saved {
+  from { transform: scale(0.985); }
+  to { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .mb-application #top15-rate-save[data-saved="true"] { animation: none; }
+}

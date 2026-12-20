@@ -484,6 +484,12 @@ class ApiClient {
     });
   }
 
+  updateBulkTop15Prices(cityId:string|null,professionId:string|null,amountMinor:number,expectedCategories:number) {
+    return this.request<{prices:Array<{cityId:string;professionId:string;amountMinor:number;currency:string;updatedAt:string;updatedBy:string}>}>('/admin/top15/prices/bulk',{
+      method:'PUT',body:JSON.stringify({cityId,professionId,amountMinor,expectedCategories,confirmed:true}),
+    });
+  }
+
   getAnalytics() {
     return this.request('/admin/analytics');
   }

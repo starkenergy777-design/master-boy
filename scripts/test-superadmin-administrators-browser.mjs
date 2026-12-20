@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createServer} from 'vite';
-const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');localStorage.setItem('mb_lang','ka');\nconst nativeFetch=window.fetch.bind(window);\nwindow.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(url.endsWith('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:'synthetic-superadmin',roles:['SUPER_ADMIN'],phone:'+995555000000',status:'ACTIVE'}),{headers:{'Content-Type':'application/json'}}));const fixture=url.endsWith('/admin/config/lock')?{locked:true}:url.endsWith('/admin/listing/price')?{amountMinor:1250,currency:'GEL'}:url.endsWith('/admin/listing/registration-tariffs')?{amountMinor:1250,currency:'GEL',overrides:[]}:url.endsWith('/admin/top15/prices')?[]:url.endsWith('/cities')||url.endsWith('/professions')?[]:undefined;if(fixture!==undefined)return Promise.resolve(new Response(JSON.stringify(fixture),{headers:{'Content-Type':'application/json'}}));return url.includes('/api/')?new Promise(()=>{}):nativeFetch(input,init);};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);";
+const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');localStorage.setItem('mb_lang','ka');\nconst nativeFetch=window.fetch.bind(window);\nconst pricing=location.search.includes('pricing=1');window.__bulk=null;const cities=[{id:'city1',name:'ქალაქი 1'},{id:'city2',name:'ქალაქი 2'}],professions=[{id:'trade1',name:'ხელობა 1'},{id:'trade2',name:'ხელობა 2'}];let rates=cities.flatMap(c=>professions.map((p,i)=>({cityId:c.id,professionId:p.id,amountMinor:i?900:500,currency:'GEL'})));\nwindow.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(pricing&&url.endsWith('/admin/top15/prices/bulk')){window.__bulk=JSON.parse(init.body);return new Promise(resolve=>setTimeout(()=>{rates=rates.map(row=>({...row,amountMinor:window.__bulk.amountMinor}));resolve(Response.json({prices:rates}));},180));}if(url.endsWith('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:'synthetic-superadmin',roles:['SUPER_ADMIN'],phone:'+995555000000',status:'ACTIVE'}),{headers:{'Content-Type':'application/json'}}));const fixture=url.endsWith('/admin/config/lock')?{locked:!pricing}:url.endsWith('/admin/listing/price')?{amountMinor:1250,currency:'GEL'}:url.endsWith('/admin/listing/registration-tariffs')?{amountMinor:1250,currency:'GEL',overrides:[]}:url.endsWith('/admin/top15/prices')?(pricing?rates:[]):url.endsWith('/cities')?(pricing?cities:[]):url.endsWith('/professions')?(pricing?professions:[]):undefined;if(fixture!==undefined)return Promise.resolve(new Response(JSON.stringify(fixture),{headers:{'Content-Type':'application/json'}}));return url.includes('/api/')?new Promise(()=>{}):nativeFetch(input,init);};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);";
 const entryId = path.resolve('.superadmin-ui-regression.tsx');
 const preview = await createServer({
   logLevel:'error', server:{host:'127.0.0.1',port:0},
@@ -196,6 +196,29 @@ try {
   }
 
  }
+ await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
+ await cdp('Page.navigate',{url:origin+'/__superadmin-ui?pricing=1'});
+ await wait("document.getElementById('superadmin-administrators-toggle')");
+ await evaluate("(()=>{const b=[...document.querySelectorAll('.superadmin-dashboard button')].find(b=>b.textContent.trim()==='ხელოსნები');b.id='test-craftsmen-prices';})()");
+ await evaluate("document.getElementById('test-craftsmen-prices').click()");
+ await wait("document.getElementById('craftsmen-tools-tariffs')");
+ await evaluate("document.getElementById('craftsmen-tools-tariffs').click()");
+ await wait('document.querySelector("#top15-current-price")?.textContent.includes("5.00–9.00 GEL")');
+ assert.deepEqual(await evaluate('[...document.querySelectorAll("#top15-standard-rate select")].map(s=>s.selectedOptions[0].textContent)'),['ყველა ქალაქი','ყველა პროფესია']);
+ await tap('#top15-standard-rate summary',true);
+ assert.equal(await evaluate('document.querySelectorAll("#top15-standard-rate dt").length'),2);
+ await evaluate("(()=>{const input=document.querySelector('#top15-standard-rate input[type=number]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'12.35');input.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal(await evaluate('document.querySelector("#top15-rate-save").disabled'),true,'Bulk price needs explicit confirmation');
+ await tap('#top15-standard-rate input[type=checkbox]',true);
+ await tap('#top15-rate-save',true);
+ await wait("document.querySelector('#top15-rate-saved')?.textContent==='ფასი შენახულია'");
+ await wait("getComputedStyle(document.querySelector('#top15-rate-save')).backgroundColor==='rgb(134, 239, 172)'");
+ assert.deepEqual(await evaluate('window.__bulk'),{cityId:null,professionId:null,amountMinor:1235,expectedCategories:4,confirmed:true});
+ assert.match(await evaluate('document.querySelector("#top15-current-price").textContent'),/12.35 GEL/);
+ await wait("!document.querySelector('#top15-rate-saved')&&!document.querySelector('#top15-rate-save').hasAttribute('data-saved')");
+ console.log('PASS: active TOP 15 prices, all scopes, atomic request, green confirmation and automatic dismissal');
+
 } finally {
  ws?.close();chrome.kill();await preview.close();
  await new Promise(resolve=>chrome.exitCode!==null||chrome.signalCode!==null?resolve():chrome.once('exit',resolve));

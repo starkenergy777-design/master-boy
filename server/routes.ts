@@ -3742,6 +3742,41 @@ apiRouter.put(['/admin/top15/prices', '/admin/prices'], requireAdmin, checkConfi
   });
 });
 
+// Bulk is a super-admin action; keep the existing single-category admin API unchanged.
+apiRouter.put('/admin/top15/prices/bulk', (_req,res,next)=>{res.locals.runtimeSnapshotHandled=true;next();}, requireSuperAdmin, checkConfigLock, async (req:AuthRequest,res)=>{
+  const {cityId,professionId,amountMinor,expectedCategories,confirmed}=req.body||{};
+  if ((cityId!==null&&!validRegistrationCity(cityId)) || (professionId!==null&&!validRegistrationProfession(professionId)) ||
+      !Number.isSafeInteger(amountMinor)||amountMinor<=0||amountMinor>2147483647 ||
+      !Number.isSafeInteger(expectedCategories)||expectedCategories<1||confirmed!==true|| (cityId!==null&&professionId!==null)) {
+    return res.status(422).json({code:'INVALID_PRICE_SCOPE'});
+  }
+  const actorId=req.user!.id;
+  const timestamp=new Date().toISOString();
+  const auditId=crypto.randomUUID();
+  try {
+    const prices=await storage.commitTop15Offer(async sql=>{
+      const lock=(await sql.query("SELECT config_locked,lock_expires_at FROM public.system_config WHERE id='global_config' FOR SHARE")).rows[0];
+      if(lock?.config_locked && lock.lock_expires_at && new Date(lock.lock_expires_at).getTime()>Date.now()) throw new Top15OfferError('CONFIG_LOCKED',423);
+      const result=await sql.query(`INSERT INTO public.top15_prices(id,city_id,profession_id,amount_minor,currency,updated_at,updated_by)
+        SELECT c.id||':'||p.id,c.id,p.id,$3,'GEL',$4,$5 FROM public.cities c CROSS JOIN public.professions p
+        WHERE c.is_active AND p.is_active AND ($1::text IS NULL OR c.id=$1) AND ($2::text IS NULL OR p.id=$2)
+        ORDER BY c.id,p.id
+        ON CONFLICT(city_id,profession_id) DO UPDATE SET amount_minor=EXCLUDED.amount_minor,currency=EXCLUDED.currency,updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by
+        RETURNING city_id AS "cityId",profession_id AS "professionId",amount_minor AS "amountMinor",currency`,
+      [cityId,professionId,amountMinor,timestamp,actorId]);
+      if(result.rows.length!==expectedCategories)throw new Top15OfferError('PRICE_SCOPE_CHANGED',409);
+      await sql.query(`INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,metadata,created_at)
+        VALUES($1,'USER',$2,'UPDATE_PRICE','PRICE',$3,$4::jsonb,$5)`,
+      [auditId,actorId,`${cityId??'*'}:${professionId??'*'}`,JSON.stringify({amountMinor,currency:'GEL',cityId,professionId,categoryCount:result.rows.length}),timestamp]);
+      return result.rows.map(row=>({...row,updatedAt:timestamp,updatedBy:actorId})) as import('./types.js').Top15Price[];
+    },rows=>{for(const price of rows)db.top15Prices.set(`${price.cityId}:${price.professionId}`,price);});
+    return res.json({prices});
+  } catch(error) {
+    if(error instanceof Top15OfferError)return res.status(error.status).json({code:error.code});
+    return res.status(503).json({code:'PRICE_SAVE_FAILED'});
+  }
+});
+
 // GET /admin/analytics
 apiRouter.get('/admin/analytics', requireAdmin, (req, res) => {
   const registeredCraftsmen = Array.from(db.craftsmen.values()).filter(c => c.status !== 'DELETED');
