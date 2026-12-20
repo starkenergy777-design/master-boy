@@ -875,8 +875,8 @@
   #root .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group > .mb-restaurant-link {
     min-height: 70px;
     padding: 12px;
-    background-color: #e5f0f8 !important;
-    background-image: url("/images/home-restaurant-place-setting.svg"), linear-gradient(180deg, #f8fcff 0%, #e5f0f8 55%, #d2e3ef 100%) !important;
+    background-color: #e6bf8a !important;
+    background-image: url("/images/home-restaurant-place-setting.svg"), url("/images/home-restaurant-wood.svg") !important;
     background-position: center;
     background-size: cover;
     background-repeat: no-repeat;
