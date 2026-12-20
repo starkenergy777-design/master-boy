@@ -1,9 +1,10 @@
 import type {RequestHandler} from 'express';
 import type {User} from '../types.js';
 import type {EventPool} from './repository.js';
-import type {EventKind} from './model.js';
+import {EventDirectoryError,type EventKind} from './model.js';
+import type {EventSmsPolicy,EventSmsPurpose} from '../registration-sms.js';
 import {eventRegistrationPaid} from './commerce.js';
-import {resolveEventFees,staffHasEventScope} from './settings.js';
+import {staffHasEventScope} from './settings.js';
 
 export const eventOwnerModeEnabled=()=>process.env.EVENTS_DIRECTORY_ENABLED==='true'&&process.env.EVENTS_OWNER_ENABLED==='true';
 
@@ -36,13 +37,14 @@ export async function mayPublishEventOwnerListing(pool:EventPool,id:string){
   return row.status==='ACTIVE'&&await eventRegistrationPaid(pool,id);
 }
 
-export async function eventRegistrationSmsEnabled(pool:EventPool,purpose:'event-hall'|'event-organizer'|'event-both'){
-  if(!eventOwnerModeEnabled())return false;
-  if(purpose==='event-both'){
-    const types=await Promise.all([resolveEventFees(pool,'hall'),resolveEventFees(pool,'organizer')]);
-    return types.some(x=>x.smsEnabled);
-  }
-  return (await resolveEventFees(pool,purpose==='event-hall'?'hall':'organizer')).smsEnabled;
+export async function eventRegistrationSmsPolicy(pool:EventPool,purpose:EventSmsPurpose):Promise<EventSmsPolicy>{
+  if(!eventOwnerModeEnabled())return {enabled:false,revision:'disabled'};
+  const kinds:EventKind[]=purpose==='event-both'?['hall','organizer']:[purpose==='event-hall'?'hall':'organizer'];
+  const {rows}=await pool.query<{sms_enabled:boolean;sms_revision:string}>(`
+    SELECT sms_enabled,sms_revision::text FROM masterboy_events.service_settings
+    WHERE kind=ANY($1::varchar[]) ORDER BY kind`,[kinds]);
+  if(rows.length!==kinds.length)throw new EventDirectoryError(503,'EVENT_SERVICE_SETTINGS_UNAVAILABLE');
+  return {enabled:rows.some(row=>row.sms_enabled),revision:rows.map(row=>row.sms_revision).join(':')};
 }
 
 export const requireEventOwner=(requireAuth:RequestHandler):RequestHandler=>(req,res,next)=>{

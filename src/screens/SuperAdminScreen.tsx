@@ -1215,7 +1215,13 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
 
       {/* 2. AI provider setup: Gemini and OpenAI */}
       <CabinetPanel lang={lang} id="registration-sms" title={{ka:'ხელოსნების SMS ვერიფიკაცია',ru:'SMS-проверка мастеров',en:'Craftsman SMS verification'}[lang]} icon={<Key className="h-5 w-5" />} open={openPanel==='registration-sms'} onToggle={()=>togglePanel('registration-sms')}>
-        {openPanel==='registration-sms'&&<RegistrationSmsAdmin lang={lang}/>}
+        {openPanel==='registration-sms'&&<div className="space-y-4">
+          <RegistrationSmsAdmin lang={lang}/>
+          <section className="space-y-2 border-t border-slate-700 pt-3">
+            <h3 className="font-semibold">{{ka:'პაროლის აღდგენა SMS-ით',ru:'Восстановление пароля по SMS',en:'SMS password recovery'}[lang]}</h3>
+            <RegistrationSmsAdmin lang={lang} purpose="recovery"/>
+          </section>
+        </div>}
       </CabinetPanel>
 
       </div>

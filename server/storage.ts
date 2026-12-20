@@ -391,12 +391,13 @@ export class StorageService {
 
   private registrationSmsSettings: SmsSettings = {enabled:false};
 
-  async loadRegistrationSmsSettings(): Promise<SmsSettings> {
+  async loadRegistrationSmsSettings(sql?:Pick<PoolClient,'query'>): Promise<SmsSettings> {
     if (!this.pool && process.env.NODE_ENV !== 'production') return {...this.registrationSmsSettings};
-    const result = await this.db().query("SELECT secret_value->'registrationSms' AS settings FROM public.server_secrets WHERE secret_name='provider_config'");
+    const result = await (sql??this.db()).query("SELECT secret_value->'registrationSms' AS settings FROM public.server_secrets WHERE secret_name='provider_config'");
     const value = result.rows[0]?.settings;
     return {enabled:value?.enabled === true, restaurantEnabled:typeof value?.restaurantEnabled==='boolean'?value.restaurantEnabled:undefined,
-      ciphertext:value?.ciphertext,revision:value?.revision,craftsmanRevision:value?.craftsmanRevision,restaurantRevision:value?.restaurantRevision};
+      ciphertext:value?.ciphertext,revision:value?.revision,craftsmanRevision:value?.craftsmanRevision,restaurantRevision:value?.restaurantRevision,
+      recoveryEnabled:typeof value?.recoveryEnabled==='boolean'?value.recoveryEnabled:undefined,recoveryRevision:value?.recoveryRevision};
   }
 
   async saveRegistrationSmsSettings(settings: SmsSettings, expectedRevision?: string): Promise<SmsSettings|null> {

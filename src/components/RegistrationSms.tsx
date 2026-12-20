@@ -5,9 +5,9 @@ import type { Language } from '../types.js';
 
 export const registrationSmsTitle = { ka:'SMS ვერიფიკაცია', ru:'Проверка по SMS', en:'SMS verification' };
 const copy = {
-  ka:{send:'SMS კოდის გაგზავნა',resend:'კოდის ხელახლა გაგზავნა',code:'SMS-ის 6-ციფრიანი კოდი',verify:'კოდის შემოწმება',verified:'ტელეფონის ნომერი დადასტურებულია',required:'რეგისტრაციამდე დაადასტურე ნომერი SMS კოდით.',unavailable:'SMS ვერიფიკაცია დროებით მიუწვდომელია. სცადე მოგვიანებით.',invalidPhone:'მიუთითე ქართული მობილურის ნომერი.',invalidCode:'კოდი არასწორია.',expired:'ვადა ამოიწურა ან მცდელობები ამოიწურა. მოითხოვე ახალი კოდი.',rate:'ზედმეტად ბევრი მოთხოვნა. ცოტა ხანში სცადე.',key:'GoSMS-ის API გასაღები',keySet:'გასაღები შენახულია',noKey:'გასაღები არ არის შენახული',save:'გასაღების შენახვა',enabled:'ჩართულია',disabled:'გამორთულია',toggleOn:'ჩართვა',toggleOff:'გამორთვა',saved:'შენახულია.',badKey:'GoSMS-მა გასაღები არ მიიღო. შეამოწმე გასაღები.',needKey:'ჯერ შეინახე GoSMS-ის გასაღები.',description:'ვრცელდება ახალი ხელოსნის რეგისტრაციაზე. შესვლა უცვლელია. გამორთვა SMS-ით პაროლის აღდგენასაც აჩერებს.'},
-  ru:{send:'Отправить SMS-код',resend:'Отправить код ещё раз',code:'6-значный код из SMS',verify:'Проверить код',verified:'Номер подтверждён',required:'Подтвердите номер по SMS перед регистрацией.',unavailable:'Проверка по SMS временно недоступна. Попробуйте позже.',invalidPhone:'Укажите грузинский мобильный номер.',invalidCode:'Неверный код.',expired:'Код истёк или попытки закончились. Запросите новый код.',rate:'Слишком много запросов. Попробуйте чуть позже.',key:'API-ключ GoSMS',keySet:'Ключ сохранён',noKey:'Ключ не сохранён',save:'Сохранить ключ',enabled:'Включено',disabled:'Выключено',toggleOn:'Включить',toggleOff:'Выключить',saved:'Сохранено.',badKey:'GoSMS отклонил ключ. Проверьте ключ.',needKey:'Сначала сохраните ключ GoSMS.',description:'Для регистрации новых мастеров. Вход без изменений. Выключение также останавливает SMS-восстановление.'},
-  en:{send:'Send SMS code',resend:'Send code again',code:'6-digit SMS code',verify:'Verify code',verified:'Phone number verified',required:'Verify your phone by SMS before registering.',unavailable:'SMS verification is temporarily unavailable. Try again later.',invalidPhone:'Enter a Georgian mobile number.',invalidCode:'The code is incorrect.',expired:'The code expired or you ran out of attempts. Request a new code.',rate:'Too many requests. Try again shortly.',key:'GoSMS API key',keySet:'Key saved',noKey:'No key saved',save:'Save key',enabled:'On',disabled:'Off',toggleOn:'Enable',toggleOff:'Disable',saved:'Saved.',badKey:'GoSMS rejected the key. Check the key.',needKey:'Save the GoSMS key first.',description:'For new craftsman registrations. Sign-in is unchanged. Turning this off also stops SMS recovery.'},
+  ka:{send:'SMS კოდის გაგზავნა',resend:'კოდის ხელახლა გაგზავნა',code:'SMS-ის 6-ციფრიანი კოდი',verify:'კოდის შემოწმება',verified:'ტელეფონის ნომერი დადასტურებულია',required:'რეგისტრაციამდე დაადასტურე ნომერი SMS კოდით.',unavailable:'SMS ვერიფიკაცია დროებით მიუწვდომელია. სცადე მოგვიანებით.',invalidPhone:'მიუთითე ქართული მობილურის ნომერი.',invalidCode:'კოდი არასწორია.',expired:'ვადა ამოიწურა ან მცდელობები ამოიწურა. მოითხოვე ახალი კოდი.',rate:'ზედმეტად ბევრი მოთხოვნა. ცოტა ხანში სცადე.',key:'GoSMS-ის API გასაღები',keySet:'გასაღები შენახულია',noKey:'გასაღები არ არის შენახული',save:'გასაღების შენახვა',enabled:'ჩართულია',disabled:'გამორთულია',toggleOn:'ჩართვა',toggleOff:'გამორთვა',saved:'შენახულია.',badKey:'GoSMS-მა გასაღები არ მიიღო. შეამოწმე გასაღები.',needKey:'ჯერ შეინახე GoSMS-ის გასაღები.',description:'ვრცელდება მხოლოდ ხელოსნის რეგისტრაციაზე, მათ შორის ჯარვისით. პაროლის აღდგენა ცალკე იმართება.'},
+  ru:{send:'Отправить SMS-код',resend:'Отправить код ещё раз',code:'6-значный код из SMS',verify:'Проверить код',verified:'Номер подтверждён',required:'Подтвердите номер по SMS перед регистрацией.',unavailable:'Проверка по SMS временно недоступна. Попробуйте позже.',invalidPhone:'Укажите грузинский мобильный номер.',invalidCode:'Неверный код.',expired:'Код истёк или попытки закончились. Запросите новый код.',rate:'Слишком много запросов. Попробуйте чуть позже.',key:'API-ключ GoSMS',keySet:'Ключ сохранён',noKey:'Ключ не сохранён',save:'Сохранить ключ',enabled:'Включено',disabled:'Выключено',toggleOn:'Включить',toggleOff:'Выключить',saved:'Сохранено.',badKey:'GoSMS отклонил ключ. Проверьте ключ.',needKey:'Сначала сохраните ключ GoSMS.',description:'Только для регистрации мастеров, в том числе через Джарвиса. Восстановление пароля управляется отдельно.'},
+  en:{send:'Send SMS code',resend:'Send code again',code:'6-digit SMS code',verify:'Verify code',verified:'Phone number verified',required:'Verify your phone by SMS before registering.',unavailable:'SMS verification is temporarily unavailable. Try again later.',invalidPhone:'Enter a Georgian mobile number.',invalidCode:'The code is incorrect.',expired:'The code expired or you ran out of attempts. Request a new code.',rate:'Too many requests. Try again shortly.',key:'GoSMS API key',keySet:'Key saved',noKey:'No key saved',save:'Save key',enabled:'On',disabled:'Off',toggleOn:'Enable',toggleOff:'Disable',saved:'Saved.',badKey:'GoSMS rejected the key. Check the key.',needKey:'Save the GoSMS key first.',description:'Only for craftsman registration, including via Jarvis. Password recovery is managed separately.'},
 };
 export function registrationSmsError(lang: Language, error: unknown): string | undefined {
   const c = copy[lang], code = (error as {code?:string})?.code;
@@ -144,9 +144,16 @@ export function RegistrationSmsControl({lang,phone,purpose,proof,onProof,disable
 }
 
 type AdminStatus={enabled:boolean;keyConfigured:boolean};
-export function RegistrationSmsAdmin({lang,purpose='craftsman'}: {lang:Language;purpose?:'craftsman'|'restaurant'}) {
+export function RegistrationSmsAdmin({lang,purpose='craftsman'}: {lang:Language;purpose?:'craftsman'|'restaurant'|'recovery'}) {
   const restaurant=purpose==='restaurant';
-  const path=restaurant?'/admin/restaurants/registration-sms':'/admin/registration-sms';
+  const recovery=purpose==='recovery';
+  const path=restaurant?'/admin/restaurants/registration-sms':recovery?'/admin/registration-sms/recovery':'/admin/registration-sms';
+  const recoveryLabel={ka:'პაროლის აღდგენა SMS-ით',ru:'Восстановление пароля по SMS',en:'SMS password recovery'}[lang];
+  const recoveryDescription={
+    ka:'მოქმედებს დაშვებულ ანგარიშებზე, სუპერ ადმინისტრატორის გარდა. რეგისტრაციის SMS არ იცვლება.',
+    ru:'Для подходящих аккаунтов, кроме суперадминистратора. Не влияет на SMS при регистрации.',
+    en:'For eligible accounts except super admins. Does not change registration SMS.'
+  }[lang];
   const restaurantDescription={
     ka:'მხოლოდ რესტორნებისა და საცხობების რეგისტრაციისთვის. გამოიყენება არსებული GoSMS გასაღები და საერთო ბალანსის დაცვა. ხელოსნების SMS და პაროლის აღდგენა უცვლელია.',
     ru:'Только для регистрации ресторанов и пекарен. Используются общий ключ GoSMS и защита баланса. SMS мастеров и восстановление пароля не меняются.',
@@ -160,7 +167,7 @@ export function RegistrationSmsAdmin({lang,purpose='craftsman'}: {lang:Language;
   }
   useEffect(()=>{void load();},[path]);
   useOnPageRefresh(()=>{if(!lock.current)void load();});
-  async function update(enabled: boolean, apiKey?: string) {
+  async function update(enabled?: boolean, apiKey?: string) {
     if(lock.current)return;
     lock.current=true;setBusy(true);setError('');setSaved(false);
     try {
@@ -172,13 +179,13 @@ export function RegistrationSmsAdmin({lang,purpose='craftsman'}: {lang:Language;
     finally{lock.current=false;setBusy(false);}
   }
   return <div className="min-w-0 space-y-3">
-    <p>{restaurant?restaurantDescription:c.description}</p>
+    <p>{recovery?recoveryDescription:restaurant?restaurantDescription:c.description}</p>
     {status&&<>
-      <p>{status.keyConfigured?c.keySet:c.noKey}</p>
-      {!restaurant&&<><label className="block">{c.key}<input className={input} type="password" value={key} autoComplete="new-password"
+      {!recovery&&<p>{status.keyConfigured?c.keySet:c.noKey}</p>}
+      {!restaurant&&!recovery&&<><label className="block">{c.key}<input className={input} type="password" value={key} autoComplete="new-password"
         maxLength={256} spellCheck={false} disabled={busy} onChange={e=>setKey(e.target.value)} /></label>
-      <button type="button" className={button} disabled={busy||!key.trim()} onClick={()=>void update(status.enabled,key.trim())}>{c.save}</button></>}
-      <button type="button" role="switch" aria-checked={status.enabled} className={button+' block'} disabled={busy||(!status.enabled&&!status.keyConfigured)}
+      <button type="button" className={button} disabled={busy||!key.trim()} onClick={()=>void update(undefined,key.trim())}>{c.save}</button></>}
+      <button type="button" role="switch" aria-label={recovery?recoveryLabel:undefined} aria-checked={status.enabled} className={button+' block'} disabled={busy||(!recovery&&!status.enabled&&!status.keyConfigured)}
         onClick={()=>void update(!status.enabled)}>{status.enabled?c.toggleOff:c.toggleOn} · {status.enabled?c.enabled:c.disabled}</button>
     </>}
     {saved&&<p role="status" className="text-emerald-300">{c.saved}</p>}

@@ -33,6 +33,7 @@ const copy = {
     allowed:'ამ კატეგორიის ღონისძიებების მართვის უფლება', noStaff:'ამჟამად ასარჩევი ადმინისტრატორი არ არის.',
     save:'შენახვა', cancel:'ცვლილებების გაუქმება', reload:'უახლესი პარამეტრების ჩატვირთვა', busy:'იტვირთება…',
     saved:'პარამეტრები შენახულია.', loadError:'პარამეტრები ან ქალაქების სია ვერ ჩაიტვირთა.',
+    needSmsKey:'ჯერ შეინახე GoSMS-ის API გასაღები SMS-ის პარამეტრებში.',
     writeError:'ცვლილება ვერ დადასტურდა. სცადე ხელახლა.', invalid:'შეიყვანე 0-დან 500 ლარამდე თანხა, მაქსიმუმ ორი ათწილადით.',
     conflict:'პარამეტრები სხვაგან შეიცვალა. შენს მონახაზს ჯერ ხედავ; გაგრძელებისთვის ჩატვირთე უახლესი ვერსია.',
     denied:'ამ პარამეტრების შეცვლის უფლება ან მოქმედი სესია არ გაქვს.',
@@ -46,6 +47,7 @@ const copy = {
     allowed:'Разрешить управление мероприятиями этой категории', noStaff:'Нет доступных администраторов.',
     save:'Сохранить', cancel:'Отменить изменения', reload:'Загрузить последние настройки', busy:'Загрузка…',
     saved:'Настройки сохранены.', loadError:'Не удалось загрузить настройки или список городов.',
+    needSmsKey:'Сначала сохраните API-ключ GoSMS в настройках SMS.',
     writeError:'Не удалось подтвердить изменение. Повторите попытку.', invalid:'Введите сумму от 0 до 500 ₾, не более двух знаков после разделителя.',
     conflict:'Настройки изменились. Черновик показан ниже; для продолжения загрузите последнюю версию.',
     denied:'Нет разрешения или активной сессии для изменения настроек.',
@@ -59,6 +61,7 @@ const copy = {
     allowed:'Allow management of events in this category', noStaff:'No administrators are available to select.',
     save:'Save', cancel:'Discard changes', reload:'Load latest settings', busy:'Loading…',
     saved:'Settings saved.', loadError:'Could not load settings or the city list.',
+    needSmsKey:'Save the GoSMS API key in the SMS settings first.',
     writeError:'Could not confirm the change. Try again.', invalid:'Enter an amount from 0 to 500 GEL with no more than two decimal places.',
     conflict:'Someone changed these settings. Your draft is still shown; load the latest version to continue.',
     denied:'You do not have permission or an active session to change these settings.',
@@ -79,7 +82,7 @@ const isOverride=(v:unknown):v is OverrideConflict=>!!v&&typeof v==='object'&&
   typeof (v as OverrideConflict).cityId==='string'&&tariffs.includes((v as OverrideConflict).product)&&
   Number.isSafeInteger((v as OverrideConflict).amountMinor);
 type Preview={campaigns:CampaignConflict[];overrides:OverrideConflict[]};
-type Notice = 'saved'|'loadError'|'writeError'|'invalid'|'conflict'|'denied';
+type Notice = 'saved'|'loadError'|'writeError'|'invalid'|'conflict'|'denied'|'needSmsKey';
 export type EventSettingsSection = 'registration'|'top15'|'color'|'tariffs'|'sms'|'staff';
 // Mirrors EVENT_MAX_FEE_TETRI in the event settings API.
 const maxTetri=50000;
@@ -218,7 +221,7 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
       if(detail?.code==='EVENT_TOP15_CAMPAIGNS_PAUSE_CONFIRMATION'&&Array.isArray(detail.data?.campaigns)&&detail.data.campaigns.every(isConflict)&&Array.isArray(detail.data.overrides)&&detail.data.overrides.every(isOverride)){
         setConflicts({campaigns:detail.data.campaigns,overrides:detail.data.overrides});return;
       }
-      setNotice(detail?.code==='EVENT_SETTINGS_REVISION_CONFLICT'||detail?.status===409?'conflict':
+      setNotice(detail?.code==='REGISTRATION_SMS_KEY_REQUIRED'?'needSmsKey':detail?.code==='EVENT_SETTINGS_REVISION_CONFLICT'||detail?.status===409?'conflict':
         detail?.status===401||detail?.status===403?'denied':'writeError');
     }finally{
       if(operation.current===token){operation.current=null;setBusy(false);}
