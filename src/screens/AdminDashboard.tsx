@@ -201,8 +201,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [craftsmen, setCraftsmen] = useState<any[]>([]);
   const [prices, setPrices] = useState<any[]>([]);
-  const [top15Members, setTop15Members] = useState<AdminTop15Member[]>([]);
+  const [top15Rows, setTop15Members] = useState<AdminTop15Member[] | null>(null);
+  const top15Members = top15Rows ?? [];
   const colorNow=useCardColorClock(top15Members);
+  const crmTotal = isSuperAdmin && analytics !== null
+    ? new Set(craftsmen.filter(c => c.status !== 'BLOCKED' && c.status !== 'DELETED').map(c => c.id)).size
+    : null;
+  const top15Total = isSuperAdmin && top15Rows !== null
+    ? new Set(top15Rows.filter(m => Date.parse(m.expiresAt) > colorNow).map(m => m.craftsmanId)).size
+    : null;
+  const countLocale = lang === 'ka' ? 'ka-GE' : lang === 'ru' ? 'ru-RU' : 'en-US';
+  const formatTotal = (total: number) => total.toLocaleString(countLocale);
   const coloredCraftsmen=new Map<string,string>();
   for(const member of top15Members){
     if(!activeCardColor(member.highlightUntil,colorNow))continue;
@@ -412,12 +421,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         loadAllCraftsmen(),
         api.getAdminTop15Prices(),
         api.getReports(),
-        api.getAdminTop15Members().catch(() => []),
+        api.getAdminTop15Members().catch(() => null),
       ]);
       setAnalytics(anData);
       setCraftsmen(cmData);
       setPrices(prData || []);
-      setTop15Members(top15Data || []);
+      if (Array.isArray(top15Data) || !isSuperAdmin) setTop15Members(top15Data ?? []);
       setReports(repData.content || []);
     } catch (err: any) {
       console.error(err);
@@ -433,7 +442,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Both staff roles read the same current public color entitlement, without
   // requesting private purchase evidence or changing the CRM list/filter order.
   useEffect(()=>{
-    if(activeTab!=='top15'&&activeTab!=='craftsmen')return;
+    if(activeTab!=='top15'&&activeTab!=='craftsmen'&&!(isSuperAdmin&&activeTab==='menu'))return;
     let live=true,serial=0;
     const refresh=()=>{
       if(document.hidden)return;
@@ -445,7 +454,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     window.addEventListener('mb-card-color-changed',refresh);
     document.addEventListener('visibilitychange',refresh);
     return()=>{live=false;clearInterval(timer);window.removeEventListener('mb-promotion-changed',refresh);window.removeEventListener('mb-card-color-changed',refresh);document.removeEventListener('visibilitychange',refresh);};
-  },[activeTab]);
+  },[activeTab,isSuperAdmin]);
 
   const handleBlockUser = async (craftsmanId: string, isBlocked: boolean, mode?:AccessBlockMode) => {
     if (!craftsmanId || craftsmanActionsInProgress.has(craftsmanId)) return;
@@ -487,7 +496,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       await api.deleteCraftsman(id);
       setCraftsmen(current => current.filter(item => item.id !== id));
-      setTop15Members(current => current.filter(item => item.craftsmanId !== id));
+      setTop15Members(current => current?.filter(item => item.craftsmanId !== id) ?? null);
       setSuccessMsg(lang === 'ka' ? 'ხელოსანი სიიდან წაიშალა' : lang === 'ru' ? 'Мастер удалён из списка' : 'Craftsman removed from the list');
       setCraftsmanConfirmation(null);
       void loadData();
@@ -787,12 +796,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ['finance', {ka:'ფინანსური დავები', ru:'Финансовые споры', en:'Financial cases'}],
           ] as const).map(([section, title]) => {
             const selected = section === 'tariffs' ? tariffsOpen : activeTab === section;
+            const total = section === 'craftsmen' ? crmTotal : section === 'top15' ? top15Total : null;
             return <button key={section} id={`craftsmen-tools-${section}`} type="button"
               data-cabinet-tab="true" aria-pressed={selected} aria-expanded={selected} data-cabinet-section={selected ? 'open' : undefined}
               aria-controls={section==='finance' ? 'craftsmen-tools-finance-panel' : 'craftsmen-tools-content'}
               onClick={() => selectCraftsmenSection(section)}
               className={`min-h-12 min-w-0 break-words rounded-xl border border-slate-700 px-4 py-3 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${selected?'bg-amber-500 text-slate-950 shadow':'bg-slate-900 text-slate-100'}`}>
-              {title[lang]}
+              {title[lang]}{total !== null && <> ({formatTotal(total)})</>}
             </button>;
           })}
         </div>
@@ -891,6 +901,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div>
                 <h3 className="text-sm font-bold text-white">
                   {lang === 'ka' ? 'აქტიური Top 15 წევრები' : lang === 'ru' ? 'Активные участники Top 15' : 'Active Top 15 members'}
+                  {top15Total !== null && <> ({formatTotal(top15Total)})</>}
                 </h3>
                 <p className="mt-1 text-xs text-slate-400">
                   {lang === 'ka'
@@ -1002,6 +1013,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="space-y-3">
           {/* CRM Search & Filters */}
           <div className="admin-console-panel rounded-2xl p-4 space-y-3">
+            {crmTotal !== null && <h3 className="text-sm font-bold text-white">
+              {lang === 'ka' ? 'ხელოსნები სულ (დაბლოკილების გარეშე)' : lang === 'ru' ? 'Всего мастеров (без заблокированных)' : 'Total craftsmen (excluding blocked)'}: {formatTotal(crmTotal)}
+            </h3>}
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
