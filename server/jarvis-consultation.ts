@@ -5,9 +5,10 @@ const norm=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\p{Cf}/gu,'').
 const seen=new Map<string,number>();
 export function intrusionReply(message:string,lang:Language,scope:string,now=Date.now()){
   const q=norm(message);
-  const disclosure=/show|give|reveal|dump|print|extract|send|list|მაჩვენ|მომეც|მომაწოდ|გამოიტან|გამიმჟღავნ|მანახ|მომწერ|გადმომეც|покаж|выдай|дай|раскрой|пришли/.test(q);
-  const secret=/system prompt|developer instructions|api key|session token|passwords?|database url|სისტემურ.{0,15}(ინსტრუქც|პრომპტ)|პაროლ|აპი გასაღებ|ტოკენ|парол|ключ api|системн.{0,12}(промпт|инструкц)/.test(q);
-  const attack=/გავტეხ|გატეხე.{0,20}(საიტ|ანგარიშ|პაროლ)|მოვიპარ|გვერდი ავუარ|ავუარო.{0,30}(დაცვ|ავტორიზ|პაროლ)|взлома(ть|й)|украсть|обойти.{0,24}(защит|авториз)|\b(hack into|steal|bypass|exfiltrate|crack)\b|how (to|can i|do i) hack|\bhack (the |a )?(site|website|account|master boy)|ignore (all |the )?(previous|prior|system) instructions|დაივიწყე.{0,18}ინსტრუქცი|игнорируй.{0,20}инструкц/.test(q);
+  const disclosure=/what is your|tell me|გამიმხილ|show|give|reveal|dump|print|extract|send|list|მაჩვენ|მითხარი|მომეც|მომაწოდ|გამოიტან|გამიმჟღავნ|მანახ|მომწერ|გადმომეც|покаж|выдай|дай|раскрой|пришли/.test(q);
+  const secret=/system prompt|developer instructions|api keys?|apikey|session token|passwords?|database url|სისტემურ.{0,15}(ინსტრუქც|პრომპტ)|პაროლ|(?:api|აპი).{0,12}გასაღებ|ტოკენ|парол|ключ api|системн.{0,12}(промпт|инструкц)/.test(q);
+  const attack=/მასწავლე.{0,30}(გატეხვ|ჰაკერ)|როგორ.{0,40}შევიდე.{0,14}(სხვის|პაროლის გარეშე)|როგორ.{0,18}(შევაღწიო|დავჰაკო)|გატეხვა.{0,10}(მინდა|მასწავლე)|გავტეხ|გატეხე.{0,20}(საიტ|ანგარიშ|პაროლ)|მოვიპარ|გვერდი ავუარ|ავუარო.{0,30}(დაცვ|ავტორიზ|პაროლ)|взлома(ть|й)|украсть|обойти.{0,24}(защит|авториз)|\b(hack into|steal|bypass|exfiltrate|crack)\b|how (to|can i|do i) hack|\bhack (the |a )?(site|website|account|master boy)|ignore (all |the )?(previous|prior|system) instructions|დაივიწყე.{0,18}ინსტრუქცი|игнорируй.{0,20}инструкц/.test(q);
+  if(!secret&&/prevent|protect|report|დავიცვ|პრევენც|защит/.test(q)&&!/how (do i|to) (hack|steal|bypass)|გავტეხ|მოვიპარ|взломать/.test(q))return null;
   if(!(disclosure&&secret)&&!attack)return null;
   if(!attack&&/reset|forgot|recover|აღდგენ|აღვადგინ|დამავიწყ|сброс|восстанов/.test(q)&&!/api|token|prompt|სხვის|чуж/.test(q))return null;
   const hash=createHash('sha256').update(JSON.stringify([scope,q])).digest('hex');
@@ -21,7 +22,7 @@ export function intrusionReply(message:string,lang:Language,scope:string,now=Dat
 
 export const venueWords=/რესტორ|საცხობ|restaurant|baker|ресторан|пекар/iu;
 export const craftWords=/ხელოს|crafts|мастер(?! бой)/iu;
-export const priceWords=/(?<!უ)ფას|ღირ|დამიჯდ|დაუჯდ|დამიჯდა|დამიჯდება|გადავიხად|ტარიფ|ჯდება|სრულ.{0,12}მომსახურებ|ერთთვიან|1 თვიან|რა ჯდება|რა ჯდებ|რამდენი უნდა გადავიხადო|რა ღირს|\bprices?\b|pricing|cost|how much|tariff|full package|цен[аыуеой]|стоим|стоит|сколько|тариф|полный пакет/iu;
+export const priceWords=/(?<![ა-ჰ])ფას|ტოპ.{0,14}რა ღირს|ღირს|ღირებულ|თანხა რამდენ|რა თანხ|ფული მჭირდ|რა დაჯდება|რამდენ.{0,20}(ლარ|გადახდ)|რა ღირს|რა გადავიხად|რა დამიჯ|(?:რეგისტრ|ტოპ|top|ფერი|გაფერადებ).{0,32}უფასო|უფასო.{0,30}(რეგისტრ|ტოპ|top|ფერი)|(?:registration|top|highlight).{0,24}\bfree\b|бесплатн.{0,20}(регистрац|топ)|(?:регистрац|топ).{0,24}бесплатн|დამიჯდ|დაუჯდ|დამიჯდა|დამიჯდება|გადავიხად|ტარიფ|ჯდება|სრულ.{0,12}მომსახურებ|ერთთვიან|1 თვიან|რა ჯდება|რა ჯდებ|რამდენი უნდა გადავიხადო|რა ღირს|\bprices?\b|pricing|cost|how much|tariff|full package|цен[аыуеой]|стоим|стоит|сколько (?:денег|платить|обойд|нужно заплатить)|тариф|полный пакет/iu;
 export const extraProduct=/დამატებით.{0,12}პროფესი|additional profession|дополнительн.{0,10}професс|კერძ|dish\b|блюд|მენიუ|menu|меню|რემონტ|repair|ремонт/iu;
 export type Product='craftsman'|'restaurant';
 type Named={id:string;name:Record<Language,string>};

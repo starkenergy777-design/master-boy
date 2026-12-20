@@ -23,9 +23,11 @@ export async function priceReply(message:string,lang:Language,owner?:Owner,previ
   if(/refund|dispute|charged|დამექვითა|ჩამომაჭრ|დამიბრუნ|დაბრუნებ|возврат|списали/i.test(message))return null;
   const cities=db.cities.filter(c=>c.isActive);
   const namedCities=matchNames(cities,message),namedJobs=matchNames(db.professions,message);
-  const follow=priceWords.test(previous)&&(namedCities.length||namedJobs.length||venueWords.test(message)||craftWords.test(message));
+  const follow=priceWords.test(previous)&&message.length<80&&!/[?]|როგორ|მჭირდება|მომიძებნ|მაჩვენ|find|need|ищу|найди/i.test(message)
+    &&(namedCities.length||namedJobs.length||venueWords.test(message)||craftWords.test(message));
   if(!priceWords.test(message)&&!follow)return null;
-  if(extraProduct.test(message)&&!/top\s*15|ტოპ\s*15|топ\s*15|რეგისტრ|регистрац|registration/i.test(message))return null;
+  if(/(?:invitation|referral|მოწვევ|რეფერალ|пригласи|реферал)/i.test(message)&&!owner)return null;
+  if((extraProduct.test(message)||/დამატებ.{0,20}სპეციალობ|რეკლამის ფასი|advertising price/i.test(message))&&!/top\s*15|ტოპ\s*15|топ\s*15|რეგისტრ|регистрац|registration/i.test(message))return null;
   const subject=venueWords.test(message)||craftWords.test(message)||namedJobs.length?message:previous;
   const venue=venueWords.test(subject),craft=craftWords.test(subject)||!!namedJobs.length;
   const kinds:Product[]=venue&&craft?['craftsman','restaurant']:venue?['restaurant']:craft?['craftsman']:owner?[owner.kind]:['craftsman','restaurant'];
