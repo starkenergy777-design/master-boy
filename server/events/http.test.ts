@@ -50,10 +50,12 @@ test('event directory: private writes, shared business, revision checks, approva
       return {query:db.query.bind(db),release:await acquire()} as unknown as PoolClient;
     },
   } as unknown as EventPool;
-  let enabled=false;
+  let enabled=false, hallOnly=false, publicationHeld='';
   const app=express();
   app.use(express.json());
   app.use('/api/v1/events',createEventDirectoryRouter({pool:()=>pool,enabled:()=>enabled,
+    staffKinds:async()=>hallOnly?['hall']:['hall','organizer'],
+    mayPublish:async id=>id!==publicationHeld,
     requireAdmin:(req,res,next)=>{
       if (!req.get('authorization')) {res.sendStatus(401);return;}
       if (req.get('authorization')!=='Bearer signed-test-admin') {res.sendStatus(403);return;}
@@ -135,6 +137,16 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.deepEqual((await call('/listings?kind=hall')).body.listings,[]);
     const moderate=(id:string,status:string,revision:number)=>call('/admin/listings/'+id+'/status','PATCH',
       {status,revision,...(status==='APPROVED' ? {publicationConfirmed:true} : {})},staff);
+    hallOnly=true;
+    assert.deepEqual((await call('/admin/access','GET',undefined,staff)).body,{kinds:['hall']});
+    assert.equal((await call('/admin/listings?kind=organizer','GET',undefined,staff)).response.status,403);
+    assert.equal((await call('/admin/listings/'+o.body.listing.id,'GET',undefined,staff)).response.status,404);
+    assert.equal((await moderate(o.body.listing.id,'APPROVED',o.body.listing.revision)).response.status,404);
+    assert.equal((await call('/admin/listings','POST',{...organizer,idempotencyKey:intent(9)},staff)).response.status,403);
+    hallOnly=false;
+    publicationHeld=saved.id;
+    assert.equal((await moderate(saved.id,'APPROVED',saved.revision)).body.code,'EVENT_REGISTRATION_REQUIRED');
+    publicationHeld='';
     const approved=await moderate(saved.id,'APPROVED',saved.revision);
     const approvedOrganizer=await moderate(o.body.listing.id,'APPROVED',o.body.listing.revision);
     assert.equal(approved.response.status,200);

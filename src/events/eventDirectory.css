@@ -80,3 +80,6 @@
     text-underline-offset: .2em;
   }
 }
+
+.mb-event-promoted { display: grid; gap: .6rem; padding: .75rem; border-radius: .75rem; border: 1px solid var(--event-line); }
+@media (max-width: 979px) { .mb-event-promoted > h2 { color: #172337; } }

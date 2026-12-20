@@ -5,6 +5,12 @@ import {
   type EventStatus, type StaffEventListing, type StaffEventCursor,
 } from './model.js';
 
+const activeEventOwnerSql=`(b.owner_user_id IS NULL OR EXISTS (
+  SELECT 1 FROM public.users u WHERE u.id=b.owner_user_id AND u.status='ACTIVE' AND 'EVENT_OWNER'=ANY(u.roles::text[]))
+  AND EXISTS (SELECT 1 FROM masterboy_events.entitlements e JOIN masterboy_events.listings paid ON paid.id=e.listing_id
+    WHERE paid.business_id=l.business_id AND paid.kind=l.kind AND e.product='registration'
+      AND e.city_id='' AND e.expires_at>now()))`;
+
 export type EventPool = Pick<Pool, 'query' | 'connect'>;
 const missing = () => new EventDirectoryError(404, 'EVENT_LISTING_NOT_FOUND');
 const businessConflict = () => new EventDirectoryError(409, 'EVENT_BUSINESS_DETAILS_CONFLICT');
@@ -47,13 +53,13 @@ export async function eventSchemaReady(pool: EventPool): Promise<boolean> {
 }
 
 export async function listEvents(
-  pool: EventPool, options: {kind?: EventKind; cityId?: string; offset?: number; after?: EventCursor} = {},
+  pool: EventPool, options: {kind?: EventKind; cityId?: string; offset?: number; after?: EventCursor; ownerFilter?:boolean} = {},
 ): Promise<{listings: EventListing[]; hasMore: boolean;nextCursor: string | null}> {
   const pageSize = 60;
   const result = await pool.query<ListingRow>(`
     SELECT ${readonlyParams},${cityProjection} AS city_ids,b.name,b.phone
     ${base}
-    WHERE l.status='APPROVED' AND ($1::varchar IS NULL OR l.kind=$1)
+    WHERE l.status='APPROVED' ${options.ownerFilter?'AND '+activeEventOwnerSql:''} AND ($1::varchar IS NULL OR l.kind=$1)
       AND ($2::varchar IS NULL OR l.city_ids @> ARRAY[$2]::varchar(64)[])
       AND EXISTS (
         SELECT 1 FROM public.cities c WHERE c.is_active AND c.id=ANY(l.city_ids)
@@ -68,7 +74,22 @@ export async function listEvents(
     nextCursor:hasMore ? serializeEventCursor(result.rows[pageSize-1]) : null};
 }
 
-export async function listEventsForStaff(pool: EventPool, offset = 0, after?: StaffEventCursor):
+export async function listPromotedEvents(pool:EventPool,kind:EventKind,city:string) {
+  const result=await pool.query<ListingRow&{color_highlighted:boolean}>(`
+    SELECT ${readonlyParams},${cityProjection} AS city_ids,b.name,b.phone,
+      EXISTS(SELECT 1 FROM masterboy_events.entitlements col WHERE col.listing_id=l.id
+        AND col.kind=l.kind AND col.city_id=$2 AND col.product='color' AND col.expires_at>now()) color_highlighted
+    ${base}
+    JOIN masterboy_events.entitlements top ON top.listing_id=l.id AND top.product='top15'
+      AND top.kind=l.kind AND top.city_id=$2 AND top.expires_at>now()
+    WHERE l.kind=$1 AND l.status='APPROVED' AND ${activeEventOwnerSql}
+      AND $2=ANY(l.city_ids) AND EXISTS (SELECT 1 FROM public.cities c WHERE c.id=$2 AND c.is_active)
+    ORDER BY l.title,l.id LIMIT 15
+  `,[kind,city]);
+  return result.rows.map(row=>({...toPublic(row),colorHighlighted:row.color_highlighted}));
+}
+
+export async function listEventsForStaff(pool: EventPool, offset = 0, after?: StaffEventCursor, kinds?: EventKind[]):
   Promise<{listings: StaffEventListing[]; hasMore: boolean; nextCursor: string | null}> {
   const pageSize=100;
   const result=await pool.query<ListingRow & {created_at_cursor:string}>(`
@@ -76,8 +97,9 @@ export async function listEventsForStaff(pool: EventPool, offset = 0, after?: St
       to_char(l.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
     ${base}
     WHERE ($3::timestamptz IS NULL OR (l.created_at,l.id)<($3::timestamptz,$4::uuid))
+      AND ($5::varchar[] IS NULL OR l.kind=ANY($5::varchar[]))
     ORDER BY l.created_at DESC,l.id DESC LIMIT $1 OFFSET $2
-  `, [pageSize+1,offset,after?.createdAt??null,after?.id??null]);
+  `, [pageSize+1,offset,after?.createdAt??null,after?.id??null,kinds??null]);
   const hasMore=result.rows.length>pageSize;
   const anchor=result.rows[pageSize-1];
   return {listings:result.rows.slice(0,pageSize).map(toStaff),hasMore,
@@ -112,9 +134,9 @@ async function requireActiveCities(client: PoolClient, cityIds: string[]) {
   if (rows.length !== cityIds.length) throw invalidCity();
 }
 
-export async function getStaffEvent(client: Pick<PoolClient, 'query'>, id: string): Promise<StaffEventListing> {
+export async function getStaffEvent(client: Pick<PoolClient, 'query'>, id: string,kinds?:EventKind[]): Promise<StaffEventListing> {
   const {rows} = await client.query<ListingRow>(`
-    SELECT ${readonlyParams},l.business_id,l.city_ids,b.name,b.phone,l.status,l.revision ${base} WHERE l.id=$1`, [id]);
+    SELECT ${readonlyParams},l.business_id,l.city_ids,b.name,b.phone,l.status,l.revision ${base} WHERE l.id=$1 AND ($2::varchar[] IS NULL OR l.kind=ANY($2::varchar[]))`, [id,kinds??null]);
   if (!rows[0]) throw missing();
   return toStaff(rows[0]);
 }

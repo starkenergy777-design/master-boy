@@ -15,6 +15,13 @@ import {mountColorRoutes} from './card-color-routes.js';
 import {colorCallback} from './card-color.js';
 import {highlightedIds} from './card-color-public.js';
 import {createEventDirectoryRouter} from './events/http.js';
+import {createEventSettingsRouter} from './events/settings-http.js';
+import {resolveEventFees} from './events/settings.js';
+import {listPromotedEvents} from './events/repository.js';
+import {createEventOwnerRouter} from './events/owner.js';
+import {createEventCommerceRouter} from './events/commerce-http.js';
+import {eventBogCallback} from './events/commerce-bog.js';
+import {eventOwnerModeEnabled,eventOwnerModeReady,eventKindsForStaff,mayPublishEventOwnerListing,eventRegistrationSmsEnabled,requireEventOwner} from './events/service-integration.js';
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
 import {accessBlocksEnabled,accessBlockIndex,activeSharedIpProfiles,denyBlockedAccess,getBlockReport,isWatchedCraftsmanConnection,observeWatchedCraftsmanAccess,recordCraftsmanAccess,releaseBlockCase,saveBlockCase,type AccessBlockMode} from './craftsman-access-blocks.js';
 import {canonicalRestaurantPhone,restaurantOwnerRouter,restaurantGate,requireRestaurantOwner} from './restaurants/http.js';
@@ -814,6 +821,10 @@ function canManageAccount(req: AuthRequest, res: Response, target: User, action:
     return false;
   }
 
+  if(target.roles.includes('EVENT_OWNER')) {
+    res.status(403).json({code:'USE_EVENT_MODERATION'});
+    return false;
+  }
   if(target.roles.includes('RESTAURANT_OWNER')) {
     res.status(403).json({code:'USE_RESTAURANT_MODERATION'});
     return false;
@@ -905,7 +916,35 @@ apiRouter.get('/health', async (req, res) => {
 });
 
 // GET /cities
-apiRouter.use('/events',createEventDirectoryRouter({pool:()=>storage.extensionDatabase(),requireAdmin,enabled:()=>process.env.EVENTS_DIRECTORY_ENABLED==='true'}));
+const eventPool=()=>storage.extensionDatabase();
+const eventRolloutReady=async()=>{
+  if(!eventOwnerModeEnabled())return false;
+  try{return await eventOwnerModeReady(eventPool());}catch{return false;}
+};
+const eligibleEventStaff=(id:string)=>{
+  const user=db.users.get(id);
+  return !!user&&user.status==='ACTIVE'&&user.roles.includes('ADMIN')&&!user.roles.includes('SUPER_ADMIN');
+};
+apiRouter.get('/events/owner/availability',async(_req,res)=>{
+  res.set('Cache-Control','no-store').json({enabled:await eventRolloutReady()});
+});
+apiRouter.use('/events',createEventSettingsRouter({pool:eventPool,enabled:eventRolloutReady,
+  eligibleStaff:eligibleEventStaff,requireSuperAdmin:(req,res,next)=>requireSuperAdmin(req,res,()=>{
+    if(req.method==='PUT')return checkConfigLock(req,res,next);
+    next();
+  }),
+}));
+apiRouter.use('/events/owner/commerce',createEventCommerceRouter({pool:eventPool,
+  requireOwner:requireEventOwner(requireAuth),enabled:eventRolloutReady,
+  allowRequest:(owner,op)=>rateLimit('event-commerce:'+op+':'+owner,op==='write'?15:60,60_000),
+}));
+apiRouter.use('/events',createEventDirectoryRouter({
+  pool:eventPool,requireAdmin,enabled:()=>process.env.EVENTS_DIRECTORY_ENABLED==='true',
+  staffKinds:req=>eventKindsForStaff(eventPool(),(req as AuthRequest).user),
+  ownerFilter:()=>eventOwnerModeReady(eventPool()),
+  mayPublish:id=>mayPublishEventOwnerListing(eventPool(),id),
+  promoted:async(kind,city)=>await eventRolloutReady()?listPromotedEvents(eventPool(),kind,city):[],
+}));
 // Owner routes precede the public /restaurants/:id/dishes pattern.
 function recoveryAccount(phone:string):User|undefined {
   const wanted=georgianSmsPhone(phone);
@@ -935,10 +974,14 @@ const registrationSms = createRegistrationSms({
     revokeUserSessions(user.id);
     return true;
   }),
+  eventEnabled:async purpose=>await eventRolloutReady()&&eventRegistrationSmsEnabled(eventPool(),purpose),
   maySend: (phone, purpose) => !(accessBlocksEnabled() && accessBlockIndex.matchesPhone(phone)) &&
+    (!purpose.startsWith('event-')||eventOwnerModeEnabled()) &&
     (purpose !== 'restaurant' || process.env.RESTAURANTS_ENABLED === 'true'),
 });
 apiRouter.use(registrationSmsRouter(registrationSms,requireSuperAdmin,getClientIp, (req,res,next) => req.body?.enabled===false && req.body?.apiKey===undefined ? next() : checkConfigLock(req,res,next),rateLimit));
+apiRouter.use(createEventOwnerRouter({requireAuth,rateLimit,clientIp:getClientIp,
+  sms:registrationSms,enabled:eventRolloutReady,registrationFee:async kind=>(await resolveEventFees(eventPool(),kind)).registrationFeeTetri}));
 mountReferralRoutes(apiRouter,{requireSuperAdmin,requireCraftsman,checkConfigLock,rateLimit,clientIp:getClientIp,smsEnabled:async()=>(await registrationSms.getStatus()).enabled});
 mountReferralAgentRoutes(apiRouter,{requireAdmin,requireSuperAdmin,limit:rateLimit,smsEnabled:async()=>(await registrationSms.getStatus()).enabled});
 apiRouter.use(restaurantOwnerRouter(requireAuth,requireAdmin,rateLimit,retireManagedDishPhoto,getClientIp,
@@ -1407,7 +1450,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], asy
   // 2. Check Database Users (Craftsmen & Staff Admins)
   let foundUser: User | undefined;
   for (const u of db.users.values()) {
-    if (u.phone === normalizedPhone || (u.roles.includes('RESTAURANT_OWNER') && canonicalRestaurantPhone(normalizedPhone) === u.phone)) {
+    if (u.phone === normalizedPhone || ((u.roles.includes('RESTAURANT_OWNER')||u.roles.includes('EVENT_OWNER')) && canonicalRestaurantPhone(normalizedPhone) === u.phone)) {
       foundUser = u;
       break;
     }
@@ -1449,7 +1492,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], asy
         hasCraftsmanProfile: !!craftsman,
         craftsmanId: craftsman?.id || null,
         isAdPartner: foundUser.roles.includes('AD_PARTNER'),
-        isNewUser: !craftsman && !foundUser.roles.some(r => r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'AD_PARTNER' || r === 'RESTAURANT_OWNER'),
+        isNewUser: !craftsman && !foundUser.roles.some(r => r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'AD_PARTNER' || r === 'RESTAURANT_OWNER' || r === 'EVENT_OWNER'),
       });
   }
 });
@@ -2941,7 +2984,7 @@ apiRouter.post('/payments/bog/callback/:environment', async (req, res) => {
   if (!event) return res.sendStatus(401);
   const intent = db.paymentIntents.get(event.externalOrderId);
   if (!intent) {
-    try {return res.sendStatus(await colorCallback(event.externalOrderId,event.bankPaymentId,environment)||await restaurantBogCallback(event.externalOrderId,event.bankPaymentId,environment)?200:404);}
+    try {return res.sendStatus(await colorCallback(event.externalOrderId,event.bankPaymentId,environment)||await restaurantBogCallback(event.externalOrderId,event.bankPaymentId,environment)||await eventBogCallback(event.externalOrderId,event.bankPaymentId,environment)?200:404);}
     catch (error) {return sendBogResult(res,error);}
   }
   if (intent.providerCheckout?.environment !== environment) return res.sendStatus(404);
@@ -3371,7 +3414,7 @@ apiRouter.get('/admin/users', requireAdmin, (req, res) => {
   const page = parseInt(req.query.page as string) || 1;
   const size = Math.min(parseInt(req.query.size as string) || 20, 50);
 
-  let list = Array.from(db.users.values());
+  let list = Array.from(db.users.values()).filter(u=>(req as AuthRequest).user?.roles.includes('SUPER_ADMIN')||!u.roles.includes('EVENT_OWNER'));
   if (query) {
     list = list.filter(u => u.phone.includes(query));
   }

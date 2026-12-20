@@ -24,7 +24,7 @@ let enabled=false, fail=0, listingDelay=0, badCities=false, badListings=false, p
 const cursorToken='fixture cursor +/';
 let cursorMode=false, unpublishPrevious=false;
 const cursorRequests=[];
-let localeMode=false;
+let localeMode=false, showFeatured=false;
 const localized={
   ka:{
     city:'ახალქალაქი — სამცხე-ჯავახეთი',place:'საქართველო',capacity:'1 სტუმარი',
@@ -92,6 +92,11 @@ const mock={name:'events-browser-fixtures',configureServer(vite){
         }
         const rows=listings.filter(item=>item.kind===kind&&(!place||item.cityIds.includes(place)));
         const offset=Number(url.searchParams.get('offset'));
+        if(showFeatured&&kind==='hall'){
+          const page=rows.slice(offset,offset+1);
+          return json({listings:page,hasMore:rows.length>offset+1,
+            ...(place==='kutaisi'&&offset===0&&rows.length?{promoted:[{...rows[0],colorHighlighted:true}]}:{})});
+        }
         if(cursorMode&&kind==='hall'){
           const after=url.searchParams.get('after');
           cursorRequests.push({after,offset:url.searchParams.get('offset')});
@@ -318,6 +323,15 @@ try{
     assert.equal(await evaluate(root+'.querySelector(".mb-event-photo-navigation [role=status]").textContent'),local.photo);
     assert.ok(await evaluate(photoEl+'.alt.endsWith('+JSON.stringify(local.photo)+')'));
   }
+  localeMode=false;showFeatured=true;
+  await evaluate('localStorage.setItem("mb_lang","en")');
+  await navigate();await wait(homeEl);await click(home);await wait(has('Fixture Hall'));
+  assert.equal(await evaluate('Boolean('+root+'?.querySelector(".mb-event-promoted"))'),false,'all-city view has no pooled featured ranking');
+  await wait(root+'?.querySelector("option[value=kutaisi]")');
+  await fillCity('kutaisi');await wait(root+'?.querySelector(".mb-event-promoted [data-top15-color=on]")');
+  assert.equal(await evaluate(root+'.querySelectorAll("article").length'),1,'featured item is not duplicated in regular results');
+  await click(more);await wait(has('Fixture Second Hall'));
+  assert.equal(await evaluate(root+'.querySelectorAll("article").length'),2,'featured dedup does not alter normal paging');
   assert.deepEqual(errors,[]);
   console.log('Events browser checked: cursor after unpublish, feature flag, navigation, filtering, contact, retry, request ordering, keyboard/gallery/fallback, payload validation, Back/Forward history and scroll, mobile text contrast, localized names/maps/phones/gallery, 3 languages × 5 viewport widths.');
 }finally{

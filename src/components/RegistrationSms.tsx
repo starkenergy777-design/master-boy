@@ -34,30 +34,58 @@ function canonical(raw: string) {
   const digits = raw.replace(/\D/g,'');
   return /^5\d{8}$/.test(digits) ? '995' + digits : digits;
 }
-export function useRegistrationSms(phone: string,purpose:'craftsman'|'restaurant'='craftsman') {
-  const [enabled, setEnabled] = useState(false);
-  const [verification, setVerification] = useState<{phone:string;proof:string}>();
+export type RegistrationSmsPurpose='craftsman'|'restaurant'|'event-hall'|'event-organizer'|'event-both';
+const registrationSmsPath=(purpose:RegistrationSmsPurpose)=>'/auth/registration-sms'+(purpose==='craftsman'?'':'?purpose='+encodeURIComponent(purpose));
+export function useRegistrationSms(phone: string,purpose:RegistrationSmsPurpose='craftsman') {
+  type Config={purpose:RegistrationSmsPurpose;enabled:boolean;loading:boolean;error:boolean};
+  const [config,setConfig]=useState<Config>({purpose,enabled:false,loading:true,error:false});
+  const [verification,setVerification]=useState<{purpose:RegistrationSmsPurpose;phone:string;proof:string}>();
+  const currentPurpose=useRef(purpose);
+  currentPurpose.current=purpose;
+  const configGeneration=useRef(0);
   useEffect(() => {
-    const controller = new AbortController();
-    void api.request<{enabled:boolean}>('/auth/registration-sms'+(purpose==='restaurant'?'?purpose=restaurant':''),{signal:controller.signal})
-      .then(r=>{ if (!controller.signal.aborted) setEnabled(r.enabled); }).catch(()=>{});
-    return () => controller.abort();
+    const controller=new AbortController();
+    const generation=++configGeneration.current;
+    setConfig({purpose,enabled:false,loading:true,error:false});
+    void api.request<{enabled:boolean}>(registrationSmsPath(purpose),{signal:controller.signal,cache:'no-store'})
+      .then(r=>{
+        if(typeof r?.enabled!=='boolean')throw new Error('Invalid SMS configuration');
+        if(!controller.signal.aborted&&generation===configGeneration.current)
+          setConfig({purpose,enabled:r.enabled,loading:false,error:false});
+      }).catch(()=>{
+        if(!controller.signal.aborted&&generation===configGeneration.current)
+          setConfig({purpose,enabled:false,loading:false,error:true});
+      });
+    return ()=>controller.abort();
   },[purpose]);
-  const number = canonical(phone);
+  const number=canonical(phone);
   async function refresh() {
-    const r=await api.request<{enabled:boolean}>('/auth/registration-sms'+(purpose==='restaurant'?'?purpose=restaurant':''));
-    setEnabled(r.enabled);
-    return r.enabled;
+    const generation=++configGeneration.current;
+    if(currentPurpose.current===purpose)setConfig(previous=>({...previous,purpose,loading:true,error:false}));
+    try{
+      const r=await api.request<{enabled:boolean}>(registrationSmsPath(purpose),{cache:'no-store'});
+      if(typeof r?.enabled!=='boolean')throw new Error('Invalid SMS configuration');
+      if(currentPurpose.current===purpose&&generation===configGeneration.current)
+        setConfig({purpose,enabled:r.enabled,loading:false,error:false});
+      return r.enabled;
+    }catch(error){
+      if(currentPurpose.current===purpose&&generation===configGeneration.current)
+        setConfig({purpose,enabled:false,loading:false,error:true});
+      throw error;
+    }
   }
   return {
-    refresh, enabled, proof: verification?.phone===number ? verification.proof : undefined,
-    setProof: (proof: string) => setVerification({phone:number,proof}),
-    handleError: (error: unknown) => {
-      if ((error as {code?:string})?.code === 'REGISTRATION_SMS_REQUIRED') {
-        setEnabled(true); setVerification(undefined);
+    refresh,enabled:config.purpose===purpose&&config.enabled,loading:config.purpose!==purpose||config.loading,
+    error:config.purpose===purpose&&config.error,
+    proof: verification?.purpose===purpose&&verification.phone===number?verification.proof:undefined,
+    setProof: (proof:string)=>setVerification(proof?{purpose,phone:number,proof}:undefined),
+    handleError: (error:unknown)=>{
+      if((error as {code?:string})?.code==='REGISTRATION_SMS_REQUIRED'&&currentPurpose.current===purpose){
+        ++configGeneration.current;
+        setConfig({purpose,enabled:true,loading:false,error:false});setVerification(undefined);
       }
     },
-    submitted: () => setVerification(undefined),
+    submitted: ()=>setVerification(undefined),
   };
 }
 
@@ -76,7 +104,7 @@ export function useSmsResendTimer(){
   return {seconds,label,start:(value=600)=>{const now=Date.now();setClock(now);setUntil(now+value*1000);}};
 }
 export function RegistrationSmsControl({lang,phone,purpose,proof,onProof,disabled}: {
-  lang:Language;phone:string;purpose:'craftsman'|'restaurant';proof?:string;onProof:(proof:string)=>void;disabled?:boolean;
+  lang:Language;phone:string;purpose:RegistrationSmsPurpose;proof?:string;onProof:(proof:string)=>void;disabled?:boolean;
 }) {
   const c=copy[lang], [challenge,setChallenge]=useState(''), [code,setCode]=useState('');
   const [error,setError]=useState(''), [busy,setBusy]=useState(false);
