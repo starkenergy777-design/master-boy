@@ -23,7 +23,7 @@ import {createEventCommerceRouter} from './events/commerce-http.js';
 import {createEventOverviewRouter} from './events/overview.js';
 import {createEventCampaignRouter} from './events/campaign-http.js';
 import {eventBogCallback} from './events/commerce-bog.js';
-import {eventOwnerModeEnabled,eventOwnerModeReady,eventKindsForStaff,mayPublishEventOwnerListing,eventRegistrationSmsEnabled,requireEventOwner} from './events/service-integration.js';
+import {eventOwnerModeEnabled,eventOwnerModeReady,eventKindsForStaff,mayPublishEventOwnerListing,eventRegistrationSmsPolicy,requireEventOwner} from './events/service-integration.js';
 import {restaurantBogGateway,restaurantBogCallback,restaurantRegistrationBogGateway} from './restaurants/bog.js';
 import {restaurantBulkTariffRouter} from './restaurants/bulk-tariffs.js';
 import {accessBlocksEnabled,accessBlockIndex,activeSharedIpProfiles,denyBlockedAccess,getBlockReport,isWatchedCraftsmanConnection,observeWatchedCraftsmanAccess,recordCraftsmanAccess,releaseBlockCase,saveBlockCase,type AccessBlockMode} from './craftsman-access-blocks.js';
@@ -932,6 +932,7 @@ apiRouter.get('/events/owner/availability',async(_req,res)=>{
   res.set('Cache-Control','no-store').json({enabled:await eventRolloutReady()});
 });
 apiRouter.use('/events',createEventSettingsRouter({pool:eventPool,enabled:eventRolloutReady,
+  assertSmsReady:async client=>registrationSms.assertProviderReady(await storage.loadRegistrationSmsSettings(client)),
   eligibleStaff:eligibleEventStaff,requireSuperAdmin:(req,res,next)=>requireSuperAdmin(req,res,()=>{
     if(req.method==='PUT')return checkConfigLock(req,res,next);
     next();
@@ -986,7 +987,7 @@ const registrationSms = createRegistrationSms({
     revokeUserSessions(user.id);
     return true;
   }),
-  eventEnabled:async purpose=>await eventRolloutReady()&&eventRegistrationSmsEnabled(eventPool(),purpose),
+  eventPolicy:purpose=>eventRegistrationSmsPolicy(eventPool(),purpose),
   maySend: (phone, purpose) => !(accessBlocksEnabled() && accessBlockIndex.matchesPhone(phone)) &&
     (!purpose.startsWith('event-')||eventOwnerModeEnabled()) &&
     (purpose !== 'restaurant' || process.env.RESTAURANTS_ENABLED === 'true'),

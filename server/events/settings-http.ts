@@ -1,5 +1,7 @@
 import {Router,type RequestHandler,type Response} from 'express';
 import {EventDirectoryError,isEventCityKey,isEventKind} from './model.js';
+import type {PoolClient} from 'pg';
+import {RegistrationSmsError} from '../registration-sms.js';
 import type {EventPool} from './repository.js';
 import {EventTariffCampaignConflict,isEventStaffId,loadEventSettings,parseEventCityFeeWrite,parseEventConfigWrite,parseEventBulkFeeWrite,saveEventBulkFees,
   parseEventStaffScopeWrite,resolveEventFees,saveEventCityFees,saveEventSettings,saveEventStaffScope} from './settings.js';
@@ -9,16 +11,18 @@ type EventSettingsRouterOptions = {
   requireSuperAdmin: RequestHandler;
   enabled: () => boolean | Promise<boolean>;
   eligibleStaff: (id:string) => boolean;
+  assertSmsReady?: (client:PoolClient)=>Promise<void>;
 };
 const malformed=(res:Response)=>res.status(400).json({code:'EVENT_SETTINGS_INVALID_INPUT'});
 function failure(res:Response,error:unknown) {
   if(error instanceof EventTariffCampaignConflict)return res.status(error.status).json({code:error.code,campaigns:error.campaigns,overrides:error.overrides});
+  if (error instanceof RegistrationSmsError) return res.status(error.status).json({code:error.code});
   if (error instanceof EventDirectoryError) return res.status(error.status).json({code:error.code});
   console.warn('[MASTER_BOY] Event service settings unavailable.');
   return res.status(503).json({code:'EVENT_SERVICE_SETTINGS_UNAVAILABLE'});
 }
 
-export function createEventSettingsRouter({pool,requireSuperAdmin,enabled,eligibleStaff}:EventSettingsRouterOptions) {
+export function createEventSettingsRouter({pool,requireSuperAdmin,enabled,eligibleStaff,assertSmsReady}:EventSettingsRouterOptions) {
   const router=Router();
   const guard:RequestHandler=async(req,res,next)=>{
     // These writes use a dedicated transaction, not the legacy snapshot.
@@ -46,7 +50,7 @@ export function createEventSettingsRouter({pool,requireSuperAdmin,enabled,eligib
   router.put('/admin/settings/:kind',guard,requireSuperAdmin,async(req,res)=>{
     const {kind}=req.params;
     if (!isEventKind(kind)) return malformed(res);
-    try {return res.json(await saveEventSettings(pool(),kind,parseEventConfigWrite(req.body)));}
+    try {return res.json(await saveEventSettings(pool(),kind,parseEventConfigWrite(req.body),assertSmsReady));}
     catch(error) {return failure(res,error);}
   });
   router.put('/admin/settings/:kind/bulk',guard,requireSuperAdmin,async(req,res)=>{

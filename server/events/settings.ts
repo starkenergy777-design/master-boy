@@ -199,11 +199,11 @@ function checkRevision(row: SettingsRow,revision:number) {
   if (row.revision!==revision) throw new EventDirectoryError(409,'EVENT_SETTINGS_REVISION_CONFLICT');
 }
 async function mutate(pool:EventPool,kind:EventKind,revision:number,
-  fn:(client:PoolClient)=>Promise<void>,smsEnabled?:boolean):Promise<EventSettingsSnapshot> {
+  fn:(client:PoolClient,current:SettingsRow)=>Promise<void>,smsEnabled?:boolean):Promise<EventSettingsSnapshot> {
   return transact(pool,async client=>{
     const current=await settingsRow(client,kind,'write');
     checkRevision(current,revision);
-    await fn(client);
+    await fn(client,current);
     const {rows}=await client.query<SettingsRow>(`
       UPDATE masterboy_events.service_settings
       SET revision=revision+1,sms_enabled=COALESCE($2::boolean,sms_enabled) WHERE kind=$1
@@ -244,8 +244,10 @@ async function pauseConflictingCampaigns(sql:Sql,kind:EventKind,scope:string,con
   if(rows.length)await sql.query(`UPDATE masterboy_events.top15_campaigns SET enabled=false,revision=revision+1
     WHERE id=ANY($1::uuid[])`,[rows.map(row=>row.id)]);
 }
-export function saveEventSettings(pool:EventPool,kind:EventKind,write:EventConfigWrite) {
-  return mutate(pool,kind,write.revision,async client=>{
+export function saveEventSettings(pool:EventPool,kind:EventKind,write:EventConfigWrite,
+  assertSmsReady?:(client:PoolClient)=>Promise<void>) {
+  return mutate(pool,kind,write.revision,async (client,current)=>{
+    if(write.smsEnabled&&!current.sms_enabled)await assertSmsReady?.(client);
     const before=(await resolveEventFees(client,kind)).top15FeeTetri;
     await setFee(client,kind,'','registration',write.registrationFeeTetri);
     await setFee(client,kind,'','top15',write.top15FeeTetri);

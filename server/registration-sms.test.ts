@@ -10,13 +10,14 @@ function fixture(initial?:SmsSettings) {
   let clock=0, disableLimit=false, deny=false, vendorError=false, sendCount=0;
   const challenged=new Map<string,string>();
   const eventModes=new Set<string>();
+  const revisions=new Map<string,number>();
   const sms=createRegistrationSms({
     load:async()=>stored,
     save:async(next,previous)=>stored.revision===previous?(stored=next):null,
     clock:()=>clock,
     limit:()=>!disableLimit,
     maySend:()=>!deny,
-    eventEnabled:async p=>eventModes.has(p),
+    eventPolicy:async p=>({enabled:eventModes.has(p),revision:String(revisions.get(p)??0)}),
     request:async (url,options)=>{
       const target=new URL(String(url)), data=JSON.parse(String(options?.body));
       assert.equal(target.origin,'https://api.gosms.ge');
@@ -34,7 +35,7 @@ function fixture(initial?:SmsSettings) {
       return Response.json({success:true,verify:data.code==='123456'&&challenged.get(data.hash)===data.phone});
     }
   });
-  return {sms,eventModes, get settings(){return stored;},advance:(ms:number)=>{clock+=ms;},get sends(){return sendCount;},
+  return {sms,eventModes,revisions, get settings(){return stored;},advance:(ms:number)=>{clock+=ms;},get sends(){return sendCount;},
     rateLimit:()=>{disableLimit=true;},denySend:()=>{deny=true;},providerDown:()=>{vendorError=true;}};
 }
 const rejects=(promise:Promise<unknown>,code:string)=>assert.rejects(promise,{code});
@@ -111,7 +112,7 @@ test('legacy settings migrate on first scoped toggle; one switch cannot revoke t
  await sms.update({enabled:false});
  assert.equal((await sms.getStatus()).enabled,false);
  assert.equal((await sms.getStatus('restaurant')).enabled,true);
- assert.equal((await sms.recoveryStatus()).enabled,false);
+ assert.equal((await sms.recoveryStatus()).enabled,true); // Legacy ON is preserved independently.
  await rejects(sms.send(issue,'local'),'REGISTRATION_SMS_DISABLED');
  const restaurantProof=await sms.verify({challengeId:restaurantChallenge.challengeId,code:'123456'},'local');
  await sms.requireProof(restaurant.phone,'restaurant',restaurantProof.proof);
@@ -141,4 +142,38 @@ test('event scopes use independent switches and cannot reuse other category proo
   const challenge=await sms.send({...issue,purpose:'event-hall'},'local');
   eventModes.delete('event-hall');
   await rejects(sms.verify({...challenge,code:'123456'},'local'),'REGISTRATION_SMS_EXPIRED');
+});
+
+test('recovery can be disabled independently; key-only saves do not change any switch',async()=>{
+  const {sms}=fixture({enabled:true});
+  await sms.update({apiKey:fixtureKey});
+  for(const kind of ['craftsman','restaurant','recovery'] as const)assert.equal((await sms.getStatus(kind)).enabled,true);
+  await sms.update({enabled:false},'recovery');
+  assert.equal((await sms.recoveryStatus()).enabled,false);
+  assert.equal((await sms.getStatus('craftsman')).enabled,true);
+  assert.equal((await sms.getStatus('restaurant')).enabled,true);
+  const challenge=await sms.send(issue,'local');
+  await sms.update({enabled:false},'recovery');
+  await sms.update({enabled:true}); // No-op save.
+  assert.ok((await sms.verify({...challenge,code:'123456'},'local')).proof);
+  await rejects(sms.update({apiKey:fixtureKey},'recovery'),'REGISTRATION_SMS_INVALID_SETTINGS');
+});
+
+test('event isolation also applies to verified proofs; key rotation and toggle cycles revoke stale work',async()=>{
+  const {sms,eventModes,revisions}=fixture();
+  await sms.update({apiKey:fixtureKey});
+  eventModes.add('event-organizer');
+  const event={...issue,purpose:'event-organizer'};
+  const a=await sms.send(event,'local');
+  const {proof}=await sms.verify({...a,code:'123456'},'local');
+  await sms.update({enabled:true},'recovery');
+  await sms.update({enabled:true},'restaurant');
+  await sms.update({enabled:true});
+  await sms.requireProof(issue.phone,'event-organizer',proof);
+  const cycle=await sms.send(event,'local');
+  revisions.set('event-organizer',2);
+  await rejects(sms.verify({...cycle,code:'123456'},'local'),'REGISTRATION_SMS_EXPIRED');
+  const rotation=await sms.send(event,'local');
+  await sms.update({apiKey:fixtureKey});
+  await rejects(sms.verify({...rotation,code:'123456'},'local'),'REGISTRATION_SMS_EXPIRED');
 });
