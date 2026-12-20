@@ -1,4 +1,5 @@
 import { SuperAdminCraftsmanPricing, craftsmanPricingTitles, craftsmanPricingSections } from '../components/SuperAdminCraftsmanPricing.js';
+import {RegistrationSmsAdmin} from '../components/RegistrationSms.js';
 import {GrowthAnalyticsPanel} from '../components/GrowthAnalyticsPanel.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
 import {CardColorAdmin} from '../components/CardColor.js';
@@ -145,7 +146,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const adminShareMissing = lang === 'ka' ? 'წილი მინიჭებული არ არის' : lang === 'ru' ? 'Доля не назначена' : 'No share assigned';
 
   const refreshVersion = usePageRefresh();
-  const [storedTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'tariffs' | 'listing' | 'top15-settings' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'events' | 'menu' | 'finance' | keyof typeof craftsmanPricingTitles>(
+  const [storedTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'tariffs' | 'listing' | 'top15-settings' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'events' | 'menu' | 'finance' | 'registration-sms' | keyof typeof craftsmanPricingTitles>(
     'admin-tab', isSuperAdmin ? 'menu' : 'analytics', {closeAtInitial:isSuperAdmin}
   );
   // A legacy super-admin prices history entry opens the consolidated menu.
@@ -794,6 +795,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ['top15', {ka:'Top 15 წევრები', ru:'Участники Top 15', en:'Top 15 Members'}],
             ['reports', {ka:'AI ანგარიშები', ru:'AI Отчёты', en:'AI Reports'}],
             ['finance', {ka:'ფინანსური დავები', ru:'Финансовые споры', en:'Financial cases'}],
+            ['registration-sms', {ka:'ხელოსნების SMS ვერიფიკაცია',ru:'SMS-проверка мастеров',en:'Craftsman SMS verification'}],
           ] as const).map(([section, title]) => {
             const selected = section === 'tariffs' ? tariffsOpen : activeTab === section;
             const total = section === 'craftsmen' ? crmTotal : section === 'top15' ? top15Total : null;
@@ -874,6 +876,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {eventPanel&&<button type="button" aria-pressed={eventsOpen} aria-expanded={eventsOpen} aria-controls="events-admin-tab"
         onClick={openEvents} className="w-full min-h-12 rounded-xl border border-slate-700 bg-slate-900 p-3 text-base font-bold text-slate-100">{eventsTitle}</button>}
       <div id={isSuperAdmin ? 'craftsmen-tools-content' : undefined} className="contents">
+      {isSuperAdmin && activeTab==='registration-sms' && <div className="admin-console-panel space-y-4 rounded-2xl p-4 sm:p-5">
+        <RegistrationSmsAdmin lang={lang}/>
+        <section className="space-y-2 border-t border-slate-700 pt-3">
+          <h3 className="font-semibold">{{ka:'პაროლის აღდგენა SMS-ით',ru:'Восстановление пароля по SMS',en:'SMS password recovery'}[lang]}</h3>
+          <RegistrationSmsAdmin lang={lang} purpose="recovery"/>
+        </section>
+      </div>}
       {isSuperAdmin && tariffsOpen && (
         <section className="space-y-3">
           <div id="craftsmen-pricing-panel">
