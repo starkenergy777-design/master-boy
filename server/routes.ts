@@ -4113,7 +4113,7 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     const input=JSON.stringify({
       currentQuestion:userMessage.content,
       recentConversation:prior.filter(t=>t.role==='user'||!/(?:\bGE\d{2}|\+995)/i.test(t.content)).map(t=>({role:t.role,text:t.content})),
-      funnel,growthAnalytics,currentAdminSnapshot:snapshot,records,
+      funnel,growthAnalytics,currentAdminSnapshot: snapshot,records,
       registrationGuidance:await registrationGuidance(responseLanguage,req.user!,message)
     });
     const raw=await generateAIText(input,superInstructions(responseLanguage)+'\n'+growthAgentGuidance,true,{reliableChat:true});
