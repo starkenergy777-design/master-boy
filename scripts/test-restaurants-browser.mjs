@@ -110,8 +110,8 @@ try{
    await cdp('Page.navigate',{url:origin});
    await wait('document.querySelector(".mb-home-portal-shortcut")?.textContent.includes("კაბინეტი")');
    await evaluate('document.querySelector(".mb-home-portal-shortcut").click()');
-   await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="რესტორნების მართვა")');
-   await clickText('რესტორნების მართვა');
+   await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="რესტორნები")');
+   await clickText('რესტორნები');
    await wait('document.querySelector("#restaurant-admin-heading")');
    const root='document.querySelector("#restaurant-admin-heading").parentElement';
    if(role==='super'){
