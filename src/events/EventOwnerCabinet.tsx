@@ -158,7 +158,7 @@ export function EventOwnerCabinet({lang,onBack,onLogout,accountPhone=''}:{
         {conflict&&<div className="grid gap-2"><p>{versionCopy[lang]}</p>
           <button type="button" className={button} onClick={()=>void showLatest()} disabled={loading}>{t.refresh}</button>
         </div>}
-        <button type="submit" className={primary} disabled={conflict||loading||draft.logoPending||(firstKind&&(sms.loading||sms.error||(sms.enabled&&!sms.proof)))}>
+        <button type="submit" className={primary} disabled={conflict||loading||draft.logoPending||draft.galleryPending||(firstKind&&(sms.loading||sms.error||(sms.enabled&&!sms.proof)))}>
           {busy?t.saving:t.save}
         </button>
         <button type="button" className={button} onClick={()=>begin(null)}>{t.cancel}</button>

@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool, PoolClient} from 'pg';
 import {
-  businessKey, EventDirectoryError, serializeEventCursor, serializeStaffEventCursor, type EventCursor, type EventInput, type EventKind, type EventListing,
+  businessKey, eventGalleryImage, EventDirectoryError, serializeEventCursor, serializeStaffEventCursor, type EventCursor, type EventInput, type EventKind, type EventListing,
   type EventStatus, type StaffEventListing, type StaffEventCursor,
 } from './model.js';
 
@@ -16,10 +16,14 @@ const missing = () => new EventDirectoryError(404, 'EVENT_LISTING_NOT_FOUND');
 const businessConflict = () => new EventDirectoryError(409, 'EVENT_BUSINESS_DETAILS_CONFLICT');
 const revisionConflict = () => new EventDirectoryError(409, 'EVENT_REVISION_CONFLICT');
 const invalidCity = () => new EventDirectoryError(400, 'EVENT_CITY_UNAVAILABLE');
-const listingColumns = 'l.id,l.kind,l.title,l.description,l.address,l.capacity,l.event_types,l.services,l.price_text,l.photos,l.catering';
+const listingColumns = 'l.id,l.kind,l.title,l.description,l.address,l.capacity,l.event_types,l.services,l.price_text,l.catering';
 const logoColumn = "to_jsonb(l)->>'organizer_logo'";
-const readonlyParams = `${listingColumns},${logoColumn} AS organizer_logo`;
-const publicParams = `${listingColumns},(${logoColumn}) IS NOT NULL AS has_logo`;
+const readonlyParams = `${listingColumns},l.photos,${logoColumn} AS organizer_logo`;
+const galleryProjection = `ARRAY(SELECT CASE WHEN left(p.photo,23)='data:image/webp;base64,'
+  THEN '/api/v1/events/listings/'||l.id||'/gallery/'||l.revision||'/'||p.position ELSE p.photo END
+  FROM unnest(l.photos) WITH ORDINALITY p(photo,position) ORDER BY p.position)`;
+const publicParams = `${listingColumns},${galleryProjection} AS photos,(${logoColumn}) IS NOT NULL AS has_logo`;
+const staffListParams = `${listingColumns},${galleryProjection} AS photos,${logoColumn} AS organizer_logo`;
 const cityProjection = `ARRAY(SELECT ids.city_id FROM unnest(l.city_ids) WITH ORDINALITY ids(city_id, ord)
   JOIN public.cities c ON c.id=ids.city_id AND c.is_active ORDER BY ids.ord)::varchar(64)[]`;
 const base = 'FROM masterboy_events.listings l JOIN masterboy_events.businesses b ON b.id=l.business_id';
@@ -103,11 +107,18 @@ export async function readPublicEventLogo(pool: EventPool,id:string,ownerFilter:
   return Buffer.from(row.logo.slice(prefix.length),'base64');
 }
 
+export async function readPublicEventGalleryImage(pool: EventPool,id:string,revision:number,position:number,ownerFilter:boolean) {
+  const {rows:[row]}=await pool.query<{photo:string|null}>(`SELECT l.photos[$3::int] AS photo ${base}
+    WHERE l.id=$1 AND l.revision=$2 AND l.kind='organizer' AND l.status='APPROVED' ${ownerFilter?'AND '+activeEventOwnerSql:''}
+      AND EXISTS(SELECT 1 FROM public.cities c WHERE c.id=ANY(l.city_ids) AND c.is_active)`,[id,revision,position]);
+  return eventGalleryImage(row?.photo);
+}
+
 export async function listEventsForStaff(pool: EventPool, offset = 0, after?: StaffEventCursor, kinds?: EventKind[]):
   Promise<{listings: StaffEventListing[]; hasMore: boolean; nextCursor: string | null}> {
   const pageSize=100;
   const result=await pool.query<ListingRow & {created_at_cursor:string}>(`
-    SELECT ${readonlyParams},l.business_id,l.city_ids,b.name,b.phone,l.status,l.revision,
+    SELECT ${staffListParams},l.business_id,l.city_ids,b.name,b.phone,l.status,l.revision,
       to_char(l.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
     ${base}
     WHERE ($3::timestamptz IS NULL OR (l.created_at,l.id)<($3::timestamptz,$4::uuid))

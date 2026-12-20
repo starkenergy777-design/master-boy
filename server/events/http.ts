@@ -1,6 +1,6 @@
 import {Router,type RequestHandler,type Response,type Request} from 'express';
 import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventCursor,parseEventInput,parseStaffEventCursor,type EventKind} from './model.js';
-import {eventSchemaReady,getStaffEvent,listEvents,listEventsForStaff,readPublicEventLogo,saveEvent,setEventStatus,type EventPool} from './repository.js';
+import {eventSchemaReady,getStaffEvent,listEvents,listEventsForStaff,readPublicEventLogo,readPublicEventGalleryImage,saveEvent,setEventStatus,type EventPool} from './repository.js';
 
 type EventRouterOptions = {
   pool: () => EventPool;
@@ -67,6 +67,15 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled,ownerFilte
       if(!bytes)return res.sendStatus(404);
       return res.set('X-Content-Type-Options','nosniff').type('image/webp').send(bytes);
     }catch(error){return handleFailure(res,error);}
+  });
+  router.get('/listings/:id/gallery/:revision/:position',async (req,res)=>{
+    const {id,revision,position}=req.params;
+    if(!isEventId(id)||!/^\d{1,10}$/.test(revision)||!isEventRevision(Number(revision))||!/^([1-8])$/.test(position))return reject(res);
+    try {
+      const bytes=await readPublicEventGalleryImage(pool(),id,Number(revision),Number(position),ownerFilter?await ownerFilter():false);
+      if(!bytes)return res.sendStatus(404);
+      return res.set('X-Content-Type-Options','nosniff').type('image/webp').send(bytes);
+    } catch(error){return handleFailure(res,error);}
   });
   router.use('/admin',requireAdmin);
   const permitted=(req:Request)=>staffKinds?staffKinds(req):Promise.resolve<EventKind[]>(['hall','organizer']);
