@@ -151,7 +151,7 @@ try{
       await tap('.mb-mobile-home-login');await wait("document.querySelector('.mb-home-account-login input[type=password]')");
     }
     console.log('PASS: mobile login follows Jarvis, six public cards precede restaurants, and login opens its existing form');
-    for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[430,932,'en'],[1366,768,'ka']]){
+    for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[430,932,'en'],[980,600,'ru'],[1036,606,'en'],[1366,768,'ka'],[1920,1080,'en']]){
       const mobile=width<980;
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
       await cdp('Emulation.setTouchEmulationEnabled',{enabled:mobile});
@@ -173,11 +173,18 @@ try{
         await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&lang='+lang});
         await wait("document.querySelector('.mb-restaurant-link')");await tap('.mb-restaurant-link');await wait("document.querySelector('[data-screen=restaurants]')");
       }else{
-        assert.doesNotMatch(art.events.art,/home-events-celebration/);assert.doesNotMatch(art.restaurant.art,/home-restaurant-place-setting/);
-        assert.equal(art.events.font,10);assert.equal(art.events.shadow,'none');
+        assert.ok(Math.abs(art.events.width-art.restaurant.width)<1&&Math.abs(art.events.height-art.restaurant.height)<1,JSON.stringify({width,lang,art}));
+        assert.ok(art.events.height>=52&&!art.events.overflows&&!art.restaurant.overflows,JSON.stringify({width,lang,art}));
+        assert.match(art.events.art,/home-events-celebration/);assert.match(art.restaurant.art,/home-restaurant-place-setting/);
+        assert.equal(art.events.color,'rgb(255, 220, 133)');assert.equal(art.events.font,17);assert.notEqual(art.events.shadow,'none');
+        await evaluate("document.querySelector('[data-testid=home-events]').scrollIntoView({block:'center',behavior:'instant'})");
+        await screenshot('desktop-home-buttons-'+width+'-'+lang);
+        await tap('[data-testid=home-events]');await wait("document.querySelector('[data-screen=events]')");
+        await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&lang='+lang});
+        await wait("document.querySelector('.mb-restaurant-link')");await tap('.mb-restaurant-link');await wait("document.querySelector('[data-screen=restaurants]')");
       }
     }
-    console.log('PASS: matching mobile home buttons, localized artwork and navigation, desktop styles unchanged');
+    console.log('PASS: matching home buttons, localized artwork and navigation on mobile and desktop');
 
     for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[1366,768,'en']]){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
