@@ -135,7 +135,11 @@ export async function openBogCheckout(input: {
     let existing = input.kind === 'REGISTRATION'
       ? [...db.paymentIntents.values()].find(intent => intent.status === 'PENDING' && intent.providerCheckout?.kind === 'REGISTRATION' && intent.providerCheckout.phone === phone)
       : findPendingBogOrder(owner, input.kind);
-    if (existing && (input.kind === 'REGISTRATION' && (existing.providerCheckout?.proofHash !== input.proofHash || (input.guidedRegistrationId && (existing.providerCheckout?.guidedRegistrationId !== input.guidedRegistrationId || existing.amountMinor !== input.amountMinor))) ||
+    if (existing && (input.kind === 'REGISTRATION' && (existing.providerCheckout?.proofHash !== input.proofHash ||
+        existing.amountMinor !== input.amountMinor ||
+        existing.providerCheckout?.registration?.craftsman.cityId !== input.registration?.craftsman.cityId ||
+        existing.providerCheckout?.registration?.craftsman.professionId !== input.registration?.craftsman.professionId ||
+        (input.guidedRegistrationId && (existing.providerCheckout?.guidedRegistrationId !== input.guidedRegistrationId || existing.amountMinor !== input.amountMinor))) ||
         input.kind === 'ADDITIONAL_PROFESSION' && existing.providerCheckout?.professionId !== input.professionId ||
         input.kind === 'TOP15' && existing.reservationId !== input.reservation?.id)) {
       throw new BogCheckoutError(409, 'BOG_CHECKOUT_PENDING');

@@ -1,5 +1,5 @@
 import {assertNicknameAvailable,isCraftsmanNickname} from './craftsman-nicknames.js';
-import {GuidedRegistrationError} from './guided-registration.js';
+import {assertRegistrationTariff} from './registration-tariffs.js';
 import {bindRegistrationReferral} from './referrals.js';
 import {reserveSmsBudget,type SmsSpend} from './sms-budget.js';
 import { additionalProfessionListing, hasAdditionalProfessionTable, ADDITIONAL_PROFESSION_PRICE_MINOR } from './additional-professions.js';
@@ -905,6 +905,7 @@ export class StorageService {
 
   saveFreeCraftsmanRegistration(user: User, c: Craftsman, listing: CraftsmanListing, existingUser: boolean, onSaved: () => void, afterInsert?: (client: PoolClient) => Promise<void>): Promise<void> {
     return this.commitCraftsmanAction(async client => {
+      await assertRegistrationTariff(client,c.cityId,c.professionId,0);
       await assertNicknameAvailable(client,c.name,c.id);
       if (existingUser) {
         const result = await client.query("UPDATE public.users SET password_hash=$3,updated_at=NOW() WHERE id=$1 AND phone=$2 AND status='ACTIVE'", [user.id,user.phone,user.password]);
@@ -1069,12 +1070,12 @@ export class StorageService {
             (previous.rows[0].provider_transaction_id && previous.rows[0].provider_transaction_id !== intent.bankPaymentId))) {
           throw new Error('Bank order was already finalized or does not match.');
         }
-        if (!previous.rows.length && intent.providerCheckout?.kind === 'REGISTRATION' && intent.providerCheckout.guidedRegistrationId) {
-          const current = await client.query("SELECT standard_listing_price_minor FROM public.system_config WHERE id='global_config' FOR SHARE");
-          if (!current.rows.length || Number(current.rows[0].standard_listing_price_minor) !== intent.amountMinor) throw new GuidedRegistrationError('GUIDED_REGISTRATION_PRICE_CHANGED');
-        }
         const registration = changes.registration;
         const pendingRegistration=intent.providerCheckout?.registration;
+        if (!previous.rows.length && intent.status === 'PENDING' && intent.providerCheckout?.kind === 'REGISTRATION' && pendingRegistration) {
+          const c = pendingRegistration.craftsman;
+          await assertRegistrationTariff(client,c.cityId,c.professionId,intent.amountMinor,!!intent.providerCheckout.guidedRegistrationId);
+        }
         if(pendingRegistration?.referral && intent.status==='PENDING') {
           await bindRegistrationReferral(client,pendingRegistration.user,pendingRegistration.craftsman,pendingRegistration.referral,true,intent.id);
         }

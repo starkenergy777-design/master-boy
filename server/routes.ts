@@ -1,3 +1,4 @@
+import { RegistrationTariffError, MAX_TARIFF_MINOR, listRegistrationTariffs, readRegistrationTariffs, registrationTariffAmount, writeRegistrationTariff } from './registration-tariffs.js';
 import {superFunnel,superInstructions,superMetricsQuestion,superPeriod} from './super-jarvis.js';
 import {priceReply} from './jarvis-prices.js';
 import {intrusionReply,privateMetrics} from './jarvis-consultation.js';
@@ -1177,8 +1178,26 @@ apiRouter.get('/search', async (req, res) => {
 
 // GET /craftsmen/registration-price
 // Public, non-sensitive price data needed by the registration wizard.
-apiRouter.get('/craftsmen/registration-price', (_req, res) => {
-  res.set('Cache-Control','no-store').json({ amountMinor: db.listingPrice.amountMinor, currency: db.listingPrice.currency });
+async function currentRegistrationPrice(cityId: string | null, professionId: string | null) {
+  const config = await storage.readTop15OfferData(readRegistrationTariffs, null);
+  if (!config && process.env.NODE_ENV === 'production') throw new RegistrationTariffError('REGISTRATION_PRICE_UNAVAILABLE', 503);
+  const defaultAmount = config?.amountMinor ?? db.listingPrice.amountMinor;
+  const amountMinor = registrationTariffAmount(defaultAmount,config?.tariffs ?? {},cityId,professionId);
+  return {amountMinor,currency:'GEL',requiresScopedConfirmation:amountMinor!==defaultAmount};
+}
+
+const validRegistrationCity = (id: unknown): id is string => typeof id === 'string' && db.cities.some(c => c.id === id && c.isActive);
+const validRegistrationProfession = (id: unknown): id is string => typeof id === 'string' && db.professions.some(p => p.id === id);
+
+apiRouter.get('/craftsmen/registration-price', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { cityId, professionId } = req.query;
+  if ((cityId !== undefined && !validRegistrationCity(cityId)) ||
+      (professionId !== undefined && !validRegistrationProfession(professionId))) {
+    return res.status(422).json({ code: 'VALIDATION_FAILED' });
+  }
+  try { const {amountMinor,currency}=await currentRegistrationPrice(cityId as string ?? null, professionId as string ?? null); return res.json({amountMinor,currency}); }
+  catch { return res.status(503).json({ code: 'REGISTRATION_PRICE_UNAVAILABLE' }); }
 });
 
 // GET /craftsmen/:id (and /craftsman/:id alias)
@@ -1441,13 +1460,8 @@ apiRouter.post('/auth/craftsman/guided/prepare',async(req,res)=>{
   const {cityId,professionId}=req.body||{};
   if(!db.cities.some(c=>c.id===cityId&&c.isActive)||!db.professions.some(p=>p.id===professionId))return res.status(422).json({code:'VALIDATION_FAILED'});
   try {
-    const price=await storage.readTop15OfferData(async sql=>{
-      const row=await sql.query("SELECT standard_listing_price_minor FROM public.system_config WHERE id='global_config'");
-      if(!row.rows.length)throw new GuidedRegistrationError('GUIDED_UNAVAILABLE',503);
-      return {amountMinor:Number(row.rows[0].standard_listing_price_minor),currency:'GEL'};
-    },null);
-    if(!price)return res.status(503).json({code:'GUIDED_UNAVAILABLE'});
-    if(!Number.isSafeInteger(price.amountMinor)||price.amountMinor<0)return res.status(503).json({code:'GUIDED_UNAVAILABLE'});
+    const {amountMinor,currency}=await currentRegistrationPrice(cityId,professionId);
+    const price={amountMinor,currency};
     if(price.amountMinor>0)return res.json({price,token:guidedTickets.issue(cityId,professionId,null,price.amountMinor),offer:null,termsVersion:FINANCIAL_TERMS_VERSION,disclosureConfigured:hasMerchantDisclosure(),paymentAvailable:isBogCheckoutAvailable()});
     const active=await storage.readTop15OfferData(sql=>activeTop15Offer(sql),null);
     const offer=active&&active.amountMinor===0&&(!active.cityId||active.cityId===cityId)&&(!active.professionId||active.professionId===professionId)?offerSnapshot(active):null;
@@ -1486,8 +1500,6 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
     // Keep the lock until this request settles, even if the client disconnects.
     res.once('finish',()=>{guided!.busy=false;});
     if(body.cityId!==guided.cityId||body.professionId!==guided.professionId||body.registrationTermsAccepted!==true||body.financialTermsVersion!==FINANCIAL_TERMS_VERSION||typeof body.name!=='string'||!body.name.trim())return res.status(422).json({code:'GUIDED_CONFIRMATION_REQUIRED'});
-    if(db.listingPrice.amountMinor!==guided.amountMinor)return res.status(409).json({code:'GUIDED_REGISTRATION_PRICE_CHANGED'});
-    if(guided.amountMinor>0&&(!isBogCheckoutAvailable()||body.providerId!=='prov-bog'))return res.status(503).json({code:'PAYMENT_PROVIDER_NOT_READY'});
     if(!storage.getStatus().databaseConfigured)return res.status(503).json({code:'GUIDED_UNAVAILABLE'});
   }
   const {
@@ -1569,10 +1581,15 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
     photoUrls.push(displayUrl);
   }
 
-  const isFree = db.listingPrice.amountMinor === 0;
+  const price = await currentRegistrationPrice(cityId, professionId).catch(() => null);
+  if (!price) return res.status(503).json({code:'REGISTRATION_PRICE_UNAVAILABLE'});
+  if (guided && price.amountMinor !== guided.amountMinor) return res.status(409).json({code:'GUIDED_REGISTRATION_PRICE_CHANGED'});
+  if (!guided && (price.requiresScopedConfirmation || body.expectedAmountMinor !== undefined) && body.expectedAmountMinor !== price.amountMinor) {
+    return res.status(409).json({code:'REGISTRATION_PRICE_CHANGED'});
+  }
+  const isFree = price.amountMinor === 0;
   if(!isFree&&!/^GE\d{2}[A-Z0-9]{18}$/.test(normalizedBankAccount.toUpperCase().replace(/\s/g,'')))return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED',message:'ფასიან რეგისტრაციამდე მიუთითეთ საქართველოში არსებული ნებისმიერი ბანკის ანგარიშის ნომერი (IBAN).'});
   // The quote binds the user's reviewed price; paid guided registration can only use real BOG.
-  if(guided&&db.listingPrice.amountMinor!==guided.amountMinor)return res.status(409).json({code:'GUIDED_REGISTRATION_PRICE_CHANGED'});
   if(guided&&!isFree&&(!isBogCheckoutAvailable()||providerId!=='prov-bog'))return res.status(503).json({code:'PAYMENT_PROVIDER_NOT_READY'});
   const isPaid = isFree || paid === true;
   const bogRegistration = !isFree && providerId === 'prov-bog' && isBogCheckoutAvailable();
@@ -1689,10 +1706,10 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
         guided.checkoutBinding=binding;
       }
       const checkout=await openBogCheckout({ kind: 'REGISTRATION', registration: { user, craftsman: newCraftsman,referral },
-        proofHash, guidedRegistrationId:guided?.id, amountMinor: guided?.amountMinor??db.listingPrice.amountMinor, currency: db.listingPrice.currency });
+        proofHash, guidedRegistrationId:guided?.id, amountMinor: price.amountMinor, currency: price.currency });
       if(guided)guided.finished=true;
       return res.status(202).json(checkout);
-    } catch (error) { if(error instanceof GuidedRegistrationError)return res.status(error.status).json({code:error.code});return sendBogResult(res, error); }
+    } catch (error) { if((error instanceof GuidedRegistrationError || error instanceof RegistrationTariffError))return res.status(error.status).json({code:error.code});return sendBogResult(res, error); }
   }
   if (!isFree) db.craftsmen.set(craftsmanId, newCraftsman);
 
@@ -1708,8 +1725,8 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
       reservationId: craftsmanId,
       craftsmanId,
       providerId: providerId || 'prov-bog',
-      amountMinor: db.listingPrice.amountMinor,
-      currency: db.listingPrice.currency,
+      amountMinor: price.amountMinor,
+      currency: price.currency,
       idempotencyKey: `init-${craftsmanId}`,
       status: 'SUCCEEDED',
       createdAt: startsAt,
@@ -1757,7 +1774,8 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
     } catch(error) {
       if(error instanceof ReferralError)return res.status(error.status).json({code:error.code});
       if(error instanceof NicknameTaken)return res.status(409).json({code:error.code,message:error.message});
-      if(error instanceof GuidedRegistrationError)return res.status(error.status).json({code:error.code});
+      if(error instanceof RegistrationTariffError && guided && error.code==='REGISTRATION_PRICE_CHANGED')return res.status(409).json({code:'GUIDED_REGISTRATION_PRICE_CHANGED'});
+      if((error instanceof GuidedRegistrationError || error instanceof RegistrationTariffError))return res.status(error.status).json({code:error.code});
       return res.status(503).json({ code: 'REGISTRATION_SAVE_FAILED', message: 'Registration could not be saved. Please retry.' });
     }
   } else db.craftsmanListings.set(craftsmanId, registrationListing);
@@ -1885,12 +1903,17 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
   const incoming = req.body.data || req.body || {};
   const data = { ...(draft?.data || {}), ...incoming };
 
-  if (!data.name || !data.cityId || !data.professionId) {
+  if (!data.name || !validRegistrationCity(data.cityId) || !validRegistrationProfession(data.professionId)) {
     return res.status(422).json({ code: 'VALIDATION_FAILED', message: 'Name, City, and Profession are required' });
   }
 
+  const price = await currentRegistrationPrice(data.cityId, data.professionId).catch(() => null);
+  if (!price) return res.status(503).json({code:'REGISTRATION_PRICE_UNAVAILABLE'});
+  if ((price.requiresScopedConfirmation || data.expectedAmountMinor !== undefined) && data.expectedAmountMinor !== price.amountMinor) {
+    return res.status(409).json({code:'REGISTRATION_PRICE_CHANGED'});
+  }
   const bankAccount = typeof data.bankAccount === 'string' ? data.bankAccount.trim() : '';
-  if(db.listingPrice.amountMinor>0&&!/^GE\d{2}[A-Z0-9]{18}$/.test(bankAccount.toUpperCase().replace(/\s/g,'')))return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED'});
+  if(price.amountMinor>0&&!/^GE\d{2}[A-Z0-9]{18}$/.test(bankAccount.toUpperCase().replace(/\s/g,'')))return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED'});
   if(accessBlocksEnabled()&&accessBlockIndex.matchesBank(bankAccount))return denyBlockedAccess(res);
 
   const incomingPhotos = data.photos === undefined ? (data.photoUrl ? [data.photoUrl] : []) : data.photos;
@@ -1911,7 +1934,7 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
     photoUrls.push(displayUrl);
   }
 
-  const isFree = db.listingPrice.amountMinor === 0;
+  const isFree = price.amountMinor === 0;
   const isPaid = isFree || data.paid === true;
   const bogRegistration = !isFree && data.providerId === 'prov-bog' && isBogCheckoutAvailable();
   const proofHash = bogRegistration ? registrationProofHash(data.checkoutProof) : undefined;
@@ -1994,8 +2017,8 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
       const user = req.user!;
       const existingUser = { id: user.id, phone: user.phone, roles: user.roles, status: user.status, createdAt: user.createdAt };
       return res.status(202).json(await openBogCheckout({ kind: 'REGISTRATION', registration: { user: existingUser, craftsman: newCraftsman, existingUser: true,referral },
-        proofHash, amountMinor: db.listingPrice.amountMinor, currency: db.listingPrice.currency }));
-    } catch (error) { return sendBogResult(res, error); }
+        proofHash, amountMinor: price.amountMinor, currency: price.currency }));
+    } catch (error) { if(error instanceof RegistrationTariffError)return res.status(error.status).json({code:error.code});return sendBogResult(res, error); }
   }
   // Initialize craftsman listing subscription (§3.11, §7.7, §24)
   const registrationListing: CraftsmanListing = {
@@ -2019,7 +2042,7 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
         db.craftsmanDrafts.delete(req.user!.id);
         db.craftsmanListings.set(craftsmanId, registrationListing);
       },referral?client=>bindRegistrationReferral(client,registrationUser,newCraftsman,referral):undefined);
-    } catch(error) { if(error instanceof ReferralError)return res.status(error.status).json({code:error.code});if(error instanceof NicknameTaken)return res.status(409).json({code:error.code,message:error.message});return res.status(503).json({ code: 'REGISTRATION_SAVE_FAILED', message: 'Registration could not be saved. Please retry.' }); }
+    } catch(error) { if(error instanceof RegistrationTariffError)return res.status(error.status).json({code:error.code});if(error instanceof ReferralError)return res.status(error.status).json({code:error.code});if(error instanceof NicknameTaken)return res.status(409).json({code:error.code,message:error.message});return res.status(503).json({ code: 'REGISTRATION_SAVE_FAILED', message: 'Registration could not be saved. Please retry.' }); }
   } else {
     db.craftsmen.set(craftsmanId, newCraftsman);
     db.craftsmanDrafts.delete(req.user!.id);
@@ -2033,8 +2056,8 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
       reservationId: `list-${craftsmanId}`,
       craftsmanId,
       providerId: data.providerId || 'prov-bog',
-      amountMinor: db.listingPrice.amountMinor,
-      currency: db.listingPrice.currency,
+      amountMinor: price.amountMinor,
+      currency: price.currency,
       idempotencyKey: (req.headers['idempotency-key'] as string) || `idem-reg-${Date.now()}`,
       status: 'SUCCEEDED',
       createdAt: startsAt,
@@ -4465,7 +4488,7 @@ apiRouter.get('/admin/listing/price', requireSuperAdmin, (req, res) => {
 // PUT /admin/listing/price (Protected by config lock!) (§6.6, R-25)
 apiRouter.put('/admin/listing/price', requireSuperAdmin, checkConfigLock, async (req: AuthRequest, res) => {
   const { amountMinor } = req.body;
-  if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor < 0 || amountMinor > MAX_TARIFF_MINOR) {
     return res.status(400).json({ code: 'INVALID_AMOUNT', message: 'Non-negative integer amountMinor required' });
   }
 
@@ -4489,6 +4512,39 @@ apiRouter.put('/admin/listing/price', requireSuperAdmin, checkConfigLock, async 
     amountMinor: db.listingPrice.amountMinor,
     currency: db.listingPrice.currency,
   });
+});
+
+// Scoped overrides affect new registrations only, not existing listing renewals.
+apiRouter.get('/admin/listing/registration-tariffs', requireSuperAdmin, async (_req,res) => {
+  res.set('Cache-Control','no-store');
+  try {
+    const config = await storage.readTop15OfferData(readRegistrationTariffs,null);
+    if (!config) return res.status(503).json({code:'REGISTRATION_PRICE_UNAVAILABLE'});
+    return res.json({amountMinor:config.amountMinor,currency:'GEL',overrides:listRegistrationTariffs(config.tariffs)});
+  } catch { return res.status(503).json({code:'REGISTRATION_PRICE_UNAVAILABLE'}); }
+});
+
+apiRouter.put('/admin/listing/registration-tariffs', (_req,res,next)=>{res.locals.runtimeSnapshotHandled=true;next();}, requireSuperAdmin, checkConfigLock, async (req:AuthRequest,res) => {
+  const {cityId,professionId,amountMinor,replaceAll} = req.body || {};
+  if ((cityId !== null && !validRegistrationCity(cityId)) ||
+      (professionId !== null && !validRegistrationProfession(professionId)) || (!cityId && !professionId && amountMinor === null) ||
+      (replaceAll !== undefined && typeof replaceAll !== 'boolean') ||
+      (amountMinor !== null && (!Number.isSafeInteger(amountMinor) || amountMinor < 0 || amountMinor > MAX_TARIFF_MINOR))) {
+    return res.status(422).json({code:'VALIDATION_FAILED'});
+  }
+  try {
+    const saved = await storage.commitTop15Offer(sql=>writeRegistrationTariff(sql,{cityId,professionId},amountMinor,req.user!.id,replaceAll===true),result=>{
+      if(result.cityId===null&&result.professionId===null&&result.amountMinor!==null){
+        db.listingPrice.amountMinor=result.amountMinor;
+        db.listingPrice.updatedAt=new Date().toISOString();
+        db.listingPrice.updatedBy=req.user!.id;
+      }
+    });
+    return res.json(saved);
+  } catch (error) {
+    if (error instanceof RegistrationTariffError) return res.status(error.status).json({code:error.code});
+    return res.status(503).json({code:'REGISTRATION_TARIFF_SAVE_FAILED'});
+  }
 });
 
 // PUT /admin/payment/recipient-account (Protected by config lock!)

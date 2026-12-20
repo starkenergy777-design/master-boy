@@ -37,8 +37,6 @@ export function createGuidedTickets(now=Date.now) {
 // Called only after the existing registration INSERTs, in their transaction.
 // Failure to activate an optional promotion must never roll back the account.
 export async function finishGuidedRegistration(sql:PoolClient,ticket:GuidedTicket,c:Craftsman,acceptTop15:boolean) {
-  const price=await sql.query("SELECT standard_listing_price_minor FROM public.system_config WHERE id='global_config' FOR SHARE");
-  if(!price.rows.length || Number(price.rows[0].standard_listing_price_minor)!==0) throw new GuidedRegistrationError('GUIDED_REGISTRATION_PRICE_CHANGED');
   let membership:Top15Membership|undefined;
   let outcome:GuidedOutcome={status:'NOT_ACTIVATED',reason:!acceptTop15?'TERMS_NOT_ACCEPTED':!ticket.offer?'NO_FREE_OFFER':'ACTIVATION_UNAVAILABLE'};
   if(acceptTop15 && ticket.offer) {
