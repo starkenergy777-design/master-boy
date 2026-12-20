@@ -1,3 +1,4 @@
+import {EventGalleryPicker,EventGalleryPreviews,eventGalleryCopy,isEventGalleryUpload} from './EventGalleryPicker.js';
 import {EventOrganizerLogo} from './EventOrganizerLogo.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {api} from '../api.js';
@@ -22,7 +23,7 @@ const buttonClass = 'min-h-11 rounded-lg border border-slate-600 bg-slate-900 px
 type Draft = {
   id?: string; businessId?: string; revision?: number; idempotencyKey?: string; kind: EventListingKind; businessName: string;
   title: string; phone: string; cityIds: string[]; address: string; capacity: string;
-  description: string; eventTypes: string; services: string; priceText: string; photos: string; catering: boolean;
+  description: string; eventTypes: string; services: string; priceText: string; photos: string; catering: boolean; galleryPending?: boolean;
 };
 const empty = ():Draft=>({idempotencyKey:crypto.randomUUID(),kind:'hall',businessName:'',title:'',phone:'',cityIds:[],address:'',capacity:'',description:'',eventTypes:'',services:'',priceText:'',photos:'',catering:false});
 const editing = (item:Listing):Draft=>({...empty(),...item,idempotencyKey:undefined,address:item.address??'',capacity:item.capacity==null?'':String(item.capacity),eventTypes:item.eventTypes.join(', '),services:item.services.join(', '),photos:item.photos.join('\n'),priceText:item.priceText??'',catering:!!item.catering});
@@ -82,7 +83,7 @@ export function EventAdmin({lang,kind}: {lang: Language;kind?:EventListingKind})
   }
   async function save(e:React.FormEvent) {
     e.preventDefault();
-    if(!form||inFlight.current||notice==='stale')return;
+    if(!form||inFlight.current||notice==='stale'||form.galleryPending)return;
     const {kind,businessName,title,phone,cityIds,description,address,capacity,catering,priceText,id,businessId,revision,idempotencyKey}=form;
     const photos=split(form.photos,/\r?\n/);
     if(!cityIds.length){setNotice('cities');return;}
@@ -90,7 +91,7 @@ export function EventAdmin({lang,kind}: {lang: Language;kind?:EventListingKind})
     if(cityIds.some(city=>!known.has(city))){setNotice('inactive');return;}
     if(!businessName.trim()||!title.trim()||!phone.trim()||!description.trim()||
       (kind==='hall'&&(!address.trim()||!Number.isInteger(Number(capacity))||Number(capacity)<1))){setNotice('invalid');return;}
-    if(photos.length>8||photos.some(photo=>!photo.startsWith('https://'))){setNotice('photos');return;}
+    if(photos.length>8||photos.some(photo=>!photo.startsWith('https://')&&!(kind==='organizer'&&isEventGalleryUpload(photo)))){setNotice('photos');return;}
     inFlight.current=true;setBusy(true);setNotice(null);
     try {
       await api.request('/events/admin/listings',{method:'POST',body:JSON.stringify({
@@ -113,6 +114,20 @@ export function EventAdmin({lang,kind}: {lang: Language;kind?:EventListingKind})
     } catch (error) {setPublish(null);fail(error);}
     finally {inFlight.current=false;setBusy(false);}
   }
+  async function openListing(item:Listing,review=false) {
+    if(item.kind==='hall'){if(review){setNotice(null);setPublish({item,consent:false});}else begin(editing(item));return;}
+    if(inFlight.current)return;
+    inFlight.current=true;setBusy(true);setNotice(null);
+    try {
+      const {listing}=await api.request<{listing:Listing}>('/events/admin/listings/'+encodeURIComponent(item.id));
+      if(listing?.id!==item.id||!Number.isInteger(listing.revision))throw new Error('Invalid event listing response');
+      if(review){
+        if(listing.status!=='DRAFT'){setNotice('stale');setRetry(n=>n+1);return;}
+        setPublish({item:listing,consent:false});
+      }else begin(editing(listing));
+    } catch {setNotice('reload');}
+    finally {inFlight.current=false;setBusy(false);}
+  }
   async function reopenLatest() {
     if(!form?.id||inFlight.current)return;
     inFlight.current=true;setBusy(true);
@@ -125,7 +140,7 @@ export function EventAdmin({lang,kind}: {lang: Language;kind?:EventListingKind})
   }
   const noticeText:Record<Notice,string>={
     saved:t[26],error:t[25],cities:t[28],stale:t[36],organizer:t[40],business:t[41],inactive:t[42],
-    authorization:t[43],reload:t[44],invalid:t[45],photos:t[46],duplicate:createConflictCopy[lang],registration:lang==='ka'?'გამოქვეყნებამდე ბიზნესმა რეგისტრაცია უნდა გაააქტიუროს.':lang==='ru'?'Перед публикацией компания должна активировать регистрацию.':'The business must activate registration before publishing.',
+    authorization:t[43],reload:t[44],invalid:t[45],photos:form?.kind==='organizer'?eventGalleryCopy[lang].limit:t[46],duplicate:createConflictCopy[lang],registration:lang==='ka'?'გამოქვეყნებამდე ბიზნესმა რეგისტრაცია უნდა გაააქტიუროს.':lang==='ru'?'Перед публикацией компания должна активировать регистрацию.':'The business must activate registration before publishing.',
   };
   const commandsLocked=busy||loading||loadFailed||editingOpen||publicationOpen;
   const statusLabel=(s:Status)=>s==='APPROVED'?t[21]:s==='BLOCKED'?t[22]:t[20];
@@ -138,14 +153,14 @@ export function EventAdmin({lang,kind}: {lang: Language;kind?:EventListingKind})
       <h3 className="break-words font-bold">{publish.item.title}</h3>
       {publish.item.kind==='organizer'&&<EventOrganizerLogo logo={publish.item.logo} preview/>}
       <p className="break-words">{t[47]}: {publish.item.phone}{publish.item.address?' · '+publish.item.address:''}</p>
-      {publish.item.photos.length>0&&<div className="space-y-1"><p>{t[48]}</p><ul>{publish.item.photos.map(photo=><li className="break-all text-sm text-slate-300" key={photo}>{photo}</li>)}</ul></div>}
+      {publish.item.kind==='organizer'?<EventGalleryPreviews lang={lang} photos={publish.item.photos}/>:publish.item.photos.length>0&&<div className="space-y-1"><p>{t[48]}</p><ul>{publish.item.photos.map(photo=><li className="break-all text-sm text-slate-300" key={photo}>{photo}</li>)}</ul></div>}
       <label className="flex min-h-11 items-center gap-2"><input ref={publicationCheck} type="checkbox" disabled={busy} checked={publish.consent} onChange={e=>{const consent=e.target.checked;setPublish(previous=>previous?{...previous,consent}:null);}}/>{t[38]}</label>
       <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass+' border-emerald-500'} disabled={busy||!publish.consent} onClick={()=>void status(publish.item,'APPROVED')}>{t[39]}</button><button type="button" className={buttonClass} disabled={busy} onClick={()=>setPublish(null)}>{t[29]}</button></div>
     </div>}
     {form&&<form onSubmit={save} className="space-y-3 rounded-xl border border-slate-700 p-3">
       {form.id&&list.some(item=>item.id===form.id&&item.status==='APPROVED')&&<p className="text-amber-200">{t[35]}</p>}
       <fieldset disabled={busy} className="grid min-w-0 gap-3 md:grid-cols-2">
-        <label className="grid gap-1">{t[32]}<select ref={formStart} className={inputClass} value={form.kind} disabled={!!form.id||!!kind} onChange={e=>{const kind=e.target.value as EventListingKind;setForm(previous=>previous?{...previous,kind,cityIds:kind==='hall'?previous.cityIds.slice(0,1):previous.cityIds}:previous);}}><option value="hall">{t[1]}</option><option value="organizer">{t[2]}</option></select></label>
+        <label className="grid gap-1">{t[32]}<select ref={formStart} className={inputClass} value={form.kind} disabled={!!form.id||!!kind||form.galleryPending} onChange={e=>{const kind=e.target.value as EventListingKind;setForm(previous=>previous?{...previous,kind,photos:'',galleryPending:false,cityIds:kind==='hall'?previous.cityIds.slice(0,1):previous.cityIds}:previous);}}><option value="hall">{t[1]}</option><option value="organizer">{t[2]}</option></select></label>
         <label className="grid gap-1">{t[3]}<input className={inputClass} required maxLength={120} readOnly={!!form.businessId&&!form.id} value={form.businessName} onChange={e=>field('businessName',e.target.value)}/></label>
         <label className="grid gap-1">{t[4]}<input className={inputClass} required maxLength={120} value={form.title} onChange={e=>field('title',e.target.value)}/></label>
         <label className="grid gap-1">{t[5]}<input className={inputClass} type="tel" required maxLength={32} readOnly={!!form.businessId&&!form.id} value={form.phone} onChange={e=>field('phone',e.target.value)}/></label>
@@ -161,10 +176,11 @@ export function EventAdmin({lang,kind}: {lang: Language;kind?:EventListingKind})
         <label className="grid gap-1">{t[10]}<input className={inputClass} maxLength={500} value={form.eventTypes} onChange={e=>field('eventTypes',e.target.value)}/></label>
         <label className="grid gap-1">{t[11]}<input className={inputClass} maxLength={500} value={form.services} onChange={e=>field('services',e.target.value)}/></label>
         <label className="grid gap-1">{t[12]}<input className={inputClass} maxLength={100} value={form.priceText} onChange={e=>field('priceText',e.target.value)}/></label>
-        <label className="grid gap-1 md:col-span-2">{t[13]}<span className="text-xs text-slate-300">{t[50]}</span><textarea className={inputClass} rows={3} maxLength={16391} value={form.photos} onChange={e=>field('photos',e.target.value)}/></label>
+        {form.kind==='organizer'?<EventGalleryPicker lang={lang} value={form.photos} onChange={photos=>field('photos',photos)}
+          onPending={pending=>field('galleryPending',pending)}/>:<label className="grid gap-1 md:col-span-2">{t[13]}<span className="text-xs text-slate-300">{t[50]}</span><textarea className={inputClass} rows={3} maxLength={16391} value={form.photos} onChange={e=>field('photos',e.target.value)}/></label>}
       </fieldset>
       {(notice==='stale'||notice==='reload')&&form.id&&<button type="button" className={buttonClass} disabled={busy||loading||loadFailed} onClick={()=>void reopenLatest()}>{t[37]}</button>}
-      <div className="flex flex-wrap gap-2"><button className={buttonClass+' border-emerald-500'} disabled={busy||notice==='stale'||notice==='reload'} type="submit">{t[15]}</button><button className={buttonClass} disabled={busy} type="button" onClick={()=>{setForm(null);setNotice(null);}}>{t[29]}</button></div>
+      <div className="flex flex-wrap gap-2"><button className={buttonClass+' border-emerald-500'} disabled={busy||form.galleryPending||notice==='stale'||notice==='reload'} type="submit">{t[15]}</button><button className={buttonClass} disabled={busy} type="button" onClick={()=>{setForm(null);setNotice(null);}}>{t[29]}</button></div>
     </form>}
     {!loading&&!loadFailed&&list.length===0&&<p>{t[27]}</p>}
     {list.map(item=><article key={item.id} className="space-y-2 rounded-xl border border-slate-700 p-3">
@@ -172,9 +188,9 @@ export function EventAdmin({lang,kind}: {lang: Language;kind?:EventListingKind})
       {item.kind==='organizer'&&<EventOrganizerLogo logo={item.logo} preview/>}
       <p className="break-words text-sm text-slate-300">{item.businessName} · {item.kind==='hall'?t[1]:t[2]} · {statusLabel(item.status)}</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClass} disabled={commandsLocked} onClick={()=>begin(editing(item))}>{t[16]}</button>
+        <button type="button" className={buttonClass} disabled={commandsLocked} onClick={()=>void openListing(item)}>{t[16]}</button>
         <button type="button" className={buttonClass} disabled={commandsLocked} onClick={()=>begin({...empty(),...(kind?{kind}:{}),businessId:item.businessId,businessName:item.businessName,phone:item.phone,cityIds:item.cityIds.slice(0,1)})}>{t[30]}</button>
-        {item.status==='DRAFT'&&<button type="button" className={buttonClass+' border-emerald-500'} disabled={commandsLocked} onClick={()=>{setNotice(null);setPublish({item,consent:false});}}>{t[17]}</button>}
+        {item.status==='DRAFT'&&<button type="button" className={buttonClass+' border-emerald-500'} disabled={commandsLocked} onClick={()=>void openListing(item,true)}>{t[17]}</button>}
         {item.status!=='DRAFT'&&<button type="button" className={buttonClass} disabled={commandsLocked} onClick={()=>void status(item,'DRAFT')}>{item.status==='BLOCKED'?t[49]:t[18]}</button>}
         {item.status!=='BLOCKED'&&<button type="button" className={buttonClass+' border-rose-500'} disabled={commandsLocked} onClick={()=>void status(item,'BLOCKED')}>{t[19]}</button>}
       </div>

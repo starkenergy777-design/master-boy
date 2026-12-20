@@ -201,6 +201,19 @@ try{
   await set(field('organizer-title'),'Fixture Owner Organizer');
   await click(field('organizer-cities'));
   await set(field('organizer-description'),'Organizer details');
+  const gallery='[data-testid="event-gallery-input"]';
+  const loadGallery=(count,color='#bc3219')=>evaluate(`(async()=>{
+    const input=document.querySelector(${JSON.stringify(gallery)});
+    const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=700;
+    const ctx=canvas.getContext('2d');ctx.fillStyle=${JSON.stringify(color)};ctx.fillRect(0,0,1000,700);
+    const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+    const transfer=new DataTransfer();
+    for(let i=0;i<${count};i++)transfer.items.add(new File([blob],'photo-'+i+'.png',{type:'image/png'}));
+    input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  })()`);
+  assert.equal(await evaluate('document.querySelector("[data-event-kind=organizer] textarea[aria-describedby]")'),null);
+  await loadGallery(9);await wait(scopeText(reg,'The gallery can hold up to 8 photos.'));
+  await loadGallery(1);await wait('document.querySelector("[data-event-kind=organizer] img")?.naturalWidth===800');
   await textButton(reg,'Continue');
   await wait('document.querySelector('+JSON.stringify(field('accountPhone'))+')');
   await wait(scopeText(reg,'Free registration'));
@@ -220,6 +233,8 @@ try{
   await textButton(reg,'Register');
   await wait(scopeText(dashboard,'Fixture Owner Organizer'));
   assert.equal(registerBody.listings.length,2);
+  assert.match(registerBody.listings[1].photos[0],/^data:image\/webp;base64,/);
+  assert.equal(registerBody.listings[0].photos.length,0);
   assert.ok(registerBody.listings.every(row=>row.businessName==='Synthetic Events Business'&&row.phone==='+995322012345'));
   assert.equal(registerBody.accountPhone,'+995555010500');
   assert.equal(smsRequests.at(0).purpose,'event-both');
@@ -262,9 +277,13 @@ try{
   await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await textButton(dashboard+' article:last-of-type','Edit');
   await wait('document.querySelector('+JSON.stringify(preview)+')?.naturalWidth===256');
+  await loadGallery(1,'#073bcd');await wait('document.querySelectorAll("[data-event-kind=organizer] ul img").length===2');
+  await click('[aria-label="Remove photo 1"]');
   await textButton(dashboard,'Remove logo');await textButton(dashboard,'Save');
   await wait('!document.querySelector('+JSON.stringify(logoInput)+')');
   assert.equal(organizerEditBody.logo,null,'remove is explicit');
+  assert.equal(organizerEditBody.photos.length,1);
+  assert.notEqual(organizerEditBody.photos[0],registerBody.listings[1].photos[0]);
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:800,deviceScaleFactor:1,mobile:false});
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   await textButton(dashboard+' article:first-of-type','Registration and paid placement');

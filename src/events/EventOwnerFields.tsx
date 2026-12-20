@@ -1,3 +1,4 @@
+import {EventGalleryPicker,isEventGalleryUpload} from './EventGalleryPicker.js';
 import {useId,useRef} from 'react';
 import type {City, Language} from '../types.js';
 import type {EventListingKind, EventListing} from './EventDirectory.js';
@@ -93,7 +94,7 @@ export const ownerCopy = {
 export type OwnerDraft = {
   id?:string; revision?:number; kind:EventListingKind; title:string; cityIds:string[]; address:string; capacity:string;
   description:string; eventTypes:string; services:string; priceText:string; photos:string; catering:boolean;
-  logo?:string|null; logoPending?:boolean; logoDirty?:boolean;
+  logo?:string|null; logoPending?:boolean; logoDirty?:boolean; galleryPending?:boolean;
 };
 export const freshOwnerDraft = (kind:EventListingKind):OwnerDraft=>({
   kind,title:'',cityIds:[],address:'',capacity:'',description:'',eventTypes:'',services:'',priceText:'',photos:'',catering:false,
@@ -117,13 +118,14 @@ const split=(value:string,separator:RegExp)=>[...new Set(value.split(separator).
 export function prepareOwnerDraft(form:OwnerDraft,cities:ReadonlyArray<City>) {
   const cityIds=[...new Set(form.cityIds)];
   if(!cityIds.length||cityIds.some(id=>!cities.some(city=>city.id===id&&city.isActive)))return {error:'unavailable'} as const;
-  if(form.logoPending)return {error:'invalid'} as const;
+  if(form.logoPending||form.galleryPending)return {error:'invalid'} as const;
   if(!form.title.trim()||!form.description.trim())return {error:'invalid'} as const;
   const capacity=Number(form.capacity);
   if(form.kind==='hall'&&(!form.address.trim()||!Number.isInteger(capacity)||capacity<1||capacity>100000||cityIds.length!==1))
     return {error:'invalid'} as const;
   const photos=split(form.photos,/\r?\n/);
   if(photos.length>8||photos.some(photo=>{
+    if(form.kind==='organizer'&&isEventGalleryUpload(photo))return false;
     try{const url=new URL(photo);return url.protocol!=='https:'||!!url.username||!!url.password||url.href.length>2048;}
     catch{return true;}
   }))return {error:'photoError'} as const;
@@ -171,8 +173,10 @@ export function EventOwnerFields({lang,draft,cities,onChange,showLogo=false}:{
     <label>{t.eventTypes}<input className={input} maxLength={1451} value={draft.eventTypes} onChange={e=>update('eventTypes',e.target.value)}/></label>
     <label>{t.services}<input className={input} maxLength={1451} value={draft.services} onChange={e=>update('services',e.target.value)}/></label>
     <label>{t.price}<input className={input} maxLength={120} value={draft.priceText} onChange={e=>update('priceText',e.target.value)}/></label>
+    {draft.kind==='organizer'?<EventGalleryPicker lang={lang} value={draft.photos} onChange={photos=>update('photos',photos)}
+      onPending={pending=>update('galleryPending',pending)}/>:<>
     <label>{t.photos}<textarea className={input} rows={3} maxLength={16400} aria-describedby={hint} value={draft.photos}
       onChange={e=>update('photos',e.target.value)}/></label>
-    <p id={hint} className="text-sm text-slate-300">{t.photoHint}</p>
+    <p id={hint} className="text-sm text-slate-300">{t.photoHint}</p></>}
   </fieldset>;
 }

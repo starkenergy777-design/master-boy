@@ -17,7 +17,7 @@ test('event owner: one account for both kinds, isolated draft access and changes
     CREATE TABLE public.users(id varchar(64) PRIMARY KEY,phone text UNIQUE NOT NULL,password_hash text,roles public.user_role[],status text);
     CREATE TABLE public.cities(id varchar(64) PRIMARY KEY,is_active boolean);
     INSERT INTO public.cities VALUES('city-test',true);`);
-  for(const file of ['20261220000200_event_directory.sql','20261220000300_event_listing_revision.sql','20261220000700_event_owner_accounts.sql','20261220001300_event_organizer_logo.sql']){
+  for(const file of ['20261220000200_event_directory.sql','20261220000300_event_listing_revision.sql','20261220000700_event_owner_accounts.sql','20261220001300_event_organizer_logo.sql','20261220001400_event_organizer_gallery.sql']){
     await pg.exec(await readFile(new URL('../../migrations/'+file,import.meta.url),'utf8'));
   }
   const access=storage as unknown as {pool:unknown};
@@ -42,7 +42,7 @@ test('event owner: one account for both kinds, isolated draft access and changes
     headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
   const common={businessName:'Fixture business',title:'Party',cityIds:['city-test'],phone:'+995555777999'};
   const payload={accountPhone:'+995555777999',password:'synthetic-test-pass',registrationSmsProof:'event-both',
-    listings:[{...common,kind:'hall',address:'Example 10',capacity:30},{...common,kind:'organizer',logo:eventLogo}]};
+    listings:[{...common,kind:'hall',address:'Example 10',capacity:30},{...common,kind:'organizer',logo:eventLogo,photos:[otherEventLogo]}]};
   try{
     assert.equal((await request('/auth/event-owner/register','POST',{...payload,registrationSmsProof:'event-hall'})).status,428);
     assert.equal((await pg.query('SELECT id FROM public.users')).rows.length,0);
@@ -72,6 +72,7 @@ test('event owner: one account for both kinds, isolated draft access and changes
     assert.equal((await edited.json()).listing.status,'DRAFT');
     const organizer=result.listings.find((row:{kind:string})=>row.kind==='organizer');
     assert.equal(organizer.logo,eventLogo);
+    assert.deepEqual(organizer.photos,[otherEventLogo]);
     assert.equal(hall.logo,undefined);
     const saveLogo=async(logo:string|null|undefined,revision:number)=>request('/events/me/listings/'+organizer.id,'PATCH',
       {...payload.listings[1],revision,logo},result.sessionToken);

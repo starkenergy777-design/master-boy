@@ -159,7 +159,7 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
       {step>0&&step<finalStep&&<>
         {citiesLoading&&<p role="status">{t.loading}</p>}
         {citiesError&&<p role="alert">{t.failed} <button type="button" className={button} onClick={()=>setAgain(n=>n+1)}>{t.retry}</button></p>}
-        {!citiesError&&!citiesLoading&&<EventOwnerFields lang={lang} cities={cities} draft={drafts[services[step-1]]}
+        {!citiesError&&!citiesLoading&&<EventOwnerFields key={services[step-1]} lang={lang} cities={cities} draft={drafts[services[step-1]]}
           onChange={draft=>setDrafts(previous=>({...previous,[draft.kind]:draft}))}/>}
       </>}
       {step===finalStep&&<>
@@ -181,7 +181,7 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
         </label>
         <p>{afterCopy[lang]}</p>
       </>}
-      <button type="submit" className={primary} disabled={busy||(step>0&&step<finalStep&&(citiesLoading||citiesError))||
+      <button type="submit" className={primary} disabled={busy||(step>0&&step<finalStep&&(citiesLoading||citiesError||drafts[services[step-1]].galleryPending))||
         (step===finalStep&&(!quoteReady||sms.loading||sms.error||!!(sms.enabled&&!sms.proof)))}>
         {busy?t.saving:step===finalStep?t.submit:continueCopy[lang]}
       </button>

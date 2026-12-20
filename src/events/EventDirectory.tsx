@@ -69,6 +69,7 @@ type Label = typeof copy[Language];
 type EventCity = Pick<City, 'id' | 'name' | 'isActive'>;
 
 function photoUrl(value: string): string | null {
+  if (/^\/api\/v1\/events\/listings\/[\da-f-]{36}\/gallery\/\d{1,10}\/[1-8]$/i.test(value)) return value;
   if (/^\/api\/v1\/photos\/[\da-f-]{36}$/i.test(value)) return value;
   try {
     const url = new URL(value);

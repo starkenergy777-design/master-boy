@@ -20,14 +20,17 @@ test('event directory: private writes, shared business, revision checks, approva
   await db.exec(`
     INSERT INTO masterboy_events.businesses(id,name,name_key,phone)
     VALUES('00000000-0000-0000-0000-000000000001','Upgrade test','upgrade test','+995555123451');
-    INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title)
-    VALUES('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','organizer',ARRAY['city-poti'],'Upgrade card');
+    INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,photos)
+    VALUES('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','organizer',ARRAY['city-poti'],'Upgrade card',ARRAY['https://photo.example.com/legacy.webp']);
   `);
   await db.exec(await readFile(new URL('../../migrations/20261220000300_event_listing_revision.sql',import.meta.url),'utf8'));
   assert.deepEqual((await db.query('SELECT title,revision FROM masterboy_events.listings')).rows,[{title:'Upgrade card',revision:1}]);
   await db.exec(await readFile(new URL('../../migrations/20261220001300_event_organizer_logo.sql',import.meta.url),'utf8'));
   assert.deepEqual((await db.query('SELECT title,revision,organizer_logo FROM masterboy_events.listings')).rows,
     [{title:'Upgrade card',revision:1,organizer_logo:null}]);
+  await db.exec(await readFile(new URL('../../migrations/20261220001400_event_organizer_gallery.sql',import.meta.url),'utf8'));
+  assert.deepEqual((await db.query('SELECT photos FROM masterboy_events.listings')).rows,
+    [{photos:['https://photo.example.com/legacy.webp']}]);
   await db.exec('DELETE FROM masterboy_events.listings; DELETE FROM masterboy_events.businesses; SET ROLE anon;');
   await assert.rejects(db.query('SELECT * FROM masterboy_events.listings'),{code:'42501'});
   await db.exec('RESET ROLE; SET ROLE authenticated;');
@@ -130,11 +133,16 @@ test('event directory: private writes, shared business, revision checks, approva
     const second=await call('/admin/listings','POST',{...hall,title:'Hall B',idempotencyKey:intent(2),cityIds:['city-poti']},staff);
     assert.equal(second.body.listing.businessId,saved.businessId);
     const organizer={...hall,businessName:'example  events',title:'Events Organizer',kind:'organizer',idempotencyKey:intent(3),
-      cityIds:['city-kutaisi','city-poti'],address:undefined,capacity:undefined,logo:eventLogo};
+      cityIds:['city-kutaisi','city-poti'],address:undefined,capacity:undefined,logo:eventLogo,photos:[hall.photos[0],otherEventLogo]};
     const o=await call('/admin/listings','POST',organizer,staff);
     assert.equal(o.response.status,201);
     assert.equal(o.body.listing.businessId,saved.businessId);
     assert.equal(o.body.listing.logo,eventLogo);
+    assert.deepEqual(o.body.listing.photos,organizer.photos);
+    const galleryPath=(revision:number)=>'/listings/'+o.body.listing.id+'/gallery/'+revision+'/2';
+    assert.equal((await call(galleryPath(o.body.listing.revision))).response.status,404);
+    assert.equal((await call('/admin/listings','POST',{...organizer,idempotencyKey:intent(8),photos:['data:image/webp;base64,AAAA']},staff)).response.status,400);
+    assert.equal((await call('/admin/listings','POST',{...organizer,idempotencyKey:intent(8),photos:Array(9).fill(eventLogo)},staff)).response.status,400);
     assert.equal((await call('/admin/listings','POST',organizer,staff)).response.status,200);
     assert.equal((await call('/admin/listings','POST',{...organizer,logo:otherEventLogo},staff)).body.code,'EVENT_CREATE_INTENT_CONFLICT');
     assert.equal((await call('/admin/listings','POST',{...hall,idempotencyKey:intent(100),logo:eventLogo},staff)).response.status,400);
@@ -182,7 +190,17 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal('revision' in pub.body.listings[0],false);
     assert.equal('businessId' in pub.body.listings[0],false);
     assert.deepEqual((await call('/listings?kind=hall&cityId=city-poti')).body.listings,[]);
-    assert.equal((await call('/listings?kind=organizer&cityId=city-poti')).body.listings[0].id,o.body.listing.id);
+    const publicOrganizer=(await call('/listings?kind=organizer&cityId=city-poti')).body.listings[0];
+    assert.equal(publicOrganizer.id,o.body.listing.id);
+    const gallery=galleryPath(approvedOrganizer.body.listing.revision);
+    assert.deepEqual(publicOrganizer.photos,[hall.photos[0],'/api/v1/events'+gallery]);
+    const media=await fetch(base+gallery);
+    assert.equal(media.status,200);
+    assert.equal(media.headers.get('content-type'),'image/webp');
+    assert.equal(media.headers.get('cache-control'),'no-store');
+    assert.deepEqual(Buffer.from(await media.arrayBuffer()),Buffer.from(otherEventLogo.split(',')[1],'base64'));
+    assert.equal((await call(galleryPath(o.body.listing.revision))).response.status,404);
+    assert.ok((await call('/admin/listings?kind=organizer','GET',undefined,staff)).body.listings[0].photos[1].endsWith(gallery));
     assert.equal((await call('/admin/listings','POST',{...hall,id:saved.id,revision:approved.body.listing.revision,phone:'555000111'},staff)).body.code,
       'EVENT_BUSINESS_DETAILS_CONFLICT');
     await db.exec("UPDATE public.cities SET is_active=false WHERE id='city-poti'");
@@ -196,6 +214,7 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal((await moderate(o.body.listing.id,'BLOCKED',approvedOrganizer.body.listing.revision)).body.listing.status,'BLOCKED');
     assert.equal((await moderate(o.body.listing.id,'APPROVED',approvedOrganizer.body.listing.revision)).body.code,'EVENT_REVISION_CONFLICT');
     assert.deepEqual((await call('/listings')).body.listings,[]);
+    assert.equal((await call(gallery)).response.status,404);
     assert.equal((await call('/admin/listings','GET',undefined,staff)).body.listings.length,3);
     assert.equal((await call('/admin/listings/'+saved.id)).response.status,401);
     assert.equal((await call('/admin/listings/'+saved.id,'GET',undefined,staff)).body.listing.revision,3);

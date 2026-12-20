@@ -72,6 +72,13 @@ const photoUrl = (input: unknown) => {
 
 const logoPrefix = 'data:image/webp;base64,';
 const maxLogoBytes = 24 * 1024;
+export function eventGalleryImage(value: string | null | undefined): Buffer | null {
+  if (!value?.startsWith(logoPrefix) || value.length > logoPrefix.length + 133336) return null;
+  const encoded = value.slice(logoPrefix.length), bytes = Buffer.from(encoded, 'base64');
+  if (bytes.toString('base64') !== encoded) return null;
+  try { inspectWebP(bytes); return bytes; } catch { return null; }
+}
+
 function organizerLogo(kind: EventKind,value: unknown): string | null | undefined {
   if(value === undefined) return undefined;
   if(kind !== 'organizer' && value !== null) return invalid();
@@ -116,7 +123,13 @@ export function parseEventInput(input: unknown): EventInput {
     eventTypes: list(row.eventTypes, 12, value => str(value, 120, true)),
     services: list(row.services, 12, value => str(value, 120, true)),
     priceText: str(row.priceText, 120) || undefined,
-    photos: list(row.photos, 8, photoUrl),
+    photos: list(row.photos, 8, value => {
+      if (kind === 'organizer' && typeof value === 'string' && value.startsWith(logoPrefix)) {
+        if (!eventGalleryImage(value)) return invalid();
+        return value;
+      }
+      return photoUrl(value);
+    }),
     logo: organizerLogo(kind,row.logo),
     catering: row.catering === true,
   };
