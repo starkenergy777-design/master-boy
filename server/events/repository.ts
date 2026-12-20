@@ -1,8 +1,8 @@
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool, PoolClient} from 'pg';
 import {
-  businessKey, EventDirectoryError, serializeEventCursor, type EventCursor, type EventInput, type EventKind, type EventListing,
-  type EventStatus, type StaffEventListing,
+  businessKey, EventDirectoryError, serializeEventCursor, serializeStaffEventCursor, type EventCursor, type EventInput, type EventKind, type EventListing,
+  type EventStatus, type StaffEventListing, type StaffEventCursor,
 } from './model.js';
 
 export type EventPool = Pick<Pool, 'query' | 'connect'>;
@@ -33,7 +33,7 @@ const toStaff = (row: ListingRow): StaffEventListing => ({...toPublic(row), busi
 export async function eventSchemaReady(pool: EventPool): Promise<boolean> {
   // Resolve the actual schema and SELECT privileges without loading any business
   // rows. A partial migration or missing application grants keeps the gate shut.
-  await pool.query(`SELECT l.revision,b.id,c.is_active,i.idempotency_key,i.fingerprint,i.listing_id
+  await pool.query(`SELECT l.revision,l.created_at,b.id,c.is_active,i.idempotency_key,i.fingerprint,i.listing_id
     FROM masterboy_events.listings l,masterboy_events.businesses b,public.cities c,
       masterboy_events.create_intents i LIMIT 0`);
   const {rows} = await pool.query<{ready: boolean}>(`SELECT
@@ -68,13 +68,20 @@ export async function listEvents(
     nextCursor:hasMore ? serializeEventCursor(result.rows[pageSize-1]) : null};
 }
 
-export async function listEventsForStaff(pool: EventPool, offset = 0): Promise<{listings: StaffEventListing[]; hasMore: boolean}> {
-  const pageSize = 100;
-  const result = await pool.query<ListingRow>(`
-    SELECT ${readonlyParams},l.business_id,l.city_ids,b.name,b.phone,l.status,l.revision
-    ${base} ORDER BY l.updated_at DESC,l.id LIMIT $1 OFFSET $2
-  `, [pageSize+1,offset]);
-  return {listings: result.rows.slice(0,pageSize).map(toStaff), hasMore: result.rows.length > pageSize};
+export async function listEventsForStaff(pool: EventPool, offset = 0, after?: StaffEventCursor):
+  Promise<{listings: StaffEventListing[]; hasMore: boolean; nextCursor: string | null}> {
+  const pageSize=100;
+  const result=await pool.query<ListingRow & {created_at_cursor:string}>(`
+    SELECT ${readonlyParams},l.business_id,l.city_ids,b.name,b.phone,l.status,l.revision,
+      to_char(l.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
+    ${base}
+    WHERE ($3::timestamptz IS NULL OR (l.created_at,l.id)<($3::timestamptz,$4::uuid))
+    ORDER BY l.created_at DESC,l.id DESC LIMIT $1 OFFSET $2
+  `, [pageSize+1,offset,after?.createdAt??null,after?.id??null]);
+  const hasMore=result.rows.length>pageSize;
+  const anchor=result.rows[pageSize-1];
+  return {listings:result.rows.slice(0,pageSize).map(toStaff),hasMore,
+    nextCursor:hasMore?serializeStaffEventCursor({createdAt:anchor.created_at_cursor,id:anchor.id}):null};
 }
 
 async function transact<T>(pool: EventPool, action: (client: PoolClient) => Promise<T>): Promise<T> {

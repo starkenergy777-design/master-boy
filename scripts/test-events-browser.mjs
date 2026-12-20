@@ -24,10 +24,41 @@ let enabled=false, fail=0, listingDelay=0, badCities=false, badListings=false, p
 const cursorToken='fixture cursor +/';
 let cursorMode=false, unpublishPrevious=false;
 const cursorRequests=[];
+let localeMode=false;
+const localized={
+  ka:{
+    city:'ახალქალაქი — სამცხე-ჯავახეთი',place:'საქართველო',capacity:'1 სტუმარი',
+    title:'სამცხე-ჯავახეთის მთიანი მხარის საკონფერენციო დარბაზი «მზიანი ეზო»',
+    business:'ახალქალაქის კულტურისა და საზოგადოებრივი ღონისძიებების ცენტრი',
+    address:'შოთა რუსთაველის ქუჩა № 22 & პირველი შესასვლელი',
+    description:'პირველი სართული · სტუმრების შეხვედრა\nმეორე დარბაზი — კულტურული ღონისძიებები',
+    photo:'ფოტო 2, სულ 2',
+  },
+  ru:{
+    city:'Ахалкалаки — Самцхе-Джавахети',place:'Грузия',capacity:'1 чел.',
+    title:'Конференц-зал «Солнечный двор» в культурном центре Самцхе-Джавахети',
+    business:'Ахалкалакский центр культурных и общественных мероприятий имени Шота Руставели',
+    address:'Улица Шота Руставели, № 22 & первый вход',
+    description:'Первый этаж · Приём гостей\nВторой зал — культурные мероприятия',
+    photo:'Фото 2 из 2',
+  },
+  en:{
+    city:'Akhalkalaki — Samtskhe-Javakheti',place:'Georgia',capacity:'1 guest',
+    title:'Samtskhe–Javakheti Conference Hall “Sunny Courtyard” & Cultural Events Centre',
+    business:'Shota Rustaveli Cultural and Community Events Centre of Akhalkalaki',
+    address:'22 Shota Rustaveli Street & first entrance',
+    description:'First floor · Guest reception\nSecond hall — cultural events',
+    photo:'Photo 2 of 2',
+  },
+};
+const localeQueries=[];
+
 const mock={name:'events-browser-fixtures',configureServer(vite){
   vite.middlewares.use((req,res,next)=>{
     const url=new URL(req.url,'http://127.0.0.1');
     if(!url.pathname.startsWith('/api/v1/'))return next();
+    const language=String(req.headers['accept-language']??'ka').split('-')[0];
+    const local=localized[language]??localized.ka;
     const json=(body,status=200)=>{
       if(res.destroyed)return;
       res.statusCode=status;
@@ -37,16 +68,28 @@ const mock={name:'events-browser-fixtures',configureServer(vite){
     switch(url.pathname){
       case '/api/v1/events/availability':return json({enabled});
       case '/api/v1/restaurants/availability':return json({enabled:false});
-      case '/api/v1/cities':return json(badCities?{cities}:cities);
+      case '/api/v1/cities':
+        if(localeMode)return setTimeout(()=>json([...cities,{id:'akhalkalaki',name:local.city,isActive:true,lat:0,lng:0}]),1200);
+        return json(badCities?{cities}:cities);
       case photo('1'):
       case photo('3'):
         res.setHeader('Content-Type','image/svg+xml');
         return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="teal"/></svg>');
+      case photo('4'):
+        res.setHeader('Content-Type','image/png');
+        return res.end('This fixture is a corrupted image body.');
       case photo('2'):return json({code:'FIXTURE_PHOTO_UNAVAILABLE'},404);
       case '/api/v1/events/listings':{
         if(badListings)return json({listings:{},hasMore:false});
         if(fail>0){fail--;return json({code:'FIXTURE_UNAVAILABLE'},503);}
         const kind=url.searchParams.get('kind'),place=url.searchParams.get('cityId');
+        if(localeMode){
+          localeQueries.push({language,place});
+          return json({listings:kind==='hall'&&(!place||place==='akhalkalaki')?[record('Locale','hall',['akhalkalaki'],{
+            businessName:local.business,title:local.title,address:local.address,description:local.description,
+            capacity:1,phone:'+995 (32) 201-23-45',photos:[photo('1'),photo('4'),photo('3')],
+          })]:[],hasMore:false,nextCursor:null});
+        }
         const rows=listings.filter(item=>item.kind===kind&&(!place||item.cityIds.includes(place)));
         const offset=Number(url.searchParams.get('offset'));
         if(cursorMode&&kind==='hall'){
@@ -249,8 +292,34 @@ try{
   const visual=await evaluate('(()=>{const e='+root+',active=e.querySelector(".mb-event-kinds button[aria-pressed=true]"),inactive=e.querySelector(".mb-event-kinds button[aria-pressed=false]");return [e.clientWidth,e.scrollWidth,getComputedStyle(active).textDecorationLine,getComputedStyle(inactive).textDecorationLine];})()');
   assert.ok(visual[1]<=visual[0]+1,JSON.stringify(visual));
   assert.ok(visual[2].includes('underline')&&!visual[3].includes('underline'),'pressed category uses a non-color cue in forced colors');
+  await cdp('Emulation.setEmulatedMedia',{features:[]});
+  localeMode=true;
+  for(const [lang,local] of Object.entries(localized)){
+    await evaluate('localStorage.setItem("mb_lang",'+JSON.stringify(lang)+')');
+    await navigate();await wait(homeEl);await click(home);
+    await wait(has(local.title));
+    const mapSelector='a[href*="google.com/maps"]';
+    assert.equal(await evaluate('Boolean('+root+'.querySelector('+JSON.stringify(mapSelector)+'))'),false,
+      'do not send patrons to an ambiguous street while city metadata loads');
+    await wait(root+'.querySelector("option[value=akhalkalaki]")?.textContent==='+JSON.stringify(local.city));
+    await fillCity('akhalkalaki');await wait(has(local.title));
+    assert.ok(localeQueries.some(query=>query.language===lang&&query.place==='akhalkalaki'),'unfamiliar city id remains stable across languages');
+    const content=await evaluate('(()=>{const e='+root+',a=e.querySelector('+JSON.stringify(mapSelector)+'),r=e.querySelector(".mb-event-card");return {title:r.querySelector("h2").textContent,description:r.querySelector(".mb-event-description").textContent,phone:r.querySelector("a.mb-event-primary").getAttribute("href"),directionName:a.getAttribute("aria-label"),address:new URL(a.href).searchParams.get("query"),width:e.clientWidth,scroll:e.scrollWidth};})()');
+    assert.equal(content.title,local.title);
+    assert.equal(content.description,local.description);
+    assert.equal(content.address,[local.address,local.city,local.place].join(', '));
+    assert.ok(content.directionName.includes(local.title));
+    assert.equal(content.phone,'tel:+995322012345');
+    assert.ok(await evaluate('Array.from('+root+'.querySelectorAll("dd")).some(e=>e.textContent==='+JSON.stringify(local.capacity)+')'));
+    assert.ok(content.scroll<=content.width+1,'localized proper names and addresses fit 320px: '+JSON.stringify(content));
+    await wait(photoEl+'?.naturalWidth > 0');
+    await focus(nextPhoto);await enter();
+    await wait(photoEl+'?.getAttribute("src")==='+JSON.stringify(photo('3')));
+    assert.equal(await evaluate(root+'.querySelector(".mb-event-photo-navigation [role=status]").textContent'),local.photo);
+    assert.ok(await evaluate(photoEl+'.alt.endsWith('+JSON.stringify(local.photo)+')'));
+  }
   assert.deepEqual(errors,[]);
-  console.log('Events browser checked: cursor after unpublish, feature flag, navigation, filtering, contact, retry, request ordering, keyboard/gallery/fallback, payload validation, Back/Forward history and scroll, mobile text contrast, 3 languages × 5 viewport widths.');
+  console.log('Events browser checked: cursor after unpublish, feature flag, navigation, filtering, contact, retry, request ordering, keyboard/gallery/fallback, payload validation, Back/Forward history and scroll, mobile text contrast, localized names/maps/phones/gallery, 3 languages × 5 viewport widths.');
 }finally{
   ws?.close();
   if(chrome&&chrome.exitCode===null){

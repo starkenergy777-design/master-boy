@@ -29,10 +29,11 @@ const copy = {
     city: 'ქალაქი', all: 'ყველა ქალაქი', citiesLoading: 'ქალაქები იტვირთება…', citiesError: 'ქალაქების ჩატვირთვა ვერ მოხერხდა.',
     loading: 'შედეგები იტვირთება…', error: 'შედეგების ჩატვირთვა ვერ მოხერხდა.', retry: 'ხელახლა ცდა',
     emptyHall: 'ამ არჩევანით დარბაზი ვერ მოიძებნა.', emptyOrganizer: 'ამ არჩევანით ორგანიზატორი ვერ მოიძებნა.',
-    capacity: 'ტევადობა', guests: 'სტუმარი', locations: 'მომსახურების ქალაქები', address: 'მისამართი',
+    capacity: 'ტევადობა', guest: 'სტუმარი', guests: 'სტუმარი', locations: 'მომსახურების ქალაქები', address: 'მისამართი',
     catering: 'კვება ხელმისაწვდომია', price: 'ფასი', eventTypes: 'ღონისძიების ტიპები', services: 'მომსახურება',
-    call: 'დარეკვა', directions: 'რუკაზე ნახვა', register: 'ბიზნესის დამატება',
+    call: 'დარეკვა', directions: 'რუკაზე ნახვა', country: 'საქართველო', register: 'ბიზნესის დამატება',
     more: 'მეტის ნახვა', previousPhoto: 'წინა ფოტო', nextPhoto: 'შემდეგი ფოტო',
+    photoPosition: (position: number, total: number) => 'ფოტო ' + position + ', სულ ' + total,
   },
   ru: {
     back: 'Назад', title: 'Мероприятия', intro: 'Найдите зал или команду, которая организует ваше мероприятие.',
@@ -40,10 +41,11 @@ const copy = {
     city: 'Город', all: 'Все города', citiesLoading: 'Загружаем города…', citiesError: 'Не удалось загрузить города.',
     loading: 'Загружаем результаты…', error: 'Не удалось загрузить результаты.', retry: 'Повторить',
     emptyHall: 'По выбранным условиям залов нет.', emptyOrganizer: 'По выбранным условиям организаторов нет.',
-    capacity: 'Вместимость', guests: 'чел.', locations: 'Города обслуживания', address: 'Адрес',
+    capacity: 'Вместимость', guest: 'чел.', guests: 'чел.', locations: 'Города обслуживания', address: 'Адрес',
     catering: 'Питание доступно', price: 'Цена', eventTypes: 'Типы мероприятий', services: 'Услуги',
-    call: 'Позвонить', directions: 'На карте', register: 'Добавить бизнес',
+    call: 'Позвонить', directions: 'На карте', country: 'Грузия', register: 'Добавить бизнес',
     more: 'Показать ещё', previousPhoto: 'Предыдущее фото', nextPhoto: 'Следующее фото',
+    photoPosition: (position: number, total: number) => 'Фото ' + position + ' из ' + total,
   },
   en: {
     back: 'Back', title: 'Events', intro: 'Find a venue or a team to organize your event.',
@@ -51,10 +53,11 @@ const copy = {
     city: 'City', all: 'All cities', citiesLoading: 'Loading cities…', citiesError: 'Could not load cities.',
     loading: 'Loading results…', error: 'Could not load results.', retry: 'Retry',
     emptyHall: 'No venues match your selection.', emptyOrganizer: 'No organizers match your selection.',
-    capacity: 'Capacity', guests: 'guests', locations: 'Service cities', address: 'Address',
+    capacity: 'Capacity', guest: 'guest', guests: 'guests', locations: 'Service cities', address: 'Address',
     catering: 'Catering available', price: 'Price', eventTypes: 'Event types', services: 'Services',
-    call: 'Call', directions: 'View on map', register: 'Add a business',
+    call: 'Call', directions: 'View on map', country: 'Georgia', register: 'Add a business',
     more: 'Show more', previousPhoto: 'Previous photo', nextPhoto: 'Next photo',
+    photoPosition: (position: number, total: number) => 'Photo ' + position + ' of ' + total,
   },
 } as const;
 type Label = typeof copy[Language];
@@ -86,18 +89,24 @@ function EventCard({item, cities, labels}: {item: EventListing; cities: EventCit
   const index = Math.min(photoIndex, photos.length - 1), src = photos[index];
   const phone = dialUrl(item.phone);
   const cityNames = item.cityIds.map(id => cities.find(city => city.id === id)?.name).filter(Boolean);
-  const mapQuery = [item.address, cityNames[0]].filter(Boolean).join(', ');
+  // An address alone can match the wrong city; keep the listing/contact
+  // available during a city lookup problem, but wait to offer directions.
+  const mapQuery = item.kind === 'hall' && item.address && cityNames[0]
+    ? [item.address, cityNames[0], labels.country].join(', ') : null;
+  const photoPosition = src ? labels.photoPosition(index + 1, photos.length) : '';
+
   const headingId = 'event-listing-' + item.id;
   return <article className="mb-event-card" aria-labelledby={headingId}>
     {src && <div className="mb-event-photos" ref={gallery}>
-      <img src={src} alt={item.title} loading="lazy" decoding="async" referrerPolicy="no-referrer"
+      <img src={src} alt={item.title + ' · ' + photoPosition} loading="lazy" decoding="async" referrerPolicy="no-referrer"
         onError={() => {
           if (photos.length === 1 && gallery.current?.contains(document.activeElement)) cardHeading.current?.focus();
           setFailedPhotos(list => list.includes(src) ? list : [...list, src]);
         }}/>
       {sources.length > 1 && <div className="mb-event-photo-navigation">
         <button type="button" aria-label={labels.previousPhoto} aria-disabled={photos.length < 2} onClick={() => { if (photos.length > 1) setPhotoIndex((index + photos.length - 1) % photos.length); }}>‹</button>
-        <span aria-live="polite">{index + 1} / {photos.length}</span>
+        <span className="mb-event-photo-count" aria-hidden="true">{index + 1} / {photos.length}</span>
+        <span className="sr-only" role="status" aria-atomic="true">{photoPosition}</span>
         <button type="button" aria-label={labels.nextPhoto} aria-disabled={photos.length < 2} onClick={() => { if (photos.length > 1) setPhotoIndex((index + 1) % photos.length); }}>›</button>
       </div>}
     </div>}
@@ -108,7 +117,7 @@ function EventCard({item, cities, labels}: {item: EventListing; cities: EventCit
       <dl>
         {cityNames.length > 0 && <div><dt>{item.kind === 'hall' ? labels.city : labels.locations}</dt><dd>{cityNames.join(', ')}</dd></div>}
         {item.kind === 'hall' && item.address && <div><dt>{labels.address}</dt><dd>{item.address}</dd></div>}
-        {item.kind === 'hall' && typeof item.capacity === 'number' && item.capacity > 0 && <div><dt>{labels.capacity}</dt><dd>{item.capacity} {labels.guests}</dd></div>}
+        {item.kind === 'hall' && typeof item.capacity === 'number' && item.capacity > 0 && <div><dt>{labels.capacity}</dt><dd>{item.capacity} {item.capacity === 1 ? labels.guest : labels.guests}</dd></div>}
         {item.eventTypes.length > 0 && <div><dt>{labels.eventTypes}</dt><dd>{item.eventTypes.join(', ')}</dd></div>}
         {item.services.length > 0 && <div><dt>{labels.services}</dt><dd>{item.services.join(', ')}</dd></div>}
         {item.priceText && <div><dt>{labels.price}</dt><dd>{item.priceText}</dd></div>}
@@ -116,7 +125,8 @@ function EventCard({item, cities, labels}: {item: EventListing; cities: EventCit
       {item.kind === 'hall' && item.catering === true && <p className="mb-event-tag">{labels.catering}</p>}
       <div className="mb-event-actions">
         {phone && <a href={phone} className="mb-event-primary" aria-label={labels.call + ': ' + item.title}>{labels.call}</a>}
-        {item.kind === 'hall' && item.address && <a href={'https://www.google.com/maps/search/?' + new URLSearchParams({api: '1', query: mapQuery})}
+        {mapQuery && <a href={'https://www.google.com/maps/search/?' + new URLSearchParams({api: '1', query: mapQuery})}
+          aria-label={labels.directions + ': ' + item.title}
           target="_blank" rel="noopener noreferrer">{labels.directions}</a>}
       </div>
     </div>

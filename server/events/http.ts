@@ -1,5 +1,5 @@
 import {Router,type RequestHandler,type Response} from 'express';
-import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventCursor,parseEventInput} from './model.js';
+import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventCursor,parseEventInput,parseStaffEventCursor} from './model.js';
 import {eventSchemaReady,getStaffEvent,listEvents,listEventsForStaff,saveEvent,setEventStatus,type EventPool} from './repository.js';
 
 type EventRouterOptions = {
@@ -56,8 +56,10 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled}: EventRou
   router.use('/admin',requireAdmin);
   router.get('/admin/listings',async (req,res) => {
     const offset=offsetParam(req.query.offset);
-    if (offset === undefined) return reject(res);
-    try { return res.json(await listEventsForStaff(pool(),offset)); }
+    const {after}=req.query;
+    const cursor=after===undefined?undefined:parseStaffEventCursor(after);
+    if (offset===undefined || (after!==undefined&&(!cursor||req.query.offset!==undefined)))return reject(res);
+    try { return res.json(await listEventsForStaff(pool(),offset,cursor)); }
     catch (error) { return handleFailure(res,error); }
   });
   router.get('/admin/listings/:id',async (req,res) => {

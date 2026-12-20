@@ -43,7 +43,7 @@
 .mb-event-photos img { display: block; aspect-ratio: 16/9; width: 100%; object-fit: cover; }
 .mb-event-photo-navigation { position: absolute; inset: auto .5rem .5rem auto; display: flex; align-items: center; gap: .4rem; }
 .mb-event-photo-navigation button { font-size: 1.25rem; min-width: 44px; }
-.mb-event-photo-navigation span { padding: .15rem .5rem; border-radius: .4rem; background: #111c30; }
+.mb-event-photo-count { padding: .15rem .5rem; border-radius: .4rem; background: #111c30; }
 .mb-event-card-content { display: grid; gap: .65rem; padding: 1rem; }
 .mb-event-card dl { display: grid; gap: .35rem; }
 .mb-event-card dl div { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); gap: .55rem; }

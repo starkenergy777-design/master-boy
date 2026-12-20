@@ -116,3 +116,25 @@ export function parseEventCursor(input: unknown): EventCursor | undefined {
     return serializeEventCursor(cursor) === input ? cursor : undefined;
   } catch { return undefined; }
 }
+
+export type StaffEventCursor = {createdAt: string; id: string};
+
+export function serializeStaffEventCursor({createdAt,id}: StaffEventCursor): string {
+  return Buffer.from(JSON.stringify([createdAt,id]),'utf8').toString('base64url');
+}
+
+export function parseStaffEventCursor(input: unknown): StaffEventCursor | undefined {
+  if(typeof input!=='string'||input.length<1||input.length>160||!/^[A-Za-z0-9_-]+$/.test(input))return;
+  try {
+    const row:unknown=JSON.parse(Buffer.from(input,'base64url').toString('utf8'));
+    if(!Array.isArray(row)||row.length!==2)return;
+    const [createdAt,id]=row;
+    if(typeof createdAt!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(createdAt)||
+      !isEventId(id))return;
+    // Validate calendar values without losing fractional seconds sent to PostgreSQL.
+    const millis=createdAt.slice(0,23)+'Z';
+    if(new Date(millis).toISOString()!==millis||createdAt.startsWith('0000-'))return;
+    const cursor={createdAt,id:id.toLowerCase()};
+    return serializeStaffEventCursor(cursor)===input?cursor:undefined;
+  } catch { return; }
+}

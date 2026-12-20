@@ -80,6 +80,11 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal((await call('/admin/listings','GET',undefined,'signed-test-admin')).response.status,503);
     await db.exec('RESET ROLE;');
     await db.exec(await readFile(new URL('../../migrations/20261220000400_event_create_intents.sql',import.meta.url),'utf8'));
+    await db.exec('SET ROLE masterboy_app;');
+    assert.deepEqual((await call('/availability')).body,{enabled:false},'missing staff paging migration keeps gate shut');
+    await db.exec('RESET ROLE;');
+    await db.exec(await readFile(new URL('../../migrations/20261220000500_event_staff_paging.sql',import.meta.url),'utf8'));
+
     await db.exec('SET ROLE authenticated;');
     await assert.rejects(db.query('SELECT * FROM masterboy_events.create_intents'),{code:'42501'});
     await db.exec('RESET ROLE; REVOKE INSERT ON masterboy_events.create_intents FROM masterboy_app; SET ROLE masterboy_app;');
@@ -187,6 +192,25 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal(pageTwo.hasMore,false);
     assert.equal((await call('/listings?after='+pageOne.nextCursor+'&offset=0')).response.status,400);
     assert.equal((await call('/listings?after=not-a-cursor')).response.status,400);
+
+    await db.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,address,capacity,created_at,updated_at)
+      SELECT ('71000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,$1,'hall',ARRAY['city-kutaisi'],
+        'Staff Hall '||lpad(n::text,3,'0'),'Example address',10,
+        ('2031-01-01 00:00:00+00'::timestamptz + (106-n)*interval '1 microsecond'), now()
+        FROM generate_series(1,105) n`,[saved.businessId]);
+    const staffFirst=(await call('/admin/listings','GET',undefined,staff)).body;
+    assert.equal(staffFirst.listings.length,100);
+    assert.equal(staffFirst.listings.at(-1).title,'Staff Hall 100');
+    assert.equal(typeof staffFirst.nextCursor,'string');
+    const oldest=await call('/admin/listings/71000000-0000-4000-8000-000000000105','GET',undefined,staff);
+    await moderate(oldest.body.listing.id,'BLOCKED',oldest.body.listing.revision);
+    const staffSecond=(await call('/admin/listings?after='+staffFirst.nextCursor,'GET',undefined,staff)).body;
+    assert.deepEqual(staffSecond.listings.slice(0,5).map((item:{title:string})=>item.title),
+      ['Staff Hall 101','Staff Hall 102','Staff Hall 103','Staff Hall 104','Staff Hall 105']);
+    assert.equal(staffSecond.listings[4].status,'BLOCKED');
+    assert.equal(staffSecond.nextCursor,null);
+    assert.equal((await call('/admin/listings?after='+staffFirst.nextCursor+'&offset=1','GET',undefined,staff)).response.status,400);
+    assert.equal((await call('/admin/listings?after=not-a-cursor','GET',undefined,staff)).response.status,400);
 
     await db.exec('RESET ROLE; REVOKE UPDATE ON public.cities FROM masterboy_app; SET ROLE masterboy_app;');
     assert.deepEqual((await call('/availability')).body,{enabled:false});

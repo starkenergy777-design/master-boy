@@ -34,8 +34,9 @@ export function EventAdmin({lang}: {lang: Language}) {
   const [loading,setLoading]=useState(true);
   const [loadFailed,setLoadFailed]=useState(false);
   const [retry,setRetry]=useState(0);
-  const [page,setPage]=useState(0);
-  const [hasMore,setHasMore]=useState(false);
+  const [pageTrail,setPageTrail]=useState<string[]>([]);
+  const [nextCursor,setNextCursor]=useState<string|null>(null);
+  const cursor=pageTrail.at(-1);
   const [busy,setBusy]=useState(false);
   type Notice = 'saved'|'error'|'cities'|'stale'|'organizer'|'business'|'inactive'|'authorization'|'reload'|'invalid'|'photos'|'duplicate';
   const [notice,setNotice]=useState<Notice|null>(null);
@@ -50,15 +51,19 @@ export function EventAdmin({lang}: {lang: Language}) {
     const ctl=new AbortController();
     setLoading(true);setLoadFailed(false);
     void Promise.all([
-      api.request<{listings:Listing[];hasMore:boolean}>('/events/admin/listings?offset='+String(page*100),{signal:ctl.signal}),
+      api.request<{listings:Listing[];hasMore:boolean;nextCursor:string|null}>(
+        '/events/admin/listings'+(cursor?'?after='+encodeURIComponent(cursor):''),{signal:ctl.signal}),
       api.request<City[]>('/cities',{signal:ctl.signal}),
     ]).then(([listings,catalog])=>{
       if(ctl.signal.aborted)return;
-      if(!Array.isArray(listings?.listings)||!Array.isArray(catalog))throw new Error('Invalid event directory response');
-      setList(listings.listings);setHasMore(listings.hasMore);setCities(catalog.filter(c=>c.isActive));
+      if(!Array.isArray(listings?.listings)||!Array.isArray(catalog)||typeof listings.hasMore!=='boolean'||
+        (listings.hasMore&&(typeof listings.nextCursor!=='string'||!/^[-_A-Za-z0-9]{1,160}$/.test(listings.nextCursor)||listings.nextCursor===cursor))) {
+        throw new Error('Invalid event directory response');
+      }
+      setList(listings.listings);setNextCursor(listings.hasMore?listings.nextCursor:null);setCities(catalog.filter(c=>c.isActive));
     }).catch(()=>{if(!ctl.signal.aborted)setLoadFailed(true);}).finally(()=>{if(!ctl.signal.aborted)setLoading(false);});
     return ()=>ctl.abort();
-  },[retry,lang,page]);
+  },[retry,lang,cursor]);
 
   const field=<K extends keyof Draft,>(key:K,v:Draft[K])=>setForm(prev=>prev?{...prev,[key]:v}:prev);
   const begin=(draft:Draft)=>{setNotice(null);setForm(draft);};
@@ -91,7 +96,7 @@ export function EventAdmin({lang}: {lang: Language}) {
         ...(kind==='hall'?{address,capacity:Number(capacity),catering}:{}),
         eventTypes:split(form.eventTypes,/,/),services:split(form.services,/,/),photos,
       })});
-      setNotice('saved');setForm(null);setPage(0);setRetry(n=>n+1);
+      setNotice('saved');setForm(null);setPageTrail([]);setRetry(n=>n+1);
     } catch (error) {fail(error);}
     finally {inFlight.current=false;setBusy(false);}
   }
@@ -170,9 +175,9 @@ export function EventAdmin({lang}: {lang: Language}) {
         {item.status!=='BLOCKED'&&<button type="button" className={buttonClass+' border-rose-500'} disabled={commandsLocked} onClick={()=>void status(item,'BLOCKED')}>{t[19]}</button>}
       </div>
     </article>)}
-    {!loading&&!loadFailed&&(page>0||hasMore)&&<div className="flex flex-wrap gap-2">
-      {page>0&&<button type="button" className={buttonClass} disabled={commandsLocked} onClick={()=>setPage(n=>n-1)}>{t[33]}</button>}
-      {hasMore&&<button type="button" className={buttonClass} disabled={commandsLocked} onClick={()=>setPage(n=>n+1)}>{t[34]}</button>}
+    {!loading&&!loadFailed&&(pageTrail.length>0||nextCursor)&&<div className="flex flex-wrap gap-2">
+      {pageTrail.length>0&&<button type="button" className={buttonClass} disabled={commandsLocked} onClick={()=>setPageTrail(pages=>pages.slice(0,-1))}>{t[33]}</button>}
+      {nextCursor&&<button type="button" className={buttonClass} disabled={commandsLocked} onClick={()=>setPageTrail(pages=>pages.includes(nextCursor)?pages:[...pages,nextCursor])}>{t[34]}</button>}
     </div>}
   </section>;
 }
