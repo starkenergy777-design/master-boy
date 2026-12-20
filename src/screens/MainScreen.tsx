@@ -24,6 +24,7 @@ interface MainScreenProps {
   onOpenPlatformInformation: () => void;
   onOpenTools: () => void;
   onOpenRestaurants?: () => void;
+  onOpenEvents?: () => void;
   lang: Language;
   onSearch: (cityId?: string, professionId?: string) => void;
   onSelectCraftsman: (craftsman: CraftsmanPublic) => void;
@@ -43,6 +44,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   onOpenPlatformInformation,
   onOpenTools,
   onOpenRestaurants,
+  onOpenEvents,
   accountPanel,
   informationPanel,
   onOpenFinancialTerms,
@@ -285,6 +287,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
           <a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>
         </div>:<a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>}
 
+        {!accountOpen&&onOpenEvents&&<button type="button" data-testid="home-events" onClick={onOpenEvents} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ღონისძიებები':lang==='ru'?'Мероприятия':'Events'}</button>}
         <a href="/platform-info" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenPlatformInformation(); } }} className="mx-3 sm:mx-4 mb-2 flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
           {informationFor(lang).button}
         </a>

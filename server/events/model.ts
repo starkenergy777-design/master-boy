@@ -1,0 +1,94 @@
+export type EventKind = 'hall' | 'organizer';
+export type EventStatus = 'DRAFT' | 'APPROVED' | 'BLOCKED';
+export type EventListing = {
+  id: string;
+  businessId: string;
+  kind: EventKind;
+  cityIds: string[];
+  businessName: string;
+  title: string;
+  description: string;
+  phone: string;
+  address?: string;
+  capacity?: number;
+  eventTypes: string[];
+  services: string[];
+  priceText?: string;
+  photos: string[];
+  catering: boolean;
+};
+export type StaffEventListing = EventListing & {status: EventStatus};
+export type EventInput = Omit<EventListing, 'id' | 'businessId'> & {id?: string; businessId?: string};
+
+export class EventDirectoryError extends Error {
+  constructor(public status: number, public code: string) { super(code); }
+}
+
+const invalid = (): never => { throw new EventDirectoryError(400, 'EVENT_INVALID_INPUT'); };
+export const isEventCityKey = (input: unknown): input is string =>
+  typeof input === 'string' && /^[a-z0-9_-]{1,64}$/i.test(input);
+export const isEventId = (input: unknown): input is string =>
+  typeof input === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(input);
+export const isEventKind = (input: unknown): input is EventKind => input === 'hall' || input === 'organizer';
+export const isEventStatus = (input: unknown): input is EventStatus =>
+  input === 'APPROVED' || input === 'DRAFT' || input === 'BLOCKED';
+const noControls = (s: string) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(s);
+const str = (input: unknown, max: number, required = false): string => {
+  const value = typeof input === 'string' ? input.trim() : input == null ? '' : invalid();
+  if (value.length > max || !noControls(value) || (required && !value)) return invalid();
+  return value;
+};
+const companyName = (name: string) => name.normalize('NFKC').replace(/\s+/gu, ' ').trim();
+export const businessKey = (name: string) => companyName(name).toLowerCase();
+const list = (input: unknown, max: number, parse: (value: unknown) => string): string[] => {
+  if (input == null) return [];
+  if (!Array.isArray(input) || input.length > max) return invalid();
+  return [...new Set(input.map(parse))];
+};
+const normalizePhone = (input: unknown) => {
+  const raw = str(input, 32, true);
+  if (!/^\+?[0-9 ()-]+$/.test(raw)) return invalid();
+  const digits = raw.replace(/\D/g, '');
+  const local = digits.length === 12 && digits.startsWith('995') ? digits.slice(3) : digits;
+  if (!/^[345]\d{8}$/.test(local)) return invalid();
+  return '+995' + local;
+};
+const photoUrl = (input: unknown) => {
+  const value = str(input, 2048, true);
+  let url: URL;
+  try { url = new URL(value); } catch { return invalid(); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+      !url.hostname.includes('.') || url.hostname.endsWith('.') ||
+      /(?:^|\.)(?:localhost|local|internal|test|invalid)$|^\d+(?:\.\d+){3}$/i.test(url.hostname) ||
+      url.href.length > 2048) return invalid();
+  return url.href;
+};
+
+export function parseEventInput(input: unknown): EventInput {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid();
+  const row = input as Record<string, unknown>;
+  const {kind, id, businessId} = row;
+  if (!isEventKind(kind) || (id != null && !isEventId(id)) ||
+      (businessId != null && !isEventId(businessId))) return invalid();
+  const cityIds = list(row.cityIds, 64, value => isEventCityKey(value) ? value : invalid());
+  if (!cityIds.length || (kind === 'hall' && cityIds.length !== 1)) return invalid();
+  const capacity = row.capacity;
+  if (kind === 'hall' && (typeof capacity !== 'number' || !Number.isInteger(capacity) ||
+      capacity < 1 || capacity > 100000)) return invalid();
+  if (row.catering != null && typeof row.catering !== 'boolean') return invalid();
+  const name = companyName(str(row.businessName, 120, true));
+  if (!name || name.length > 120 || businessKey(name).length > 160) return invalid();
+  return {
+    id: isEventId(id) ? id.toLowerCase() : undefined,
+    businessId: isEventId(businessId) ? businessId.toLowerCase() : undefined,
+    kind, cityIds, businessName: name, title: str(row.title, 120, true),
+    description: str(row.description, 2500), phone: normalizePhone(row.phone),
+    address: kind === 'hall' ? str(row.address, 240, true) : undefined,
+    capacity: kind === 'hall' && typeof capacity === 'number' ? capacity : undefined,
+    eventTypes: list(row.eventTypes, 12, value => str(value, 120, true)),
+    services: list(row.services, 12, value => str(value, 120, true)),
+    priceText: str(row.priceText, 120) || undefined,
+    photos: list(row.photos, 8, photoUrl),
+    catering: row.catering === true,
+  };
+}

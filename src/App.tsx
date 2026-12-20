@@ -37,6 +37,8 @@ import { canSwipeView } from './swipeViews.js';
 
 import {rememberRestaurantReturn} from './restaurants/top15Checkout.js';
 import {getRestaurantAvailability} from './restaurants/catalog.js';
+const EventDirectory=lazy(()=>import('./events/EventDirectory.js').then(m=>({default:m.EventDirectory})));
+const EventAdmin=lazy(()=>import('./events/EventAdmin.js').then(m=>({default:m.EventAdmin})));
 const RestaurantSearch=lazy(()=>import('./restaurants/RestaurantSearch.js').then(m=>({default:m.RestaurantSearch})));
 const RestaurantOwnerRegistration=lazy(()=>import('./restaurants/RestaurantOwnerRegistration.js').then(m=>({default:m.RestaurantOwnerRegistration})));
 const RestaurantOwnerCabinet=lazy(()=>import('./restaurants/RestaurantOwnerCabinet.js').then(m=>({default:m.RestaurantOwnerCabinet})));
@@ -49,6 +51,7 @@ const PublicToolsScreen = lazy(() => import('./screens/PublicToolsScreen.js'));
 type ScreenName =
   | 'main'
   | 'restaurants'
+  | 'events'
   | 'restaurant-login'
   | 'restaurant-registration'
   | 'restaurant-cabinet'
@@ -123,6 +126,14 @@ export default function App() {
   const [restaurantReturn]=useState(rememberRestaurantReturn);
   const restaurantReturnHandled=useRef(false);
   const [restaurantsEnabled,setRestaurantsEnabled]=useState(false);
+  const [eventsEnabled,setEventsEnabled]=useState(false);
+  useEffect(()=>{
+    const controller=new AbortController();
+    void api.request<{enabled:boolean}>('/events/availability',{signal:controller.signal})
+      .then(({enabled})=>{if(!controller.signal.aborted)setEventsEnabled(enabled===true);})
+      .catch(()=>{if(!controller.signal.aborted)setEventsEnabled(false);});
+    return ()=>controller.abort();
+  },[refreshVersion]);
   const [restaurantCities,setRestaurantCities]=useState<City[]>([]);
   useEffect(()=>{
     const controller=new AbortController();
@@ -657,6 +668,7 @@ export default function App() {
               onOpenPlatformInformation={() => pushScreen('platform-info', 'search')}
               onOpenTools={() => pushScreen('tools', 'search')}
               onOpenRestaurants={restaurantsEnabled?()=>pushScreen('restaurants','search'):undefined}
+              onOpenEvents={eventsEnabled?()=>pushScreen('events','search'):undefined}
               onSelectCraftsman={handleSelectCraftsman}
               onMobileLogin={!currentUser?()=>pushScreen('login','craftsman'):undefined}
               onOpenPromotion={() => currentUser ? handleTabChange('craftsman') : pushScreen('wizard', 'craftsman')}
@@ -693,6 +705,7 @@ export default function App() {
             />
           )}
 
+          {eventsEnabled&&activeScreen==='events'&&<Suspense fallback={cabinetLoading}><EventDirectory lang={lang} onBack={goBack}/></Suspense>}
           {restaurantsEnabled&&<Suspense fallback={<p role="status" className="p-4">{lang==='ka'?'იტვირთება…':lang==='ru'?'Загрузка…':'Loading…'}</p>}>
             {activeScreen==='restaurants'&&<RestaurantSearch lang={lang} onBack={goBack} onRegister={()=>pushScreen('restaurant-registration','craftsman')} onCabinet={()=>currentUser?.roles.includes('RESTAURANT_OWNER')?pushScreen('restaurant-cabinet','craftsman'):pushScreen('restaurant-login','craftsman')} />}
             {activeScreen==='restaurant-login'&&<LoginScreen lang={lang} titleOverride={lang==='ka'?'რესტორნის კაბინეტში შესვლა':lang==='ru'?'Вход в кабинет ресторана':'Restaurant sign in'} onBack={goBack} onLoginSuccess={handleLoginSuccess} onOpenRegister={()=>pushScreen('restaurant-registration','craftsman')}/>}
@@ -761,6 +774,7 @@ export default function App() {
                 onBack={goBack}
                 onOpenSuperAdmin={() => pushScreen('superadmin', 'craftsman')}
                 onUserUpdated={setCurrentUser}
+                eventPanel={eventsEnabled&&currentUser.roles.includes('ADMIN')&&!currentUser.roles.includes('SUPER_ADMIN')?<Suspense fallback={cabinetLoading}><EventAdmin lang={lang}/></Suspense>:undefined}
                 restaurantPanel={restaurantsEnabled&&!currentUser.roles.includes('SUPER_ADMIN')&&currentUser.roles.includes('ADMIN')?<Suspense fallback={cabinetLoading}><RestaurantAdminPanel lang={lang} cities={restaurantCities} canManageFinances={false}/></Suspense>:undefined}
               />
             </Suspense>
@@ -775,6 +789,7 @@ export default function App() {
                 currentUser={currentUser}
                 onBack={goBack}
                 onOpenAdminTools={() => pushScreen('admin', 'craftsman')}
+                eventPanel={eventsEnabled&&currentUser.roles.includes('SUPER_ADMIN')?<Suspense fallback={cabinetLoading}><EventAdmin lang={lang}/></Suspense>:undefined}
                 restaurantPanel={restaurantsEnabled?<Suspense fallback={<p role="status">Loading…</p>}><RestaurantAdminPanel lang={lang} cities={restaurantCities}/></Suspense>:undefined}
               />
             </Suspense>

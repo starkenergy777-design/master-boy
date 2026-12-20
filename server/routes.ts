@@ -14,6 +14,7 @@ import {createGuidedTickets,finishGuidedRegistration,readGuidedOutcome,validGuid
 import {mountColorRoutes} from './card-color-routes.js';
 import {colorCallback} from './card-color.js';
 import {highlightedIds} from './card-color-public.js';
+import {createEventDirectoryRouter} from './events/http.js';
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
 import {accessBlocksEnabled,accessBlockIndex,activeSharedIpProfiles,denyBlockedAccess,getBlockReport,isWatchedCraftsmanConnection,observeWatchedCraftsmanAccess,recordCraftsmanAccess,releaseBlockCase,saveBlockCase,type AccessBlockMode} from './craftsman-access-blocks.js';
 import {canonicalRestaurantPhone,restaurantOwnerRouter,restaurantGate,requireRestaurantOwner} from './restaurants/http.js';
@@ -904,6 +905,7 @@ apiRouter.get('/health', async (req, res) => {
 });
 
 // GET /cities
+apiRouter.use('/events',createEventDirectoryRouter({pool:()=>storage.extensionDatabase(),requireAdmin,enabled:()=>process.env.EVENTS_DIRECTORY_ENABLED==='true'}));
 // Owner routes precede the public /restaurants/:id/dishes pattern.
 function recoveryAccount(phone:string):User|undefined {
   const wanted=georgianSmsPhone(phone);
