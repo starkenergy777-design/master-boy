@@ -258,6 +258,18 @@ try{
   await set(field('accountPhone'),'555010500');
   await set(field('password'),'fixture-password-strong');
   await set(field('confirmation'),'fixture-password-strong');
+  for(const [id,other] of [['event-account-password','event-confirm-password'],['event-confirm-password','event-account-password']]){
+    const target='button[aria-controls="'+id+'"]';
+    assert.equal(await evaluate('document.getElementById('+JSON.stringify(id)+').type'),'password');
+    assert.ok(await evaluate('document.querySelector('+JSON.stringify(target)+').getBoundingClientRect().height>=48'));
+    await click(target);
+    assert.deepEqual(await evaluate(`[document.getElementById('${id}').type,document.getElementById('${other}').type,document.getElementById('${id}').value]`),
+      ['text','password','fixture-password-strong']);
+    assert.equal(registerBody,undefined,'visibility toggle must never submit');
+    await click(target);
+    assert.equal(await evaluate('document.getElementById('+JSON.stringify(id)+').type'),'password');
+  }
+
   await wait(scopeText(reg,'Send SMS code'));
   await textButton(reg,'Send SMS code');
   await wait('document.querySelector('+JSON.stringify(reg+' input[autocomplete="one-time-code"]')+')');

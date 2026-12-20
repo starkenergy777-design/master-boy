@@ -82,6 +82,10 @@ try{
     assert.equal(await evaluate("document.querySelector('.mb-standard-registration input[type=text]').placeholder.includes('გიორგი ბერიძე')"),false);
     await tap('.mb-standard-registration .mb-name-choice-trigger');await wait("document.querySelector('.mb-name-choices[open] button')?.textContent==='master123a'");await tap('.mb-name-choices[open] button');await wait("!document.querySelector('.mb-name-choices[open]')");assert.equal(await evaluate("document.querySelector('.mb-standard-registration input[type=text]').value"),'master123a');
     await fill('.mb-standard-registration input[type=text]','Test Craftsman');await fill('.mb-standard-registration input[type=tel]','+995555123123');await fill('.mb-standard-registration input[minlength]','Synthetic password 123');await fill('.mb-standard-registration textarea','Synthetic experience');await fill('.mb-standard-registration input[type=url]',origin+'/icons/icon-192.jpg');
+    const eye='button[aria-controls="craftsman-register-password"]';
+    assert.equal(await evaluate('document.querySelector('+JSON.stringify(eye)+').getBoundingClientRect().width>=48'),true);
+    await tap(eye);assert.equal(await evaluate('document.getElementById("craftsman-register-password").type'),'password');
+    await tap(eye);assert.equal(await evaluate('document.getElementById("craftsman-register-password").value'),'Synthetic password 123');
     await tap('.mb-registration-profession button[aria-haspopup=listbox]');await wait('document.querySelector(".mb-profession-dialog [role=option]")');await tap('.mb-profession-dialog [role=option]:last-child');await wait('!document.querySelector(".mb-profession-dialog")');
     await assertStandardFits(width+' '+lang+' completed step 1 with long profession and photo');
     await assertMobileReadability(width,height);
