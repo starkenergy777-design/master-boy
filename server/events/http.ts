@@ -1,11 +1,16 @@
-import {Router,type RequestHandler,type Response} from 'express';
-import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventCursor,parseEventInput,parseStaffEventCursor} from './model.js';
+import {Router,type RequestHandler,type Response,type Request} from 'express';
+import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventCursor,parseEventInput,parseStaffEventCursor,type EventKind} from './model.js';
 import {eventSchemaReady,getStaffEvent,listEvents,listEventsForStaff,saveEvent,setEventStatus,type EventPool} from './repository.js';
 
 type EventRouterOptions = {
   pool: () => EventPool;
   requireAdmin: RequestHandler;
   enabled: () => boolean;
+  ownerFilter?: ()=>Promise<boolean>;
+  staffKinds?: (req:Request)=>Promise<EventKind[]>;
+  mayPublish?: (id:string)=>Promise<boolean>;
+  promoted?: (kind:EventKind,city:string)=>Promise<unknown[]>;
+
 };
 const reject = (res: Response) => res.status(400).json({code:'EVENT_INVALID_INPUT'});
 function handleFailure(res: Response, error: unknown) {
@@ -19,7 +24,7 @@ function offsetParam(input: unknown): number | undefined {
   return Number(input);
 }
 
-export function createEventDirectoryRouter({pool,requireAdmin,enabled}: EventRouterOptions) {
+export function createEventDirectoryRouter({pool,requireAdmin,enabled,ownerFilter,staffKinds,mayPublish,promoted}: EventRouterOptions) {
   const router = Router();
   router.use((req,res,next) => {
     res.set('Cache-Control','no-store');
@@ -49,27 +54,48 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled}: EventRou
     if ((after !== undefined && (!cursor || req.query.offset !== undefined)) || offset === undefined || (kind !== undefined && !isEventKind(kind)) ||
         (cityId !== undefined && !isEventCityKey(cityId))) return reject(res);
     try {
-      return res.json(await listEvents(pool(),{kind:isEventKind(kind)?kind:undefined,
-        cityId:isEventCityKey(cityId)?cityId:undefined,offset,after:cursor}));
+      const page=await listEvents(pool(),{kind:isEventKind(kind)?kind:undefined,
+        cityId:isEventCityKey(cityId)?cityId:undefined,offset,after:cursor,ownerFilter:ownerFilter?await ownerFilter():false});
+      const featured=promoted&&isEventKind(kind)&&isEventCityKey(cityId)&&!cursor&&!offset?await promoted(kind,cityId):undefined;
+      return res.json(featured===undefined?page:{...page,promoted:featured});
     } catch (error) { return handleFailure(res,error); }
   });
   router.use('/admin',requireAdmin);
+  const permitted=(req:Request)=>staffKinds?staffKinds(req):Promise.resolve<EventKind[]>(['hall','organizer']);
+  const noScope=(res:Response)=>res.status(403).json({code:'EVENT_STAFF_SCOPE_REQUIRED'});
+  router.get('/admin/access',async(req,res)=>{
+    try{return res.json({kinds:await permitted(req)});}catch(error){return handleFailure(res,error);}
+  });
   router.get('/admin/listings',async (req,res) => {
     const offset=offsetParam(req.query.offset);
     const {after}=req.query;
     const cursor=after===undefined?undefined:parseStaffEventCursor(after);
-    if (offset===undefined || (after!==undefined&&(!cursor||req.query.offset!==undefined)))return reject(res);
-    try { return res.json(await listEventsForStaff(pool(),offset,cursor)); }
+    const {kind}=req.query;
+    if (offset===undefined || (after!==undefined&&(!cursor||req.query.offset!==undefined)) ||
+      kind!==undefined&&!isEventKind(kind))return reject(res);
+    try {
+      const kinds=await permitted(req);
+      if(!kinds.length||isEventKind(kind)&&!kinds.includes(kind))return noScope(res);
+      return res.json(await listEventsForStaff(pool(),offset,cursor,isEventKind(kind)?[kind]:kinds));
+    }
     catch (error) { return handleFailure(res,error); }
   });
   router.get('/admin/listings/:id',async (req,res) => {
     if (!isEventId(req.params.id)) return reject(res);
-    try { return res.json({listing:await getStaffEvent(pool(),req.params.id)}); }
+    try {
+      const kinds=await permitted(req);
+      if(!kinds.length)return noScope(res);
+      const listing=await getStaffEvent(pool(),req.params.id,kinds);
+      return res.json({listing});
+    }
     catch (error) { return handleFailure(res,error); }
   });
   router.post('/admin/listings',async (req,res) => {
     try {
       const input=parseEventInput(req.body);
+      const kinds=await permitted(req);
+      if(!kinds.includes(input.kind))return noScope(res);
+      if(input.id)await getStaffEvent(pool(),input.id,kinds);
       const {listing,replayed}=await saveEvent(pool(),input);
       return res.status(input.id || replayed ? 200 : 201).json({listing});
     } catch (error) { return handleFailure(res,error); }
@@ -82,7 +108,13 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled}: EventRou
     if (status === 'APPROVED' && req.body?.publicationConfirmed !== true) {
       return res.status(400).json({code:'EVENT_PUBLICATION_CONFIRMATION_REQUIRED'});
     }
-    try { return res.json({listing:await setEventStatus(pool(),id,status,revision)}); }
+    try {
+      const kinds=await permitted(req);
+      if(!kinds.length)return noScope(res);
+      await getStaffEvent(pool(),id,kinds);
+      if(status==='APPROVED'&&mayPublish&&!await mayPublish(id))return res.status(409).json({code:'EVENT_REGISTRATION_REQUIRED'});
+      return res.json({listing:await setEventStatus(pool(),id,status,revision)});
+    }
     catch (error) { return handleFailure(res,error); }
   });
   return router;

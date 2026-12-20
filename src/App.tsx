@@ -38,6 +38,9 @@ import { canSwipeView } from './swipeViews.js';
 import {rememberRestaurantReturn} from './restaurants/top15Checkout.js';
 import {getRestaurantAvailability} from './restaurants/catalog.js';
 const EventDirectory=lazy(()=>import('./events/EventDirectory.js').then(m=>({default:m.EventDirectory})));
+const EventOwnerRegistration=lazy(()=>import('./events/EventOwnerRegistration.js').then(m=>({default:m.EventOwnerRegistration})));
+const EventOwnerCabinet=lazy(()=>import('./events/EventOwnerCabinet.js').then(m=>({default:m.EventOwnerCabinet})));
+const EventManagementHome=lazy(()=>import('./events/EventManagementHome.js').then(m=>({default:m.EventManagementHome})));
 const EventAdmin=lazy(()=>import('./events/EventAdmin.js').then(m=>({default:m.EventAdmin})));
 const RestaurantSearch=lazy(()=>import('./restaurants/RestaurantSearch.js').then(m=>({default:m.RestaurantSearch})));
 const RestaurantOwnerRegistration=lazy(()=>import('./restaurants/RestaurantOwnerRegistration.js').then(m=>({default:m.RestaurantOwnerRegistration})));
@@ -52,6 +55,9 @@ type ScreenName =
   | 'main'
   | 'restaurants'
   | 'events'
+  | 'event-owner-registration'
+  | 'event-owner-login'
+  | 'event-owner-cabinet'
   | 'restaurant-login'
   | 'restaurant-registration'
   | 'restaurant-cabinet'
@@ -127,11 +133,17 @@ export default function App() {
   const restaurantReturnHandled=useRef(false);
   const [restaurantsEnabled,setRestaurantsEnabled]=useState(false);
   const [eventsEnabled,setEventsEnabled]=useState(false);
+  const [eventOwnersEnabled,setEventOwnersEnabled]=useState(false);
+  const [returnEventOrder]=useState(()=>new URLSearchParams(location.search).get('event_order'));
+  const eventReturnHandled=useRef(false);
   useEffect(()=>{
     const controller=new AbortController();
     void api.request<{enabled:boolean}>('/events/availability',{signal:controller.signal})
       .then(({enabled})=>{if(!controller.signal.aborted)setEventsEnabled(enabled===true);})
       .catch(()=>{/* On a network failure, keep the last confirmed availability. */});
+    void api.request<{enabled:boolean}>('/events/owner/availability',{signal:controller.signal})
+      .then(({enabled})=>{if(!controller.signal.aborted)setEventOwnersEnabled(enabled===true);})
+      .catch(()=>{/* Keep last confirmed availability on a transport failure. */});
     return ()=>controller.abort();
   },[refreshVersion]);
   const [restaurantCities,setRestaurantCities]=useState<City[]>([]);
@@ -513,6 +525,13 @@ export default function App() {
     return ()=>navigator.serviceWorker?.removeEventListener('message',onPushClick);
   }, [currentUser]);
 
+  useEffect(()=>{
+    if(eventOwnersEnabled&&returnEventOrder&&!eventReturnHandled.current&&currentUser?.roles.includes('EVENT_OWNER')){
+      eventReturnHandled.current=true;
+      pushScreen('event-owner-cabinet','craftsman',undefined,currentUser);
+    }
+  },[eventOwnersEnabled,returnEventOrder,currentUser]);
+
   const handleLanguageChange = (newLang: Language) => {
     if (/^\/(?:en\/|ru\/)?(?:profesiebi|xelosnebi|xelosani)\//.test(window.location.pathname)) {
       api.setLanguage(newLang);
@@ -537,6 +556,8 @@ export default function App() {
         pushScreen('superadmin', 'craftsman');
       } else if (currentUser.roles.includes('ADMIN')) {
         pushScreen('admin', 'craftsman');
+      } else if (currentUser.roles.includes('EVENT_OWNER')) {
+        pushScreen(eventOwnersEnabled?'event-owner-cabinet':'events','craftsman');
       } else if (currentUser.roles.includes('RESTAURANT_OWNER')) {
         pushScreen('restaurant-cabinet','craftsman');
       } else if (currentUser.roles.includes('AD_PARTNER')) {
@@ -589,6 +610,8 @@ export default function App() {
       pushScreen('superadmin', 'craftsman', undefined, user);
     } else if (user.roles.includes('ADMIN')) {
       pushScreen('admin', 'craftsman', undefined, user);
+    } else if (user.roles.includes('EVENT_OWNER')) {
+      pushScreen(eventOwnersEnabled?'event-owner-cabinet':'events','craftsman',undefined,user);
     } else if (user.roles.includes('RESTAURANT_OWNER')) {
       pushScreen('restaurant-cabinet','craftsman',undefined,user);
     } else if (user.roles.includes('AD_PARTNER')) {
@@ -654,6 +677,8 @@ export default function App() {
               pushScreen('superadmin', 'craftsman');
             } else if (currentUser.roles.includes('ADMIN')) {
               pushScreen('admin', 'craftsman');
+            } else if (currentUser.roles.includes('EVENT_OWNER')) {
+              pushScreen(eventOwnersEnabled?'event-owner-cabinet':'events','craftsman');
             } else if (currentUser.roles.includes('RESTAURANT_OWNER')) {
               pushScreen('restaurant-cabinet','craftsman');
             } else if (currentUser.roles.includes('AD_PARTNER')) {
@@ -716,7 +741,14 @@ export default function App() {
             />
           )}
 
-          {activeScreen==='events'&&(eventsEnabled?<Suspense fallback={cabinetLoading}><EventDirectory key={browserEntryId.current??'events'} lang={lang} onBack={goBack} navigationEntryId={browserEntryId.current??undefined}/></Suspense>:<section className="space-y-3 p-4"><p role="status">{lang==='ka'?'ღონისძიებების განყოფილება დროებით მიუწვდომელია.':lang==='ru'?'Раздел мероприятий временно недоступен.':'The event directory is temporarily unavailable.'}</p><button type="button" onClick={goBack} className="min-h-11 rounded-lg border px-4">{lang==='ka'?'უკან':lang==='ru'?'Назад':'Back'}</button></section>)}
+          {activeScreen==='events'&&(eventsEnabled?<Suspense fallback={cabinetLoading}><EventDirectory key={browserEntryId.current??'events'} lang={lang} onBack={goBack} navigationEntryId={browserEntryId.current??undefined}
+              onRegister={eventOwnersEnabled&&!currentUser?()=>pushScreen('event-owner-registration','craftsman'):undefined}
+              onCabinet={eventOwnersEnabled&&(!currentUser||currentUser.roles.includes('EVENT_OWNER'))?()=>pushScreen(currentUser?'event-owner-cabinet':'event-owner-login','craftsman'):undefined}/></Suspense>:<section className="space-y-3 p-4"><p role="status">{lang==='ka'?'ღონისძიებების განყოფილება დროებით მიუწვდომელია.':lang==='ru'?'Раздел мероприятий временно недоступен.':'The event directory is temporarily unavailable.'}</p><button type="button" onClick={goBack} className="min-h-11 rounded-lg border px-4">{lang==='ka'?'უკან':lang==='ru'?'Назад':'Back'}</button></section>)}
+          {eventOwnersEnabled&&<Suspense fallback={cabinetLoading}>
+            {activeScreen==='event-owner-login'&&<LoginScreen lang={lang} titleOverride={lang==='ka'?'ღონისძიებების ბიზნესის შესვლა':lang==='ru'?'Вход для бизнеса мероприятий':'Event business sign in'} onBack={goBack} onLoginSuccess={handleLoginSuccess} onOpenRegister={()=>pushScreen('event-owner-registration','craftsman')}/>}
+            {activeScreen==='event-owner-registration'&&!currentUser&&<EventOwnerRegistration lang={lang} onBack={goBack} onRegistered={user=>handleLoginSuccess(user,false)} onLogin={()=>pushScreen('event-owner-login','craftsman')}/>}
+            {activeScreen==='event-owner-cabinet'&&currentUser?.roles.includes('EVENT_OWNER')&&<EventOwnerCabinet key={currentUser.id} lang={lang} accountPhone={currentUser.phone} onBack={goBack} onLogout={handleLogout}/>}
+          </Suspense>}
           {restaurantsEnabled&&<Suspense fallback={<p role="status" className="p-4">{lang==='ka'?'იტვირთება…':lang==='ru'?'Загрузка…':'Loading…'}</p>}>
             {activeScreen==='restaurants'&&<RestaurantSearch lang={lang} onBack={goBack} onRegister={()=>pushScreen('restaurant-registration','craftsman')} onCabinet={()=>currentUser?.roles.includes('RESTAURANT_OWNER')?pushScreen('restaurant-cabinet','craftsman'):pushScreen('restaurant-login','craftsman')} />}
             {activeScreen==='restaurant-login'&&<LoginScreen lang={lang} titleOverride={lang==='ka'?'რესტორნის კაბინეტში შესვლა':lang==='ru'?'Вход в кабинет ресторана':'Restaurant sign in'} onBack={goBack} onLoginSuccess={handleLoginSuccess} onOpenRegister={()=>pushScreen('restaurant-registration','craftsman')}/>}
@@ -785,7 +817,7 @@ export default function App() {
                 onBack={goBack}
                 onOpenSuperAdmin={() => pushScreen('superadmin', 'craftsman')}
                 onUserUpdated={setCurrentUser}
-                eventPanel={eventsEnabled&&currentUser.roles.includes('ADMIN')&&!currentUser.roles.includes('SUPER_ADMIN')?<Suspense fallback={cabinetLoading}><EventAdmin lang={lang}/></Suspense>:undefined}
+                eventPanel={eventsEnabled&&currentUser.roles.includes('ADMIN')&&!currentUser.roles.includes('SUPER_ADMIN')?<Suspense fallback={cabinetLoading}>{eventOwnersEnabled?<EventManagementHome lang={lang} superAdmin={false}/>:<EventAdmin lang={lang}/>}</Suspense>:undefined}
                 restaurantPanel={restaurantsEnabled&&!currentUser.roles.includes('SUPER_ADMIN')&&currentUser.roles.includes('ADMIN')?<Suspense fallback={cabinetLoading}><RestaurantAdminPanel lang={lang} cities={restaurantCities} canManageFinances={false}/></Suspense>:undefined}
               />
             </Suspense>
@@ -800,7 +832,8 @@ export default function App() {
                 currentUser={currentUser}
                 onBack={goBack}
                 onOpenAdminTools={() => pushScreen('admin', 'craftsman')}
-                eventPanel={eventsEnabled&&currentUser.roles.includes('SUPER_ADMIN')?<Suspense fallback={cabinetLoading}><EventAdmin lang={lang}/></Suspense>:undefined}
+                eventPanel={eventsEnabled&&currentUser.roles.includes('SUPER_ADMIN')&&!eventOwnersEnabled?<Suspense fallback={cabinetLoading}><EventAdmin lang={lang}/></Suspense>:undefined}
+                eventPanelForAdmins={eventsEnabled&&eventOwnersEnabled&&currentUser.roles.includes('SUPER_ADMIN')?(eligibleAdmins)=><Suspense fallback={cabinetLoading}><EventManagementHome lang={lang} superAdmin eligibleAdmins={eligibleAdmins}/></Suspense>:undefined}
                 restaurantPanel={restaurantsEnabled?<Suspense fallback={<p role="status">Loading…</p>}><RestaurantAdminPanel lang={lang} cities={restaurantCities}/></Suspense>:undefined}
               />
             </Suspense>

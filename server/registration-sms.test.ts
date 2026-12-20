@@ -9,12 +9,14 @@ function fixture(initial?:SmsSettings) {
   let stored:SmsSettings=initial??{enabled:false};
   let clock=0, disableLimit=false, deny=false, vendorError=false, sendCount=0;
   const challenged=new Map<string,string>();
+  const eventModes=new Set<string>();
   const sms=createRegistrationSms({
     load:async()=>stored,
     save:async(next,previous)=>stored.revision===previous?(stored=next):null,
     clock:()=>clock,
     limit:()=>!disableLimit,
     maySend:()=>!deny,
+    eventEnabled:async p=>eventModes.has(p),
     request:async (url,options)=>{
       const target=new URL(String(url)), data=JSON.parse(String(options?.body));
       assert.equal(target.origin,'https://api.gosms.ge');
@@ -32,7 +34,7 @@ function fixture(initial?:SmsSettings) {
       return Response.json({success:true,verify:data.code==='123456'&&challenged.get(data.hash)===data.phone});
     }
   });
-  return {sms, get settings(){return stored;},advance:(ms:number)=>{clock+=ms;},get sends(){return sendCount;},
+  return {sms,eventModes, get settings(){return stored;},advance:(ms:number)=>{clock+=ms;},get sends(){return sendCount;},
     rateLimit:()=>{disableLimit=true;},denySend:()=>{deny=true;},providerDown:()=>{vendorError=true;}};
 }
 const rejects=(promise:Promise<unknown>,code:string)=>assert.rejects(promise,{code});
@@ -120,4 +122,23 @@ test('legacy settings migrate on first scoped toggle; one switch cannot revoke t
  await sms.update({enabled:false,apiKey:fixtureKey});
  await rejects(sms.verify({challengeId:old.challengeId,code:'123456'},'local'),'REGISTRATION_SMS_EXPIRED');
  assert.equal((await sms.getStatus('restaurant')).enabled,true);
+});
+
+test('event scopes use independent switches and cannot reuse other category proofs',async()=>{
+  const {sms,eventModes}=fixture();
+  await sms.update({enabled:false,apiKey:fixtureKey});
+  eventModes.add('event-hall');
+  eventModes.add('event-both');
+  assert.equal((await sms.getStatus('craftsman')).enabled,false);
+  assert.equal((await sms.getStatus('restaurant')).enabled,false);
+  assert.equal((await sms.getStatus('event-hall')).enabled,true);
+  assert.equal((await sms.getStatus('event-organizer')).enabled,false);
+  const {challengeId}=await sms.send({...issue,purpose:'event-hall'},'local');
+  const {proof}=await sms.verify({challengeId,code:'123456'},'local');
+  await rejects(sms.requireProof(issue.phone,'event-both',proof),'REGISTRATION_SMS_REQUIRED');
+  await sms.requireProof(issue.phone,'event-hall',proof);
+  await rejects(sms.requireProof(issue.phone,'event-hall',proof),'REGISTRATION_SMS_REQUIRED');
+  const challenge=await sms.send({...issue,purpose:'event-hall'},'local');
+  eventModes.delete('event-hall');
+  await rejects(sms.verify({...challenge,code:'123456'},'local'),'REGISTRATION_SMS_EXPIRED');
 });

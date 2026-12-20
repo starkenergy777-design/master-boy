@@ -5,7 +5,9 @@ import { Router } from 'express';
 import { decryptPaymentCredentials, encryptPaymentCredentials } from './payment-credentials.js';
 
 export type SmsSettings = { enabled: boolean; restaurantEnabled?: boolean; ciphertext?: string; revision?: string; craftsmanRevision?: string|null; restaurantRevision?: string|null };
-type Purpose = 'craftsman' | 'restaurant' | 'recovery';
+export type EventSmsPurpose = 'event-hall' | 'event-organizer' | 'event-both';
+const isEventPurpose = (x:unknown):x is EventSmsPurpose => x==='event-hall'||x==='event-organizer'||x==='event-both';
+type Purpose = 'craftsman' | 'restaurant' | 'recovery' | EventSmsPurpose;
 type Recovery = { id:string; password?:string };
 type Challenge = { phone: string; purpose: Purpose; hash: string; revision?: string|null; expires: number; attempts: number; busy: boolean; verified: boolean; recovery?:Recovery };
 const ttl = 5 * 60_000;
@@ -33,6 +35,7 @@ export function createRegistrationSms(deps: {
   save: (settings: SmsSettings, expectedRevision?: string) => Promise<SmsSettings | null>;
   limit: (key: string, limit: number, ms: number) => boolean;
   maySend: (phone: string, purpose: Purpose) => boolean;
+  eventEnabled?: (purpose:EventSmsPurpose)=>Promise<boolean>;
   reserve?: (phoneHash:string,ipHash:string)=>Promise<number>;
   recoveryAccount?: (phone:string)=>Recovery|undefined;
   recoverPassword?: (phone:string,account:Recovery,newPassword:string)=>Promise<boolean>;
@@ -46,7 +49,9 @@ export function createRegistrationSms(deps: {
   // scoped edit. A change to only one switch must not invalidate the other
   // category's queued dispatch, challenge, or verified proof.
   const enabledFor = (s:SmsSettings,purpose:Purpose) => purpose==='restaurant' ? (s.restaurantEnabled ?? s.enabled) : s.enabled;
+  const purposeEnabled=async(s:SmsSettings,purpose:Purpose)=>isEventPurpose(purpose)?Boolean(await deps.eventEnabled?.(purpose)):enabledFor(s,purpose);
   const revisionFor = (s:SmsSettings,purpose:Purpose) => {
+    if(isEventPurpose(purpose))return s.revision;
     const scoped=purpose==='restaurant'?s.restaurantRevision:s.craftsmanRevision;
     return scoped===undefined?s.revision:scoped;
   };
@@ -111,7 +116,7 @@ export function createRegistrationSms(deps: {
     queued++;
     const task=dispatchChain.then(async()=>{
       const current=await load();
-      if(!enabledFor(current,purpose)||revisionFor(current,purpose)!==revisionFor(settings,purpose))return fail(409,'REGISTRATION_SMS_DISABLED');
+      if(!await purposeEnabled(current,purpose)||revisionFor(current,purpose)!==revisionFor(settings,purpose))return fail(409,'REGISTRATION_SMS_DISABLED');
       const credential=key(current);
       if (deps.reserve) {
         const namespace=encryptionKey();
@@ -123,7 +128,7 @@ export function createRegistrationSms(deps: {
         if (balance.body.balance<=SMS_MIN_BALANCE) return fail(503,'REGISTRATION_SMS_LOW_BALANCE');
       }
       const latest=await load();
-      if(!enabledFor(latest,purpose)||revisionFor(latest,purpose)!==revisionFor(settings,purpose)||(guard&&!guard()))return fail(409,'REGISTRATION_SMS_DISABLED');
+      if(!await purposeEnabled(latest,purpose)||revisionFor(latest,purpose)!==revisionFor(settings,purpose)||(guard&&!guard()))return fail(409,'REGISTRATION_SMS_DISABLED');
       const result=await post('otp/send',credential,{phone});
       if (!result.ok || result.body?.success !== true || typeof result.body.hash !== 'string' ||
           !result.body.hash || result.body.hash.length > 512 || georgianSmsPhone(result.body.to) !== phone) return unavailable();
@@ -139,10 +144,10 @@ export function createRegistrationSms(deps: {
   async function send(input: any, ip: string) {
     const phone = georgianSmsPhone(input?.phone);
     const purpose = input?.purpose;
-    if (!phone || (purpose !== 'craftsman' && purpose !== 'restaurant')) return fail(400, 'REGISTRATION_SMS_INVALID_PHONE');
+    if (!phone || (purpose !== 'craftsman' && purpose !== 'restaurant' && !isEventPurpose(purpose))) return fail(400, 'REGISTRATION_SMS_INVALID_PHONE');
     if (!deps.limit('reg-sms-ip:' + ip,8,15*60_000))return fail(429,'REGISTRATION_SMS_RATE_LIMIT');
     const settings = await load();
-    if (!enabledFor(settings,purpose)) return fail(409, 'REGISTRATION_SMS_DISABLED');
+    if (!await purposeEnabled(settings,purpose)) return fail(409, 'REGISTRATION_SMS_DISABLED');
     if (!deps.maySend('+' + phone, purpose)) return fail(422, 'REGISTRATION_SMS_CANNOT_SEND');
     prune();
     const hash=await dispatch(phone,ip,settings,purpose);
@@ -191,7 +196,7 @@ export function createRegistrationSms(deps: {
     entry.busy = true;
     try {
       const settings = await load();
-      if (!enabledFor(settings,entry.purpose) || revisionFor(settings,entry.purpose) !== entry.revision) return fail(422, 'REGISTRATION_SMS_EXPIRED');
+      if (!await purposeEnabled(settings,entry.purpose) || revisionFor(settings,entry.purpose) !== entry.revision) return fail(422, 'REGISTRATION_SMS_EXPIRED');
       entry.attempts++;
       if (!entry.hash) {
         if (entry.attempts>=5) { pending.delete(rawId); return fail(422,'REGISTRATION_SMS_EXPIRED'); }
@@ -214,9 +219,10 @@ export function createRegistrationSms(deps: {
   }
   async function requireProof(phone: string, purpose: Purpose, proof: unknown) {
     const settings = await load();
-    if (!enabledFor(settings,purpose) && purpose!=='recovery') return;
+    const enabled=await purposeEnabled(settings,purpose);
+    if (!enabled && purpose!=='recovery') return;
     const entry = typeof proof === 'string' && idPattern.test(proof) ? pending.get(proof) : undefined;
-    if (!enabledFor(settings,purpose) || !entry || !entry.verified || entry.phone !== georgianSmsPhone(phone) || entry.purpose !== purpose ||
+    if (!enabled || !entry || !entry.verified || entry.phone !== georgianSmsPhone(phone) || entry.purpose !== purpose ||
         entry.revision !== revisionFor(settings,purpose) || entry.expires <= now()) return fail(428, 'REGISTRATION_SMS_REQUIRED');
     // Check and remove without awaiting so a second registration cannot replay a proof.
     pending.delete(proof as string);
@@ -234,7 +240,7 @@ export function createRegistrationSms(deps: {
     }
     return {success:true};
   }
-  return { getStatus: async (purpose:Purpose='craftsman') => status(await load(),purpose), send, verify, requireProof, update, startRecovery, finishRecovery, recoveryStatus };
+  return { getStatus: async (purpose:Purpose='craftsman') => {const settings=await load();return {...status(settings,purpose),enabled:await purposeEnabled(settings,purpose)};}, send, verify, requireProof, update, startRecovery, finishRecovery, recoveryStatus };
 }
 
 export function registrationSmsRouter(service: ReturnType<typeof createRegistrationSms>, admin: RequestHandler,
@@ -252,8 +258,8 @@ export function registrationSmsRouter(service: ReturnType<typeof createRegistrat
   };
   router.get('/auth/registration-sms', wrap(async req => {
     const purpose=req.query.purpose;
-    if(purpose!==undefined&&purpose!=='craftsman'&&purpose!=='restaurant')return fail(400,'REGISTRATION_SMS_INVALID_SETTINGS');
-    return {enabled:(await service.getStatus(purpose==='restaurant'?'restaurant':'craftsman')).enabled};
+    if(purpose!==undefined&&purpose!=='craftsman'&&purpose!=='restaurant'&&!isEventPurpose(purpose))return fail(400,'REGISTRATION_SMS_INVALID_SETTINGS');
+    return {enabled:(await service.getStatus(purpose==='restaurant'||isEventPurpose(purpose)?purpose:'craftsman')).enabled};
   }));
   router.post('/auth/registration-sms/send', wrap(req => service.send(req.body, clientIp(req))));
   router.post('/auth/registration-sms/verify', wrap(req => service.verify(req.body, clientIp(req))));

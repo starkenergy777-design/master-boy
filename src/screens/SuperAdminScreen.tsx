@@ -166,6 +166,7 @@ const superAdminAgentCopy = {
 interface SuperAdminScreenProps {
   restaurantPanel?: React.ReactNode;
   eventPanel?: React.ReactNode;
+  eventPanelForAdmins?: (eligible:readonly {id:string;name:string}[])=>React.ReactNode;
   lang: Language;
   currentUser: User;
   onBack: () => void;
@@ -175,6 +176,7 @@ interface SuperAdminScreenProps {
 export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   restaurantPanel,
   eventPanel,
+  eventPanelForAdmins,
   lang,
   currentUser,
   onBack,
@@ -809,6 +811,13 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         <ShieldAlert className="h-7 w-7 text-cyan-200" />
         <div className="min-w-0"><h2 className="text-xl font-bold text-white">{t.superAdminCabinet}</h2><p className="mt-1 text-sm text-slate-400">{panelCopy.hint}</p></div>
       </header>
+      <div hidden={administratorsExpanded||adviserExpanded} className="min-w-0 space-y-2">
+        {(eventPanel||eventPanelForAdmins)&&<CabinetPanel lang={lang} id="events" title={lang==='ka'?'ღონისძიებები':lang==='ru'?'Мероприятия':'Events'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='events'} onToggle={()=>togglePanel('events')}>{eventPanelForAdmins?eventPanelForAdmins(managedAdmins.filter(a=>a.roles.includes('ADMIN')&&!a.roles.includes('SUPER_ADMIN')&&a.status!=='BLOCKED'&&a.status!=='DELETED').map(a=>({id:a.id,name:a.phone||a.id}))):eventPanel}</CabinetPanel>}
+        {restaurantPanel&&<CabinetPanel lang={lang} id="restaurants" title={lang==='ka'?'რესტორნები':lang==='ru'?'Рестораны':'Restaurants'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='restaurants'} onToggle={()=>togglePanel('restaurants')}>{restaurantPanel}</CabinetPanel>}
+      <button type="button" onClick={onOpenAdminTools} style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold">
+        <Settings2 className="h-5 w-5" /><span className="min-w-0 flex-1 break-words">{aiCopy.adminTools}</span>
+      </button>
+      </div>
       <div hidden={administratorsExpanded || adviserExpanded} style={{display:administratorsExpanded || adviserExpanded ? 'none' : 'contents'}}>
         <SuperAdminLiveSessions lang={lang} />
       </div>
@@ -1108,9 +1117,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         </div>
       </CabinetPanel>
       <div hidden={adviserExpanded} style={{display:adviserExpanded ? 'none' : 'contents'}}>
-      <button type="button" onClick={onOpenAdminTools} style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold">
-        <Settings2 className="h-5 w-5" /><span className="min-w-0 flex-1 break-words">{aiCopy.adminTools}</span>
-      </button>
 
       {errorMsg && (
         <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 text-xs text-rose-300 flex items-center gap-2">
@@ -1481,8 +1487,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
 
       <div className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
       {/* 7. Signed Backend URL */}
-      {eventPanel&&<CabinetPanel lang={lang} id="events" title={lang==='ka'?'ღონისძიებების მართვა':lang==='ru'?'Управление мероприятиями':'Event directory management'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='events'} onToggle={()=>togglePanel('events')}>{eventPanel}</CabinetPanel>}
-      {restaurantPanel&&<CabinetPanel lang={lang} id="restaurants" title={lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='restaurants'} onToggle={()=>togglePanel('restaurants')}>{restaurantPanel}</CabinetPanel>}
       {backendConfig && (
         <CabinetPanel lang={lang} id="backend" title={panelCopy.backend} icon={<Link className="h-5 w-5" />} open={openPanel==='backend'} onToggle={()=>togglePanel('backend')}>
       <div className="superadmin-panel rounded-2xl p-4 text-xs space-y-2">

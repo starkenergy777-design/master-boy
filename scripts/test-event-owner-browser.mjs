@@ -1,0 +1,235 @@
+import {spawn} from 'node:child_process';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const profile=await mkdtemp(path.join(tmpdir(),'master-boy-events-'));
+
+const owner={id:'10000000-0000-0000-0000-000000000001',roles:['EVENT_OWNER'],status:'ACTIVE',phone:'+995555010500'};
+const hallId='20000000-0000-0000-0000-000000000001';
+const organizerId='20000000-0000-0000-0000-000000000002';
+const registrationId='30000000-0000-0000-0000-000000000001';
+const topId='30000000-0000-0000-0000-000000000002';
+const cities=[{id:'kutaisi',name:'Kutaisi',isActive:true,lat:0,lng:0}];
+let signedIn=false,saved=[],registerBody,editBody,verified=false;
+let registered=false, topActive=false;
+const smsRequests=[],orders=[];
+const commerceOrder=(id,product,state,amountMinor=0)=>({
+  id,listingId:hallId,kind:'hall',cityId:product==='registration'?null:'kutaisi',product,state,amountMinor,currency:'GEL'
+});
+const mock={name:'event-owner-fixtures',configureServer(vite){
+  vite.middlewares.use(async(req,res,next)=>{
+    const url=new URL(req.url,'http://127.0.0.1');
+    if(!url.pathname.startsWith('/api/v1/'))return next();
+    const json=(value,status=200)=>{if(res.destroyed)return;res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));};
+    const body=async()=>{const parts=[];for await(const chunk of req)parts.push(chunk);return JSON.parse(Buffer.concat(parts).toString('utf8'));};
+    const e='/api/v1', target=url.pathname;
+    try{
+      if(target===e+'/events/availability'||target===e+'/events/owner/availability')return json({enabled:true});
+      if(target===e+'/restaurants/availability')return json({enabled:false});
+      if(target===e+'/events/listings')return json({listings:[],hasMore:false,nextCursor:null});
+      if(target===e+'/cities')return json(cities);
+      if(target===e+'/professions')return json([]);
+      if(target===e+'/auth/me')return signedIn?json(owner):json({code:'AUTH_REQUIRED'},401);
+      if(target===e+'/events/settings'){
+        const kind=url.searchParams.get('kind');
+        return json({settings:{kind,registrationFeeTetri:kind==='hall'?0:3000,top15FeeTetri:500,colorFeeTetri:0,smsEnabled:true}});
+      }
+      if(target===e+'/auth/registration-sms')return json({enabled:url.searchParams.get('purpose')==='event-both'});
+      if(target===e+'/auth/registration-sms/send'){
+        smsRequests.push(await body());
+        return json({challengeId:'fixture-sms-id'});
+      }
+      if(target===e+'/auth/registration-sms/verify'){
+        const data=await body();assert.equal(data.challengeId,'fixture-sms-id');assert.equal(data.code,'123456');verified=true;
+        return json({proof:'fixture-post-verification-proof'});
+      }
+      if(target===e+'/auth/event-owner/register'){
+        registerBody=await body();
+        if(!verified||registerBody.registrationSmsProof!=='fixture-post-verification-proof')return json({code:'REGISTRATION_SMS_REQUIRED'},400);
+        saved=registerBody.listings.map(item=>({...item,id:item.kind==='hall'?hallId:organizerId,status:'DRAFT',revision:1}));
+        signedIn=true;
+        return json({sessionEstablished:true,user:owner,listings:saved},201);
+      }
+      if(target===e+'/events/me')return signedIn?json({listings:saved}):json({code:'AUTH_REQUIRED'},401);
+      if(target===e+'/events/me/listings/'+hallId&&req.method==='PATCH'&&signedIn){
+        editBody=await body();
+        saved=saved.map(item=>item.id===hallId?{...item,...editBody,status:'DRAFT',revision:item.revision+1}:item);
+        return json({listing:saved.find(item=>item.id===hallId)});
+      }
+      if(target===e+'/events/owner/commerce/'+hallId&&signedIn)return json({listingId:hallId,kind:'hall',registered,
+        registrationFeeTetri:0,registrationExpiresAt:null,paidCheckoutAvailable:true,termsVersion:'test-terms-v1',
+        cities:[{cityId:'kutaisi',kind:'hall',registrationFeeTetri:0,top15FeeTetri:500,colorFeeTetri:0,smsEnabled:true,
+          occupied:0,top15ExpiresAt:topActive?'2039-11-20T00:00:00Z':null,colorExpiresAt:null}]});
+      if(target===e+'/events/owner/commerce/'+hallId+'/orders'&&req.method==='POST'&&signedIn){
+        const order=await body();orders.push(order);
+        if(order.product==='registration'){
+          registered=true;
+          return json(commerceOrder(registrationId,'registration','ACTIVE'));
+        }
+        if(order.product==='top15')return json(commerceOrder(topId,'top15','PENDING',500));
+      }
+      if(target===e+'/events/owner/commerce/'+hallId+'/orders/'+topId&&req.method==='GET'&&signedIn)
+        return json(commerceOrder(topId,'top15',topActive?'ACTIVE':'PENDING',500));
+      if(target===e+'/events/owner/commerce/'+hallId+'/orders/'+topId+'/reconcile'&&req.method==='POST'&&signedIn){
+        topActive=true;return json(commerceOrder(topId,'top15','ACTIVE',500));
+      }
+      return json({});
+    }catch(error){console.error(error);return json({code:'FIXTURE_ERROR'},500);}
+  });
+}};
+const vite=await createServer({server:{host:'127.0.0.1',port:0,hmr:false,watch:null},plugins:[mock]});
+let chrome,ws;
+try{
+  await vite.listen();
+  const address=vite.httpServer.address();
+  assert.equal(address.address,'127.0.0.1');
+  const origin='http://127.0.0.1:'+address.port;
+  const chromePath=process.env.CHROME_BIN||(process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':'/usr/bin/google-chrome');
+  chrome=spawn(chromePath,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-extensions','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
+  let log='', launchError;
+  chrome.stderr.on('data',chunk=>{log=(log+String(chunk)).slice(-3000);});
+  chrome.once('error',err=>{launchError=err;});
+  let port;
+  for(let i=0;i<120;i++){
+    if(launchError||chrome.exitCode!==null)break;
+    try{port=Number((await readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);if(port)break;}catch{}
+    await pause(100);
+  }
+  assert.ok(port,String(launchError??log));
+  const target=await (await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
+  ws=new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+  const pending=new Map(),errors=[];
+  let seq=0;
+  ws.onmessage=({data})=>{
+    const message=JSON.parse(data);
+    if(message.id){
+      const call=pending.get(message.id);pending.delete(message.id);
+      if(message.error)call?.reject(Error(message.error.message));else call?.resolve(message.result);
+    }else if(message.method==='Runtime.exceptionThrown'){
+      errors.push(message.params.exceptionDetails.exception?.description??message.params.exceptionDetails.text);
+    }
+  };
+  const cdp=(method,params={})=>new Promise((resolve,reject)=>{
+    const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));
+  });
+  const evaluate=async expression=>{
+    const response=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+    if(response.exceptionDetails)throw Error(response.exceptionDetails.exception?.description??response.exceptionDetails.text);
+    return response.result.value;
+  };
+  const wait=async expression=>{
+    for(let i=0;i<120;i++){if(await evaluate('Boolean('+expression+')'))return;await pause(100);}
+    throw Error('Did not appear: '+expression+'\n'+await evaluate('document.body?.innerText'));
+  };
+
+  const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
+  const reg='[data-testid="event-owner-registration"]';
+  const dashboard='[data-testid="event-owner-cabinet"]';
+  const panel='[data-testid="event-owner-commerce"]';
+  const textButton=(scope,label)=>evaluate('(()=>{const e=Array.from(document.querySelectorAll('+JSON.stringify(scope+' button')+
+    ')).find(x=>x.textContent.trim()==='+JSON.stringify(label)+');if(!e)throw Error("Button not found");e.click()})()');
+  const set=(selector,value)=>evaluate('(()=>{const e=document.querySelector('+JSON.stringify(selector)+'),p=e instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:e instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));})()');
+  const home='[data-testid="home-events"]';
+  const scopeText=(scope,value)=>'document.querySelector('+JSON.stringify(scope)+')?.innerText.includes('+JSON.stringify(value)+')';
+  const field=name=>reg+' [name="'+name+'"]';
+  await cdp('Network.enable');await cdp('Runtime.enable');await cdp('Page.enable');
+  await cdp('Network.setBlockedURLs',{urls:['https://*/*']});
+  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:800,deviceScaleFactor:1,mobile:false});
+  await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+  await cdp('Page.navigate',{url:origin});await wait('document.querySelector(".mb-home")');
+  await evaluate('localStorage.setItem("mb_lang","en")');await cdp('Page.navigate',{url:origin});await wait('document.querySelector('+JSON.stringify(home)+')');
+  await click(home);await wait(scopeText('.mb-event-directory','Add a business'));
+  await textButton('.mb-event-directory','Add a business');await wait('document.querySelector('+JSON.stringify(reg)+')');
+  await click(reg+' [value="both"]');
+  await set(field('businessName'),'Synthetic Events Business');
+  await set(field('contactPhone'),'+995 (32) 201-23-45');
+  await textButton(reg,'Continue');await wait('document.querySelector('+JSON.stringify(field('hall-title'))+')');
+  await set(field('hall-title'),'Fixture Owner Hall');
+  await set(field('hall-city'),'kutaisi');
+  await set(field('hall-address'),'Fixture street');
+  await set(field('hall-capacity'),'75');
+  await set(field('hall-description'),'Venue details');
+  await textButton(reg,'Continue');await wait('document.querySelector('+JSON.stringify(field('organizer-title'))+')');
+  assert.equal(await evaluate('matchMedia("(max-width:979px) and (hover:none) and (pointer:coarse)").matches'),true,'touch history fixture uses the app phone path');
+  await evaluate('history.back()');await wait('document.querySelector('+JSON.stringify(field('hall-title'))+')');
+  assert.equal(await evaluate('document.querySelector('+JSON.stringify(field('hall-title'))+').value'),'Fixture Owner Hall');
+  await textButton(reg,'Continue');await wait('document.querySelector('+JSON.stringify(field('organizer-title'))+')');
+  await set(field('organizer-title'),'Fixture Owner Organizer');
+  await click(field('organizer-cities'));
+  await set(field('organizer-description'),'Organizer details');
+  await textButton(reg,'Continue');
+  await wait('document.querySelector('+JSON.stringify(field('accountPhone'))+')');
+  await wait(scopeText(reg,'Free registration'));
+  await set(field('accountPhone'),'555010500');
+  await set(field('password'),'fixture-password-strong');
+  await set(field('confirmation'),'fixture-password-strong');
+  await wait(scopeText(reg,'Send SMS code'));
+  await textButton(reg,'Send SMS code');
+  await wait('document.querySelector('+JSON.stringify(reg+' input[autocomplete="one-time-code"]')+')');
+  await set(reg+' input[autocomplete="one-time-code"]','123456');
+  await textButton(reg,'Verify code');
+  await wait(scopeText(reg,'Phone number verified'));
+  await click(reg+' input[type="checkbox"]');
+  await set(field('accountPhone'),'555010501');
+  assert.equal(await evaluate('document.querySelector('+JSON.stringify(reg+' button[type="submit"]')+').disabled'),true,'changing account phone discards applicable proof');
+  await set(field('accountPhone'),'555010500');
+  await textButton(reg,'Register');
+  await wait(scopeText(dashboard,'Fixture Owner Organizer'));
+  assert.equal(registerBody.listings.length,2);
+  assert.ok(registerBody.listings.every(row=>row.businessName==='Synthetic Events Business'&&row.phone==='+995322012345'));
+  assert.equal(registerBody.accountPhone,'+995555010500');
+  assert.equal(smsRequests.at(0).purpose,'event-both');
+  assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(dashboard+' article[data-event-status=DRAFT]')+').length'),2);
+  await textButton(dashboard+' article:first-of-type','Edit');
+  await wait('document.querySelector('+JSON.stringify(dashboard+' [name="hall-title"]')+')');
+  await set(dashboard+' [name="hall-title"]','Fixture Owner Hall Updated');
+  await textButton(dashboard,'Save');await wait(scopeText(dashboard,'Fixture Owner Hall Updated'));
+  assert.equal(editBody.revision,1);
+  assert.equal(editBody.kind,'hall');
+  await textButton(dashboard+' article:first-of-type','Registration and paid placement');
+  await wait(scopeText(panel,'Activate registration'));
+  await textButton(panel,'Activate registration · GEL 0');
+  await textButton(panel,'Confirm');
+  await wait(scopeText(panel,'Registration active'));
+  assert.equal(orders.at(0).product,'registration');
+  assert.equal(orders.at(0).expectedAmountMinor,0);
+  assert.equal(await evaluate('Array.from(document.querySelectorAll('+JSON.stringify(panel+' button')+')).find(x=>x.textContent.startsWith("TOP 15")).disabled'),true,'draft cannot buy TOP 15');
+  saved=saved.map(row=>row.id===hallId?{...row,status:'APPROVED'}:row);
+  await cdp('Page.navigate',{url:origin});
+  await wait('document.querySelector('+JSON.stringify(home)+')');
+  await click(home);await wait(scopeText('.mb-event-directory','Business dashboard'));
+  await textButton('.mb-event-directory','Business dashboard');await wait(scopeText(dashboard,'Published'));
+  await textButton(dashboard+' article:first-of-type','Registration and paid placement');
+  await wait(scopeText(panel,'Registration active'));
+  await evaluate('Array.from(document.querySelectorAll('+JSON.stringify(panel+' button')+')).find(x=>x.textContent.startsWith("TOP 15")).click()');
+  await wait('document.querySelector('+JSON.stringify(panel+' form input[type=checkbox]')+')');
+  assert.equal(await evaluate('document.querySelector('+JSON.stringify(panel+' form button[type=submit]')+').disabled'),true,'paid placement needs explicit consent');
+  await click(panel+' form input[type=checkbox]');await textButton(panel,'Continue to payment');
+  await wait('document.querySelector('+JSON.stringify(panel+' [data-event-order-state=PENDING]')+')');
+  assert.equal(orders.at(1).product,'top15');assert.equal(orders.at(1).expectedAmountMinor,500);
+  assert.equal(orders.at(1).acceptedTermsVersion,'test-terms-v1');
+  assert.equal(await evaluate(scopeText(panel,'TOP 15 · Active until')),false,'pending bank order never activates the listing');
+  await evaluate('sessionStorage.setItem("mb_event_order",'+JSON.stringify(JSON.stringify({orderId:topId,listingId:hallId}))+')');
+  await cdp('Page.navigate',{url:origin+'/?event_order='+topId});
+  await wait('document.querySelector('+JSON.stringify(panel+' [data-event-order-state=PENDING]')+')');
+  await textButton(panel,'Check payment');
+  await wait(scopeText(panel,'TOP 15 · Active until'));
+  assert.equal(await evaluate('new URLSearchParams(location.search).has("event_order")'),false,'completed receipt clears return marker');
+  const stored=await evaluate('JSON.stringify([...Object.keys(localStorage),...Object.keys(sessionStorage)].map(k=>[k,localStorage.getItem(k),sessionStorage.getItem(k)]))');
+  assert.ok(!/fixture-password-strong|fixture-post-verification-proof|Synthetic Events Business/.test(stored),'registration secrets never persisted');
+  assert.deepEqual(errors,[]);
+  console.log('Event owner browser checked: dual service registration, scoped SMS, distinct public/account phones, edits return to DRAFT, zero and pending→verified payment, no credential persistence.');
+}finally{
+  ws?.close();
+  if(chrome&&chrome.exitCode===null){
+    chrome.kill('SIGKILL');
+    await Promise.race([new Promise(resolve=>chrome.once('exit',resolve)),pause(1000)]);
+  }
+  await vite.close();
+  await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:150});
+}

@@ -20,6 +20,7 @@ export type EventListing = {
   priceText?: string | null;
   photos: string[];
   catering?: boolean | null;
+  colorHighlighted?: boolean;
 };
 
 const copy = {
@@ -31,7 +32,7 @@ const copy = {
     emptyHall: 'ამ არჩევანით დარბაზი ვერ მოიძებნა.', emptyOrganizer: 'ამ არჩევანით ორგანიზატორი ვერ მოიძებნა.',
     capacity: 'ტევადობა', guest: 'სტუმარი', guests: 'სტუმარი', locations: 'მომსახურების ქალაქები', address: 'მისამართი',
     catering: 'კვება ხელმისაწვდომია', price: 'ფასი', eventTypes: 'ღონისძიების ტიპები', services: 'მომსახურება',
-    call: 'დარეკვა', directions: 'რუკაზე ნახვა', country: 'საქართველო', register: 'ბიზნესის დამატება',
+    call: 'დარეკვა', directions: 'რუკაზე ნახვა', country: 'საქართველო', register: 'ბიზნესის დამატება', cabinet: 'ბიზნესის კაბინეტი',
     more: 'მეტის ნახვა', previousPhoto: 'წინა ფოტო', nextPhoto: 'შემდეგი ფოტო',
     photoPosition: (position: number, total: number) => 'ფოტო ' + position + ', სულ ' + total,
   },
@@ -43,7 +44,7 @@ const copy = {
     emptyHall: 'По выбранным условиям залов нет.', emptyOrganizer: 'По выбранным условиям организаторов нет.',
     capacity: 'Вместимость', guest: 'чел.', guests: 'чел.', locations: 'Города обслуживания', address: 'Адрес',
     catering: 'Питание доступно', price: 'Цена', eventTypes: 'Типы мероприятий', services: 'Услуги',
-    call: 'Позвонить', directions: 'На карте', country: 'Грузия', register: 'Добавить бизнес',
+    call: 'Позвонить', directions: 'На карте', country: 'Грузия', register: 'Добавить бизнес', cabinet: 'Кабинет бизнеса',
     more: 'Показать ещё', previousPhoto: 'Предыдущее фото', nextPhoto: 'Следующее фото',
     photoPosition: (position: number, total: number) => 'Фото ' + position + ' из ' + total,
   },
@@ -55,7 +56,7 @@ const copy = {
     emptyHall: 'No venues match your selection.', emptyOrganizer: 'No organizers match your selection.',
     capacity: 'Capacity', guest: 'guest', guests: 'guests', locations: 'Service cities', address: 'Address',
     catering: 'Catering available', price: 'Price', eventTypes: 'Event types', services: 'Services',
-    call: 'Call', directions: 'View on map', country: 'Georgia', register: 'Add a business',
+    call: 'Call', directions: 'View on map', country: 'Georgia', register: 'Add a business', cabinet: 'Business dashboard',
     more: 'Show more', previousPhoto: 'Previous photo', nextPhoto: 'Next photo',
     photoPosition: (position: number, total: number) => 'Photo ' + position + ' of ' + total,
   },
@@ -96,7 +97,7 @@ function EventCard({item, cities, labels}: {item: EventListing; cities: EventCit
   const photoPosition = src ? labels.photoPosition(index + 1, photos.length) : '';
 
   const headingId = 'event-listing-' + item.id;
-  return <article className="mb-event-card" aria-labelledby={headingId}>
+  return <article className="mb-event-card" aria-labelledby={headingId} data-top15-color={item.colorHighlighted ? "on" : undefined}>
     {src && <div className="mb-event-photos" ref={gallery}>
       <img src={src} alt={item.title + ' · ' + photoPosition} loading="lazy" decoding="async" referrerPolicy="no-referrer"
         onError={() => {
@@ -137,6 +138,7 @@ type Results = {
   key: string;
   status: 'loading' | 'ready' | 'error';
   listings: EventListing[];
+  promoted: EventListing[];
   loadedCount: number;
   continuation: PagePosition | null;
   pageStatus?: 'loading' | 'error';
@@ -157,7 +159,7 @@ function readListing(value: unknown, kind: EventListingKind): EventListing | nul
     description: stringValue(row.description), phone: stringValue(row.phone), address: stringValue(row.address),
     capacity: typeof row.capacity === 'number' && Number.isInteger(row.capacity) ? row.capacity : undefined,
     eventTypes: stringList(row.eventTypes), services: stringList(row.services), priceText: stringValue(row.priceText),
-    photos: stringList(row.photos), catering: row.catering === true,
+    photos: stringList(row.photos), catering: row.catering === true, colorHighlighted: row.colorHighlighted === true,
   };
 }
 function parseCityPage(value: unknown): EventCity[] {
@@ -172,7 +174,7 @@ function parseCityPage(value: unknown): EventCity[] {
 }
 
 type PagePosition = {after: string} | {offset: number};
-const noResults: Results = {key: '', status: 'loading', listings: [], loadedCount: 0, continuation: null};
+const noResults: Results = {key: '', status: 'loading', listings: [], promoted: [], loadedCount: 0, continuation: null};
 
 async function getPage(kind: EventListingKind, cityId: string, position: PagePosition | null, signal: AbortSignal) {
   const query = new URLSearchParams({kind});
@@ -199,7 +201,11 @@ async function getPage(kind: EventListingKind, cityId: string, position: PagePos
     if (position && 'after' in position) throw new Error('Missing events cursor');
     if (data.hasMore && count > 0) continuation = {offset: (position?.offset ?? 0) + count};
   }
-  return {listings: [...new Map(records.map(row => [row.id, row])).values()], continuation, count};
+  const promoted = cityId && !position && Array.isArray(data.promoted)
+    ? data.promoted.map(value => readListing(value,kind)).filter((row): row is EventListing => row !== null)
+      .filter(row => row.cityIds.includes(cityId)) : [];
+  return {listings: [...new Map(records.map(row => [row.id, row])).values()],
+    promoted: [...new Map(promoted.map(row => [row.id, row])).values()].slice(0,15), continuation, count};
 }
 
 
@@ -216,9 +222,9 @@ const saveView = (entryId: string, view: SavedView) => {
   }
 };
 
-type Props = {lang: Language; onBack: () => void; cities?: EventCity[]; onRegister?: () => void; navigationEntryId?: string};
+type Props = {lang: Language; onBack: () => void; cities?: EventCity[]; onRegister?: () => void; onCabinet?: () => void; navigationEntryId?: string};
 
-export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister, navigationEntryId}: Props) {
+export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister, onCabinet, navigationEntryId}: Props) {
   const t = copy[lang];
   const refreshVersion = usePageRefresh();
   // Session-only state is isolated by the App's history entry: Forward restores
@@ -242,6 +248,8 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
   const cities = (suppliedCities ?? loadedCities).filter(city => city.isActive);
   const queryKey = [kind, cityId, retry, refreshVersion, queryRevision].join(':');
   const display = results.key === queryKey ? results : noResults;
+  const promotedIds = new Set(display.promoted.map(row=>row.id));
+  const regularRows = display.listings.filter(row=>!promotedIds.has(row.id));
 
   useEffect(() => {
     heading.current?.focus({preventScroll: true});
@@ -308,7 +316,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
           } catch { break; }
         }
         if (!request.signal.aborted) setResults({
-          key: queryKey, status: 'ready', listings: [...listings.values()], loadedCount, continuation,
+          key: queryKey, status: 'ready', listings: [...listings.values()], promoted:first.promoted, loadedCount, continuation,
         });
       }).catch(() => {
         if (!request.signal.aborted) setResults({...noResults, key: queryKey, status: 'error'});
@@ -330,7 +338,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
       .then(data => {
         if (request.signal.aborted) return;
         if (document.activeElement === paginationButton.current) {
-          const newCard = data.listings.find(row => !display.listings.some(known => known.id === row.id));
+          const newCard = data.listings.find(row => !promotedIds.has(row.id) && !display.listings.some(known => known.id === row.id));
           focusNewCard.current = newCard?.id ?? null;
           if (!newCard && !data.continuation) heading.current?.focus({preventScroll: true});
         }
@@ -351,6 +359,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
       <div className="mb-event-header-nav">
         <button type="button" onClick={onBack}>{t.back}</button>
         {onRegister && <button type="button" onClick={onRegister}>{t.register}</button>}
+        {onCabinet && <button type="button" onClick={onCabinet}>{t.cabinet}</button>}
       </div>
       <h1 id="mb-event-directory-title" ref={heading} tabIndex={-1}>{t.title}</h1>
       <p>{t.intro}</p>
@@ -377,9 +386,13 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
     {display.status === 'error' && <div className="mb-event-status" role="alert">
       <p>{t.error}</p><button type="button" onClick={() => { heading.current?.focus({preventScroll: true}); setRetry(value => value + 1); }}>{t.retry}</button>
     </div>}
-    {display.status === 'ready' && (display.listings.length
-      ? <div className="mb-event-grid">{display.listings.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t}/>)}</div>
-      : <p className="mb-event-status" role="status">{kind === 'hall' ? t.emptyHall : t.emptyOrganizer}</p>)}
+    {display.status === 'ready' && display.promoted.length > 0 && <section aria-label="TOP 15" className="mb-event-promoted">
+      <h2>TOP 15</h2>
+      <div className="mb-event-grid">{display.promoted.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t}/>)}</div>
+    </section>}
+    {display.status === 'ready' && (regularRows.length
+      ? <div className="mb-event-grid">{regularRows.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t}/>)}</div>
+      : !display.promoted.length && <p className="mb-event-status" role="status">{kind === 'hall' ? t.emptyHall : t.emptyOrganizer}</p>)}
     {display.status === 'ready' && display.continuation && <div className="mb-event-actions mb-event-pagination">
       {display.pageStatus === 'error' && <p role="alert">{t.error}</p>}
       <button type="button" ref={paginationButton} aria-disabled={display.pageStatus === 'loading'} onClick={loadMore}>

@@ -1,3 +1,4 @@
+import {reconcilePendingEventOrders} from './server/events/commerce-bog.js';
 import {photoUploadCspOrigin,startManagedPhotoCleanup} from './server/photos/http.js';
 import {reconcileReferralCampaign} from './server/referral-routes.js';
 import {reconcilePendingColors} from './server/card-color.js';
@@ -176,6 +177,7 @@ async function startServer() {
     reconciliation = storage.assertDeploymentWriter().then(async () => {
       await expireRestaurantRegistrations().catch(()=>console.warn('[MASTER_BOY] Restaurant registration cleanup will retry.'));
       await reconcilePendingBogOrders();await reconcilePendingRestaurantOrders();
+      await reconcilePendingEventOrders().catch(()=>console.warn('[MASTER_BOY] Event order reconciliation will retry.'));
       await reconcilePendingColors().catch(()=>console.warn('[MASTER_BOY] Card color reconciliation unavailable.'));
       // Optional additive campaign cannot prevent bank reconciliation.
       await reconcileReferralCampaign().catch(()=>console.warn('[MASTER_BOY] Referral reconciliation unavailable.'));
