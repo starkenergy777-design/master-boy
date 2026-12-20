@@ -7,11 +7,23 @@ import type {EventListingKind} from './EventDirectory.js';
 import {button,canonicalOwnerPhone,EventOwnerFields,freshOwnerDraft,input,ownerCopy,prepareOwnerDraft,primary,surface} from './EventOwnerFields.js';
 
 const organizerNameLabel={ka:'კომპანიის სახელი',ru:'Название компании',en:'Company name'} as const;
+const organizerUploadLabel={ka:'ფოტოების ატვირთვა',ru:'Загрузить фотографии',en:'Upload photos'} as const;
+const organizerProfileCopy={
+  ka:{consent:'ვეთანხმები, რომ დამტკიცების შემდეგ ბიზნესის პროფილში მითითებული ტელეფონი, მისამართი და ფოტოები საჯაროდ გამოჩნდეს.',
+    after:'ანგარიში შეიქმნება. ბიზნესის პროფილი კატალოგში მხოლოდ გადამოწმებისა და რეგისტრაციის აქტივაციის შემდეგ გამოჩნდება.',
+    activate:'ანგარიშის შექმნის შემდეგ კაბინეტში, ორგანიზატორის პროფილზე, გახსენი „რეგისტრაცია და ფასიანი განთავსება“ და დაადასტურე აქტივაცია. ეს ნაბიჯი უფასო ტარიფზეც საჭიროა.'},
+  ru:{consent:'Я согласен на публикацию телефона, адреса и фотографий из профиля компании после его одобрения.',
+    after:'Учётная запись будет создана. Профиль компании появится в каталоге только после проверки и активации регистрации.',
+    activate:'После создания учётной записи откройте в кабинете профиль организатора, выберите «Регистрация и платное размещение» и подтвердите активацию. Это необходимо и при бесплатном тарифе.'},
+  en:{consent:'I agree to make the phone number, address, and photos in the business profile public after approval.',
+    after:'Your account will be created. The business profile will appear in the directory only after review and registration activation.',
+    activate:'After creating your account, open “Registration and paid placement” on the organizer profile in your dashboard and confirm activation. This step is required even on a free plan.'},
+} as const;
 const continueCopy={ka:'გაგრძელება',ru:'Продолжить',en:'Continue'} as const;
 const guidance={
-  ka:{size:'ფოტოების ზომა დასაშვებ ზღვარს აჭარბებს. შეამცირე ფოტოების რაოდენობა.',city:'აირჩიე მომსახურების მინიმუმ ერთი ქალაქი.',mobile:'ანგარიშისთვის მიუთითე მობილურის ნომერი ფორმატით 5XX XX XX XX.',lists:'თითოეულ ველში მძიმით გამოყავი მაქსიმუმ 12 ჩანაწერი, თითოეული 120 სიმბოლომდე.',limit:'მცდელობების ლიმიტი ამოიწურა. სცადე ერთ საათში.',activate:'ანგარიშის შექმნის შემდეგ ორგანიზატორის ბარათზე გახსენი „რეგისტრაცია და ფასიანი განთავსება“ და დაადასტურე რეგისტრაციის აქტივაცია უფასო ტარიფის შემთხვევაშიც.'},
-  ru:{size:'Фотографии слишком большие. Уменьшите их количество.',city:'Выберите хотя бы один город обслуживания.',mobile:'Для аккаунта укажите мобильный номер в формате 5XX XX XX XX.',lists:'До 12 записей в каждом поле через запятую, не более 120 символов в каждой.',limit:'Слишком много попыток. Повторите через час.',activate:'После создания аккаунта откройте раздел регистрации и размещения в карточке организатора и подтвердите активацию даже при бесплатном тарифе.'},
-  en:{size:'Upload fewer photos to reduce the request size.',city:'Select at least one service city.',mobile:'Use a mobile number such as 5XX XX XX XX for the account.',lists:'Use up to 12 comma-separated entries per field, up to 120 characters each.',limit:'Too many attempts. Try again in an hour.',activate:'After creating your account, open registration and placement on the organizer card and confirm registration activation, even when free.'},
+  ka:{size:'ფოტოების ზომა დასაშვებ ზღვარს აჭარბებს. შეამცირე ფოტოების რაოდენობა.',city:'აირჩიე მომსახურების მინიმუმ ერთი ქალაქი.',mobile:'ანგარიშისთვის მიუთითე მობილურის ნომერი ფორმატით 5XX XX XX XX.',lists:'თითოეულ ველში მძიმით გამოყავი მაქსიმუმ 12 ჩანაწერი, თითოეული 120 სიმბოლომდე.',limit:'მცდელობების ლიმიტი ამოიწურა. სცადე ერთ საათში.'},
+  ru:{size:'Фотографии слишком большие. Уменьшите их количество.',city:'Выберите хотя бы один город обслуживания.',mobile:'Для аккаунта укажите мобильный номер в формате 5XX XX XX XX.',lists:'До 12 записей в каждом поле через запятую, не более 120 символов в каждой.',limit:'Слишком много попыток. Повторите через час.'},
+  en:{size:'Upload fewer photos to reduce the request size.',city:'Select at least one service city.',mobile:'Use a mobile number such as 5XX XX XX XX for the account.',lists:'Use up to 12 comma-separated entries per field, up to 120 characters each.',limit:'Too many attempts. Try again in an hour.'},
 } as const;
 const afterCopy={
   ka:'ანგარიში შეიქმნება; ბარათი გადამოწმებამდე და რეგისტრაციის აქტივაციამდე კატალოგში არ გამოჩნდება.',
@@ -185,6 +197,7 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
         {citiesError&&<p role="alert">{t.failed} <button type="button" className={button} onClick={()=>setAgain(n=>n+1)}>{t.retry}</button></p>}
         {!citiesError&&!citiesLoading&&<EventOwnerFields key={services[step-1]} lang={lang} cities={cities} draft={drafts[services[step-1]]}
           titleLabel={services[step-1]==='organizer'?organizerNameLabel[lang]:undefined}
+          uploadButtonLabel={services[step-1]==='organizer'?organizerUploadLabel[lang]:undefined}
           onChange={draft=>{if(organizer)setMessage('');setDrafts(previous=>({...previous,[draft.kind]:draft}));}}/>}
       </>}
       {step===finalStep&&<>
@@ -204,10 +217,10 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
         {sms.enabled&&<RegistrationSmsControl lang={lang} key={purpose+':'+canonical} phone={accountPhone} purpose={purpose}
           proof={sms.proof} onProof={sms.setProof} disabled={!canonical||busy}/>}
         <label className="inline-flex min-h-11 items-center gap-2">
-          <input type="checkbox" checked={consent} required disabled={busy} onChange={e=>setConsent(e.target.checked)}/>{t.publicConsent}
+          <input type="checkbox" checked={consent} required disabled={busy} onChange={e=>setConsent(e.target.checked)}/>{organizer?organizerProfileCopy[lang].consent:t.publicConsent}
         </label>
-        <p>{afterCopy[lang]}</p>
-        {organizer&&<p>{help.activate}</p>}
+        <p>{organizer?organizerProfileCopy[lang].after:afterCopy[lang]}</p>
+        {organizer&&<p>{organizerProfileCopy[lang].activate}</p>}
       </>}
       {organizer&&message&&<p ref={alert} role="alert" className="rounded-lg border border-rose-600 p-2">{message}</p>}
       <button type="submit" className={primary} disabled={busy||(step>0&&step<finalStep&&(citiesLoading||citiesError||drafts[services[step-1]].galleryPending))||

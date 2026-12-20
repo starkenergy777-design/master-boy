@@ -1,4 +1,5 @@
 import {useEffect,useId,useRef,useState} from 'react';
+import './eventDirectory.css';
 import type {Language} from '../types.js';
 import {compressDishPhoto} from '../restaurants/compressDishPhoto.js';
 
@@ -29,8 +30,9 @@ export function EventGalleryPreviews({lang,photos,onRemove}:{lang:Language;photo
   })}</ul>;
 }
 
-export function EventGalleryPicker({lang,value,onChange,onPending}:{lang:Language;value:string;onChange:(value:string)=>void;onPending:(pending:boolean)=>void}){
+export function EventGalleryPicker({lang,value,onChange,onPending,uploadButtonLabel}:{lang:Language;value:string;uploadButtonLabel?:string;onChange:(value:string)=>void;onPending:(pending:boolean)=>void}){
   const t=eventGalleryCopy[lang],id=useId(),mounted=useRef(false),working=useRef(false);
+  const fileInput=useRef<HTMLInputElement>(null);
   const [pending,setPending]=useState(false),[notice,setNotice]=useState<'limit'|'error'|null>(null);
   const callbacks=useRef({onPending,onChange});callbacks.current={onPending,onChange};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;if(working.current)callbacks.current.onPending(false);};},[]);
@@ -58,12 +60,16 @@ export function EventGalleryPicker({lang,value,onChange,onPending}:{lang:Languag
       if(mounted.current){callbacks.current.onPending(false);setPending(false);}
     }
   }
+  const disabled=pending||photos.length>=maxEventGalleryPhotos;
   return <fieldset className="min-w-0 space-y-2 md:col-span-2">
     <legend className="font-semibold">{t.label} ({photos.length}/{maxEventGalleryPhotos})</legend>
-    <label className="block" htmlFor={id}>{t.choose}</label>
-    <input id={id} type="file" multiple accept="image/jpeg,image/png,image/webp" data-testid="event-gallery-input"
-      className="block w-full min-w-0 text-sm file:mr-2 file:rounded file:px-2 file:py-2" aria-describedby={id+'-hint'}
-      disabled={pending||photos.length>=maxEventGalleryPhotos}
+    {uploadButtonLabel?<button type="button" disabled={disabled} aria-describedby={id+'-hint'}
+      data-testid="event-gallery-upload-button"
+      className="mb-event-gallery-upload mb-1 min-h-12 max-w-full rounded-xl border px-4 py-2 font-bold disabled:opacity-50"
+      onClick={()=>fileInput.current?.click()}>{uploadButtonLabel}</button>:<label className="block" htmlFor={id}>{t.choose}</label>}
+    <input ref={fileInput} id={id} type="file" hidden={!!uploadButtonLabel} multiple accept="image/jpeg,image/png,image/webp" data-testid="event-gallery-input"
+      className={uploadButtonLabel?'hidden':'block w-full min-w-0 text-sm file:mr-2 file:rounded file:px-2 file:py-2'} aria-describedby={id+'-hint'}
+      disabled={disabled}
       onChange={e=>{const files=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';void select(files);}}/>
     <p id={id+'-hint'} className="text-sm text-slate-300">{t.hint}</p>
     {pending&&<p role="status">{t.pending}</p>}

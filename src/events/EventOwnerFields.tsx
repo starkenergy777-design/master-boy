@@ -138,8 +138,8 @@ export function prepareOwnerDraft(form:OwnerDraft,cities:ReadonlyArray<City>) {
   }} as const;
 }
 
-export function EventOwnerFields({lang,draft,cities,onChange,titleLabel,showLogo=false}:{
-  lang:Language;draft:OwnerDraft;cities:ReadonlyArray<City>;onChange:(draft:OwnerDraft)=>void;showLogo?:boolean;titleLabel?:string;
+export function EventOwnerFields({lang,draft,cities,onChange,titleLabel,uploadButtonLabel,showLogo=false}:{
+  lang:Language;draft:OwnerDraft;cities:ReadonlyArray<City>;onChange:(draft:OwnerDraft)=>void;showLogo?:boolean;titleLabel?:string;uploadButtonLabel?:string;
 }) {
   const t=ownerCopy[lang], hint=useId();
   const current=useRef(draft);current.current=draft;
@@ -173,7 +173,7 @@ export function EventOwnerFields({lang,draft,cities,onChange,titleLabel,showLogo
     <label>{t.eventTypes}<input className={input} maxLength={1451} value={draft.eventTypes} onChange={e=>update('eventTypes',e.target.value)}/></label>
     <label>{t.services}<input className={input} maxLength={1451} value={draft.services} onChange={e=>update('services',e.target.value)}/></label>
     <label>{t.price}<input className={input} maxLength={120} value={draft.priceText} onChange={e=>update('priceText',e.target.value)}/></label>
-    {draft.kind==='organizer'?<EventGalleryPicker lang={lang} value={draft.photos} onChange={photos=>update('photos',photos)}
+    {draft.kind==='organizer'?<EventGalleryPicker lang={lang} value={draft.photos} uploadButtonLabel={uploadButtonLabel} onChange={photos=>update('photos',photos)}
       onPending={pending=>update('galleryPending',pending)}/>:<>
     <label>{t.photos}<textarea className={input} rows={3} maxLength={16400} aria-describedby={hint} value={draft.photos}
       onChange={e=>update('photos',e.target.value)}/></label>
