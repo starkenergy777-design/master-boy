@@ -32,10 +32,29 @@ try{
     process.env.RESTAURANTS_ENABLED='true';
     db.listingPrice={...listing,currency:'GEL',amountMinor:1500};
     const color={kind:'craftsman',amount_minor:250};
-    storage.extensionDatabase=()=>({query:async sql=>({rows:sql.includes('masterboy_card_color.prices')?
-      [color,{kind:'restaurant',amount_minor:314}]:[{city_id:'city-a',amount_minor:3000}]})});
+    let registrationQuoteAvailable=true;
+    storage.extensionDatabase=()=>({query:async (sql,args=[])=>{
+      let rows;
+      if(sql.includes('to_regclass('))rows=[{ready:!sql.includes('registration_tariffs')||registrationQuoteAvailable}];
+      else if(sql.includes('SELECT id FROM public.cities'))rows=db.cities.some(c=>c.id===args[0]&&c.isActive)?[{id:args[0]}]:[];
+      else if(sql.includes('masterboy_restaurant_top15.registration_tariffs'))rows=[{amount_minor:args[0]==='city-a'?425:0}];
+      else if(sql.includes('masterboy_restaurant_top15.city_config'))rows=[{city_id:'city-a',amount_minor:3000},{city_id:'city-b',amount_minor:2500}];
+      else if(sql.includes('masterboy_card_color.restaurant_city_prices'))rows=args[0].map(cityId=>({cityId,amountMinor:cityId==='city-a'?314:250,overridden:true}));
+      else if(sql.includes('masterboy_card_color.prices'))rows=[color,{kind:'restaurant',amount_minor:250}];
+      else throw Error('Unexpected pricing query: '+sql);
+      return {rows};
+    }});
     assert.match(await priceReply('რა ღირს თბილისში ხელოსნის რეგისტრაცია და TOP 15 სანტექნიკოსისთვის?','ka'),/22\.50 ₾/);
-    assert.match(await priceReply('Restaurant costs in Tbilisi','en'),/33\.14 ₾/);
+    const tbilisi=await priceReply('Restaurant costs in Tbilisi','en');
+    assert.match(tbilisi,/Registration.*4\.25 ₾/);
+    assert.match(tbilisi,/Initial total.*37\.39 ₾/);
+    const batumi=await priceReply('Restaurant costs in Batumi','en');
+    assert.match(batumi,/Registration.*0\.00 ₾/);
+    assert.match(batumi,/Initial total.*27\.50 ₾/);
+    registrationQuoteAvailable=false;
+    const unavailable=await priceReply('Restaurant costs in Tbilisi','en');
+    assert.match(unavailable,/Registration.*Price unverified/);
+    assert.doesNotMatch(unavailable,/Initial total/);
     color.amount_minor=450;
     assert.match(await priceReply('თბილისი, მალიარი','ka',undefined,'ხელოსნის ფასი'),/31\.50 ₾/);
     color.amount_minor=null;
