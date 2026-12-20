@@ -176,6 +176,7 @@ try{
  const forged=await request('/top15/reserve',{cityId:city,professionId:profession,expectedAmountMinor:1,specialOffer:null},{user:outsiders.user,expected:409});assert.equal(forged.code,'TOP15_PRICE_CHANGED');
  pass('shared majority uses immutable fixed toggles and client-forged prices cannot reach a bank');
  db.listingPrice.amountMinor=1000;
+ await pool.query("UPDATE system_config SET standard_listing_price_minor=1000 WHERE id='global_config'");
  const registration={phone:'+995599778899',password:'Fixture-password-123',name:'bankfixture',cityId:city,professionId:profession,paid:true,providerId:'prov-bog'};
  await request('/auth/register',registration,{expected:422});
  await assert.rejects(openBogCheckout({kind:'REGISTRATION',amountMinor:1000,currency:'GEL',registration:{user:{phone:registration.phone},craftsman:{bankAccount:null}}}),e=>e.code==='BANK_ACCOUNT_REQUIRED');

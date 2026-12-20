@@ -24,8 +24,8 @@ globalThis.fetch=async(url,options)=>{
 };
 let server,base,counter=0;
 const app=express();app.use(express.json());app.use(durableApiResponses({assertWriter:async()=>{},persist:async()=>{throw Error('Guided workflow must use targeted persistence');},isDraining:()=>false,onPersistenceFailure:()=>{}}));app.use('/api/v1',apiRouter);
-async function request(path,body,{expected=200,token,session,ip}={}){
-  const response=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':ip||`127.1.0.${++counter%250+1}`,...(token?{'X-Master-Boy-Registration':token}:{}),...(session?{Authorization:'Bearer '+session}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+async function request(path,body,{expected=200,token,session,ip,method}={}){
+  const response=await fetch(base+path,{method:method||(body===undefined?'GET':'POST'),headers:{'Content-Type':'application/json','X-Forwarded-For':ip||`127.1.0.${++counter%250+1}`,...(token?{'X-Master-Boy-Registration':token}:{}),...(session?{Authorization:'Bearer '+session}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
   const value=await response.json();assert.equal(response.status,expected,path+' '+JSON.stringify(value));return value;
 }
 const pass=message=>console.log('PASS: '+message);
@@ -39,7 +39,7 @@ const setOffer=async(patch={})=>{const {amount=0,limit=100,months=1,city=null,pr
 try{
   await pg.exec('CREATE ROLE anon;CREATE ROLE authenticated;');
   await pg.exec((await readFile(new URL('../migrations/001_initial_schema.sql',import.meta.url),'utf8')).replace('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";',''));
-  for(const file of ['003_advertisements_schema.sql','004_runtime_storage.sql','008_ai_provider_secrets.sql','009_superadmin_provider_config_secrets.sql','011_hard_delete_craftsmen_and_reconcile_top15.sql','012_admin_share_percentage.sql','014_top15_candidate_reservations.sql','015_financial_terms_and_cases.sql','016_unipay_terms_consent.sql','017_bog_payment_checkout.sql','019_deployment_writer_fence.sql','020_top15_special_offers.sql'])await pg.exec(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
+  for(const file of ['003_advertisements_schema.sql','004_runtime_storage.sql','008_ai_provider_secrets.sql','009_superadmin_provider_config_secrets.sql','011_hard_delete_craftsmen_and_reconcile_top15.sql','012_admin_share_percentage.sql','014_top15_candidate_reservations.sql','015_financial_terms_and_cases.sql','016_unipay_terms_consent.sql','017_bog_payment_checkout.sql','019_deployment_writer_fence.sql','020_top15_special_offers.sql','20261220000100_craftsman_registration_tariffs.sql'])await pg.exec(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
   for(const map of [db.users,db.sessions,db.craftsmen,db.craftsmanListings,db.top15Memberships,db.top15Reservations,db.paymentIntents,db.craftsmanDrafts])map.clear();db.auditLog=[];
   for(const city of db.cities)await pool.query('INSERT INTO cities(id,name_ka,name_ru,name_en,lat,lng,is_active) VALUES($1,$2,$3,$4,$5,$6,true)',[city.id,city.name.ka,city.name.ru,city.name.en,city.lat,city.lng]);
   for(const p of db.professions)await pool.query('INSERT INTO professions(id,name_ka,name_ru,name_en) VALUES($1,$2,$3,$4)',[p.id,p.name.ka,p.name.ru,p.name.en]);
@@ -50,6 +50,46 @@ try{
   await pool.query("INSERT INTO top15_prices(id,city_id,profession_id,amount_minor,currency,updated_by) VALUES('price-fixture',$1,$2,1000,'GEL','fixture-admin')",[cat.cityId,cat.professionId]);
   db.merchantDisclosure={legalName:'Isolated merchant',identificationCode:'fixture',address:'fixture',phone:'+995555999999',email:'fixture@example.invalid'};db.configLock.locked=false;db.providerConfig.payment.forEach(p=>p.isActive=false);
   await price(0);await setOffer();server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port+'/api/v1';
+  // Scoped tariff controls do not touch the default, TOP 15 or existing orders.
+  const tariffs='/admin/listing/registration-tariffs';
+  const auth={session:'fixture-admin-session',method:'PUT'};
+  const change=(cityId,professionId,amountMinor,opts={})=>request(tariffs,{cityId,professionId,amountMinor},{...auth,...opts});
+  const quote=({cityId,professionId})=>request('/craftsmen/registration-price?'+new URLSearchParams({cityId,professionId}));
+  const otherCity=db.cities[1].id,otherProfession=db.professions[1].id;
+  await change(cat.cityId,cat.professionId,789,{session:undefined,expected:401});
+  await change('bad-city',cat.professionId,789,{expected:422});
+  await change(cat.cityId,cat.professionId,-1,{expected:422});
+  await change(null,cat.professionId,825);
+  await change(cat.cityId,null,950);
+  assert.equal((await quote(cat)).amountMinor,950);
+  assert.equal((await quote({...cat,cityId:otherCity})).amountMinor,825);
+  assert.equal((await quote({...cat,professionId:otherProfession})).amountMinor,950);
+  assert.equal((await quote({cityId:otherCity,professionId:otherProfession})).amountMinor,0);
+  assert.equal((await prepare()).price.amountMinor,950);
+  await change(cat.cityId,cat.professionId,0);
+  assert.equal((await prepare()).price.amountMinor,0);
+  assert.equal((await quote(cat)).amountMinor,0);
+  const stale=await prepare();
+  await change(cat.cityId,cat.professionId,null);
+  assert.equal((await prepare()).price.amountMinor,950);
+  assert.equal((await request('/auth/craftsman/register',{...fields(),expectedAmountMinor:0},{expected:409})).code,'REGISTRATION_PRICE_CHANGED');
+  assert.equal((await register(stale,fields(),{expected:409})).code,'GUIDED_REGISTRATION_PRICE_CHANGED');
+  await pool.query("UPDATE system_config SET config_locked=true,lock_expires_at=now()+interval '1 hour' WHERE id='global_config'");
+  await change(cat.cityId,cat.professionId,1,{expected:423});
+  await pool.query("UPDATE system_config SET config_locked=false,lock_expires_at=NULL WHERE id='global_config'");
+  const globalUpdate={cityId:null,professionId:null,amountMinor:1550};
+  await request(tariffs,globalUpdate,{...auth,expected:409});
+  assert.equal((await quote(cat)).amountMinor,950,'Unconfirmed universal update preserves special prices');
+  await request(tariffs,{...globalUpdate,replaceAll:true},auth);
+  assert.equal((await quote(cat)).amountMinor,1550);
+  assert.equal((await quote({cityId:otherCity,professionId:otherProfession})).amountMinor,1550);
+  await request(tariffs,{cityId:null,professionId:null,amountMinor:0},auth);
+
+  assert.deepEqual((await request(tariffs,undefined,{session:auth.session})).overrides,[]);
+  assert.equal((await quote(cat)).amountMinor,0);
+  assert.equal((await pool.query('SELECT amount_minor FROM top15_prices WHERE id=$1',['price-fixture'])).rows[0].amount_minor,1000);
+  assert.ok((await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='UPDATE_REGISTRATION_TARIFF'")).rows[0].n>=6);
+  pass('registration tariff precedence, explicit free, default fallback, stale amounts, role and config lock, audit, unchanged TOP 15');
   const p=await prepare(),data=fields();assert.ok(p.token);assert.equal(p.offer.amountMinor,0);
   const [first,second]=await Promise.all([register(p,data),request('/auth/craftsman/register',data,{token:p.token,expected:409})]);
   assert.ok(['GUIDED_IN_PROGRESS','GUIDED_COMPLETED'].includes(second.code));
@@ -176,6 +216,29 @@ try{
   const rejectedOrder=await register(rejectedTicket,rejectedData,{expected:202});states.set(db.paymentIntents.get(rejectedOrder.id).bankPaymentId,'rejected');
   assert.equal((await request('/payments/bog/'+rejectedOrder.id+'/status',{checkoutProof:rejectedData.checkoutProof})).status,'FAILED');assert.equal(db.users.size,beforePaid+1);
   pass('paid guided registration: reviewed amount and IBAN, consent, SMS, no account before payment, independent promotion, durable recovery with both proofs, duplicate confirmation and failed payment');
+
+  // Set a category price different from the global default and charge precisely that
+  // amount in both registration routes. Removing the override does not reprice an open order.
+  await change(cat.cityId,cat.professionId,1234);
+  const scoped=await prepare();
+  assert.equal(scoped.price.amountMinor,1234);
+  assert.equal((await quote(cat)).amountMinor,1234);
+  const standard={...guidedPaidFields(),checkoutProof:'f'.repeat(64),expectedAmountMinor:1234};
+  const noQuote=await request('/auth/craftsman/register',{...standard,expectedAmountMinor:undefined},{expected:409});
+  assert.equal(noQuote.code,'REGISTRATION_PRICE_CHANGED');
+  const standardOrder=await request('/auth/craftsman/register',standard,{expected:202});
+  const guidedScopedData={...guidedPaidFields(),checkoutProof:'x'.repeat(64)};
+  const guidedOrder=await register(scoped,guidedScopedData,{expected:202});
+  await change(cat.cityId,cat.professionId,null);
+  for(const [order,buyer] of [[standardOrder,standard],[guidedOrder,guidedScopedData]]){
+    const scopedIntent=db.paymentIntents.get(order.paymentIntentId||order.id);
+    assert.equal(scopedIntent.amountMinor,1234);
+    assert.equal(orders.get(scopedIntent.bankPaymentId).purchase_units.total_amount,12.34);
+    states.set(scopedIntent.bankPaymentId,'completed');
+    assert.equal((await request('/payments/bog/'+scopedIntent.id+'/status',{checkoutProof:buyer.checkoutProof})).status,'SUCCEEDED');
+  }
+  assert.equal((await quote(cat)).amountMinor,3000);
+  pass('standard and Jarvis checkouts both charge the confirmed category amount; a later tariff edit leaves pending orders intact');
 
   const nicknameOrderData={...fields(),name:'master558payment',paid:true,bankAccount:'GE29NB0000000101904917',providerId:'prov-bog',checkoutProof:'d'.repeat(64),financialTermsAccepted:true};
   const nicknameOrder=await request('/auth/craftsman/register',nicknameOrderData,{expected:202});

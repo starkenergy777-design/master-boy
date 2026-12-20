@@ -98,13 +98,13 @@ try{
     await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
     await cdp('Page.navigate',{url:origin+'/__guided-ui?lang='+lang+(lost?'&lost=1':'')});
     await wait('window.__copy');const c=await evaluate('window.__copy['+JSON.stringify(lang)+']');
-    await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await assertRegistrationHeader();assert.equal(await evaluate("document.querySelector('.mb-home-information')===null"),true,'Standard registration excludes unrelated footer links');await tapText(c.start);await wait('document.querySelector(".mb-guided-registration")');await assertRegistrationHeader();
+    await wait(`document.body?.innerText.includes(${JSON.stringify(c.start)})`);await assertRegistrationHeader();assert.equal(await evaluate("document.querySelector('.mb-home-information')===null"),true,'Standard registration excludes unrelated footer links');await tapText(c.start);await wait('document.querySelector(".mb-guided-registration")');await assertRegistrationHeader();
     assert.equal(await evaluate("document.querySelector('.mb-home-information')===null"),true,'Guided registration excludes unrelated footer links');
     const title=step=>`document.querySelector('.mb-guided-registration header').textContent.includes('· ${step+1} / 9')`;
     await tap('.mb-guided-registration .mb-name-choice-trigger');await wait("document.querySelector('.mb-name-choices[open] button')?.textContent==='master123a'");await tap('.mb-name-choices[open] button');await wait("!document.querySelector('.mb-name-choices[open]')");assert.equal(await evaluate("document.querySelector('.mb-guided-registration input').value"),'master123a');
     await fill('.mb-guided-registration input','Test Craftsman');await tapText(c.next);await wait(title(1));await fill('.mb-guided-registration input','+995555123123');
     await tapText(c.help);await wait("document.querySelector('.mb-public-jarvis-dialog[open] textarea:not(:disabled)')");
-    await fill('.mb-public-jarvis-dialog[open] textarea','What is your name?');await wait("!document.querySelector('.mb-public-jarvis-dialog[open] button[type=submit]').disabled");await tap('.mb-public-jarvis-dialog[open] button[type=submit]');await wait("document.body.innerText.includes('Synthetic real Jarvis answer')");
+    await fill('.mb-public-jarvis-dialog[open] textarea','What is your name?');await wait("!document.querySelector('.mb-public-jarvis-dialog[open] button[type=submit]').disabled");await tap('.mb-public-jarvis-dialog[open] button[type=submit]');await wait("document.body?.innerText.includes('Synthetic real Jarvis answer')");
     const chat=await evaluate("window.__requests.filter(r=>r.p==='/public/jarvis/chat')");assert.equal(chat.length,1);assert.equal(chat[0].body.message,'What is your name?');
     assert.ok(!JSON.stringify(chat).includes('+995555123123'),'Registration phone is never attached to chat');assert.deepEqual(Object.keys(chat[0].body).sort(),['conversationId','history','message']);
     if(width<980)await evaluate('history.back()');else await tap('.mb-public-jarvis-dialog[open] .mb-jarvis-header button:last-child');await wait('document.querySelector(".mb-guided-registration input[type=tel]")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'+995555123123');
@@ -142,7 +142,7 @@ try{
     await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});
     await cdp('Page.navigate',{url:origin+'/__guided-ui?lang='+lang+'&paid=1'});
     await wait('window.__copy');const c=await evaluate('window.__copy['+JSON.stringify(lang)+']');
-    await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await tapText(c.start);
+    await wait(`document.body?.innerText.includes(${JSON.stringify(c.start)})`);await tapText(c.start);
     const title=step=>`document.querySelector('.mb-guided-registration header').textContent.includes('· ${step+1} / 9')`;
     await fill('.mb-guided-registration input','Paid Test Craftsman');await tapText(c.next);await wait(title(1));
     await fill('.mb-guided-registration input','+995555123123');await tapText(c.next);await wait(title(2));
@@ -166,7 +166,7 @@ try{
     console.log('PASS: paid guided registration price, required IBAN and consent, one BOG checkout request and no activation before settlement at '+width+'x'+height+' '+lang);
   }
   // Switching to the standard form transfers ordinary fields, never credentials/proofs.
-  const c=await evaluate('window.__copy.ka');await cdp('Page.navigate',{url:origin+'/__guided-ui?lang=ka'});await wait(`document.body.innerText.includes(${JSON.stringify(c.start)})`);await tapText(c.start);await fill('.mb-guided-registration input','Transfer Name');await tapText(c.next);await fill('.mb-guided-registration input','+995555123123');await tapText(c.next);await fill('.mb-guided-registration input','Synthetic password 123');await tapText(c.normal);await wait('document.querySelector(".mb-registration")');
+  const c=await evaluate('window.__copy.ka');await cdp('Page.navigate',{url:origin+'/__guided-ui?lang=ka'});await wait(`document.body?.innerText.includes(${JSON.stringify(c.start)})`);await tapText(c.start);await fill('.mb-guided-registration input','Transfer Name');await tapText(c.next);await fill('.mb-guided-registration input','+995555123123');await tapText(c.next);await fill('.mb-guided-registration input','Synthetic password 123');await tapText(c.normal);await wait('document.querySelector(".mb-registration")');
   const values=await evaluate("[...document.querySelectorAll('.mb-registration input')].map(i=>i.value)");assert.ok(values.includes('Transfer Name'));assert.ok(values.includes('+995555123123'));assert.ok(!values.includes('Synthetic password 123'));
   await tapText(c.start);await evaluate('window.__reloadPending=true');await cdp('Page.reload');await wait('!window.__reloadPending && document.querySelector(".mb-guided-registration input")');assert.equal(await evaluate('document.querySelector(".mb-guided-registration input").value'),'');
   console.log('PASS: standard-form transfer excludes secrets; reload restores guided registration surface with no persisted personal data');

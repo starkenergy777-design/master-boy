@@ -1,15 +1,15 @@
-import { SuperAdminCraftsmanPricing, craftsmanPricingTitles } from '../components/SuperAdminCraftsmanPricing.js';
+import { SuperAdminCraftsmanPricing, craftsmanPricingTitles, craftsmanPricingSections } from '../components/SuperAdminCraftsmanPricing.js';
 import {GrowthAnalyticsPanel} from '../components/GrowthAnalyticsPanel.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
 import {CardColorAdmin} from '../components/CardColor.js';
 import { useCraftsmanPresenceCards } from '../craftsmanSitePresence.js';
 import { CraftsmanPresenceIndicator } from '../components/CraftsmanPresenceIndicator.js';
 import { usePageRefresh } from '../pageRefresh.js';
-import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
+import { MobileBack, usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import {CraftsmanBlockModeOptions} from '../components/CraftsmanBlockModeOptions.js';
 import {CraftsmanBlockRecord} from '../components/CraftsmanBlockRecord.js';
 import { formatLocalizedDate, formatLocalizedDateTime, localizeTree } from '../i18n.js';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useContext } from 'react';
 import { FinancialCasesAdmin } from './FinancialCasesAdmin.js';
 import { SuperAdminCraftsmanContact } from '../components/SuperAdminCraftsmanContact.js';
 import {AdministratorAssistant} from '../components/AdministratorAssistant.js';
@@ -141,12 +141,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const adminShareMissing = lang === 'ka' ? 'წილი მინიჭებული არ არის' : lang === 'ru' ? 'Доля не назначена' : 'No share assigned';
 
   const refreshVersion = usePageRefresh();
-  const [activeTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'menu' | 'finance' | keyof typeof craftsmanPricingTitles>(
+  const [storedTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'tariffs' | 'listing' | 'top15-settings' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'menu' | 'finance' | keyof typeof craftsmanPricingTitles>(
     'admin-tab', isSuperAdmin ? 'menu' : 'analytics', {closeAtInitial:isSuperAdmin}
   );
+  // A legacy super-admin prices history entry opens the consolidated menu.
+  const activeTab = isSuperAdmin && (storedTab === 'prices' || storedTab === 'listing' || storedTab === 'top15-settings') ? 'tariffs' : storedTab;
+  const isPricingSection = (value: typeof activeTab): value is keyof typeof craftsmanPricingTitles =>
+    craftsmanPricingSections.some(section=>section===value);
+  const activePricingSection = isPricingSection(activeTab);
+  const tariffsOpen = activeTab === 'tariffs' || activePricingSection;
+  const phoneNavigation = useContext(MobileBack);
+  const closePricingSection = () => {
+    if (phoneNavigation) phoneNavigation.change('admin-tab', storedTab, 'tariffs', {dismiss:true});
+    else setActiveTab('tariffs');
+  };
   const selectCraftsmenSection = (section: typeof activeTab) => {
+    if(section === 'tariffs' && activePricingSection){closePricingSection();return;}
     const next = activeTab === section ? 'menu' : section;
     setActiveTab(next, activeTab !== 'menu' && next !== 'menu');
+  };
+  const selectPricingSection = (section: keyof typeof craftsmanPricingTitles) => {
+    if(activeTab === section){closePricingSection();return;}
+    setActiveTab(section, activePricingSection);
   };
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [craftsmen, setCraftsmen] = useState<any[]>([]);
@@ -720,21 +736,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {([
             ['analytics', {ka:'ანალიტიკა', ru:'Аналитика', en:'Analytics'}],
             ['craftsmen', {ka:'ხელოსნები (CRM)', ru:'Мастера (CRM)', en:'Craftsmen (CRM)'}],
-            ['prices', {ka:'Top 15 ფასები', ru:'Цены Top 15', en:'Top 15 Prices'}],
+            ['tariffs', {ka:'ფასების რეგულირება', ru:'Настройка цен', en:'Price settings'}],
             ['top15', {ka:'Top 15 წევრები', ru:'Участники Top 15', en:'Top 15 Members'}],
             ['reports', {ka:'AI ანგარიშები', ru:'AI Отчёты', en:'AI Reports'}],
             ['finance', {ka:'ფინანსური დავები', ru:'Финансовые споры', en:'Financial cases'}],
-            ['listing', craftsmanPricingTitles.listing],
-            ['top15-settings', craftsmanPricingTitles['top15-settings']],
-          ] as const).map(([section, title]) => (
-            <button key={section} id={`craftsmen-tools-${section}`} type="button"
-              data-cabinet-tab="true" aria-pressed={activeTab===section} aria-expanded={activeTab===section} data-cabinet-section={activeTab===section ? 'open' : undefined}
+          ] as const).map(([section, title]) => {
+            const selected = section === 'tariffs' ? tariffsOpen : activeTab === section;
+            return <button key={section} id={`craftsmen-tools-${section}`} type="button"
+              data-cabinet-tab="true" aria-pressed={selected} aria-expanded={selected} data-cabinet-section={selected ? 'open' : undefined}
               aria-controls={section==='finance' ? 'craftsmen-tools-finance-panel' : 'craftsmen-tools-content'}
               onClick={() => selectCraftsmenSection(section)}
-              className={`min-h-12 min-w-0 break-words rounded-xl border border-slate-700 px-4 py-3 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${activeTab===section?'bg-amber-500 text-slate-950 shadow':'bg-slate-900 text-slate-100'}`}>
+              className={`min-h-12 min-w-0 break-words rounded-xl border border-slate-700 px-4 py-3 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${selected?'bg-amber-500 text-slate-950 shadow':'bg-slate-900 text-slate-100'}`}>
               {title[lang]}
-            </button>
-          ))}
+            </button>;
+          })}
         </div>
       ) : <div className="admin-console-tabs grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-700/70 bg-slate-950/50 p-1.5 text-xs font-semibold sm:grid-cols-5">
         <button
@@ -802,9 +817,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {restaurantPanel&&<button type="button" aria-pressed={activeTab==='restaurants'} data-cabinet-section={activeTab==='restaurants' ? 'parent' : undefined} onClick={()=>setActiveTab('restaurants')} className={"w-full min-h-12 rounded-xl border border-slate-700 p-3 text-base font-bold "+(activeTab==='restaurants'?'bg-emerald-600 text-white':'bg-slate-900 text-slate-100')}>{lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'}</button>}
       {activeTab==='restaurants'&&restaurantPanel}
       <div id={isSuperAdmin ? 'craftsmen-tools-content' : undefined} className="contents">
-      {isSuperAdmin && (activeTab==='listing'||activeTab==='top15-settings') && (
-        <SuperAdminCraftsmanPricing key={activeTab} lang={lang} section={activeTab}
-          onTop15Saved={price=>setPrices(previous=>[...previous.filter(row=>row.cityId!==price.cityId||row.professionId!==price.professionId),price])}/>
+      {isSuperAdmin && tariffsOpen && (
+        <section className="space-y-3">
+          <div id="craftsmen-pricing-panel">
+            {(activeTab==='tariffs'||activePricingSection)&&<SuperAdminCraftsmanPricing key={activeTab} lang={lang} section={activeTab}
+              onTop15Saved={price=>setPrices(previous=>[...previous.filter(row=>row.cityId!==price.cityId||row.professionId!==price.professionId),price])}/>}
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {craftsmanPricingSections.map(section => (
+              <button key={section} id={`craftsmen-tools-${section}`} type="button"
+                data-cabinet-tab="true" aria-pressed={activeTab===section} aria-expanded={activeTab===section}
+                data-cabinet-section={activeTab===section?'open':undefined} aria-controls="craftsmen-pricing-panel"
+                onClick={()=>selectPricingSection(section)}
+                className="min-h-12 min-w-0 break-words rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-left text-base font-bold text-slate-100">
+                {craftsmanPricingTitles[section][lang]}
+              </button>
+            ))}
+          </div>
+        </section>
       )}
       {/* Current Top 15 members */}
       {activeTab === 'top15' && (
@@ -1053,7 +1083,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* Prices Tab (§7.3) */}
-      {activeTab === 'prices' && (
+      {!isSuperAdmin && activeTab === 'prices' && (
         <div className="space-y-2">
           <p className="text-[11px] text-slate-400 px-1">
             Top 15 slot price per city + profession. Click to change price.
@@ -1185,7 +1215,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       </div>
       {/* Edit Top 15 Price Modal (Replaces window.prompt) */}
-      {editingPrice && (
+      {!isSuperAdmin && editingPrice && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="admin-console-modal bg-slate-900 border border-slate-800 rounded-3xl p-5 max-w-xs w-full space-y-4 shadow-2xl animate-scale-up">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">

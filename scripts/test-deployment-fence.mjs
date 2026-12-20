@@ -129,6 +129,9 @@ try {
   // schema. The only migration under test remains the unmodified SQL 019.
   await postgres.exec(`
     CREATE TYPE payment_status AS ENUM ('PENDING','SUCCEEDED','FAILED','REFUNDED');
+    ALTER TABLE public.system_config ADD COLUMN standard_listing_price_minor integer NOT NULL DEFAULT 0,
+      ADD COLUMN config_locked boolean NOT NULL DEFAULT false, ADD COLUMN lock_expires_at timestamptz;
+    INSERT INTO public.system_config(id) VALUES('global_config') ON CONFLICT DO NOTHING;
     ALTER TABLE public.payment_intents ADD COLUMN reservation_id text, ADD COLUMN craftsman_id text,
       ADD COLUMN provider text, ADD COLUMN amount_minor integer, ADD COLUMN currency text,
       ADD COLUMN idempotency_key text, ADD COLUMN provider_transaction_id text,
@@ -167,7 +170,7 @@ try {
     let cabinetChangePublished = false;
     const publishCabinetChange = () => { cabinetChangePublished = true; };
     const fixtureUser = { id:'fixture-user',phone:'+995555000000',password:'fixture',roles:['CRAFTSMAN'],status:'ACTIVE',createdAt:membership.startsAt };
-    const fixtureCraftsman = { id:'fixture-craftsman',userId:fixtureUser.id,photos:[] };
+    const fixtureCraftsman = { id:'fixture-craftsman',userId:fixtureUser.id,cityId:membership.cityId,professionId:membership.professionId,photos:[] };
     for (const write of [
       () => priorStorage.saveCraftsmanDraft(fixtureUser.id,{step:2,data:{},updatedAt:membership.startsAt},publishCabinetChange),
       () => priorStorage.updateCraftsmanProfile(fixtureCraftsman.id,fixtureUser.id,{name:'Fixture'},membership.startsAt,publishCabinetChange),

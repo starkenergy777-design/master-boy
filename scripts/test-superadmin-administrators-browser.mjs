@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createServer} from 'vite';
-const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');localStorage.setItem('mb_lang','ka');\nconst nativeFetch=window.fetch.bind(window);\nwindow.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(url.endsWith('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:'synthetic-superadmin',roles:['SUPER_ADMIN'],phone:'+995555000000',status:'ACTIVE'}),{headers:{'Content-Type':'application/json'}}));const fixture=url.endsWith('/admin/config/lock')?{locked:true}:url.endsWith('/admin/listing/price')?{amountMinor:1250,currency:'GEL'}:url.endsWith('/admin/top15/prices')?[]:url.endsWith('/cities')||url.endsWith('/professions')?[]:undefined;if(fixture!==undefined)return Promise.resolve(new Response(JSON.stringify(fixture),{headers:{'Content-Type':'application/json'}}));return url.includes('/api/')?new Promise(()=>{}):nativeFetch(input,init);};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);";
+const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');localStorage.setItem('mb_lang','ka');\nconst nativeFetch=window.fetch.bind(window);\nwindow.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(url.endsWith('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:'synthetic-superadmin',roles:['SUPER_ADMIN'],phone:'+995555000000',status:'ACTIVE'}),{headers:{'Content-Type':'application/json'}}));const fixture=url.endsWith('/admin/config/lock')?{locked:true}:url.endsWith('/admin/listing/price')?{amountMinor:1250,currency:'GEL'}:url.endsWith('/admin/listing/registration-tariffs')?{amountMinor:1250,currency:'GEL',overrides:[]}:url.endsWith('/admin/top15/prices')?[]:url.endsWith('/cities')||url.endsWith('/professions')?[]:undefined;if(fixture!==undefined)return Promise.resolve(new Response(JSON.stringify(fixture),{headers:{'Content-Type':'application/json'}}));return url.includes('/api/')?new Promise(()=>{}):nativeFetch(input,init);};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);";
 const entryId = path.resolve('.superadmin-ui-regression.tsx');
 const preview = await createServer({
   logLevel:'error', server:{host:'127.0.0.1',port:0},
@@ -70,9 +70,9 @@ try {
       chat:!!document.querySelector('#staff-group-chat-panel, button[aria-controls="staff-group-chat-panel"]'),
       finance:!document.getElementById('craftsmen-tools-finance-panel').hidden };
   })()`);
-  assert.equal(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].filter(b=>b.getBoundingClientRect().height>=44 && parseFloat(getComputedStyle(b).fontSize)>=14).length"),8);
+  assert.equal(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].filter(b=>b.getBoundingClientRect().height>=44 && parseFloat(getComputedStyle(b).fontSize)>=14).length"),6);
   assert.deepEqual(await state(),{active:[],main:0,chat:false,finance:false});
-  for(const section of ['analytics','craftsmen','prices','top15','reports','finance','listing','top15-settings']){
+  for(const section of ['analytics','craftsmen','top15','reports','finance','tariffs']){
     const finance=section==='finance';
     await tap('#craftsmen-tools-'+section,mobile);
     const visible=await state();
@@ -81,21 +81,31 @@ try {
     assert.equal(visible.main>0,!finance);
     assert.equal(visible.chat,false);
     assert.equal(visible.finance,finance);
-    if(section==='listing'){
-      await wait('document.querySelector("#craftsmen-tools-content input")?.value==="12.50"');
-      assert.equal(await evaluate('document.querySelector("#craftsmen-tools-content form button[type=submit]").disabled'),true);
-    }
-    if(section==='top15-settings'){
-      await wait('document.querySelectorAll("#craftsmen-tools-content form:first-of-type select").length>=2');
-      assert.equal(await evaluate('document.querySelector("#craftsmen-tools-content form button[type=submit]").disabled'),true);
-    }
+  }
+  assert.equal(await evaluate('!!document.querySelector("#craftsmen-tools-prices,#craftsmen-tools-listing,#craftsmen-tools-top15-settings")'),false);
+  assert.equal(await evaluate('document.querySelector("#craftsmen-tools-tariffs").textContent.trim()'),'ფასების რეგულირება');
+  await wait('document.querySelector("#craftsman-subscription-rate input")?.value==="12.50"');
+  assert.equal(await evaluate('document.querySelectorAll("#craftsmen-rate-card").length'),1);
+  assert.equal(await evaluate('document.querySelectorAll("#craftsmen-rate-card form").length'),2);
+  assert.equal(await evaluate('document.querySelectorAll("#craftsmen-rate-card select").length'),4);
+  assert.equal(await evaluate('[...document.querySelectorAll("#craftsmen-rate-card button[type=submit]")].every(b=>b.disabled)'),true);
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("#craftsman-subscription-rate select")].map(s=>s.selectedOptions[0].textContent)'),['ყველა ქალაქი','ყველა პროფესია']);
+  assert.deepEqual((await state()).active,['craftsmen-tools-tariffs']);
+  assert.equal(await evaluate('document.querySelectorAll("button[aria-controls=craftsmen-pricing-panel]").length'),3);
+  for (const tab of ['craft-color-price','craft-top15-offers','craft-referral']){
+    await tap('#craftsmen-tools-'+tab,mobile);
+    assert.deepEqual((await state()).active,['craftsmen-tools-tariffs','craftsmen-tools-'+tab]);
+    assert.equal(await evaluate('!!document.querySelector("#craftsmen-rate-card")'),false);
   }
   await evaluate("window.dispatchEvent(new Event('masterboy-open-staff-chat'))");
-  assert.deepEqual(await state(),{active:['craftsmen-tools-top15-settings'],main:1,chat:false,finance:false});
-  await tap('#craftsmen-tools-top15-settings',mobile);
+  assert.equal((await state()).chat,false);
+  await tap('#craftsmen-tools-craft-referral',mobile);
+  await wait('document.querySelectorAll("#craftsmen-rate-card form").length===2');
+  assert.deepEqual((await state()).active,['craftsmen-tools-tariffs']);
+  await tap('#craftsmen-tools-tariffs',mobile);
   await wait("!document.querySelector('.admin-console-tabs [aria-expanded=true]')");
   assert.deepEqual(await state(),{active:[],main:0,chat:false,finance:false});
-  console.log('PASS: eight exclusive Craftsmen subsections without shared staff chat');
+  console.log('PASS: six Craftsmen subsections and one consolidated rates menu, without duplicate editing or shared staff chat');
  };
  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');
  await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});

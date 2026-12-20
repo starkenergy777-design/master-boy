@@ -173,8 +173,9 @@ class ApiClient {
     return this.request(`/craftsmen/${id}`);
   }
 
-  getCraftsmanRegistrationPrice() {
-    return this.request<{ amountMinor: number; currency: string }>('/craftsmen/registration-price');
+  getCraftsmanRegistrationPrice(cityId?: string, professionId?: string) {
+    const query = cityId && professionId ? '?' + new URLSearchParams({cityId,professionId}) : '';
+    return this.request<{ amountMinor: number; currency: string }>('/craftsmen/registration-price'+query);
   }
 
   getTop15Price(cityId: string, professionId: string) {
@@ -321,6 +322,16 @@ class ApiClient {
 
   getListingPrice() {
     return this.request('/admin/listing/price');
+  }
+
+  getRegistrationTariffs() {
+    return this.request<{amountMinor:number;currency:string;overrides: Array<{cityId:string|null;professionId:string|null;amountMinor:number}>}>('/admin/listing/registration-tariffs');
+  }
+
+  updateRegistrationTariff(cityId:string|null, professionId:string|null, amountMinor:number|null, replaceAll=false) {
+    return this.request<{cityId:string|null;professionId:string|null;amountMinor:number|null}>('/admin/listing/registration-tariffs', {
+      method:'PUT', body:JSON.stringify({cityId,professionId,amountMinor,replaceAll}),
+    });
   }
 
   updateListingPrice(amountMinor: number) {

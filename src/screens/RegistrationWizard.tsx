@@ -55,14 +55,9 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showPassword, setShowPassword] = useState(true);
-  const [registrationPrice, setRegistrationPrice] = useState<{ amountMinor: number; currency: string } | null>(null);
+  const [registrationPrice, setRegistrationPrice] = useState<{ amountMinor: number; currency: string; scope: string } | null>(null);
   const [priceLoading, setPriceLoading] = useState(true);
   const [priceError, setPriceError] = useState('');
-  const isFreeRegistration = registrationPrice?.amountMinor === 0;
-  const registrationPriceLabel = registrationPrice
-    ? `${(registrationPrice.amountMinor / 100).toFixed(2)} ${registrationPrice.currency}`
-    : '—';
-
   const [paymentProviders, setPaymentProviders] = useState<{ id: string; name: string; code?: string }[]>([]);
   const paymentAvailable = paymentProviders.length > 0;
 
@@ -90,6 +85,16 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
     ...transferableRegistrationFields(initialData),
   });
 
+  const [priceReload,setPriceReload] = useState(0);
+  const {cityId,professionId}=formData;
+  const scope=JSON.stringify([cityId,professionId]);
+  const selectedPrice=registrationPrice?.scope===scope ? registrationPrice : null;
+  const priceChangedMessage=lang==='ka'?'რეგისტრაციის ფასი შეიცვალა. გადაამოწმეთ მონაცემები.':lang==='ru'?'Цена регистрации изменилась. Проверьте данные.':'The registration price changed. Review your details.';
+  const isFreeRegistration = selectedPrice?.amountMinor === 0;
+  const registrationPriceLabel = selectedPrice
+    ? `${(selectedPrice.amountMinor / 100).toFixed(2)} ${selectedPrice.currency}`
+    : '—';
+
   const [accountPhone,setAccountPhone]=useState('');
   const smsPhone=accountPhone||formData.phone;
   const sms=useRegistrationSms(smsPhone);
@@ -97,16 +102,12 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
   useEffect(() => {
     async function init() {
       try {
-        const [cList, pList, price] = await Promise.all([
+        const [cList, pList] = await Promise.all([
           api.getCities().catch(() => []),
           api.getProfessions().catch(() => []),
-          api.getCraftsmanRegistrationPrice(),
         ]);
         setCities(cList);
         setProfessions(pList);
-        setRegistrationPrice(price);
-        const provList = price.amountMinor > 0 ? await api.getPaymentProviders().catch(() => []) : [];
-        setPaymentProviders(provList);
         if (cList.length > 0 && !formData.cityId) {
           setFormData((prev) => ({ ...prev, cityId: cList[0].id }));
         }
@@ -133,20 +134,29 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
         }
       } catch (err) {
         console.error('Failed to init wizard:', err);
-        setPriceError(lang === 'ka'
-          ? 'რეგისტრაციის ტარიფის ჩატვირთვა ვერ მოხერხდა. სცადეთ ხელახლა.'
-          : lang === 'ru'
-            ? 'Не удалось загрузить тариф регистрации. Попробуйте ещё раз.'
-            : 'Could not load the registration price. Please try again.');
-      } finally {
-        setPriceLoading(false);
       }
     }
     init();
   }, []);
 
   useEffect(() => {
-    if (step !== 3 || !registrationPrice || registrationPrice.amountMinor === 0) return;
+    setFinancialTermsAccepted(false);
+    setPriceError('');
+    if (!cityId || !professionId) { setPriceLoading(false); return; }
+    let live=true;
+    setPriceLoading(true);
+    api.getCraftsmanRegistrationPrice(cityId,professionId).then(price=>{
+      if(live)setRegistrationPrice({...price,scope});
+    }).catch(()=>{
+      if(!live)return;
+      setRegistrationPrice(null);
+      setPriceError(lang==='ka'?'რეგისტრაციის ტარიფი ვერ ჩაიტვირთა. განაახლეთ გვერდი.':lang==='ru'?'Не удалось загрузить тариф. Обновите страницу.':'Could not load the registration price. Refresh the page.');
+    }).finally(()=>{if(live)setPriceLoading(false);});
+    return ()=>{live=false;};
+  }, [cityId,professionId,scope,lang,priceReload]);
+
+  useEffect(() => {
+    if (step !== 3 || !selectedPrice || selectedPrice.amountMinor === 0) return;
     let cancelled = false;
     api.getPaymentProviders().then(providers => {
       if (!cancelled) setPaymentProviders(providers);
@@ -154,13 +164,13 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
       if (!cancelled) setPaymentProviders([]);
     });
     return () => { cancelled = true; };
-  }, [step, registrationPrice?.amountMinor]);
+  }, [step, selectedPrice?.amountMinor]);
 
   useOnPageRefresh(() => {
     if (loading || priceLoading) return;
     void api.getCities().then(setCities).catch(() => {});
     void api.getProfessions().then(setProfessions).catch(() => {});
-    void api.getCraftsmanRegistrationPrice().then(setRegistrationPrice).catch(() => {});
+    setPriceReload(v=>v+1);
   });
 
   // Server-side draft auto-save (§4.2 & §6.3)
@@ -211,14 +221,14 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
     if (loading) return;
     setErrorMsg('');
     if (sms.enabled && !sms.proof) return;
-    if (!registrationPrice) {
+    if (!selectedPrice || priceLoading) {
       setErrorMsg(priceError || (lang === 'ka' ? 'რეგისტრაციის ტარიფი ჯერ არ ჩაიტვირთა' : lang === 'ru' ? 'Тариф регистрации ещё не загружен' : 'Registration price has not loaded yet'));
       return;
     }
     try {
       setLoading(true);
-      const currentPrice=await api.getCraftsmanRegistrationPrice();
-      if(currentPrice.amountMinor!==registrationPrice?.amountMinor){setRegistrationPrice(currentPrice);setFinancialTermsAccepted(false);setErrorMsg(lang==='ka'?'რეგისტრაციის ფასი შეიცვალა. გადაამოწმეთ მონაცემები.':lang==='ru'?'Цена регистрации изменилась. Проверьте данные.':'The registration price changed. Review your details.');return;}
+      const currentPrice=await api.getCraftsmanRegistrationPrice(cityId,professionId);
+      if(currentPrice.amountMinor!==selectedPrice.amountMinor){setRegistrationPrice({...currentPrice,scope});setFinancialTermsAccepted(false);setErrorMsg(priceChangedMessage);return;}
       if(!isFreeRegistration&&!/^GE\d{2}[A-Z0-9]{18}$/.test(formData.bankAccount.toUpperCase().replace(/\s/g,''))){setErrorMsg(lang==='ka'?'შეიყვანეთ თქვენი საბანკო ანგარიშის ნომერი (IBAN).':lang==='ru'?'Укажите ваш банковский счёт (IBAN).':'Enter your bank account number (IBAN).');return;}
       const providers = isFreeRegistration ? [] : await api.getPaymentProviders();
       const providerId = providers[0]?.id;
@@ -237,6 +247,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
         ...formData,
         ...(sms.proof?{registrationSmsProof:sms.proof}:{}),
         paid: !isFreeRegistration,
+        expectedAmountMinor: selectedPrice.amountMinor,
         ...(isFreeRegistration ? {} : { providerId, checkoutProof: getBogRegistrationProof(), financialTermsAccepted, financialTermsVersion: FINANCIAL_TERMS_VERSION }),
         photos: formData.photoUrl.trim() ? [{ url: formData.photoUrl.trim() }] : [],
       };
@@ -254,6 +265,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
       onComplete();
     } catch (err: any) {
       if(err.code?.startsWith('REFERRAL_')){setStep(3);setErrorMsg(referralError(lang,err.code));return;}
+      if(err.code==='REGISTRATION_PRICE_CHANGED'){setPriceReload(v=>v+1);setErrorMsg(priceChangedMessage);return;}
       if(err.code==='NICKNAME_TAKEN'){setStep(1);setErrorMsg(nameChoiceCopy[lang].taken);return;}
       sms.handleError(err);
       setErrorMsg(registrationSmsError(lang,err) ?? (err.code === 'BOG_ORDER_REJECTED'
@@ -541,7 +553,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
               </>}
             </div>
 
-            {!isFreeRegistration && registrationPrice && paymentProviders.length === 0 && (
+            {!isFreeRegistration && selectedPrice && paymentProviders.length === 0 && (
               <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-200">
                 {lang === 'ka' ? 'გადახდის მეთოდი ჯერ არ არის ხელმისაწვდომი.' : lang === 'ru' ? 'Способ оплаты пока недоступен.' : 'No payment method is available yet.'}
               </p>
@@ -579,7 +591,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
               type="button"
               onClick={handleSubmit}
             aria-busy={loading}
-            disabled={(!isFreeRegistration&&!/^GE\d{2}[A-Z0-9]{18}$/.test(formData.bankAccount)) || (sms.enabled&&!sms.proof) || loading || priceLoading || !registrationPrice || (!isFreeRegistration && (!paymentAvailable || !financialTermsAccepted))}
+            disabled={(!isFreeRegistration&&!/^GE\d{2}[A-Z0-9]{18}$/.test(formData.bankAccount)) || (sms.enabled&&!sms.proof) || loading || priceLoading || !selectedPrice || (!isFreeRegistration && (!paymentAvailable || !financialTermsAccepted))}
               className="w-full bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 text-slate-950 font-bold py-3.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 text-sm transition-all active:scale-[0.98] disabled:opacity-50"
             >
               {loading ? (
