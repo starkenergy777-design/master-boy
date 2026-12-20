@@ -5,7 +5,7 @@ import { isRejectedSession } from './sessionRestore.js';
 import {forgetCraftsmanAutoSignIn,getRememberedCraftsmanCredential,rememberedCraftsman} from './craftsmanAutoSignIn.js';
 import { localizedCraftPath } from './craftSeo.js';
 import {disableStaffPush, staffChatOpenedFromPush} from './staffChatPush.js';
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { AndroidFrame } from './components/AndroidFrame.js';
 import { TopAppBar } from './components/TopAppBar.js';
 import { Navbar, NavTab } from './components/Navbar.js';
@@ -120,6 +120,12 @@ export default function App() {
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
   const phoneBackEnabled = usePhoneBackEnabled();
   const [localViews, setLocalViews] = useState<Record<string, unknown>>({});
+  const [eventsFocused,setEventsFocused]=useState(false);
+  const eventsDesktopClose=useRef<(()=>void)|null>(null);
+  const reportEventsFocus=useCallback((focused:boolean,close?:()=>void)=>{
+    eventsDesktopClose.current=focused?(close??null):null;
+    setEventsFocused(focused);
+  },[]);
   const screenViewport = useRef<HTMLDivElement>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [refreshNotice, setRefreshNotice] = useState(false);
@@ -650,6 +656,7 @@ export default function App() {
     applyNavigation(home);
   };
 
+  const eventAdminFocus=eventsFocused&&(activeScreen==='admin'||activeScreen==='superadmin');
   const cabinetLoading = <p role="status" className="p-4">{lang === 'ka' ? 'იტვირთება…' : lang === 'ru' ? 'Загрузка…' : 'Loading…'}</p>;
 
   return (
@@ -661,12 +668,13 @@ export default function App() {
         <TopAppBar
           inert={activeScreen === 'dashboard' && top15Focus}
           registrationOpen={activeScreen === 'wizard'}
-          currentScreen={isHomeSurface ? 'main' : activeScreen}
+          currentScreen={eventAdminFocus ? 'event-admin-focus' : isHomeSurface ? 'main' : activeScreen}
+          backOnly={eventAdminFocus}
           homeMenuOpen={homeMenuOpen}
           onToggleHomeMenu={activeScreen === 'main' ? toggleHomeMenu : undefined}
           lang={lang}
           onLanguageChange={handleLanguageChange}
-          onBack={goBack}
+          onBack={()=>eventAdminFocus&&!phoneBackEnabled&&eventsDesktopClose.current?eventsDesktopClose.current():goBack()}
           onHome={goHome}
           currentUser={currentUser}
           wizardStep={wizardStep}
@@ -817,6 +825,7 @@ export default function App() {
                 onBack={goBack}
                 onOpenSuperAdmin={() => pushScreen('superadmin', 'craftsman')}
                 onUserUpdated={setCurrentUser}
+                onEventsFocus={reportEventsFocus}
                 eventPanel={eventsEnabled&&currentUser.roles.includes('ADMIN')&&!currentUser.roles.includes('SUPER_ADMIN')?<Suspense fallback={cabinetLoading}>{eventOwnersEnabled?<EventManagementHome lang={lang} superAdmin={false}/>:<EventAdmin lang={lang}/>}</Suspense>:undefined}
                 restaurantPanel={restaurantsEnabled&&!currentUser.roles.includes('SUPER_ADMIN')&&currentUser.roles.includes('ADMIN')?<Suspense fallback={cabinetLoading}><RestaurantAdminPanel lang={lang} cities={restaurantCities} canManageFinances={false}/></Suspense>:undefined}
               />
@@ -832,6 +841,7 @@ export default function App() {
                 currentUser={currentUser}
                 onBack={goBack}
                 onOpenAdminTools={() => pushScreen('admin', 'craftsman')}
+                onEventsFocus={reportEventsFocus}
                 eventPanel={eventsEnabled&&currentUser.roles.includes('SUPER_ADMIN')&&!eventOwnersEnabled?<Suspense fallback={cabinetLoading}><EventAdmin lang={lang}/></Suspense>:undefined}
                 eventPanelForAdmins={eventsEnabled&&eventOwnersEnabled&&currentUser.roles.includes('SUPER_ADMIN')?(eligibleAdmins)=><Suspense fallback={cabinetLoading}><EventManagementHome lang={lang} superAdmin eligibleAdmins={eligibleAdmins}/></Suspense>:undefined}
                 restaurantPanel={restaurantsEnabled?<Suspense fallback={<p role="status">Loading…</p>}><RestaurantAdminPanel lang={lang} cities={restaurantCities}/></Suspense>:undefined}
@@ -855,7 +865,7 @@ export default function App() {
         </div>
 
         {/* Global Bottom Navigation Bar */}
-        {!isHomeSurface && <Navbar
+        {!isHomeSurface && !eventAdminFocus && <Navbar
           inert={activeScreen === 'dashboard' && top15Focus}
           currentTab={currentTab}
           onTabChange={handleTabChange}

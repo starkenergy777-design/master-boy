@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createServer} from 'vite';
-const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');\nlocalStorage.setItem('mb_lang','en');\nconst fetchReal=window.fetch.bind(window);\nconst hall={id:'fixture-hall',businessId:'fixture-business',revision:1,status:'DRAFT',kind:'hall',cityIds:['kutaisi'],businessName:'Example Business',title:'Example Hall',description:'Synthetic event listing',phone:'+995555010400',address:'Example Street 2',eventTypes:['Training'],services:['Projector'],capacity:20,photos:['https://example.org/photo.webp']};\nlet current={...hall};\nconst role=new URLSearchParams(location.search).get('role')==='regular'?'ADMIN':'SUPER_ADMIN';\nconst created=new Map();\nconst older={...hall,id:'older-hall',title:'Prior page fixture'};\nwindow.__staffPageRequests=[];\nwindow.__changes=[];\nwindow.__staffChange=()=>{current={...current,title:'Latest approved title',revision:current.revision+1};};\nwindow.fetch=(input,init)=>{\n  const path=String(input instanceof Request?input.url:input);\n  if(!path.includes('/api/v1/'))return fetchReal(input,init);\n  const endpoint=path.split('/api/v1')[1].split('?')[0];\n  const method=init?.method??'GET';\n  const reply=(body,status=200)=>Promise.resolve(Response.json(body,{status}));\n  if(endpoint==='/auth/me')return reply({id:'events-test-super',roles:[role],phone:'+995555010000',status:'ACTIVE'});\n  if(endpoint==='/events/availability')return reply({enabled:true});\n  if(endpoint==='/events/owner/availability')return reply({enabled:location.search.includes('ownerMode=1')});\n  if(endpoint==='/events/admin/access')return reply({kinds:['hall']});\n  if(endpoint==='/events/admin/settings/hall'||endpoint==='/events/admin/settings/organizer')return reply({settings:{kind:endpoint.split('/').pop(),registrationFeeTetri:0,top15FeeTetri:1200,defaultColorFeeTetri:300,smsEnabled:false,revision:1},cityFees:[],staffUserIds:[]});\n  if(endpoint==='/restaurants/availability')return reply({enabled:location.search.includes('ownerMode=1')});\n  if(endpoint==='/cities')return reply([{id:'kutaisi',name:'Kutaisi',isActive:true},{id:'batumi',name:'Batumi',isActive:true}]);\n  if(endpoint==='/events/admin/listings'&&method==='GET'){\n    const query=new URL(path,location.href).searchParams;\n    window.__staffPageRequests.push(query.toString());\n    if(query.get('after')==='older-card-fix')return reply({listings:[older],hasMore:false,nextCursor:null});\n    if(window.__enableStaffPaging)return reply({listings:[current,...created.values()],hasMore:true,nextCursor:'older-card-fix'});\n    return reply({listings:[current,...created.values()],hasMore:false,nextCursor:null});\n  }\n  if(endpoint==='/events/admin/listings/'+current.id&&method==='GET')return reply({listing:current});\n  if(endpoint.startsWith('/events/admin/listings')&&['PATCH','POST'].includes(method)){\n    const body=JSON.parse(init.body);\n    window.__changes.push({method,...body});\n    if(method==='POST'&&!body.id){\n      if(!body.idempotencyKey)return reply({code:'EVENT_INVALID_INPUT'},400);\n      if(created.has(body.idempotencyKey))return reply({listing:created.get(body.idempotencyKey)});\n      created.set(body.idempotencyKey,{...body,id:'new-fixture-hall-'+created.size,businessId:current.businessId,revision:1,status:'DRAFT'});\n      return reply({code:'SIMULATED_RESPONSE_LOSS'},503);\n    }\n    if(body.revision!==current.revision)return reply({code:'EVENT_REVISION_CONFLICT'},409);\n    current={...current,...body,revision:current.revision+1};\n    if(method==='POST')current.status='DRAFT';\n    return reply({listing:current});\n  }\n  return endpoint==='/professions'?reply([]):new Promise(()=>{});\n};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);\n";
+const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');\nlocalStorage.setItem('mb_lang','en');\nconst fetchReal=window.fetch.bind(window);\nconst hall={id:'fixture-hall',businessId:'fixture-business',revision:1,status:'DRAFT',kind:'hall',cityIds:['kutaisi'],businessName:'Example Business',title:'Example Hall',description:'Synthetic event listing',phone:'+995555010400',address:'Example Street 2',eventTypes:['Training'],services:['Projector'],capacity:20,photos:['https://example.org/photo.webp']};\nlet current={...hall};\nconst role=new URLSearchParams(location.search).get('role')==='regular'?'ADMIN':'SUPER_ADMIN';\nconst created=new Map();\nconst older={...hall,id:'older-hall',title:'Prior page fixture'};\nwindow.__staffPageRequests=[];\nwindow.__changes=[];\nwindow.__staffChange=()=>{current={...current,title:'Latest approved title',revision:current.revision+1};};\nwindow.fetch=(input,init)=>{\n  const path=String(input instanceof Request?input.url:input);\n  if(!path.includes('/api/v1/'))return fetchReal(input,init);\n  const endpoint=path.split('/api/v1')[1].split('?')[0];\n  const method=init?.method??'GET';\n  const reply=(body,status=200)=>Promise.resolve(Response.json(body,{status}));\n  if(endpoint==='/auth/me')return reply({id:'events-test-super',roles:[role],phone:'+995555010000',status:'ACTIVE'});\n  if(endpoint==='/events/availability')return reply({enabled:true});\n  if(endpoint==='/events/owner/availability')return reply({enabled:location.search.includes('ownerMode=1')});\n  if(endpoint==='/events/admin/access')return reply({kinds:['hall']});\n  if(endpoint.startsWith('/events/admin/overview/'))return reply({cities:[{cityId:'kutaisi',profiles:2,top15Active:1,top15Free:0,top15Paid:1,slotsRemaining:14,financial:{grossMinor:1200,refundedMinor:0,netMinor:1200,pending:0,review:0}}]});\n  if(endpoint.startsWith('/events/admin/campaigns/')&&method==='PUT'){const body=JSON.parse(init.body);window.__campaignWrite=body;return reply({campaign:{...body,id:'campaign-test',kind:'hall',cityId:'kutaisi',used:0,revision:1}});}\n  if(endpoint.startsWith('/events/admin/campaigns/'))return reply({campaigns:[]});\n  if(endpoint==='/events/admin/settings/hall'||endpoint==='/events/admin/settings/organizer')return reply({settings:{kind:endpoint.split('/').pop(),registrationFeeTetri:0,top15FeeTetri:1200,defaultColorFeeTetri:300,smsEnabled:false,revision:1},cityFees:[],staffUserIds:[]});\n  if(endpoint==='/restaurants/availability')return reply({enabled:location.search.includes('ownerMode=1')});\n  if(endpoint==='/cities')return reply([{id:'kutaisi',name:'Kutaisi',isActive:true},{id:'batumi',name:'Batumi',isActive:true}]);\n  if(endpoint==='/events/admin/listings'&&method==='GET'){\n    const query=new URL(path,location.href).searchParams;\n    window.__staffPageRequests.push(query.toString());\n    if(query.get('after')==='older-card-fix')return reply({listings:[older],hasMore:false,nextCursor:null});\n    if(window.__enableStaffPaging)return reply({listings:[current,...created.values()],hasMore:true,nextCursor:'older-card-fix'});\n    return reply({listings:[current,...created.values()],hasMore:false,nextCursor:null});\n  }\n  if(endpoint==='/events/admin/listings/'+current.id&&method==='GET')return reply({listing:current});\n  if(endpoint.startsWith('/events/admin/listings')&&['PATCH','POST'].includes(method)){\n    const body=JSON.parse(init.body);\n    window.__changes.push({method,...body});\n    if(method==='POST'&&!body.id){\n      if(!body.idempotencyKey)return reply({code:'EVENT_INVALID_INPUT'},400);\n      if(created.has(body.idempotencyKey))return reply({listing:created.get(body.idempotencyKey)});\n      created.set(body.idempotencyKey,{...body,id:'new-fixture-hall-'+created.size,businessId:current.businessId,revision:1,status:'DRAFT'});\n      return reply({code:'SIMULATED_RESPONSE_LOSS'},503);\n    }\n    if(body.revision!==current.revision)return reply({code:'EVENT_REVISION_CONFLICT'},409);\n    current={...current,...body,revision:current.revision+1};\n    if(method==='POST')current.status='DRAFT';\n    return reply({listing:current});\n  }\n  return endpoint==='/professions'?reply([]):new Promise(()=>{});\n};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);\n";
 const entryId = path.resolve('.event-admin-ui-regression.tsx');
 const preview = await createServer({
   logLevel:'error', server:{host:'127.0.0.1',port:0},
@@ -44,6 +44,7 @@ try {
  const el=selector=>'document.querySelector('+JSON.stringify(selector)+')';
  const button=(label,scope=panel)=>'(Array.from('+el(scope)+'?.querySelectorAll("button")??[]).find(b=>b.textContent.trim()==='+JSON.stringify(label)+'))';
  const click=async expression=>{await wait(expression);await evaluate(expression+'.click()');};
+ const fill=(selector,value)=>evaluate(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});const proto=input.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
  const text=label=>el(panel)+'?.innerText.includes('+JSON.stringify(label)+')';
  await click(el('#superadmin-events-toggle'));
  await wait(text('Example Hall'));
@@ -76,39 +77,71 @@ try {
  assert.equal(await evaluate(el(panel)+'.scrollWidth<='+el(panel)+'.clientWidth+1'),true);
  console.log('PASS: actual Super Admin event panel; review and consent, concurrent edit recovery, preserved draft, block/unblock, mobile layout.');
  for(const width of [390,1366]){
-  await cdp('Emulation.setDeviceMetricsOverride',{width,height:850,deviceScaleFactor:1,mobile:width<500});
+  await cdp('Emulation.setDeviceMetricsOverride',{width,height:850,deviceScaleFactor:1,mobile:false});
+  await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<500});
   await cdp('Page.navigate',{url:origin+'/__event-admin-ui?ownerMode=1'});
   await click(el('#superadmin-events-toggle'));
-  await wait(el('#superadmin-restaurants-toggle'));
-  assert.deepEqual(await evaluate(`Array.from(document.getElementById('superadmin-events-toggle').closest('section').parentElement.children).map(el=>el.querySelector('button')?.textContent.trim()??el.textContent.trim())`),['Events','Restaurants','Craftsmen']);
+  await wait(el('#superadmin-events-panel'));
+  assert.equal(await evaluate(button('Restaurants','body')+'?.getClientRects().length ?? 0'),0);
   await click(button('Venues','body'));
-  await click(button('Rates, SMS and staff access','body'));
-  await wait(el('[data-testid="event-service-settings-hall"] button[data-cabinet-tab]'));
+  for(const name of ['Manage listings','TOP 15 statistics and revenue','Registration fee','TOP 15 tariff','Free promotions','Card highlight tariff','SMS verification','Administrator access']) await wait(button(name,'body'));
+  await click(button('Registration fee','body'));
+  await wait(el('[data-testid="event-service-settings-hall"] input[inputmode=decimal]'));
   assert.equal(await evaluate(el(panel)+'===null'),true);
+  assert.equal(await evaluate(el('[data-testid="event-service-settings-hall"]')+'.querySelectorAll("input").length'),1);
+  if(width<500){
+   assert.equal(await evaluate('matchMedia("(max-width: 979px) and (hover: none) and (pointer: coarse)").matches'),true);
+   await evaluate('history.back()');
+   await wait(el('[data-testid="event-service-settings-hall"]')+'===null');
+   await wait(button('TOP 15 tariff','body'));
+  }
+  await click(button('TOP 15 tariff','body'));
+  await wait(el('[data-testid="event-service-settings-hall"] select'));
+  assert.equal(await evaluate(el('[data-testid="event-service-settings-hall"] select')+'.options[0].textContent'),'All cities (default tariff)');
+  await click(button('Free promotions','body'));
+  const campaign='[data-testid="event-campaigns"]';
+  await wait(el(campaign+' select'));
+  if(width===1366){
+    await evaluate(el(campaign+' select')+".value='kutaisi';"+el(campaign+' select')+".dispatchEvent(new Event('change',{bubbles:true}))");
+    await wait(el(campaign+' input[type=datetime-local]'));
+    await fill(campaign+' input[type=datetime-local]:first-of-type','2027-01-06T12:00');
+    await evaluate(`(()=>{const input=document.querySelectorAll(${JSON.stringify(campaign+' input[type=datetime-local]')})[1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'2027-01-07T12:00');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await click(el(campaign+' input[type=checkbox]'));
+    await click(button('Save',campaign));
+    await wait(el(campaign)+'?.innerText.includes("Promotion saved.")');
+    assert.deepEqual(await evaluate('window.__campaignWrite'),{revision:0,enabled:true,limit:15,startsAt:'2027-01-06T08:00:00.000Z',endsAt:'2027-01-07T08:00:00.000Z',replace:false});
+  }
+  await click(button('TOP 15 statistics and revenue','body'));
+  await wait(el('[data-testid="event-oversight"]')+'?.innerText.includes("Gross")');
   await click(button('Event organizers','body'));
-  await wait(el('[data-testid^="event-service-settings-"]')+'===null');
-  await click(button('Rates, SMS and staff access','body'));
-  await wait(el('[data-testid="event-service-settings-organizer"] button[data-cabinet-tab]'));
+  await wait(el('[data-testid="event-oversight"]')+'===null');
+  await click(button('SMS verification','body'));
+  await wait(el('[data-testid="event-service-settings-organizer"] input[type=checkbox]'));
  }
  await cdp('Page.navigate',{url:origin+'/__event-admin-ui?role=regular&ownerMode=1'});
  await click(button('Event directory management','body'));
  await wait(button('Venues','body'));
  assert.equal(await evaluate(button('Event organizers','body')+'===undefined'),true);
  await click(button('Venues','body'));
+ await click(button('Manage listings','body'));
  await wait(text('Example Hall'));
- assert.equal(await evaluate(button('Rates, SMS and staff access','body')+'===undefined'),true);
- console.log('PASS: Events, Restaurants and Craftsmen order; separate category panels at mobile and desktop; delegated Admin sees only permitted cards and no rates.');
+ await click(button('TOP 15 statistics','body'));
+ await wait(el('[data-testid="event-oversight"]')+'?.innerText.includes("Slots remaining")');
+ assert.equal(await evaluate(el('[data-testid="event-oversight"]')+'.innerText.includes("Gross")'),false);
+ for(const name of ['Registration fee','TOP 15 tariff','Free promotions','Card highlight tariff','SMS verification','Administrator access'])
+  assert.equal(await evaluate(button(name,'body')+'===undefined'),true);
+
+ console.log('PASS: isolated Events category panels at mobile and desktop; delegated Admin sees only authorized categories, cards and nonfinancial statistics.');
  await cdp('Page.navigate',{url:origin+'/__event-admin-ui?role=regular'});
  const toggle=button('Event directory management','body');
  await click(toggle);
  await wait(text('Example Hall'));
  await click(button('Edit'));
- const fill=(selector,value)=>evaluate(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});const proto=input.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
  // Select by displayed form label; other business fields can share the same maximum length.
  const labeled=async(label)=>{await evaluate(`(()=>{const field=[...document.querySelectorAll(${JSON.stringify(panel+' form label')})].find(x=>x.firstChild?.textContent===${JSON.stringify(label)});field.querySelector('input,textarea').dataset.auditField='yes';})()`);return panel+' [data-audit-field="yes"]';};
  const editTitle=await labeled('Listing title');
  await fill(editTitle,'Unsaved Hall');
- await click(toggle);
+ await click(button('Back','.mb-topbar'));
  await wait(el('#events-admin-tab')+'?.hidden');
  await click(toggle);
  await wait('!'+el('#events-admin-tab')+'?.hidden');
@@ -132,7 +165,7 @@ try {
  assert.match(createdRequests[0].idempotencyKey,/^[a-f0-9-]{36}$/);
  assert.equal(createdRequests[0].idempotencyKey,createdRequests[1].idempotencyKey);
  assert.equal(await evaluate('['+el(panel)+'.querySelectorAll("article")].flatMap(x=>Array.from(x)).filter(x=>x.textContent.includes("Retried new hall")).length'),1);
- console.log('PASS: ordinary Administrator retains unsaved text across section collapse and acknowledges a retried creation with the same request ID.');
+ console.log('PASS: ordinary Administrator retains unsaved draft edits across focus close/reopen and recover a retried creation using the same request ID.');
  // Fetch the first page again after a simulated moderator refresh to obtain its next cursor.
  await evaluate('window.__enableStaffPaging=true');
  await click(button('New listing for this business'));

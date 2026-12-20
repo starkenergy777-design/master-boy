@@ -3,6 +3,7 @@ import type {PoolClient} from 'pg';
 import type {EventPool} from './repository.js';
 import {EventDirectoryError,isEventCityKey,isEventId,type EventKind} from './model.js';
 import {resolveEventFees} from './settings.js';
+import {eventCampaignsReady,eventCampaignQuote,eventOrderCampaignId,recordEventCampaignClaim} from './campaigns.js';
 import type {BogEnvironment} from '../bank-gateway.js';
 
 export const EVENT_COMMERCE_TERMS_VERSION='2026-12-20-event-commerce-v1';
@@ -59,10 +60,16 @@ export async function quoteEventCommerce(pool:EventPool,owner:string,id:string){
  const l=await listing(pool,id,owner);
  const registered=await eventRegistrationPaid(pool,id);
  const fees=await resolveEventFees(pool,l.kind);
+ const campaignsReady=await eventCampaignsReady(pool);
  const {rows:activeCities}=await pool.query<{id:string}>('SELECT id FROM public.cities WHERE id=ANY($1::varchar[]) AND is_active',[l.city_ids]);
  const cities=await Promise.all(l.city_ids.filter(city=>activeCities.some(c=>c.id===city)).map(async cityId=>{
-  const top=await active(pool,id,cityId,'top15');return {cityId,...await resolveEventFees(pool,l.kind,cityId),
- occupied:await capacity(pool,l.kind,cityId),top15ExpiresAt:top?.expires_at??null,colorExpiresAt:top?(await active(pool,id,cityId,'color'))?.expires_at??null:null};
+  const top=await active(pool,id,cityId,'top15');
+  const cityFees=await resolveEventFees(pool,l.kind,cityId),occupied=await capacity(pool,l.kind,cityId);
+  const top15Campaign=campaignsReady&&registered&&l.status==='APPROVED'&&!top&&occupied<15&&cityFees.top15FeeTetri>0
+   ?await eventCampaignQuote(pool,l.kind,cityId,id):null;
+  return {cityId,...cityFees,top15FeeTetri:top15Campaign?0:cityFees.top15FeeTetri,
+   top15RegularFeeTetri:cityFees.top15FeeTetri,top15Campaign,occupied,top15ExpiresAt:top?.expires_at??null,
+   colorExpiresAt:top?(await active(pool,id,cityId,'color'))?.expires_at??null:null};
  }));
  const orders=(await pool.query<Order>("SELECT * FROM masterboy_events.orders WHERE listing_id=$1 AND state IN ('PENDING','REVIEW') ORDER BY created_at DESC",[id])).rows.map(display);
  return {listingId:id,kind:l.kind,registrationFeeTetri:fees.registrationFeeTetri,registered,registrationExpiresAt:null,cities,orders,termsVersion:EVENT_COMMERCE_TERMS_VERSION};
@@ -70,23 +77,28 @@ export async function quoteEventCommerce(pool:EventPool,owner:string,id:string){
 export async function ownedEventOrder(pool:EventPool,owner:string,id:string,orderId:string){
  await listing(pool,id,owner);const o=await order(pool,orderId);if(!o||o.listing_id!==id)reject(404,'EVENT_ORDER_NOT_FOUND');return display(o);
 }
-export async function startEventCommerce(pool:EventPool,owner:string,id:string,input:{product:EventProduct;cityId?:string;requestKey:string;expectedAmountMinor:number;acceptedTermsVersion?:string},gateway:EventGateway){
+export async function startEventCommerce(pool:EventPool,owner:string,id:string,input:{product:EventProduct;cityId?:string;requestKey:string;expectedAmountMinor:number;acceptedTermsVersion?:string;expectedCampaignId?:string|null},gateway:EventGateway){
  const city=input.product==='registration'?'':input.cityId;
- if(!isEventId(id)||!isEventProduct(input.product)||!isEventId(input.requestKey)||!Number.isSafeInteger(input.expectedAmountMinor)||input.expectedAmountMinor<0||(input.product==='registration'?input.cityId!==undefined&&input.cityId!=='':!isEventCityKey(city)))reject(400,'EVENT_INVALID_ORDER');
+ const expectedCampaignId=input.expectedCampaignId??undefined;
+ if(!isEventId(id)||!isEventProduct(input.product)||!isEventId(input.requestKey)||!Number.isSafeInteger(input.expectedAmountMinor)||input.expectedAmountMinor<0||(expectedCampaignId!==undefined&&(!isEventId(expectedCampaignId)||input.product!=='top15'))||(input.product==='registration'?input.cityId!==undefined&&input.cityId!=='':!isEventCityKey(city)))reject(400,'EVENT_INVALID_ORDER');
  const o=await tx(pool,async c=>{
  const first=await listing(c,id,owner);await lockKind(c,first.kind);
  const l=await listing(c,id,owner,true);
+ const campaignsReady=input.product==='top15'&&await eventCampaignsReady(c);
  const previous=(await c.query<Order>('SELECT * FROM masterboy_events.orders WHERE listing_id=$1 AND request_key=$2',[id,input.requestKey])).rows[0];
- if(previous){if(previous.city_id!==city||previous.product!==input.product||previous.amount_minor!==input.expectedAmountMinor)reject(409,'EVENT_ORDER_CONFLICT');return previous;}
+ if(previous){if(previous.city_id!==city||previous.product!==input.product||previous.amount_minor!==input.expectedAmountMinor||(campaignsReady?await eventOrderCampaignId(c,previous.id):undefined)!==expectedCampaignId)reject(409,'EVENT_ORDER_CONFLICT');return previous;}
  await eligible(c,l,city!,input.product);
  if(input.product==='registration'?await eventRegistrationPaid(c,id):await active(c,id,city!,input.product))reject(409,'EVENT_SERVICE_ACTIVE');
  if((await c.query(`SELECT o.id FROM masterboy_events.orders o JOIN masterboy_events.listings ol ON ol.id=o.listing_id WHERE (o.listing_id=$1 OR ($3='registration' AND ol.business_id=$4 AND ol.kind=$5)) AND o.city_id=$2 AND o.product=$3 AND o.state IN ('PENDING','REVIEW')`,[id,city,input.product,l.business_id,l.kind])).rows.length)reject(409,'EVENT_ORDER_PENDING');
  const fee=await resolveEventFees(c,l.kind,city||undefined,true);
- const amount=input.product==='registration'?fee.registrationFeeTetri:input.product==='top15'?fee.top15FeeTetri:fee.colorFeeTetri;
- if(amount!==input.expectedAmountMinor)reject(409,'EVENT_PRICE_CHANGED');
+ const campaign=campaignsReady&&fee.top15FeeTetri>0?await eventCampaignQuote(c,l.kind,city!,id):null;
+ const amount=input.product==='registration'?fee.registrationFeeTetri:input.product==='top15'?campaign?0:fee.top15FeeTetri:fee.colorFeeTetri;
+ if(amount!==input.expectedAmountMinor||campaign?.id!==expectedCampaignId)reject(409,'EVENT_PRICE_CHANGED');
  if(amount>0&&(!gateway.available()||input.acceptedTermsVersion!==EVENT_COMMERCE_TERMS_VERSION))reject(409,'EVENT_PAYMENT_UNAVAILABLE_OR_TERMS_REQUIRED');
  const o=(await c.query<Order>(`INSERT INTO masterboy_events.orders(id,listing_id,kind,city_id,product,request_key,amount_minor,environment,terms_version,state) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,[randomUUID(),id,l.kind,city,input.product,input.requestKey,amount,amount?gateway.environment:null,amount?EVENT_COMMERCE_TERMS_VERSION:null,amount?'PENDING':'ACTIVE'])).rows[0];
- if(!amount)await activate(c,o,l);return o;
+ if(!amount)await activate(c,o,l);
+ if(campaign)await recordEventCampaignClaim(c,campaign.id,l.id,o.id);
+ return o;
  });
  return ensureCheckout(pool,o,gateway);
 }

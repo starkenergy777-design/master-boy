@@ -18,6 +18,7 @@ interface TopAppBarProps {
   wizardStep?: number;
   inert?: boolean;
   registrationOpen?: boolean;
+  backOnly?: boolean;
 }
 
 export const TopAppBar: React.FC<TopAppBarProps> = ({
@@ -33,6 +34,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   wizardStep,
   inert,
   registrationOpen = false,
+  backOnly = false,
 }) => {
   const t = translations[lang] || translations.ka;
   const isRoot = currentScreen === 'main';
@@ -105,6 +107,8 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
           title: t.supportChat,
           subtitle: t.supportSubtitle,
         };
+      case 'event-admin-focus':
+        return {title:lang==='ka'?'ღონისძიებების მართვა':lang==='ru'?'Управление мероприятиями':'Event management'};
       case 'admin':
         return {
           title: lang === 'ka' ? 'ადმინისტრაცია' : lang === 'ru' ? 'Администрация' : 'Administration',
@@ -204,8 +208,8 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
 
       {/* Right side: Quick Action Buttons */}
       <div className="flex items-center gap-1.5">
-        {/* If not root, provide quick "Home" button */}
-        {!isRoot && (
+        {/* Keep only Back in the focused Events administration section. */}
+        {!isRoot && !backOnly && (
           <button
             onClick={onHome}
             className="p-2 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 hover:text-amber-400 text-slate-300 transition-all text-xs font-semibold flex items-center gap-1"

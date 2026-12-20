@@ -12,6 +12,7 @@ type Snapshot = {settings:Settings; cityFees:CityFees[]; staffUserIds:string[]};
 type CoreDraft = {registration:string; top15:string; color:string; sms:boolean};
 type CityDraft = {top15:string; color:string};
 export type EventServiceSettingsProps = {
+  section:EventSettingsSection;
   lang:Language;
   kind:EventListingKind;
   eligibleAdmins:readonly {id:string; name:string}[];
@@ -57,7 +58,7 @@ const copy = {
 } as const;
 
 type Notice = 'saved'|'loadError'|'writeError'|'invalid'|'conflict'|'denied';
-type View = 'core'|'cities'|'staff';
+export type EventSettingsSection = 'registration'|'top15'|'color'|'sms'|'staff';
 // Mirrors EVENT_MAX_FEE_TETRI in the event settings API.
 const maxTetri=50000;
 const validMoney=(value:unknown): value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<=maxTetri;
@@ -89,12 +90,11 @@ const input='w-full min-w-0 rounded-lg border border-slate-600 bg-slate-950 px-3
 const button='min-h-11 min-w-0 break-words rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-100 disabled:opacity-50';
 
 export function EventServiceSettings(props:EventServiceSettingsProps) {
-  return <SettingsPanel key={props.kind} {...props}/>;
+  return <SettingsPanel key={props.kind+':'+props.section} {...props}/>;
 }
-function SettingsPanel({lang,kind,eligibleAdmins}:EventServiceSettingsProps) {
+function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsProps) {
   const t=copy[lang];
   const base='/events/admin/settings/'+kind;
-  const [view,setView]=useState<View>('core');
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
   const [cities,setCities]=useState<City[]>([]);
   const [core,setCore]=useState<CoreDraft>({registration:'',top15:'',color:'',sms:false});
@@ -135,9 +135,10 @@ function SettingsPanel({lang,kind,eligibleAdmins}:EventServiceSettingsProps) {
     return ()=>{operation.current=null;ctl.abort();};
   },[base,kind,reload]);
   const blocked=busy||!snapshot||notice==='conflict'||notice==='loadError'||notice==='denied';
-  const draftChanged=!!snapshot&&(view==='core'?Object.entries(coreDraft(snapshot)).some(([key,value])=>core[key as keyof CoreDraft]!==value):
-    view==='cities'?Object.entries(cityDraft(snapshot,cityId)).some(([key,value])=>city[key as keyof CityDraft]!==value):
-    enabled!==snapshot.staffUserIds.includes(adminId));
+  const tariff=section==='top15'||section==='color'?section:null;
+  const draftChanged=!!snapshot&&(section==='staff'?enabled!==snapshot.staffUserIds.includes(adminId):
+    tariff&&cityId?city[tariff]!==cityDraft(snapshot,cityId)[tariff]:
+    core[section]!==coreDraft(snapshot)[section]);
   function discard() {
     if(!snapshot)return;
     apply(snapshot,cityId,adminId);
@@ -149,19 +150,23 @@ function SettingsPanel({lang,kind,eligibleAdmins}:EventServiceSettingsProps) {
     const {revision}=snapshot.settings;
     let path=base;
     let fields:Record<string,number|boolean|null>;
-    if(view==='core'){
-      const registrationFeeTetri=toTetri(core.registration),top15FeeTetri=toTetri(core.top15),defaultColorFeeTetri=toTetri(core.color);
-      if(registrationFeeTetri===undefined||top15FeeTetri===undefined||defaultColorFeeTetri===undefined){setNotice('invalid');return;}
-      fields={registrationFeeTetri,top15FeeTetri,defaultColorFeeTetri,smsEnabled:core.sms};
-    }else if(view==='cities'){
-      if(!cities.some(c=>c.id===cityId))return;
-      const top15FeeTetri=city.top15.trim()?toTetri(city.top15):null;
-      const colorFeeTetri=city.color.trim()?toTetri(city.color):null;
-      if(top15FeeTetri===undefined||colorFeeTetri===undefined){setNotice('invalid');return;}
-      path+='/cities/'+encodeURIComponent(cityId);fields={top15FeeTetri,colorFeeTetri};
-    }else{
+    if(section==='staff'){
       if(!eligibleAdmins.some(admin=>admin.id===adminId))return;
       path+='/staff/'+encodeURIComponent(adminId);fields={enabled};
+    }else if(tariff&&cityId){
+      if(!cities.some(c=>c.id===cityId))return;
+      const fee=city[tariff].trim()?toTetri(city[tariff]):null;
+      if(fee===undefined){setNotice('invalid');return;}
+      const prior=snapshot.cityFees.find(c=>c.cityId===cityId);
+      path+='/cities/'+encodeURIComponent(cityId);
+      fields={top15FeeTetri:tariff==='top15'?fee:prior?.top15FeeTetri??null,colorFeeTetri:tariff==='color'?fee:prior?.colorFeeTetri??null};
+    }else{
+      const fee=section==='sms'?null:toTetri(core[section]);
+      if(fee===undefined){setNotice('invalid');return;}
+      fields={registrationFeeTetri:snapshot.settings.registrationFeeTetri,top15FeeTetri:snapshot.settings.top15FeeTetri,
+        defaultColorFeeTetri:snapshot.settings.defaultColorFeeTetri,smsEnabled:snapshot.settings.smsEnabled};
+      if(section==='sms')fields.smsEnabled=core.sms;
+      else fields[section==='registration'?'registrationFeeTetri':section==='top15'?'top15FeeTetri':'defaultColorFeeTetri']=fee;
     }
     const token=Symbol();operation.current=token;
     setBusy(true);setNotice(null);
@@ -184,37 +189,26 @@ function SettingsPanel({lang,kind,eligibleAdmins}:EventServiceSettingsProps) {
         value={value} placeholder={placeholder} onChange={e=>onChange(e.target.value)}/>
     </label>;
   return <section className="space-y-3 rounded-xl border border-slate-700 p-3 text-slate-100" data-testid={`event-service-settings-${kind}`}>
-    <h3 className="font-bold">{t.title}</h3>
-    <div className="grid gap-2 sm:grid-cols-3">
-      {(['core','cities','staff'] as const).map(item=><button key={item} type="button" className={button}
-        data-cabinet-tab="true" aria-pressed={view===item} disabled={busy||draftChanged&&view!==item}
-        onClick={()=>{setView(item);if(notice==='saved'||notice==='invalid'||notice==='writeError')setNotice(null);}}>{t[item]}</button>)}
-    </div>
     {busy&&<p role="status">{t.busy}</p>}
     {notice&&<p role={notice==='saved'?'status':'alert'} className={notice==='saved'?'text-emerald-300':'text-rose-300'}>{t[notice]}</p>}
     {(notice==='conflict'||notice==='loadError'||notice==='denied')&&<button className={button} type="button" disabled={busy} onClick={()=>setReload(n=>n+1)}>{t.reload}</button>}
     {snapshot&&<form onSubmit={e=>void save(e)} className="space-y-3">
       <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2" disabled={blocked}>
-        {view==='core'&&<>
-          {moneyField(t.registration,core.registration,value=>setCore(prev=>({...prev,registration:value})),true)}
-          {moneyField(t.top15,core.top15,value=>setCore(prev=>({...prev,top15:value})),true)}
-          {moneyField(t.color,core.color,value=>setCore(prev=>({...prev,color:value})),true)}
-          <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={core.sms} onChange={e=>setCore({...core,sms:e.target.checked})}/>{t.sms}</label>
-        </>}
-        {view==='cities'&&<>
+        {section==='registration'&&moneyField(t.registration,core.registration,value=>setCore(prev=>({...prev,registration:value})),true)}
+        {section==='sms'&&<label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={core.sms} onChange={e=>setCore({...core,sms:e.target.checked})}/>{t.sms}</label>}
+        {tariff&&<>
           <label className="grid min-w-0 gap-1 text-sm">{t.city}
             <select className={input} value={cityId} disabled={draftChanged} onChange={e=>{const id=e.target.value;setCityId(id);setCity(cityDraft(snapshot,id));}}>
-              <option value="">{t.chooseCity}</option>
+              <option value="">{lang==='ka'?'ყველა ქალაქი (ძირითადი ტარიფი)':lang==='ru'?'Все города (основной тариф)':'All cities (default tariff)'}</option>
               {cities.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          {cityId&&<>
-            <p className="self-end text-xs text-slate-300">{t.defaultHint}</p>
-            {moneyField(t.top15,city.top15,value=>setCity(current=>({...current,top15:value})),false,displayMoney(snapshot.settings.top15FeeTetri))}
-            {moneyField(t.color,city.color,value=>setCity(current=>({...current,color:value})),false,displayMoney(snapshot.settings.defaultColorFeeTetri))}
-          </>}
+          {cityId?<>{moneyField(t[tariff],city[tariff],value=>setCity(current=>({...current,[tariff]:value})),false,
+            displayMoney(tariff==='top15'?snapshot.settings.top15FeeTetri:snapshot.settings.defaultColorFeeTetri))}
+            <p className="text-xs text-slate-300">{t.defaultHint}</p></>:
+            moneyField(t[tariff],core[tariff],value=>setCore(current=>({...current,[tariff]:value})),true)}
         </>}
-        {view==='staff'&&(eligibleAdmins.length===0?<p>{t.noStaff}</p>:<>
+        {section==='staff'&&(eligibleAdmins.length===0?<p>{t.noStaff}</p>:<>
           <label className="grid min-w-0 gap-1 text-sm">{t.admin}
             <select className={input} value={adminId} disabled={draftChanged} onChange={e=>{const id=e.target.value;setAdminId(id);setEnabled(snapshot.staffUserIds.includes(id));}}>
               <option value="">{t.chooseAdmin}</option>
