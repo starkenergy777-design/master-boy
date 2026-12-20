@@ -181,11 +181,11 @@ export function RegistrationSmsAdmin({lang,purpose='craftsman'}: {lang:Language;
   return <div className="min-w-0 space-y-3">
     <p>{recovery?recoveryDescription:restaurant?restaurantDescription:c.description}</p>
     {status&&<>
-      <p>{status.keyConfigured?c.keySet:c.noKey}</p>
+      {!recovery&&<p>{status.keyConfigured?c.keySet:c.noKey}</p>}
       {!restaurant&&!recovery&&<><label className="block">{c.key}<input className={input} type="password" value={key} autoComplete="new-password"
         maxLength={256} spellCheck={false} disabled={busy} onChange={e=>setKey(e.target.value)} /></label>
       <button type="button" className={button} disabled={busy||!key.trim()} onClick={()=>void update(undefined,key.trim())}>{c.save}</button></>}
-      <button type="button" role="switch" aria-label={recovery?recoveryLabel:undefined} aria-checked={status.enabled} className={button+' block'} disabled={busy||(!status.enabled&&!status.keyConfigured)}
+      <button type="button" role="switch" aria-label={recovery?recoveryLabel:undefined} aria-checked={status.enabled} className={button+' block'} disabled={busy||(!recovery&&!status.enabled&&!status.keyConfigured)}
         onClick={()=>void update(!status.enabled)}>{status.enabled?c.toggleOff:c.toggleOn} · {status.enabled?c.enabled:c.disabled}</button>
     </>}
     {saved&&<p role="status" className="text-emerald-300">{c.saved}</p>}
