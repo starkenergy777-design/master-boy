@@ -4,9 +4,10 @@ import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 for(const key of Object.keys(process.env))if(/DATABASE|SUPABASE|PGHOST|PGPASSWORD|BOG_|TBC_/.test(key))delete process.env[key];
 process.env.NODE_ENV='test';
-const {colorMembership,colorQuote,colorPrices,setColorPrice,setColorGrant,startColorPurchase,reconcileColor,applyColorReceipt,listColorReviews}=await import('../server/card-color.ts');
+const {colorMembership,colorQuote,colorPrices,setColorPrice,setRestaurantColorCityPrice,restaurantColorAdminPrices,setColorGrant,startColorPurchase,reconcileColor,applyColorReceipt,listColorReviews}=await import('../server/card-color.ts');
 const {highlightedIds}=await import('../server/card-color-public.ts');
 const {listRankedRestaurants}=await import('../server/restaurants/top15.ts');
+const {restaurantBulkTariffs,saveRestaurantBulkTariffs}=await import('../server/restaurants/bulk-tariffs.ts');
 const {COLOR_TERMS_VERSION}=await import('../server/card-color-terms.ts');
 const db=await PGlite.create();
 const migration=async filename=>db.exec(await readFile(new URL('../migrations/'+filename,import.meta.url),'utf8'));
@@ -26,7 +27,7 @@ try{
  CREATE SCHEMA masterboy_deploy; CREATE FUNCTION masterboy_deploy.require_current_writer() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
  CREATE TABLE public.users(id varchar(64) PRIMARY KEY, status text NOT NULL, roles text[] NOT NULL);
  CREATE TABLE public.cities(id varchar(64) PRIMARY KEY,is_active boolean NOT NULL DEFAULT true);
- INSERT INTO public.cities VALUES('city',true);
+ INSERT INTO public.cities VALUES('city',true),('city-two',true),('inactive',false);
  INSERT INTO public.users VALUES('super','ACTIVE',ARRAY['SUPER_ADMIN']),('admin','ACTIVE',ARRAY['ADMIN']),('a','ACTIVE',ARRAY['CRAFTSMAN']),('b','ACTIVE',ARRAY['CRAFTSMAN']),('c','ACTIVE',ARRAY['CRAFTSMAN']),('ra','ACTIVE',ARRAY['RESTAURANT_OWNER']),('rb','ACTIVE',ARRAY['RESTAURANT_OWNER']);
  CREATE TABLE public.craftsmen(id text PRIMARY KEY,user_id text,city_id text,profession_id text,status text);
  CREATE TABLE public.top15_memberships(id varchar(64) PRIMARY KEY,craftsman_id text,city_id text,profession_id text,status text,starts_at timestamptz,expires_at timestamptz);
@@ -35,10 +36,13 @@ try{
  INSERT INTO public.craftsmen VALUES('ca','a','city','prof','ACTIVE'),('cb','b','city','prof','ACTIVE'),('cc','c','city','prof','ACTIVE');
  INSERT INTO public.craftsman_listings SELECT id,'ACTIVE',now()+interval '30 days' FROM public.craftsmen;
  INSERT INTO public.top15_memberships SELECT 'm'||id,id,'city','prof','ACTIVE',now()-interval '1 day','${end}' FROM public.craftsmen;
+ GRANT UPDATE ON public.cities TO masterboy_app;
  GRANT SELECT ON public.users,public.cities,public.craftsmen,public.top15_memberships,public.craftsman_listings,public.craftsman_additional_professions TO masterboy_app;`);
  await db.exec((await readFile(new URL('../migrations/20261207143001_restaurant_owners.sql',import.meta.url),'utf8')).split('-- Requires the additive')[0]);
  await migration('20261207143100_restaurant_top15.sql');
  await migration('20261218000400_top15_card_colors.sql');
+ await migration('20261220001200_restaurant_color_city_tariffs.sql');
+ await migration('20261220001100_restaurant_registration_tariffs.sql');
  await db.exec(`INSERT INTO public.restaurants(id,owner_user_id,city_id,name,address,phone,latitude,longitude,status) VALUES
  ('r1','ra','city','One','Address','+995555555555',42.1,41.1,'ACTIVE'),('r2','rb','city','Two','Address','+995555555556',42.1,41.1,'ACTIVE');
  INSERT INTO masterboy_restaurant_top15.city_config(city_id,amount_minor) VALUES('city',1000);
@@ -47,6 +51,7 @@ try{
  ('${r2}','${randomUUID()}','r2','city',2,0,'${randomUUID()}','ACTIVE','${end}'::timestamptz-interval '720 hours','${end}');
  SET ROLE anon;`);
  await assert.rejects(db.query('SELECT * FROM masterboy_card_color.orders'),/permission denied/);
+ await assert.rejects(db.query('SELECT * FROM masterboy_card_color.restaurant_city_prices'),/permission denied/);
  await db.exec('RESET ROLE; SET ROLE authenticated;');
  await assert.rejects(db.query('SELECT * FROM masterboy_card_color.prices'),/permission denied/);
  await db.exec('RESET ROLE; SET ROLE masterboy_app;');
@@ -54,6 +59,33 @@ try{
  await catchCode(setColorPrice(pool,'admin','craftsman',500),'COLOR_FORBIDDEN');
  await catchCode(setColorPrice(pool,'super','restaurant',0),'COLOR_INVALID_PRICE');
  await setColorPrice(pool,'super','craftsman',500);await setColorPrice(pool,'super','restaurant',900);
+ await catchCode(setRestaurantColorCityPrice(pool,'admin','all',500,false),'COLOR_FORBIDDEN');
+ await catchCode(setRestaurantColorCityPrice(pool,'super','inactive',500,false),'COLOR_INVALID_CITY');
+ await setRestaurantColorCityPrice(pool,'super','city',500,false);
+ assert.equal((await colorQuote(pool,'restaurant',rid,'ra')).amountMinor,500);
+ assert.deepEqual((await restaurantColorAdminPrices(pool,'super')).cities,[
+  {cityId:'city',amountMinor:500,overridden:true},{cityId:'city-two',amountMinor:900,overridden:false},
+ ]);
+ await catchCode(order('restaurant',rid,'ra',900),'COLOR_PRICE_CHANGED');
+ await setRestaurantColorCityPrice(pool,'super','city',null,false);
+ assert.equal((await colorQuote(pool,'restaurant',rid,'ra')).amountMinor,null);
+ await setRestaurantColorCityPrice(pool,'super','city',null,true);
+ assert.equal((await colorQuote(pool,'restaurant',rid,'ra')).amountMinor,900);
+ await setRestaurantColorCityPrice(pool,'super','city-two',500,false);
+ const bulk=await setRestaurantColorCityPrice(pool,'super','all',900,false);
+ assert.ok(bulk.cities.every(c=>c.amountMinor===900&&!c.overridden));
+ assert.equal((await colorQuote(pool,'craftsman','mca','a')).amountMinor,500);
+ await catchCode(saveRestaurantBulkTariffs(pool,'admin',{cityId:'*',registration:200}),'RESTAURANT_TARIFF_FORBIDDEN');
+ await catchCode(saveRestaurantBulkTariffs(pool,'super',{cityId:'*',registration:200,top15:0,color:900}),'RESTAURANT_TARIFF_INVALID');
+ assert.equal((await restaurantBulkTariffs(pool,'super')).cities[0].registration,0);
+ await saveRestaurantBulkTariffs(pool,'super',{cityId:'city-two',registration:200,top15:1500,color:null});
+ assert.deepEqual((await restaurantBulkTariffs(pool,'super')).cities,[
+   {cityId:'city',registration:0,top15:1000,color:900},{cityId:'city-two',registration:200,top15:1500,color:null}
+ ]);
+ assert.deepEqual(await saveRestaurantBulkTariffs(pool,'super',{cityId:'*',registration:0,top15:1000,color:900}),{ok:true,affectedCities:2});
+ for(const row of (await restaurantBulkTariffs(pool,'super')).cities)assert.deepEqual([row.registration,row.top15,row.color],[0,1000,900]);
+
+
  await catchCode(colorQuote(pool,'craftsman','mca','b'),'COLOR_NOT_ELIGIBLE');
  await catchCode(setColorGrant(pool,'admin','craftsman','mca',true),'COLOR_FORBIDDEN');
  await catchCode(setColorGrant(pool,'super','craftsman','nonexistent',true),'COLOR_NOT_ELIGIBLE');
@@ -84,6 +116,11 @@ try{
  await setColorGrant(pool,'super','restaurant',rid,false);
  const ro=await order('restaurant',rid,'ra',900);receipt={status:'completed',settledMinor:900,refundedMinor:0};
  assert.equal((await reconcileColor(pool,ro.id,'ra',undefined,()=>bank)).state,'PAID');
+ await setRestaurantColorCityPrice(pool,'super','all',500,false);
+ const previouslyPaid=await colorQuote(pool,'restaurant',rid,'ra');
+ assert.equal(previouslyPaid.amountMinor,500);
+ assert.equal(previouslyPaid.purchase.amount_minor,900);
+
  assert.equal((await listRankedRestaurants(pool,'city')).restaurants.find(x=>x.id==='r1').highlightUntil,end);
  receipt={status:'refunded_partially',settledMinor:700,refundedMinor:200};
  await reconcileColor(pool,ro.id,'ra',undefined,()=>bank);

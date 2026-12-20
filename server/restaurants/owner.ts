@@ -120,7 +120,13 @@ export async function registerRestaurantOwner(
   const venue = parseRestaurantInput(input);
   if (!/^\+?[0-9]{7,15}$/u.test(identity.accountPhone) || typeof identity.passwordHash !== 'string' ||
       !identity.passwordHash || identity.passwordHash.length > 255) return badInput('INVALID_RESTAURANT_ACCOUNT');
-  return transaction(pool, identity.userId, async client => {
+  return transaction(pool, identity.userId, client => insertRestaurantOwner(client,identity,venue));
+}
+
+export async function insertRestaurantOwner(
+ client:PoolClient, identity:{userId:string;restaurantId:string;accountPhone:string;passwordHash:string}, venue:RestaurantInput,
+){
+  await client.query("SELECT set_config('masterboy.restaurant_owner_id',$1,true)",[identity.userId]);
     const result = await client.query(`INSERT INTO public.users (id,phone,password_hash,roles)
         VALUES ($1,$2,$3,ARRAY['RESTAURANT_OWNER']::public.user_role[])
         ON CONFLICT (phone) DO NOTHING RETURNING created_at`, [identity.userId, identity.accountPhone, identity.passwordHash]);
@@ -131,8 +137,8 @@ export async function registerRestaurantOwner(
       RETURNING ${venueFields}`, [identity.restaurantId, identity.userId, ...venueArgs(venue)]);
     if (!restaurant.rows.length) return badInput('INVALID_RESTAURANT_CITY');
     return { restaurant: toRestaurant(restaurant.rows[0]), createdAt: new Date(result.rows[0].created_at).toISOString() };
-  });
 }
+
 
 async function ownerVenue(client: PoolClient, userId: string, lock = false) {
   await checkOwner(client, userId);

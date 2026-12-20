@@ -39,21 +39,26 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
   const services=picks[choice],finalStep=services.length+1;
   const purpose=purposeFor[choice],rawCanonical=canonicalOwnerPhone(accountPhone);
   const canonical=rawCanonical?.startsWith('+9955')?rawCanonical:null;
-  const quoteReady=services.every(kind=>Number.isSafeInteger(quote[kind]));
+  const hallCity=drafts.hall.cityIds[0], organizerCity=drafts.organizer.cityIds[0];
+  const cityFor=(kind:EventListingKind)=>kind==='hall'?hallCity:organizerCity;
+  const [quotedCities,setQuotedCities]=useState('');
+  const quoteScope=services.map(kind=>kind+':'+(cityFor(kind)??'')).join('|');
+  const quoteReady=quoteScope===quotedCities&&services.every(kind=>Number.isSafeInteger(quote[kind]));
   const currency=new Intl.NumberFormat(lang==='ka'?'ka-GE':lang==='ru'?'ru-RU':'en-GE',{style:'currency',currency:'GEL'});
   useEffect(()=>{
     const request=new AbortController();
-    setQuote({});setQuoteError(false);
+    setQuote({});setQuotedCities('');setQuoteError(false);
+    if(step!==finalStep||services.some(kind=>!cityFor(kind)))return;
     void Promise.all(services.map(async kind=>{
       const data=await api.request<{settings:{kind:EventListingKind;registrationFeeTetri:number}}>(
-        '/events/settings?kind='+encodeURIComponent(kind),{signal:request.signal,cache:'no-store'});
+        '/events/settings?kind='+encodeURIComponent(kind)+'&cityId='+encodeURIComponent(cityFor(kind)),{signal:request.signal,cache:'no-store'});
       if(data?.settings?.kind!==kind||!Number.isSafeInteger(data.settings.registrationFeeTetri)||data.settings.registrationFeeTetri<0)
         throw new Error('Invalid fee quote');
       return [kind,data.settings.registrationFeeTetri] as const;
-    })).then(entries=>{if(!request.signal.aborted)setQuote(Object.fromEntries(entries));})
+    })).then(entries=>{if(!request.signal.aborted){setQuote(Object.fromEntries(entries));setQuotedCities(quoteScope);}})
       .catch(()=>{if(!request.signal.aborted)setQuoteError(true);});
     return ()=>request.abort();
-  },[services,quoteRev]);
+  },[services,quoteRev,step,finalStep,hallCity,organizerCity,quoteScope]);
   const sms=useRegistrationSms(accountPhone,purpose);
   useEffect(()=>{
     const request=new AbortController();
@@ -158,7 +163,7 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
           onChange={draft=>setDrafts(previous=>({...previous,[draft.kind]:draft}))}/>}
       </>}
       {step===finalStep&&<>
-        {quoteReady?<ul aria-label={t.payment}>{services.map(kind=><li key={kind}>{t[kind]} · {quote[kind]===0?t.free:currency.format(quote[kind]!/100)}</li>)}</ul>:
+        {quoteReady?<ul aria-label={t.payment}>{services.map(kind=><li key={kind}>{t[kind]} · {cities.find(city=>city.id===cityFor(kind))?.name??cityFor(kind)} · {quote[kind]===0?t.free:currency.format(quote[kind]!/100)}</li>)}</ul>:
           quoteError?<p role="alert">{t.quoteFailed} <button type="button" className={button} onClick={()=>setQuoteRev(v=>v+1)}>{t.retry}</button></p>:
           <p role="status">{t.loading}</p>}
         <label>{t.accountPhone}<input name="accountPhone" className={input} required maxLength={32} type="tel" inputMode="tel" autoComplete="username"

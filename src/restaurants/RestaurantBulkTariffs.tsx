@@ -1,0 +1,65 @@
+import {useEffect,useState} from 'react';
+import {api} from '../api.js';
+import type {Language} from '../types.js';
+import {usePageRefresh} from '../pageRefresh.js';
+import {buttonClass,cityLabel,inputClass,panelClass,parseTetri,primaryClass,type CatalogCity} from './portalUtils.js';
+const copy={
+ ka:{title:'ფასები და ტარიფები',city:'ქალაქი',all:'ყველა ქალაქი',registration:'რეგისტრაციის ფასი',top15:'TOP 15-ის ფასი',color:'ბარათის ფასი (ფერი)',current:'მოქმედი ფასი',missing:'დაყენებული არ არის',mixed:'განსხვავდება ქალაქების მიხედვით',disable:'გაყიდვის გამორთვა',save:'არჩეული ფასების შენახვა',confirm:'დადასტურება: არჩეული ფასები ყველა აქტიურ ქალაქში შეიცვლება',dismiss:'გაუქმება',invalid:'შეიყვანეთ სწორი თანხა. რეგისტრაციის ფასი შეიძლება იყოს 0 ლარი.',error:'ფასების ჩატვირთვა ან შენახვა ვერ მოხერხდა.',saved:'ფასები შენახულია'},
+ en:{title:'Prices and tariffs',city:'City',all:'All cities',registration:'Registration price',top15:'TOP 15 price',color:'Card highlight price',current:'Current price',missing:'Not configured',mixed:'Varies by city',disable:'Disable sales',save:'Save selected prices',confirm:'Confirm: change the selected prices in all active cities',dismiss:'Cancel',invalid:'Enter valid amounts. Registration may be GEL 0.',error:'Could not load or save prices.',saved:'Prices saved'},
+ ru:{title:'Цены и тарифы',city:'Город',all:'Все города',registration:'Цена регистрации',top15:'Цена TOP 15',color:'Цена выделения карточки',current:'Текущая цена',missing:'Не настроена',mixed:'Отличается по городам',disable:'Отключить продажи',save:'Сохранить выбранные цены',confirm:'Подтвердите изменение выбранных цен во всех активных городах',dismiss:'Отмена',invalid:'Введите допустимые суммы. Регистрация может стоить 0 лари.',error:'Не удалось загрузить или сохранить цены.',saved:'Цены сохранены'},
+} as const;
+const path='/admin/restaurants/tariffs';
+const products=['registration','top15','color'] as const;
+type Product=typeof products[number];
+type PriceRow={cityId:string;registration:number|null;top15:number|null;color:number|null};
+const blank=():Record<Product,string>=>({registration:'',top15:'',color:''});
+
+export function RestaurantBulkTariffs({lang,cities}:{lang:Language;cities:CatalogCity[]}){
+ const t=copy[lang],refresh=usePageRefresh();
+ const [rows,setRows]=useState<PriceRow[]|null>(null),[scope,setScope]=useState('*'),[drafts,setDrafts]=useState(blank);
+ const [selected,setSelected]=useState<Partial<Record<Product,boolean>>>({}),[disable,setDisable]=useState(false);
+ const [busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[message,setMessage]=useState('');
+ useEffect(()=>{const abort=new AbortController();setRows(null);setMessage('');
+  void api.request<{cities:PriceRow[]}>(path,{signal:abort.signal}).then(r=>{if(!abort.signal.aborted)setRows(r.cities);}).catch(()=>{if(!abort.signal.aborted)setMessage(t.error);});
+  return()=>abort.abort();
+ },[refresh,t.error]);
+ function clear(){setDrafts(blank());setSelected({});setDisable(false);setConfirm(false);}
+ function current(product:Product){
+  const values=(rows??[]).filter(row=>scope==='*'||scope===row.cityId).map(row=>row[product]);
+  if(new Set(values).size>1)return t.mixed;
+  return values[0]==null?t.missing:`${(values[0]/100).toFixed(2)} GEL`;
+ }
+ async function save(confirmed=false){
+  const body:{cityId:string}&Partial<Record<Product,number|null>>={cityId:scope};
+  for(const p of products){
+   if(!selected[p])continue;
+   if(p==='color'&&disable){body[p]=null;continue;}
+   const value=parseTetri(drafts[p]);
+   if(value===null||value<(p==='registration'?0:1)||value>10000000){setMessage(t.invalid);return;}
+   body[p]=value;
+  }
+  if(scope==='*'&&!confirmed){setConfirm(true);setMessage('');return;}
+  setBusy(true);setConfirm(false);setMessage('');
+  try{await api.request(path,{method:'PUT',body:JSON.stringify(body)});
+   setRows((await api.request<{cities:PriceRow[]}>(path)).cities);clear();setMessage(t.saved);
+  }catch{setMessage(t.error);}finally{setBusy(false);}
+ }
+ return <section aria-label={t.title} className={panelClass}>
+  <label className="block">{t.city}<select className={inputClass} value={scope} disabled={busy||!rows} onChange={e=>{setScope(e.target.value);clear();setMessage('');}}>
+   <option value="*">{t.all}</option>{cities.filter(c=>c.isActive&&rows?.some(r=>r.cityId===c.id)).map(c=><option key={c.id} value={c.id}>{cityLabel(c,lang)}</option>)}
+  </select></label>
+  {products.map(p=><div key={p} className="rounded-lg border border-slate-600 p-3">
+   <label className="flex items-center gap-2"><input type="checkbox" checked={!!selected[p]} disabled={busy||!rows}
+    onChange={e=>{setSelected(prev=>({...prev,[p]:e.target.checked}));setConfirm(false);}}/>{t[p]}</label>
+   {rows&&<p className="text-sm">{t.current}: {current(p)}</p>}
+   {selected[p]&&<>
+    <input className={inputClass} aria-label={t[p]+' (GEL)'} inputMode="decimal" value={drafts[p]} disabled={busy||(p==='color'&&disable)}
+      onChange={e=>{setDrafts(prev=>({...prev,[p]:e.target.value}));setConfirm(false);}}/>
+    {p==='color'&&<label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={disable} disabled={busy} onChange={e=>{setDisable(e.target.checked);setConfirm(false);}}/>{t.disable}</label>}
+   </>}
+  </div>)}
+  <button type="button" className={primaryClass} disabled={busy||!rows||!products.some(p=>selected[p])} onClick={()=>void save()}>{t.save}</button>
+  {confirm&&<div className="flex flex-wrap gap-2" role="group"><button type="button" className={buttonClass} disabled={busy} onClick={()=>void save(true)}>{t.confirm}</button><button type="button" className={buttonClass} onClick={()=>setConfirm(false)}>{t.dismiss}</button></div>}
+  {message&&<p role="status">{message}</p>}
+ </section>;
+}

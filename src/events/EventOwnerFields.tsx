@@ -153,7 +153,7 @@ export function EventOwnerFields({lang,draft,cities,onChange}:{
       <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
         {list.map(city=><label key={city.id} className="inline-flex min-h-11 items-center gap-2">
           <input type="checkbox" name="organizer-cities" value={city.id} checked={draft.cityIds.includes(city.id)}
-            onChange={e=>update('cityIds',e.target.checked?[...draft.cityIds,city.id]:draft.cityIds.filter(id=>id!==city.id))}/>{city.name}
+            onChange={e=>update('cityIds',e.target.checked?[...draft.cityIds,city.id]:draft.cityIds.filter(id=>id!==city.id))}/>{city.name} {draft.cityIds[0]===city.id&&<span className="text-xs">({lang==='ka'?'რეგისტრაციის ტარიფის ქალაქი':lang==='ru'?'город для тарифа регистрации':'city for registration pricing'})</span>}
         </label>)}
       </div>
     </fieldset>}

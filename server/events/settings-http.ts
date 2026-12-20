@@ -1,7 +1,7 @@
 import {Router,type RequestHandler,type Response} from 'express';
 import {EventDirectoryError,isEventCityKey,isEventKind} from './model.js';
 import type {EventPool} from './repository.js';
-import {isEventStaffId,loadEventSettings,parseEventCityFeeWrite,parseEventConfigWrite,
+import {isEventStaffId,loadEventSettings,parseEventCityFeeWrite,parseEventConfigWrite,parseEventBulkFeeWrite,saveEventBulkFees,
   parseEventStaffScopeWrite,resolveEventFees,saveEventCityFees,saveEventSettings,saveEventStaffScope} from './settings.js';
 
 type EventSettingsRouterOptions = {
@@ -46,6 +46,12 @@ export function createEventSettingsRouter({pool,requireSuperAdmin,enabled,eligib
     const {kind}=req.params;
     if (!isEventKind(kind)) return malformed(res);
     try {return res.json(await saveEventSettings(pool(),kind,parseEventConfigWrite(req.body)));}
+    catch(error) {return failure(res,error);}
+  });
+  router.put('/admin/settings/:kind/bulk',guard,requireSuperAdmin,async(req,res)=>{
+    const {kind}=req.params;
+    if (!isEventKind(kind)) return malformed(res);
+    try {return res.json(await saveEventBulkFees(pool(),kind,parseEventBulkFeeWrite(req.body)));}
     catch(error) {return failure(res,error);}
   });
   router.put('/admin/settings/:kind/cities/:cityId',guard,requireSuperAdmin,async(req,res)=>{

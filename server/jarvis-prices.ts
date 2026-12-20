@@ -3,6 +3,8 @@ import {storage} from './storage.js';
 import {quoteTop15} from './top15-pricing.js';
 import {getOwnedRestaurant} from './restaurants/owner.js';
 import {quoteRestaurantTop15} from './restaurants/top15.js';
+import {restaurantRegistrationFee} from './restaurants/registration-commerce.js';
+import {restaurantColorFees} from './card-color.js';
 import {craftWords,venueWords,priceWords,extraProduct,matchNames,estimate,exactFee,type Product} from './jarvis-consultation.js';
 import type {Language} from './types.js';
 
@@ -49,6 +51,7 @@ export async function priceReply(message:string,lang:Language,owner?:Owner,previ
     const city=areas.length===1?areas[0]:undefined;
     const job=!restaurant&&jobs.length===1?jobs[0]:undefined;
     const area=[city?.name[lang],job?.name[lang]].filter(Boolean).join(' · ');
+    let registration=restaurant?null:gel(db.listingPrice),color=fees[product];
     let top:number|null=null,personal:number|null|undefined=mine?null:undefined;
     let options:number[]|undefined;
     let months:number|undefined,active=false,full=false;
@@ -70,6 +73,9 @@ export async function priceReply(message:string,lang:Language,owner?:Owner,previ
         const pool=storage.extensionDatabase();
         const {rows}=await pool.query('SELECT city_id,amount_minor FROM masterboy_restaurant_top15.city_config');
         top=exactFee(areas.map(c=>rows.find(r=>r.city_id===c.id)?.amount_minor));
+        registration=exactFee(await Promise.all(areas.map(c=>restaurantRegistrationFee(pool,c.id).catch(()=>null))));
+        const colorRates=await restaurantColorFees(pool,areas.map(c=>c.id)).catch(()=>[]);
+        color=exactFee(areas.map(c=>colorRates.find(r=>r.cityId===c.id)?.amountMinor));
         if(mine&&place&&city&&place.cityId===city.id){
           const q=await quoteRestaurantTop15(pool,mine.id,place.id);
           if(q.cityId===city.id){
@@ -80,7 +86,7 @@ export async function priceReply(message:string,lang:Language,owner?:Owner,previ
         }
       }catch{/* Keep any verified standard price. Never infer a personal promotion. */}
     }
-    output.push(estimate({product,area,options,registration:restaurant?0:gel(db.listingPrice),top,color:fees[product],
+    output.push(estimate({product,area,options,registration,top,color,
       clarify:top===null&&(!city||(!restaurant&&!job)),personal,months,full,active},lang));
   }
   return output.join('\n\n')||null;

@@ -120,8 +120,8 @@ try{
   const app=express();app.use('/api/v1/payments/bog/callback',express.raw({type:'application/json'}));app.use(express.json());app.use('/api/v1',apiRouter);
   await new Promise(resolve=>{server=app.listen(0,'127.0.0.1',resolve);});
   const origin='http://127.0.0.1:'+server.address().port+'/api/v1';
-  const req=async(path,{method='GET',token,json,status=200}={})=>{
-    const r=await fetch(origin+path,{method,redirect:'manual',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(json?{'Content-Type':'application/json'}:{})},body:json?JSON.stringify(json):undefined});
+  const req=async(path,{method='GET',token,json,status=200,ip}={})=>{
+    const r=await fetch(origin+path,{method,redirect:'manual',headers:{...(ip?{'X-Forwarded-For':ip}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(json?{'Content-Type':'application/json'}:{})},body:json?JSON.stringify(json):undefined});
     const text=await r.text();
     assert.equal(r.status,status,path+': '+text);
     try{return JSON.parse(text);}catch{return {text,location:r.headers.get('location')};}
@@ -288,8 +288,8 @@ try{
   process.env.RESTAURANTS_ENABLED='true';
   // Check all additive tables inherit the existing production writer fence.
   const fences=await pg.query("SELECT count(*)::int AS n FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace ns ON ns.oid=c.relnamespace WHERE t.tgname='deployment_writer_fence' AND ((ns.nspname='public' AND c.relname IN ('restaurants','restaurant_dishes')) OR ns.nspname IN ('masterboy_photos','masterboy_restaurant_top15'))");
-  assert.equal(fences.rows[0].n,6);
-  console.log('PASS: full current schema, existing auth/persistence, restaurant ACL/menu/private photos, 15-slot free/paid checkout, idempotency, owner-only status, signature/mismatch rejection, fixed term, partial/full refunds, disabled-provider/feature-off reconciliation and six deployment fences; synthetic bank only');
+  assert.equal(fences.rows[0].n,8);
+  console.log('PASS: full current schema, existing auth/persistence, restaurant ACL/menu/private photos, 15-slot free/paid checkout, idempotency, owner-only status, signature/mismatch rejection, fixed term, partial/full refunds, disabled-provider/feature-off reconciliation and eight deployment fences; synthetic bank only');
   const smsPath='/auth/registration-sms', adminSms='/admin/registration-sms';
   const restaurantSms='/admin/restaurants/registration-sms',restaurantSmsStatus=smsPath+'?purpose=restaurant';
   assert.deepEqual(await req(restaurantSmsStatus),{enabled:false});
@@ -415,6 +415,60 @@ try{
   await req(recovery+'/send',{method:'POST',json:{phone:'+995555399998'},status:409});
   console.log('PASS: durable combined budget, GoSMS low balance, protected recovery, role preservation, session revocation and new password');
   console.log('PASS: GoSMS mocked HTTP, encrypted persistence, Super Admin authorization, disabled compatibility, real registration gates and emergency off');
+  // Start and settle a restaurant registration through the actual scoped route and the mocked bank adapter.
+  const registrationPrice='/auth/restaurant/registration-price?cityId=';
+  const registrationAdmin='/admin/restaurants/registration-tariffs';
+  const paymentStatus='/auth/restaurant/registration-payment/';
+  const paymentIp='192.0.2.18';
+  const cityTwo='city2';
+  await pg.exec('RESET ROLE');
+  await pg.query("INSERT INTO public.cities(id,name_ka,name_ru,name_en,lat,lng) VALUES($1,'ბათუმი','Батуми','Batumi',42,41)",[cityTwo]);
+  await pg.exec('SET ROLE masterboy_app');
+  db.cities.push({id:cityTwo,name:{ka:'ბათუმი',ru:'Батуми',en:'Batumi'},isActive:true,lat:42,lng:41});
+  const activeCityRate=(city)=>req(registrationPrice+city);
+  assert.equal((await activeCityRate(catalog)).amountMinor,0);
+  await req(registrationAdmin,{token:adminLogin.sessionToken,status:403});
+  await req(registrationAdmin,{method:'PUT',token:adminLogin.sessionToken,json:{scope:catalog,amountMinor:250,replaceAll:false},status:403});
+  const setPrice=(scope,amountMinor,replaceAll=false)=>req(registrationAdmin,{method:'PUT',token:'super',json:{scope,amountMinor,replaceAll}});
+  await setPrice('*',999);
+  await setPrice(catalog,777);
+  assert.equal((await activeCityRate(cityTwo)).amountMinor,999);
+  assert.equal((await activeCityRate(catalog)).amountMinor,777);
+  fixtureBank=true;db.providerConfig.payment[0].isActive=true;
+  const price=await activeCityRate(catalog);
+  assert.equal(price.paymentAvailable,true);
+  const startRegistration=(json,status=201)=>req('/auth/restaurant/register',{method:'POST',json,status,ip:paymentIp});
+  const draft={...venue,accountPhone:'555010971',password:'paid-restaurant-fixture-strong',expectedAmountMinor:777,acceptedTermsVersion:price.termsVersion};
+  assert.equal((await startRegistration({...draft,expectedAmountMinor:0},409)).code,'RESTAURANT_REGISTRATION_PRICE_CHANGED');
+  assert.equal((await startRegistration({...draft,acceptedTermsVersion:undefined},409)).code,'RESTAURANT_REGISTRATION_PAYMENT_UNAVAILABLE_OR_TERMS_REQUIRED');
+  const started=await startRegistration(draft),registration=started.payment;
+  assert.equal(started.user,undefined);assert.equal(registration.amountMinor,777);assert.equal(registration.state,'PENDING');
+  assert.equal((await startRegistration(draft)).payment.id,registration.id);
+  assert.equal((await pg.query("SELECT count(*)::int n FROM users WHERE phone='+995555010971'")).rows[0].n,0);
+  assert.deepEqual(await req(paymentStatus+registration.id),{id:registration.id,state:'PENDING'});
+  await setPrice('*',450,true);
+  assert.equal((await activeCityRate(catalog)).amountMinor,450);
+  assert.equal((await activeCityRate(cityTwo)).amountMinor,450);
+  receiptState='completed';receiptRefund='0.00';receiptMismatch=false;
+  await restaurantBogCallback(registration.id,bankOrders.get(registration.id).id,'sandbox');
+  assert.deepEqual(await req(paymentStatus+registration.id),{id:registration.id,state:'ACTIVE'});
+  await restaurantBogCallback(registration.id,bankOrders.get(registration.id).id,'sandbox');
+  const activatedOwner=await req('/auth/login',{method:'POST',json:{phone:draft.accountPhone,password:draft.password}});
+  assert.deepEqual(activatedOwner.user.roles,['RESTAURANT_OWNER']);
+  const ledger=(await pg.query('SELECT amount_minor,settled_minor,venue,password_hash,account_phone FROM masterboy_restaurant_top15.registration_orders WHERE id=$1',[registration.id])).rows[0];
+  assert.deepEqual(ledger,{amount_minor:777,settled_minor:777,venue:null,password_hash:null,account_phone:null});
+  const obsolete={...draft,accountPhone:'555010972',expectedAmountMinor:450};
+  const obsoleteOrder=(await startRegistration(obsolete)).payment;
+  receiptState='rejected';
+  await restaurantBogCallback(obsoleteOrder.id,bankOrders.get(obsoleteOrder.id).id,'sandbox');
+  assert.deepEqual(await req(paymentStatus+obsoleteOrder.id),{id:obsoleteOrder.id,state:'FAILED'});
+  receiptState='completed';
+  await restaurantBogCallback(obsoleteOrder.id,bankOrders.get(obsoleteOrder.id).id,'sandbox');
+  assert.deepEqual(await req(paymentStatus+obsoleteOrder.id),{id:obsoleteOrder.id,state:'REVIEW'});
+  assert.equal((await pg.query("SELECT count(*)::int n FROM users WHERE phone='+995555010972'")).rows[0].n,0);
+  await setPrice('*',0,true);
+  db.providerConfig.payment[0].isActive=false;
+  console.log('PASS: city-specific restaurant registration pricing, scoped bulk override, stable verified payment, duplicate and late settlement protection');
   if(process.env.RESTAURANT_PREVIEW==='true'){
     await req('/admin/restaurants/'+one.restaurant.id+'/status',{method:'PATCH',token:'super',json:{status:'ACTIVE'}});
     // A loopback-only browser test session, never imported by production.

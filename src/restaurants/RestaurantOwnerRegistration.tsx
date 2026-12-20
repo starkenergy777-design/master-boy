@@ -1,12 +1,14 @@
 import {useGrowthStep} from '../growthAnalytics.js';
 import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from '../components/RegistrationSms.js';
 import {usePhoneView} from '../mobileBack.js';
-import React, {useRef, useState} from 'react';
+import React, {useEffect,useRef, useState} from 'react';
 import { api } from '../api.js';
 import type {Language, User} from '../types.js';
-import { registerOwner, type Venue, type VenueInput } from './portalApi.js';
+import { getRestaurantRegistrationPayment,getRestaurantRegistrationPrice,registerOwner,type RestaurantRegistrationPayment,type RestaurantRegistrationPrice,type Venue, type VenueInput } from './portalApi.js';
 import { portalCopy, type PortalCopy } from './portalCopy.js';
 import { apiError, buttonClass, cityLabel, inputClass, panelClass, primaryClass, type CatalogCity } from './portalUtils.js';
+import {gelAmount} from './portalMoney.js';
+import {registrationTariffCopy} from './registrationTariffCopy.js';
 import {coordinatesFromMapsLink} from '../../server/restaurants/mapsLocation.js';
 
 function shortMapLink(raw:string){
@@ -16,11 +18,11 @@ function shortMapLink(raw:string){
       (u.hostname==='maps.app.goo.gl'||u.hostname==='goo.gl'&&u.pathname.startsWith('/maps/'))?u.href:null;
   }catch{return null;}
 }
-function RestaurantDetails({initial,cities,lang,disabled,hidden}:{initial?:Venue;cities:CatalogCity[];lang:Language;disabled?:boolean;hidden?:boolean}){
+function RestaurantDetails({initial,cities,lang,disabled,hidden,onCity}:{initial?:Venue;cities:CatalogCity[];lang:Language;disabled?:boolean;hidden?:boolean;onCity?:(city:string)=>void}){
   const t=portalCopy[lang],locked=initial?.status==='ACTIVE';
   return <fieldset disabled={disabled} hidden={hidden} data-restaurant-step="0" className="min-w-0 space-y-3">
     <label className="block">{t.name}<input name="name" defaultValue={initial?.name} maxLength={160} className={inputClass} required /></label>
-    <label className="block">{t.city}{locked?<><input type="hidden" name="cityId" value={initial.cityId}/><input readOnly value={cities.find(c=>c.id===initial.cityId)?cityLabel(cities.find(c=>c.id===initial.cityId)!,lang):initial.cityId} className={inputClass}/></>:<select name="cityId" defaultValue={initial?.cityId ?? ''} className={inputClass} required>
+    <label className="block">{t.city}{locked?<><input type="hidden" name="cityId" value={initial.cityId}/><input readOnly value={cities.find(c=>c.id===initial.cityId)?cityLabel(cities.find(c=>c.id===initial.cityId)!,lang):initial.cityId} className={inputClass}/></>:<select name="cityId" defaultValue={initial?.cityId ?? ''} onChange={event=>onCity?.(event.target.value)} className={inputClass} required>
       <option value="">{t.selectCity}</option>
       {cities.filter(c=>c.isActive || c.id===initial?.cityId).map(c=><option key={c.id} value={c.id} disabled={!c.isActive}>{cityLabel(c,lang)}</option>)}
     </select>}</label>
@@ -90,14 +92,50 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
   useGrowthStep('restaurant_registration_step',step+1,!api.getToken());
   const [pending,setPending]=useState(false),[error,setError]=useState(''),[show,setShow]=useState(false);
   const busy=useRef(false),formRef=useRef<HTMLFormElement>(null),accountPhoneRef=useRef<HTMLInputElement>(null);
+  const pricing=registrationTariffCopy[lang];
+  const [city,setCity]=useState(''),[quote,setQuote]=useState<RestaurantRegistrationPrice|null>(null),[quoteFailed,setQuoteFailed]=useState(false);
+  const [accepted,setAccepted]=useState(false),[quoteVersion,bumpQuote]=useState(0);
+  const [returnedId,setReturnedId]=useState(()=>restaurantRegistrationReturnOrder());
+  const [paymentState,setPaymentState]=useState<RestaurantRegistrationPayment['state']>('PENDING');
+  const [statusVersion,bumpStatus]=useState(0);
+  useEffect(()=>{
+    setQuote(null);setQuoteFailed(false);setAccepted(false);
+    if(!city)return;
+    const controller=new AbortController();
+    void getRestaurantRegistrationPrice(city,controller.signal).then(q=>{if(!controller.signal.aborted)setQuote(q);})
+      .catch(()=>{if(!controller.signal.aborted)setQuoteFailed(true);});
+    return ()=>controller.abort();
+  },[city,quoteVersion]);
+  useEffect(()=>{
+    if(!returnedId)return;
+    const controller=new AbortController();let active=true;
+    const check=async()=>{
+      try{
+        const payment=await getRestaurantRegistrationPayment(returnedId,controller.signal);
+        if(active)setPaymentState(payment.state);
+      }catch{/* allow manual retry after a temporary network error */}
+    };
+    void check();
+    const interval=window.setInterval(()=>{if(paymentState==='PENDING')void check();},5000);
+    return ()=>{active=false;controller.abort();window.clearInterval(interval);};
+  },[returnedId,statusVersion,paymentState]);
   const [accountPhone,setAccountPhone]=useState('');
   const sms=useRegistrationSms(accountPhone,'restaurant');
   // Browser autofill need not dispatch a change event. Synchronize on any
   // interaction with the account step before the user requests verification.
   const syncAccountPhone=()=>{if(step===2&&!pending&&accountPhoneRef.current)setAccountPhone(accountPhoneRef.current.value);};
   const signedIn=Boolean(api.getToken());
+  function exitPaymentReturn(){
+    setReturnedId(null);
+    const url=new URL(window.location.href);
+    if(url.searchParams.has('restaurant_registration_order')){
+      url.searchParams.delete('restaurant_registration_order');
+      window.history.replaceState(window.history.state,'',url);
+    }
+  }
   function back(){
     if(pending)return;
+    if(returnedId){exitPaymentReturn();onBack();return;}
     setError('');
     if(step===0||phoneBack)onBack();else setStep(step-1);
   }
@@ -118,12 +156,17 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
     if(busy.current||api.getToken())return;
     const form=event.currentTarget;
     setError('');
-    if(step<2){if(check(step,form)){setStep(step+1);if(step===1)void sms.refresh().catch(()=>{});}return;}
+    if(step<2){if(check(step,form)){
+      if(step===0)setCity(String(new FormData(form).get('cityId')??''));
+      setStep(step+1);if(step===1)void sms.refresh().catch(()=>{});
+    }return;}
     const submittedPhone=String(new FormData(form).get('accountPhone')??'');
     if(submittedPhone!==accountPhone)setAccountPhone(submittedPhone);
     for(let n=0;n<=2;n++){if(!check(n,form)){if(n!==step)setStep(n,true);return;}}
     const values=new FormData(form);
     const venue=venueFromForm(values,t);
+    if(!quote||venue.cityId!==city){setCity(venue.cityId);setError(pricing.unable);return;}
+    if(quote.amountMinor>0&&(!accepted||!quote.paymentAvailable||!quote.termsVersion)){setError(quote.paymentAvailable?pricing.consent:pricing.payUnavailable);return;}
     busy.current=true;setPending(true);
     try{
       // A super admin may change the restaurant switch while this form is
@@ -132,20 +175,32 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
       if(enabled&&(submittedPhone!==accountPhone||!sms.proof)){
         setError(registrationSmsError(lang,{code:'REGISTRATION_SMS_REQUIRED'})!);return;
       }
-      const {user,sessionEstablished}=await registerOwner({...venue,...(enabled&&sms.proof?{registrationSmsProof:sms.proof}:{}),accountPhone:submittedPhone,password:String(values.get('password')??'')});
+      const {user,sessionEstablished,payment}=await registerOwner({...venue,...(enabled&&sms.proof?{registrationSmsProof:sms.proof}:{}),accountPhone:submittedPhone,password:String(values.get('password')??''),expectedAmountMinor:quote.amountMinor,...(accepted?{acceptedTermsVersion:quote.termsVersion}:{})});
+      if(payment){sms.submitted();if(payment.redirectUrl){redirectRegistrationPayment(payment);return;}setPaymentState(payment.state);setReturnedId(payment.id);return;}
       if(sessionEstablished!==true||!user)throw new Error('RESTAURANT_SIGN_IN_NOT_CONFIRMED');
       sms.submitted();api.setBrowserSession(true);onRegistered(user);
-    }catch(error){sms.handleError(error);setError(registrationSmsError(lang,error)??apiError(error,t));}
+    }catch(error){
+      sms.handleError(error);
+      if((error as {code?:string})?.code==='RESTAURANT_REGISTRATION_PRICE_CHANGED'){bumpQuote(n=>n+1);setError(pricing.changed);}
+      else setError(registrationSmsError(lang,error)??apiError(error,t));
+    }
     finally{busy.current=false;setPending(false);}
   }
   return <section className="w-full min-w-0 space-y-4 px-3 py-4 text-base text-slate-100" aria-labelledby="restaurant-reg-heading">
     <button type="button" onClick={back} disabled={pending} className={buttonClass}>{step?t.prev:t.back}</button>
     <h1 className="text-2xl font-bold" id="restaurant-reg-heading">{t.ownerRegistration}</h1>
-    <p className="text-slate-300">{t.review}</p>
-    {signedIn?<p role="status">{t.signOutToRegister}</p>:<form ref={formRef} className={panelClass} onSubmit={submit} onPointerDownCapture={syncAccountPhone} onFocusCapture={syncAccountPhone} noValidate>
+    <p className="text-slate-300">{pricing.review}</p>
+    {returnedId?<div className={panelClass}>
+      <p role="status">{paymentState==='ACTIVE'?pricing.paid:paymentState==='FAILED'?pricing.failed:paymentState==='PENDING'?pricing.pending:pricing.paymentReview}</p>
+      {paymentState==='PENDING'&&<button type="button" className={buttonClass} onClick={()=>bumpStatus(n=>n+1)}>{pricing.check}</button>}
+      {paymentState==='FAILED'&&<button type="button" className={buttonClass} onClick={()=>{exitPaymentReturn();setStep(0,true);}}>{t.register}</button>}
+    </div>:signedIn?<p role="status">{t.signOutToRegister}</p>:<form ref={formRef} className={panelClass} onSubmit={submit} onPointerDownCapture={syncAccountPhone} onFocusCapture={syncAccountPhone} noValidate>
       <p role="status" className="font-semibold text-emerald-300">{t.stepProgress} {step+1}/3</p>
       <h2 className="text-xl font-bold">{[t.stepInfo,t.stepLocation,t.stepAccount][step]}</h2>
-      <RestaurantDetails cities={cities} lang={lang} disabled={pending} hidden={step!==0}/>
+      <RestaurantDetails cities={cities} lang={lang} onCity={setCity} disabled={pending} hidden={step!==0}/>
+      {city&&<div aria-live="polite"><p>{quote?pricing.quote+': '+(quote.amountMinor?gelAmount(quote.amountMinor)+' ₾':pricing.free):quoteFailed?pricing.unable:t.loading}</p>
+        {quoteFailed&&<button type="button" className={buttonClass} onClick={()=>bumpQuote(n=>n+1)}>{t.reload}</button>}
+      </div>}
       <RestaurantLocation lang={lang} disabled={pending} hidden={step!==1}/>
       <fieldset hidden={step!==2} disabled={pending} data-restaurant-step="2" className="min-w-0 space-y-3">
         <button type="button" className={buttonClass} onClick={()=>{const phone=String(new FormData(formRef.current!).get('phone')??'');if(accountPhoneRef.current)accountPhoneRef.current.value=phone;setAccountPhone(phone);}}>{t.samePhone}</button>
@@ -155,11 +210,27 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
         <label className="block" htmlFor="restaurant-confirm-password">{t.confirmPassword}<input id="restaurant-confirm-password" required name="confirmPassword" autoCapitalize="none" spellCheck={false} type={show?'text':'password'} autoComplete="new-password" minLength={12} maxLength={128} className={inputClass}/></label>
         <button type="button" aria-pressed={show} className={buttonClass} onClick={()=>setShow(!show)}>{show?t.hidePassword:t.showPassword}</button>
         {sms.enabled&&<RegistrationSmsControl key={accountPhone} lang={lang} phone={accountPhone} purpose="restaurant" proof={sms.proof} onProof={sms.setProof} disabled={pending||!localPhone(accountPhone)}/>}
+        {!!quote?.amountMinor&&(quote.paymentAvailable?<label className="flex items-start gap-2">
+          <input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>{pricing.consent}
+        </label>:<p role="status">{pricing.payUnavailable}</p>)}
         <a href="/platform-info" target="_blank" rel="noopener noreferrer" className="text-sky-300 underline">{t.terms}</a>
       </fieldset>
       {error&&<p role="alert" className="text-rose-300">{error}</p>}
-      <button type="submit" className={'w-full '+primaryClass} disabled={pending}>{pending?t.loading:step<2?t.next:t.register}</button>
+      <button type="submit" className={'w-full '+primaryClass} disabled={pending||step===2&&(!quote||quote.amountMinor>0&&(!accepted||!quote.paymentAvailable))}>{pending?t.loading:step<2?t.next:quote?.amountMinor?pricing.pay:t.register}</button>
     </form>}
-    {onLogin&&!signedIn&&<button type="button" className={buttonClass} onClick={onLogin}>{t.login}</button>}
+    {onLogin&&!signedIn&&<button type="button" className={buttonClass} onClick={()=>{if(returnedId)exitPaymentReturn();onLogin();}}>{t.login}</button>}
   </section>;
+}
+
+const registrationPaymentId=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+export function restaurantRegistrationReturnOrder(){
+  const id=new URLSearchParams(window.location.search).get('restaurant_registration_order');
+  return id&&registrationPaymentId.test(id)?id:null;
+}
+function redirectRegistrationPayment(order:RestaurantRegistrationPayment){
+  if(!registrationPaymentId.test(order.id)||!order.redirectUrl)throw new Error('INVALID_RESTAURANT_CHECKOUT');
+  const url=new URL(order.redirectUrl);
+  if(url.protocol!=='https:'||url.port||url.username||url.password||
+    !['payment.bog.ge','payment-sandbox.bog.ge'].includes(url.hostname))throw new Error('INVALID_RESTAURANT_CHECKOUT');
+  window.location.assign(url.href);
 }

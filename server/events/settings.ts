@@ -22,6 +22,7 @@ export type EventServiceConfig = {
 };
 export type EventCityFees = {
   cityId: string;
+  registrationFeeTetri: number | null;
   top15FeeTetri: number | null;
   colorFeeTetri: number | null;
 };
@@ -31,7 +32,11 @@ export type EventSettingsSnapshot = {
   staffUserIds: string[];
 };
 export type EventConfigWrite = Omit<EventServiceConfig,'kind'>;
-export type EventCityFeeWrite = Omit<EventCityFees,'cityId'> & {revision: number};
+type TariffPatch = Partial<Omit<EventCityFees,'cityId'>>;
+export type EventCityFeeWrite = TariffPatch & {revision:number};
+export type EventBulkFeeWrite = Partial<Record<keyof TariffPatch,number>> & {revision:number};
+const tariffFields={registrationFeeTetri:'registration',top15FeeTetri:'top15',colorFeeTetri:'color'} as const;
+const tariffKeys=Object.keys(tariffFields) as Array<keyof TariffPatch>;
 export type EventStaffScopeWrite = {enabled: boolean; revision: number};
 type SettingsRow = {revision: number; sms_enabled: boolean};
 type FeeRow = {product: Product; amount_minor: number};
@@ -54,12 +59,21 @@ export function parseEventConfigWrite(value: unknown): EventConfigWrite {
       typeof smsEnabled!=='boolean'||!isEventRevision(revision)) return invalid();
   return {registrationFeeTetri,top15FeeTetri,defaultColorFeeTetri,smsEnabled,revision};
 }
-export function parseEventCityFeeWrite(value: unknown): EventCityFeeWrite {
-  const {top15FeeTetri,colorFeeTetri,revision}=object(value);
-  if ((top15FeeTetri!==null&&!fee(top15FeeTetri))||(colorFeeTetri!==null&&!fee(colorFeeTetri))||
-      !isEventRevision(revision)) return invalid();
-  return {top15FeeTetri,colorFeeTetri,revision};
+function parseTariffPatch(value:unknown,allowInherit:boolean):EventCityFeeWrite {
+  const fields=object(value),{revision}=fields;
+  if(!isEventRevision(revision)||Object.keys(fields).some(k=>k!=='revision'&&!Object.hasOwn(tariffFields,k)))return invalid();
+  const result:EventCityFeeWrite={revision};
+  for(const field of tariffKeys){
+    if(!Object.hasOwn(fields,field))continue;
+    const amount=fields[field];
+    if(!fee(amount)&&!(allowInherit&&amount===null))return invalid();
+    result[field]=amount as number|null;
+  }
+  if(Object.keys(result).length===1)return invalid();
+  return result;
 }
+export const parseEventCityFeeWrite=(value:unknown)=>parseTariffPatch(value,true);
+export const parseEventBulkFeeWrite=(value:unknown)=>parseTariffPatch(value,false) as EventBulkFeeWrite;
 export function parseEventStaffScopeWrite(value: unknown): EventStaffScopeWrite {
   const {enabled,revision}=object(value);
   if (typeof enabled!=='boolean'||!isEventRevision(revision)) return invalid();
@@ -139,9 +153,10 @@ async function snapshot(sql:Sql,kind:EventKind,row:SettingsRow):Promise<EventSet
   for (const item of overrides.rows) {
     let target=grouped.get(item.city_id);
     if (!target) {
-      target={cityId:item.city_id,top15FeeTetri:null,colorFeeTetri:null};
+      target={cityId:item.city_id,registrationFeeTetri:null,top15FeeTetri:null,colorFeeTetri:null};
       grouped.set(item.city_id,target);
     }
+    if (item.product==='registration') target.registrationFeeTetri=item.amount_minor;
     if (item.product==='top15') target.top15FeeTetri=item.amount_minor;
     if (item.product==='color') target.colorFeeTetri=item.amount_minor;
   }
@@ -193,8 +208,22 @@ export function saveEventSettings(pool:EventPool,kind:EventKind,write:EventConfi
 export function saveEventCityFees(pool:EventPool,kind:EventKind,cityId:string,write:EventCityFeeWrite) {
   return mutate(pool,kind,write.revision,async client=>{
     await requireActiveCity(client,cityId,true);
-    await setFee(client,kind,cityId,'top15',write.top15FeeTetri);
-    await setFee(client,kind,cityId,'color',write.colorFeeTetri);
+    for(const field of tariffKeys) {
+      const value=write[field];
+      if(value!==undefined)await setFee(client,kind,cityId,tariffFields[field],value);
+    }
+  });
+}
+// Replaces overrides for only the selected category and products; existing orders are immutable.
+export function saveEventBulkFees(pool:EventPool,kind:EventKind,write:EventBulkFeeWrite) {
+  return mutate(pool,kind,write.revision,async client=>{
+    for(const field of tariffKeys) {
+      const amount=write[field];
+      if(amount===undefined)continue;
+      const product=tariffFields[field];
+      await setFee(client,kind,'',product,amount);
+      await client.query(`DELETE FROM masterboy_events.tariffs WHERE kind=$1 AND city_id<>'' AND product=$2`,[kind,product]);
+    }
   });
 }
 export function saveEventStaffScope(pool:EventPool,kind:EventKind,userId:string,write:EventStaffScopeWrite,

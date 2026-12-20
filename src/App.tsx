@@ -115,8 +115,12 @@ export default function App() {
   const [top15Focus, setTop15Focus] = useState(false);
   const [top15ProfessionId,setTop15ProfessionId]=useState<string|undefined>();
   const [currentTab, setCurrentTab] = useState<NavTab>('search');
+  const [restaurantRegistrationReturn]=useState(()=>{
+    const id=new URLSearchParams(window.location.search).get('restaurant_registration_order');
+    return !!id&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id);
+  });
   // Restore only the registration surface after reload; no form/credential data is persisted.
-  const [activeScreen, setActiveScreen] = useState<ScreenName>(()=>window.history.state?.screen==='wizard'&&window.history.state?.mbGuidedRegistration===true?'wizard':publicPage.screen || 'main');
+  const [activeScreen, setActiveScreen] = useState<ScreenName>(()=>restaurantRegistrationReturn?'restaurant-registration':window.history.state?.screen==='wizard'&&window.history.state?.mbGuidedRegistration===true?'wizard':publicPage.screen || 'main');
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
   const phoneBackEnabled = usePhoneBackEnabled();
   const [localViews, setLocalViews] = useState<Record<string, unknown>>({});

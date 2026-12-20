@@ -11,7 +11,7 @@ export type EventCommerceOrder = {
   currency:'GEL'; state:EventOrderState;redirectUrl?:string;
 };
 export type EventCommerceQuote = {
-  listingId:string;kind:EventListingKind;registrationFeeTetri:number;registered:boolean;registrationExpiresAt:string|null;
+  listingId:string;kind:EventListingKind;registrationFeeTetri:number;registrationCityId?:string;registrationCityAvailable?:boolean;registered:boolean;registrationExpiresAt:string|null;
   cities:Array<{cityId:string;kind:EventListingKind;registrationFeeTetri:number;top15FeeTetri:number;colorFeeTetri:number;
     smsEnabled:boolean;occupied:number;top15ExpiresAt:string|null;colorExpiresAt:string|null;
     top15RegularFeeTetri?:number;top15Campaign?:{id:string;endsAt:string;remaining:number}|null}>;
@@ -74,7 +74,7 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
   const [error,setError]=useState<'quoteFailed'|'quoteChanged'|'failed'|'paymentUnknown'|null>(null);
   const [loading,setLoading]=useState(true),[recheck,setRecheck]=useState(0);
   const [pending,setPending]=useState(false);
-  const [confirm,setConfirm]=useState<{product:EventCommerceProduct;amount:number;cityId?:string;requestKey:string;version:string;campaignId?:string}|null>(null);
+  const [confirm,setConfirm]=useState<{product:EventCommerceProduct;amount:number;cityId?:string;requestKey:string;version:string;campaignId?:string;registrationCityId?:string}|null>(null);
   const [accepted,setAccepted]=useState(false);
   const [order,setOrder]=useState<EventCommerceOrder|null>(null);
   const activeRequest=useRef(false),mounted=useRef(false);
@@ -113,9 +113,10 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
   function choose(product:EventCommerceProduct,amount:number,city?:string) {
     if(!quote||pending||!validAmount(amount)||(amount>0&&!quote.paidCheckoutAvailable))return;
     const campaignId=product==='top15'&&amount===0?campaign?.id:undefined;
-    const key=JSON.stringify([product,city,amount,quote.termsVersion,campaignId]);
+    const registrationCityId=product==='registration'?quote.registrationCityId:undefined;
+    const key=JSON.stringify([product,city,amount,quote.termsVersion,campaignId,registrationCityId]);
     if(!intent.current.has(key))intent.current.set(key,crypto.randomUUID());
-    setConfirm({product,amount,cityId:city,requestKey:intent.current.get(key)!,version:quote.termsVersion,campaignId});
+    setConfirm({product,amount,cityId:city,requestKey:intent.current.get(key)!,version:quote.termsVersion,campaignId,registrationCityId});
     setAccepted(false);setError(null);
   }
   function acceptOrder(result:EventCommerceOrder){
@@ -139,7 +140,7 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
     try{
       const result=await api.request<EventCommerceOrder>(endpoint+'/orders',{method:'POST',body:JSON.stringify({
         product:confirm.product,cityId:confirm.cityId,requestKey:confirm.requestKey,expectedAmountMinor:confirm.amount,
-        acceptedTermsVersion:confirm.amount>0?confirm.version:undefined,expectedCampaignId:confirm.campaignId,
+        acceptedTermsVersion:confirm.amount>0?confirm.version:undefined,expectedCampaignId:confirm.campaignId,expectedRegistrationCityId:confirm.registrationCityId,
       })});
       // Completing a request after the owner leaves must not start a bank
       // navigation. The server order remains recoverable via a fresh quote.
@@ -180,9 +181,10 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
     </div>}
     {quote&&<>
       {quote.registered?<p>{c.registrationActive}{quote.registrationExpiresAt?' · '+dateString(quote.registrationExpiresAt,lang):''}</p>:
+      quote.registrationCityAvailable===false?<p>{lang==='ka'?'რეგისტრაციისთვის აირჩიე მოქმედი ქალაქი ბარათის რედაქტირებისას.':lang==='ru'?'Для регистрации выберите доступный город в настройках карточки.':'Edit the listing and select an available city to activate registration.'}</p>:
       <button className={primary} type="button" onClick={()=>choose('registration',quote.registrationFeeTetri)}
         disabled={pending||openOrder||(quote.registrationFeeTetri>0&&!quote.paidCheckoutAvailable)}>
-        {c.registration} · {money(quote.registrationFeeTetri)}
+        {c.registration}{quote.registrationCityId?' · '+(cities.find(city=>city.id===quote.registrationCityId)?.name??quote.registrationCityId):''} · {money(quote.registrationFeeTetri)}
       </button>}
       {!quote.paidCheckoutAvailable&&<p>{c.unavailable}</p>}
       {quote.cities.length>0&&<label>{t.city}<select className={input} value={cityId} disabled={pending} onChange={e=>{setCityId(e.target.value);setConfirm(null);}}>

@@ -76,6 +76,20 @@ export async function setRestaurantTop15CityConfig(pool: Pool, adminId: string, 
     return configView(result.rows[0]);
   });
 }
+// A price-only update is atomic across the selected active cities and preserves promotions.
+export async function setRestaurantTop15Prices(pool:Pool,adminId:string,cityId:string,amountMinor:number){
+  if(!Number.isSafeInteger(amountMinor)||amountMinor<1||amountMinor>10000000||(cityId!=='*'&&!/^[a-z0-9_-]{1,64}$/i.test(cityId)))
+    return fail(400,'INVALID_RESTAURANT_TOP15_PRICE');
+  return transaction(pool,async db=>{
+    await requireSuperAdmin(db,adminId,true);
+    const result=await db.query(`INSERT INTO ${configs}(city_id,amount_minor,updated_by)
+      SELECT id,$2,$3 FROM public.cities WHERE is_active AND ($1='*' OR id=$1) ORDER BY id
+      ON CONFLICT (city_id) DO UPDATE SET amount_minor=excluded.amount_minor,
+        updated_by=excluded.updated_by,updated_at=clock_timestamp()`,[cityId,amountMinor,adminId]);
+    if(!result.rowCount)fail(404,'RESTAURANT_TOP15_CITY_NOT_FOUND');
+    return {updated:result.rowCount};
+  });
+}
 function configView(row: any) {
   return {cityId:row.city_id,amountMinor:row.amount_minor,currency:'GEL',
     campaign:row.campaign_id?{id:row.campaign_id,limit:row.campaign_limit,startsAt:row.campaign_starts_at,endsAt:row.campaign_ends_at}:null};

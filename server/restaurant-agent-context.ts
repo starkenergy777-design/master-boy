@@ -2,6 +2,8 @@ import type {Pool} from 'pg';
 import {storage} from './storage.js';
 import {agentRole} from './agent-rules.js';
 import {agentSecrets,safeAgentValue} from './agent-context.js';
+import {restaurantRegistrationFee,restaurantRegistrationTableReady} from './restaurants/registration-commerce.js';
+import {restaurantColorFees} from './card-color.js';
 import type {User} from './types.js';
 
 // Only server-authenticated actors may select a private projection. Client text,
@@ -44,8 +46,13 @@ export async function readRestaurantAgentContext(pool:Pool,actor:User|null,reque
       FROM masterboy_restaurant_top15.orders o JOIN public.restaurants r ON r.id=o.restaurant_id
       WHERE ($1::boolean OR r.owner_user_id=$2) ORDER BY o.created_at DESC,o.id LIMIT 101 OFFSET $3`,
       [scope==='SUPER_ADMIN',scope==='RESTAURANT_OWNER'?actor!.id:null,(page-1)*100]);
+    const cityIds=(await client.query('SELECT id FROM public.cities WHERE is_active ORDER BY id LIMIT 100')).rows.map(r=>r.id as string);
+    const registrationPricing=[];
+    if(await restaurantRegistrationTableReady(client))for(const cityId of cityIds) registrationPricing.push({cityId,amountMinor:await restaurantRegistrationFee(client,cityId),currency:'GEL'});
+    const colorReady=(await client.query("SELECT to_regclass('masterboy_card_color.prices') IS NOT NULL AS ready")).rows[0]?.ready;
+    const colorPricing=colorReady?await restaurantColorFees(client,cityIds):[];
     const records={
-      state:'AVAILABLE',scope,checkedAt:new Date(now).toISOString(),
+      state:'AVAILABLE',scope,checkedAt:new Date(now).toISOString(),registrationPricing,colorPricing,
       pricing:pricing.rows.map(r=>({cityId:r.city_id,amountMinor:r.amount_minor,currency:'GEL',durationDays:30,
         freeCampaign:{availableActivations:r.campaign_available,startsAt:r.campaign_starts_at,endsAt:r.campaign_ends_at},
         occupied:r.occupied,freeSlots:Math.max(0,15-r.occupied)})),

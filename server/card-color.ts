@@ -37,25 +37,37 @@ export async function colorMembership(q:Query,kind:ColorKind,id:string){
  AND c.city_id=m.city_id AND c.status IN ('ACTIVE','EXPIRED') AND u.status='ACTIVE' AND 'CRAFTSMAN'=ANY(u.roles::text[])
  AND ((m.profession_id=c.profession_id AND EXISTS(SELECT 1 FROM public.craftsman_listings l WHERE l.craftsman_id=c.id AND l.status='ACTIVE' AND l.expires_at>clock_timestamp()))
  OR (m.profession_id<>c.profession_id AND EXISTS(SELECT 1 FROM public.craftsman_additional_professions l WHERE l.craftsman_id=c.id AND l.profession_id=m.profession_id AND l.status='ACTIVE' AND l.expires_at>clock_timestamp())))`,[id])
- :await q.query(`SELECT o.id::text,r.owner_user_id AS owner_id,o.ends_at,r.id AS subject_id
+ :await q.query(`SELECT o.id::text,r.owner_user_id AS owner_id,o.ends_at,r.id AS subject_id,r.city_id
  FROM masterboy_restaurant_top15.orders o JOIN public.restaurants r ON r.id=o.restaurant_id
  JOIN public.users u ON u.id=r.owner_user_id JOIN public.cities c ON c.id=r.city_id
  WHERE o.id::text=$1 AND o.state='ACTIVE' AND o.starts_at<=clock_timestamp() AND o.ends_at>clock_timestamp()
  AND o.city_id=r.city_id AND r.status='ACTIVE' AND c.is_active AND u.status='ACTIVE' AND 'RESTAURANT_OWNER'=ANY(u.roles::text[])`,[id]);
- return result.rows[0] as {id:string;owner_id:string;ends_at:Date;subject_id:string}|undefined;
+ return result.rows[0] as {id:string;owner_id:string;ends_at:Date;subject_id:string;city_id?:string}|undefined;
 }
-async function state(q:Query,kind:ColorKind,id:string){
+async function cityColorReady(q:Query){
+ return (await q.query("SELECT to_regclass('masterboy_card_color.restaurant_city_prices') IS NOT NULL AS ready")).rows[0]?.ready===true;
+}
+export async function restaurantColorFees(q:Query, cityIds:string[]):Promise<Array<{cityId:string;amountMinor:number|null;overridden:boolean}>>{
+ const ready=await cityColorReady(q);
+ const {rows}=await q.query(`SELECT c.id AS "cityId", ${ready?'CASE WHEN p.city_id IS NOT NULL THEN p.amount_minor ELSE g.amount_minor END':'g.amount_minor'} AS "amountMinor",
+ ${ready?'p.city_id IS NOT NULL':'false'} AS overridden FROM public.cities c
+ CROSS JOIN ${schema}.prices g ${ready?`LEFT JOIN ${schema}.restaurant_city_prices p ON p.city_id=c.id`:''}
+ WHERE c.is_active AND c.id=ANY($1::varchar[]) AND g.kind='restaurant' ORDER BY c.id`,[cityIds]);
+ return rows;
+}
+async function state(q:Query,kind:ColorKind,id:string,cityId?:string){
  const {rows:[r]}=await q.query(`SELECT COALESCE((SELECT enabled FROM ${schema}.grants WHERE kind=$1 AND membership_id=$2),false) AS granted,
  (SELECT amount_minor FROM ${schema}.prices WHERE kind=$1) AS amount_minor,
  (SELECT row_to_json(o) FROM (SELECT id,state,amount_minor,request_key,redirect_url,review_reason FROM ${schema}.orders WHERE kind=$1 AND membership_id=$2 ORDER BY CASE state WHEN 'PAID' THEN 0 WHEN 'PENDING' THEN 1 WHEN 'REVIEW' THEN 2 ELSE 3 END,created_at DESC LIMIT 1) o) AS purchase`,[kind,id]);
- return {granted:r.granted as boolean,amountMinor:r.amount_minor as number|null,purchase:r.purchase as any,
+ const amountMinor=kind==='restaurant'&&cityId ? (await restaurantColorFees(q,[cityId]))[0]?.amountMinor??null : r.amount_minor as number|null;
+ return {granted:r.granted as boolean,amountMinor,purchase:r.purchase as any,
    paid:r.purchase?.state==='PAID',highlighted:r.granted||r.purchase?.state==='PAID'};
 }
 export async function colorQuote(pool:Pool,kind:ColorKind,id:string,actor:string,admin=false){
  if(admin)await staff(pool,actor);
  const member=await colorMembership(pool,kind,id);
  if(!member||!admin&&member.owner_id!==actor)reject(404,'COLOR_NOT_ELIGIBLE');
- return {...await state(pool,kind,id),endsAt:member.ends_at,termsVersion:COLOR_TERMS_VERSION,paidCheckoutAvailable:isBogCheckoutAvailable()};
+ return {...await state(pool,kind,id,member.city_id),endsAt:member.ends_at,termsVersion:COLOR_TERMS_VERSION,paidCheckoutAvailable:isBogCheckoutAvailable()};
 }
 export async function colorPrices(pool:Pool,actor:string){
  await staff(pool,actor);
@@ -68,18 +80,45 @@ export async function setColorPrice(pool:Pool,actor:string,kind:ColorKind,amount
  await pool.query(`UPDATE ${schema}.prices SET amount_minor=$2,updated_by=$3,updated_at=clock_timestamp() WHERE kind=$1`,[kind,amount,actor]);
  return colorPrices(pool,actor);
 }
+export async function restaurantColorAdminPrices(pool:Pool,actor:string){
+ await staff(pool,actor);
+ if(!await cityColorReady(pool))reject(503,'COLOR_CITY_TARIFFS_UNAVAILABLE');
+ const global=(await pool.query(`SELECT amount_minor FROM ${schema}.prices WHERE kind='restaurant'`)).rows[0];
+ const ids=(await pool.query('SELECT id FROM public.cities WHERE is_active')).rows.map(r=>r.id as string);
+ return {defaultAmountMinor:global?.amount_minor??null,cities:await restaurantColorFees(pool,ids)};
+}
+export async function setRestaurantColorCityPrice(pool:Pool,actor:string,scope:unknown,amount:unknown,inherit:unknown){
+ if(scope!=='all'&&!validColorId(scope))reject(400,'COLOR_INVALID_CITY');
+ if(typeof inherit!=='boolean'||(scope==='all'&&inherit)||(!inherit&&amount!==null&&(!Number.isSafeInteger(amount)||Number(amount)<1||Number(amount)>10000000)))
+  reject(400,'COLOR_INVALID_PRICE');
+ await tx(pool,async q=>{
+  await staff(q,actor);
+  if(!await cityColorReady(q))reject(503,'COLOR_CITY_TARIFFS_UNAVAILABLE');
+  await q.query(`SELECT kind FROM ${schema}.prices WHERE kind='restaurant' FOR UPDATE`);
+  if(scope==='all'){
+   await q.query(`UPDATE ${schema}.prices SET amount_minor=$1,updated_by=$2,updated_at=clock_timestamp() WHERE kind='restaurant'`,[amount,actor]);
+   await q.query(`DELETE FROM ${schema}.restaurant_city_prices`);
+  }else{
+   if(!(await q.query('SELECT id FROM public.cities WHERE id=$1 AND is_active',[scope])).rows.length)reject(400,'COLOR_INVALID_CITY');
+   if(inherit)await q.query(`DELETE FROM ${schema}.restaurant_city_prices WHERE city_id=$1`,[scope]);
+   else await q.query(`INSERT INTO ${schema}.restaurant_city_prices(city_id,amount_minor,updated_by) VALUES($1,$2,$3)
+    ON CONFLICT(city_id) DO UPDATE SET amount_minor=EXCLUDED.amount_minor,updated_by=EXCLUDED.updated_by,updated_at=clock_timestamp()`,[scope,amount,actor]);
+  }
+ });
+ return restaurantColorAdminPrices(pool,actor);
+}
 export async function setColorGrant(pool:Pool,actor:string,kind:ColorKind,id:string,enabled:unknown){
  if(typeof enabled!=='boolean')reject(400,'COLOR_INVALID_GRANT');
  return tx(pool,async q=>{
   await staff(q,actor);await lock(q,kind,id);
   const member=await colorMembership(q,kind,id);if(!member)reject(404,'COLOR_NOT_ELIGIBLE');
-  const current=await state(q,kind,id);
+  const current=await state(q,kind,id,member.city_id);
   if(current.purchase?.state==='PENDING'||current.purchase?.state==='REVIEW')reject(409,'COLOR_PAYMENT_PENDING');
   // Complimentary highlighting can be removed, but purchased service is never
   // revoked by this toggle. A refund is handled by the bank receipt ledger.
   await q.query(`INSERT INTO ${schema}.grants(kind,membership_id,enabled,updated_by) VALUES($1,$2,$3,$4)
    ON CONFLICT(kind,membership_id) DO UPDATE SET enabled=EXCLUDED.enabled,updated_by=EXCLUDED.updated_by,updated_at=clock_timestamp()`,[kind,id,enabled,actor]);
-  return {...await state(q,kind,id),endsAt:member.ends_at};
+  return {...await state(q,kind,id,member.city_id),endsAt:member.ends_at};
  });
 }
 export type ColorReceipt={status:string;settledMinor:number|null;refundedMinor:number|null};
@@ -113,7 +152,7 @@ export async function startColorPurchase(pool:Pool,kind:ColorKind,id:string,acto
   if(prior){if(prior.kind!==kind||prior.membership_id!==id||prior.amount_minor!==input.expectedAmountMinor)reject(409,'COLOR_REQUEST_CONFLICT');return prior;}
   const existing=(await q.query(`SELECT * FROM ${schema}.orders WHERE kind=$1 AND membership_id=$2 AND state IN ('PENDING','PAID','REVIEW') ORDER BY CASE state WHEN 'PAID' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END,created_at DESC LIMIT 1`,[kind,id])).rows[0];
   if(existing){if(existing.owner_id!==actor||existing.amount_minor!==input.expectedAmountMinor)reject(409,'COLOR_REQUEST_CONFLICT');return existing;}
-  const s=await state(q,kind,id);
+  const s=await state(q,kind,id,m.city_id);
   if(s.highlighted)reject(409,'COLOR_ALREADY_ACTIVE');
   if(s.amountMinor!==input.expectedAmountMinor)reject(409,'COLOR_PRICE_CHANGED');
   if(!bank.available())reject(503,'COLOR_PAYMENT_UNAVAILABLE');

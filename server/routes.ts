@@ -24,7 +24,8 @@ import {createEventOverviewRouter} from './events/overview.js';
 import {createEventCampaignRouter} from './events/campaign-http.js';
 import {eventBogCallback} from './events/commerce-bog.js';
 import {eventOwnerModeEnabled,eventOwnerModeReady,eventKindsForStaff,mayPublishEventOwnerListing,eventRegistrationSmsEnabled,requireEventOwner} from './events/service-integration.js';
-import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
+import {restaurantBogGateway,restaurantBogCallback,restaurantRegistrationBogGateway} from './restaurants/bog.js';
+import {restaurantBulkTariffRouter} from './restaurants/bulk-tariffs.js';
 import {accessBlocksEnabled,accessBlockIndex,activeSharedIpProfiles,denyBlockedAccess,getBlockReport,isWatchedCraftsmanConnection,observeWatchedCraftsmanAccess,recordCraftsmanAccess,releaseBlockCase,saveBlockCase,type AccessBlockMode} from './craftsman-access-blocks.js';
 import {canonicalRestaurantPhone,restaurantOwnerRouter,restaurantGate,requireRestaurantOwner} from './restaurants/http.js';
 import {getOwnedRestaurant} from './restaurants/owner.js';
@@ -992,11 +993,13 @@ const registrationSms = createRegistrationSms({
 });
 apiRouter.use(registrationSmsRouter(registrationSms,requireSuperAdmin,getClientIp, (req,res,next) => req.body?.enabled===false && req.body?.apiKey===undefined ? next() : checkConfigLock(req,res,next),rateLimit));
 apiRouter.use(createEventOwnerRouter({requireAuth,rateLimit,clientIp:getClientIp,
-  sms:registrationSms,enabled:eventRolloutReady,registrationFee:async kind=>(await resolveEventFees(eventPool(),kind)).registrationFeeTetri}));
+  sms:registrationSms,enabled:eventRolloutReady,registrationFee:async (kind,cityId)=>(await resolveEventFees(eventPool(),kind,cityId)).registrationFeeTetri}));
 mountReferralRoutes(apiRouter,{requireSuperAdmin,requireCraftsman,checkConfigLock,rateLimit,clientIp:getClientIp,smsEnabled:async()=>(await registrationSms.getStatus()).enabled});
 mountReferralAgentRoutes(apiRouter,{requireAdmin,requireSuperAdmin,limit:rateLimit,smsEnabled:async()=>(await registrationSms.getStatus()).enabled});
 apiRouter.use(restaurantOwnerRouter(requireAuth,requireAdmin,rateLimit,retireManagedDishPhoto,getClientIp,
-  async (phone, proof) => { await registrationSms.requireProof(phone,'restaurant',proof); }));
+  async (phone, proof) => { await registrationSms.requireProof(phone,'restaurant',proof); },
+  {requireSuperAdmin,checkConfigLock,bank:restaurantRegistrationBogGateway}));
+apiRouter.use(restaurantBulkTariffRouter({pool:()=>storage.extensionDatabase(),gate:restaurantGate,requireSuperAdmin,checkConfigLock,limit:rateLimit}));
 apiRouter.use(managedPhotoRouter(requireAuth,rateLimit,getClientIp));
 mountColorRoutes(apiRouter,{requireAuth,requireSuperAdmin,checkConfigLock,rateLimit,merchantReady:(userId,kind)=>hasMerchantDisclosure()&&(kind!=='craftsman'||hasCurrentFinancialTermsAcceptance(userId))});
 mountRestaurantTop15OwnerRoutes(apiRouter,{

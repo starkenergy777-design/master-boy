@@ -13,8 +13,14 @@ export type Dish = {
 export type DishInput = Omit<Dish, 'id' | 'photoObjectKey'>;
 export type UploadGrant = {uploadId: string; uploadUrl: string; expiresAt: string};
 
-export const registerOwner = (form: VenueInput & {accountPhone: string; password: string; registrationSmsProof?: string}) =>
-  api.request<{sessionEstablished: boolean; user: User}>('/auth/restaurant/register', {method:'POST', body:JSON.stringify(form)});
+export type RestaurantRegistrationPrice={amountMinor:number;termsVersion?:string;paymentAvailable:boolean};
+export type RestaurantRegistrationPayment={id:string;state:'PENDING'|'ACTIVE'|'FAILED'|'REVIEW'|'REFUNDED';amountMinor:number;redirectUrl:string|null};
+export const getRestaurantRegistrationPrice=(cityId:string,signal?:AbortSignal)=>
+  api.request<RestaurantRegistrationPrice>('/auth/restaurant/registration-price?cityId='+encodeURIComponent(cityId),{signal});
+export const getRestaurantRegistrationPayment=(id:string,signal?:AbortSignal)=>
+  api.request<Pick<RestaurantRegistrationPayment,'id'|'state'>>('/auth/restaurant/registration-payment/'+encodeURIComponent(id),{signal});
+export const registerOwner = (form: VenueInput & {accountPhone: string; password: string; registrationSmsProof?: string; expectedAmountMinor?:number;acceptedTermsVersion?:string}) =>
+  api.request<{sessionEstablished?: boolean; user?: User;payment?:RestaurantRegistrationPayment}>('/auth/restaurant/register', {method:'POST', body:JSON.stringify(form)});
 export const loadVenue = (signal?: AbortSignal) => api.request<Venue>('/restaurants/me', {signal});
 export const saveVenue = (form: VenueInput) => api.request<Venue>('/restaurants/me', {method:'PUT', body:JSON.stringify(form)});
 export const loadDishes = (signal?: AbortSignal) => api.request<Dish[]>('/restaurants/me/dishes', {signal});

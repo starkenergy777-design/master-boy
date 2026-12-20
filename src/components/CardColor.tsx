@@ -1,6 +1,7 @@
 import {useEffect,useState,useRef} from 'react';
 import {api} from '../api.js';
 import type {Language} from '../types.js';
+import {cityLabel,type CatalogCity} from '../restaurants/portalUtils.js';
 import {COLOR_TERMS_VERSION,colorTerms} from '../../server/card-color-terms.js';
 import {usePageRefresh} from '../pageRefresh.js';
 import {usePhoneDismiss} from '../mobileBack.js';
@@ -77,7 +78,11 @@ export function CardColorAdmin({lang,kind,id}:{lang:Language;kind:Kind;id:string
 }
 type Price={kind:Kind;amountMinor:number|null};
 type Review={id:string;membershipId:string;amountMinor:number;reason:string};
-export function CardColorPrice({lang,kind,locked=false}:{lang:Language;kind:Kind;locked?:boolean}){
+export function CardColorPrice({lang,kind,locked=false,cities}:{lang:Language;kind:Kind;locked?:boolean;cities?:CatalogCity[]}){
+ if(kind==='restaurant'&&cities)return <RestaurantColorCityPrice lang={lang} cities={cities} locked={locked}/>;
+ return <GlobalCardColorPrice lang={lang} kind={kind} locked={locked}/>;
+}
+function GlobalCardColorPrice({lang,kind,locked}:{lang:Language;kind:Kind;locked:boolean}){
  const t=copy[lang],refresh=usePageRefresh();
  const [value,setValue]=useState(''),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[reviews,setReviews]=useState<Review[]>([]);
  const path='/admin/card-colors/prices/'+kind;
@@ -95,6 +100,58 @@ export function CardColorPrice({lang,kind,locked=false}:{lang:Language;kind:Kind
   <h4 className="font-bold">{kind==='craftsman'?t.craft:t.restaurant}</h4>
   <label className="block">{t.price} (GEL)<input type="number" min="0.01" max="100000" step="0.01" value={value} onChange={e=>setValue(e.target.value)} disabled={locked||busy} className="block w-full min-w-0 rounded-lg border border-slate-600 bg-slate-950 p-2"/></label>
   <div className="flex flex-wrap gap-2"><button type="button" disabled={locked||busy} className={btn} onClick={()=>void save()}>{t.save}</button><button type="button" disabled={locked||busy} className={btn} onClick={()=>void save(true)}>{t.disable}</button></div>
+  {notice&&<p role="status">{notice}</p>}
+  {reviews.length>0&&<div className="space-y-1 break-all"><strong>{t.reviews}: {reviews.length}</strong>{reviews.map(r=><p key={r.id} className="text-xs">{r.id} · {gel(r.amountMinor)} · {r.reason}</p>)}</div>}
+ </section>;
+}
+const cityColorCopy={
+ ka:{city:'ქალაქი',all:'ყველა ქალაქი',current:'მოქმედი ფასი',inherit:'საერთო ფასის გამოყენება',confirm:'დადასტურება: ყველა ქალაქის ცალკე ფერის ტარიფი ჩანაცვლდება',cancel:'გაუქმება',varies:'ქალაქების მიხედვით განსხვავდება'},
+ en:{city:'City',all:'All cities',current:'Current price',inherit:'Use default price',confirm:'Confirm: individual city color tariffs will be replaced',cancel:'Cancel',varies:'Varies by city'},
+ ru:{city:'Город',all:'Все города',current:'Текущая цена',inherit:'Использовать общий тариф',confirm:'Подтвердите замену отдельных городских тарифов цвета',cancel:'Отмена',varies:'Зависит от города'},
+} as const;
+type CityColorPrices={defaultAmountMinor:number|null;cities:{cityId:string;amountMinor:number|null;overridden:boolean}[]};
+function RestaurantColorCityPrice({lang,cities,locked}:{lang:Language;cities:CatalogCity[];locked:boolean}){
+ const t=copy[lang],u=cityColorCopy[lang],refresh=usePageRefresh(),path='/admin/card-colors/prices/restaurant/cities';
+ const [scope,setScope]=useState('all'),[prices,setPrices]=useState<CityColorPrices|null>(null),[value,setValue]=useState(''),
+ [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState<'set'|'disable'|null>(null),
+ [reviews,setReviews]=useState<Review[]>([]);
+ const row=prices?.cities.find(c=>c.cityId===scope),amount=scope==='all'?prices?.defaultAmountMinor:row?.amountMinor;
+ const display=(v:number|null|undefined)=>v==null?t.disabled:gel(v);
+ const different=scope==='all'&&!!prices?.cities.some(c=>c.amountMinor!==amount);
+ useEffect(()=>{const a=new AbortController();
+  setNotice('');setPrices(null);
+  void api.request<CityColorPrices>(path,{signal:a.signal}).then(p=>{if(!a.signal.aborted)setPrices(p);}).catch(()=>{if(!a.signal.aborted)setNotice(t.error);});
+  void api.request<Review[]>('/admin/card-colors/reviews/restaurant',{signal:a.signal}).then(r=>{if(!a.signal.aborted)setReviews(r);}).catch(()=>{});
+  return()=>a.abort();
+ },[refresh,t.error]);
+ useEffect(()=>{setValue(amount==null?'':(amount/100).toFixed(2));},[scope,amount]);
+ async function save(mode:'set'|'disable'|'inherit',confirmed=false){
+  if(locked||busy||!prices)return;
+  const minor=mode==='set'?Math.round(Number(value)*100):null;
+  if(mode==='set'&&(!/^\d+(?:\.\d{1,2})?$/.test(value)||minor===null||minor<1||minor>10000000)){setNotice(t.error);return;}
+  if(scope==='all'&&!confirmed){if(mode!=='inherit')setConfirm(mode);return;}
+  setBusy(true);setNotice('');setConfirm(null);
+  try{setPrices(await api.request<CityColorPrices>(path,{method:'PUT',body:JSON.stringify({scope,amountMinor:minor,inherit:mode==='inherit'})}));setNotice(t.saved);}
+  catch{setNotice(t.error);}finally{setBusy(false);}
+ }
+ return <section className="min-w-0 space-y-2 rounded-xl border border-violet-500/70 p-3" aria-label={t.restaurant}>
+  <h4 className="font-bold">{t.restaurant}</h4>
+  <label className="block">{u.city}<select className="block w-full min-w-0 rounded-lg border border-slate-600 bg-slate-950 p-2" value={scope}
+   disabled={busy||!prices} onChange={e=>{setScope(e.target.value);setConfirm(null);setNotice('');}}>
+   <option value="all">{u.all}</option>{cities.filter(c=>c.isActive&&prices?.cities.some(p=>p.cityId===c.id)).map(c=><option key={c.id} value={c.id}>{cityLabel(c,lang)}</option>)}
+  </select></label>
+  {prices&&<p>{u.current}: {different?u.varies:display(amount)}{row&&!row.overridden&&<> · {u.inherit}</>}</p>}
+  <label className="block">{t.price} (GEL)<input type="number" min="0.01" max="100000" step="0.01" value={value} disabled={locked||busy||!prices}
+    onChange={e=>{setValue(e.target.value);setConfirm(null);}} className="block w-full min-w-0 rounded-lg border border-slate-600 bg-slate-950 p-2"/></label>
+  <div className="flex flex-wrap gap-2">
+   <button type="button" disabled={locked||busy||!prices} className={btn} onClick={()=>void save('set')}>{t.save}</button>
+   <button type="button" disabled={locked||busy||!prices} className={btn} onClick={()=>void save('disable')}>{t.disable}</button>
+   {row?.overridden&&<button type="button" disabled={locked||busy} className={btn} onClick={()=>void save('inherit')}>{u.inherit}</button>}
+  </div>
+  {confirm&&<div role="group" className="flex flex-wrap gap-2">
+   <button type="button" className={btn} disabled={locked||busy} onClick={()=>void save(confirm,true)}>{u.confirm}</button>
+   <button type="button" className={btn} onClick={()=>setConfirm(null)}>{u.cancel}</button>
+  </div>}
   {notice&&<p role="status">{notice}</p>}
   {reviews.length>0&&<div className="space-y-1 break-all"><strong>{t.reviews}: {reviews.length}</strong>{reviews.map(r=><p key={r.id} className="text-xs">{r.id} · {gel(r.amountMinor)} · {r.reason}</p>)}</div>}
  </section>;

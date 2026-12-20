@@ -1,6 +1,6 @@
 import type {Request,RequestHandler,Router} from 'express';
 import {storage} from './storage.js';
-import {ColorError,validColorKind,validColorId,colorQuote,colorPrices,setColorPrice,setColorGrant,startColorPurchase,reconcileColor,listColorReviews} from './card-color.js';
+import {ColorError,validColorKind,validColorId,colorQuote,colorPrices,setColorPrice,restaurantColorAdminPrices,setRestaurantColorCityPrice,setColorGrant,startColorPurchase,reconcileColor,listColorReviews} from './card-color.js';
 type AuthReq=Request&{user?:{id:string;roles:string[]}};
 export function mountColorRoutes(router:Router,deps:{requireAuth:RequestHandler;requireSuperAdmin:RequestHandler;checkConfigLock:RequestHandler;rateLimit:(key:string,max:number,ms:number)=>boolean;merchantReady:(userId:string,kind:string)=>boolean}){
  const wrap=(action:(req:AuthReq)=>Promise<unknown>,mutates=false):RequestHandler=>async(req:AuthReq,res)=>{
@@ -30,6 +30,15 @@ export function mountColorRoutes(router:Router,deps:{requireAuth:RequestHandler;
   if(!r)throw new ColorError(404,'COLOR_NOT_FOUND');return r;
  },true));
  router.get('/admin/card-colors/prices',deps.requireSuperAdmin,wrap(async req=>colorPrices(storage.extensionDatabase(),req.user!.id)));
+ router.get('/admin/card-colors/prices/restaurant/cities',deps.requireSuperAdmin,wrap(async req=>{
+  if(process.env.RESTAURANTS_ENABLED!=='true')throw new ColorError(404,'COLOR_UNAVAILABLE');
+  return restaurantColorAdminPrices(storage.extensionDatabase(),req.user!.id);
+ }));
+ router.put('/admin/card-colors/prices/restaurant/cities',deps.requireSuperAdmin,deps.checkConfigLock,wrap(async req=>{
+  if(process.env.RESTAURANTS_ENABLED!=='true')throw new ColorError(404,'COLOR_UNAVAILABLE');
+  return setRestaurantColorCityPrice(storage.extensionDatabase(),req.user!.id,req.body?.scope,req.body?.amountMinor,req.body?.inherit);
+ },true));
+
  router.put('/admin/card-colors/prices/:kind',deps.requireSuperAdmin,deps.checkConfigLock,wrap(async req=>setColorPrice(storage.extensionDatabase(),req.user!.id,req.params.kind as any,req.body?.amountMinor),true));
  router.get('/admin/card-colors/reviews/:kind',deps.requireSuperAdmin,wrap(async req=>listColorReviews(storage.extensionDatabase(),req.user!.id,req.params.kind as any)));
  router.get('/admin/card-colors/:kind/:id',deps.requireSuperAdmin,wrap(async req=>colorQuote(storage.extensionDatabase(),req.params.kind as any,req.params.id,req.user!.id,true)));
