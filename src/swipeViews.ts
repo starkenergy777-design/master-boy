@@ -6,7 +6,7 @@ type SwipeView = {
   localStep?: {transient?: boolean};
   localViews?: Record<string, unknown>;
 };
-const publicScreens = new Set(['main', 'restaurants', 'results', 'detail', 'platform-info', 'financial-terms', 'tools']);
+const publicScreens = new Set(['main', 'restaurants', 'events', 'results', 'detail', 'platform-info', 'financial-terms', 'tools']);
 const localKeys: Record<string, readonly string[]> = {
   main: ['home-profession-directory'],
   restaurants: ['restaurant-dishes'],

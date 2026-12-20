@@ -36,7 +36,7 @@ import { api } from '../api.js';
 
 const CabinetPanel: React.FC<{id:string;lang:Language;title:string;icon:React.ReactNode;open:boolean;onToggle:()=>void;children:React.ReactNode}> = ({id,lang,title,icon,open,onToggle,children}) => (
   <section className={open ? 'min-w-0 space-y-3 @min-[640px]/superadmin:col-span-2' : 'min-w-0'}>
-    <button type="button" id={`superadmin-${id}-toggle`} aria-expanded={open} aria-controls={`superadmin-${id}-panel`} data-cabinet-tab="true" aria-pressed={open} data-cabinet-section={open ? (['administrators', 'adviser', 'restaurants'].includes(id) ? 'parent' : 'open') : undefined} onClick={onToggle}
+    <button type="button" id={`superadmin-${id}-toggle`} aria-expanded={open} aria-controls={`superadmin-${id}-panel`} data-cabinet-tab="true" aria-pressed={open} data-cabinet-section={open ? (['administrators', 'adviser', 'restaurants', 'events'].includes(id) ? 'parent' : 'open') : undefined} onClick={onToggle}
       style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300">
       {icon}<span className="min-w-0 flex-1 break-words">{title}</span><ChevronDown aria-hidden="true" className={`h-5 w-5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
     </button>
@@ -165,6 +165,7 @@ const superAdminAgentCopy = {
 
 interface SuperAdminScreenProps {
   restaurantPanel?: React.ReactNode;
+  eventPanel?: React.ReactNode;
   lang: Language;
   currentUser: User;
   onBack: () => void;
@@ -173,6 +174,7 @@ interface SuperAdminScreenProps {
 
 export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   restaurantPanel,
+  eventPanel,
   lang,
   currentUser,
   onBack,
@@ -1479,6 +1481,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
 
       <div className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
       {/* 7. Signed Backend URL */}
+      {eventPanel&&<CabinetPanel lang={lang} id="events" title={lang==='ka'?'ღონისძიებების მართვა':lang==='ru'?'Управление мероприятиями':'Event directory management'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='events'} onToggle={()=>togglePanel('events')}>{eventPanel}</CabinetPanel>}
       {restaurantPanel&&<CabinetPanel lang={lang} id="restaurants" title={lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='restaurants'} onToggle={()=>togglePanel('restaurants')}>{restaurantPanel}</CabinetPanel>}
       {backendConfig && (
         <CabinetPanel lang={lang} id="backend" title={panelCopy.backend} icon={<Link className="h-5 w-5" />} open={openPanel==='backend'} onToggle={()=>togglePanel('backend')}>

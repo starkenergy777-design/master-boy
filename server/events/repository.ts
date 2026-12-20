@@ -1,0 +1,220 @@
+import {createHash,randomUUID} from 'node:crypto';
+import type {Pool, PoolClient} from 'pg';
+import {
+  businessKey, EventDirectoryError, serializeEventCursor, serializeStaffEventCursor, type EventCursor, type EventInput, type EventKind, type EventListing,
+  type EventStatus, type StaffEventListing, type StaffEventCursor,
+} from './model.js';
+
+export type EventPool = Pick<Pool, 'query' | 'connect'>;
+const missing = () => new EventDirectoryError(404, 'EVENT_LISTING_NOT_FOUND');
+const businessConflict = () => new EventDirectoryError(409, 'EVENT_BUSINESS_DETAILS_CONFLICT');
+const revisionConflict = () => new EventDirectoryError(409, 'EVENT_REVISION_CONFLICT');
+const invalidCity = () => new EventDirectoryError(400, 'EVENT_CITY_UNAVAILABLE');
+const readonlyParams = 'l.id,l.kind,l.title,l.description,l.address,l.capacity,l.event_types,l.services,l.price_text,l.photos,l.catering';
+const cityProjection = `ARRAY(SELECT ids.city_id FROM unnest(l.city_ids) WITH ORDINALITY ids(city_id, ord)
+  JOIN public.cities c ON c.id=ids.city_id AND c.is_active ORDER BY ids.ord)::varchar(64)[]`;
+const base = 'FROM masterboy_events.listings l JOIN masterboy_events.businesses b ON b.id=l.business_id';
+
+type ListingRow = {
+  id: string; business_id: string; kind: EventKind; city_ids: string[]; title: string; description: string;
+  address: string | null; capacity: number | null; event_types: string[]; services: string[];
+  price_text: string | null; photos: string[]; catering: boolean; name: string; phone: string; status: EventStatus; revision: number;
+};
+function toPublic(row: ListingRow): EventListing {
+  const {id, kind, title, description, phone, photos, catering} = row;
+  return {id, kind, cityIds: row.city_ids, businessName: row.name, title, description,
+    phone, ...(row.address == null ? {} : {address: row.address}),
+    ...(row.capacity == null ? {} : {capacity: row.capacity}),
+    eventTypes: row.event_types, services: row.services,
+    ...(row.price_text == null ? {} : {priceText: row.price_text}), photos, catering};
+}
+const toStaff = (row: ListingRow): StaffEventListing => ({...toPublic(row), businessId: row.business_id, status: row.status, revision: row.revision});
+
+export async function eventSchemaReady(pool: EventPool): Promise<boolean> {
+  // Resolve the actual schema and SELECT privileges without loading any business
+  // rows. A partial migration or missing application grants keeps the gate shut.
+  await pool.query(`SELECT l.revision,l.created_at,b.id,c.is_active,i.idempotency_key,i.fingerprint,i.listing_id
+    FROM masterboy_events.listings l,masterboy_events.businesses b,public.cities c,
+      masterboy_events.create_intents i LIMIT 0`);
+  const {rows} = await pool.query<{ready: boolean}>(`SELECT
+    has_table_privilege('masterboy_events.listings','INSERT')
+    AND has_table_privilege('masterboy_events.listings','UPDATE')
+    AND has_table_privilege('masterboy_events.businesses','INSERT')
+    AND has_table_privilege('masterboy_events.businesses','UPDATE')
+    AND has_table_privilege('masterboy_events.create_intents','INSERT')
+    AND has_any_column_privilege('public.cities','UPDATE') AS ready`);
+  return rows[0]?.ready === true;
+}
+
+export async function listEvents(
+  pool: EventPool, options: {kind?: EventKind; cityId?: string; offset?: number; after?: EventCursor} = {},
+): Promise<{listings: EventListing[]; hasMore: boolean;nextCursor: string | null}> {
+  const pageSize = 60;
+  const result = await pool.query<ListingRow>(`
+    SELECT ${readonlyParams},${cityProjection} AS city_ids,b.name,b.phone
+    ${base}
+    WHERE l.status='APPROVED' AND ($1::varchar IS NULL OR l.kind=$1)
+      AND ($2::varchar IS NULL OR l.city_ids @> ARRAY[$2]::varchar(64)[])
+      AND EXISTS (
+        SELECT 1 FROM public.cities c WHERE c.is_active AND c.id=ANY(l.city_ids)
+        AND ($2::varchar IS NULL OR c.id=$2)
+      )
+      AND ($5::varchar IS NULL OR (l.title,l.id)>($5::varchar,$6::uuid))
+    ORDER BY l.title,l.id LIMIT $3 OFFSET $4
+  `, [options.kind ?? null, options.cityId ?? null, pageSize+1, options.offset ?? 0,
+    options.after?.title ?? null, options.after?.id ?? null]);
+  const hasMore=result.rows.length > pageSize;
+  return {listings:result.rows.slice(0,pageSize).map(toPublic),hasMore,
+    nextCursor:hasMore ? serializeEventCursor(result.rows[pageSize-1]) : null};
+}
+
+export async function listEventsForStaff(pool: EventPool, offset = 0, after?: StaffEventCursor):
+  Promise<{listings: StaffEventListing[]; hasMore: boolean; nextCursor: string | null}> {
+  const pageSize=100;
+  const result=await pool.query<ListingRow & {created_at_cursor:string}>(`
+    SELECT ${readonlyParams},l.business_id,l.city_ids,b.name,b.phone,l.status,l.revision,
+      to_char(l.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
+    ${base}
+    WHERE ($3::timestamptz IS NULL OR (l.created_at,l.id)<($3::timestamptz,$4::uuid))
+    ORDER BY l.created_at DESC,l.id DESC LIMIT $1 OFFSET $2
+  `, [pageSize+1,offset,after?.createdAt??null,after?.id??null]);
+  const hasMore=result.rows.length>pageSize;
+  const anchor=result.rows[pageSize-1];
+  return {listings:result.rows.slice(0,pageSize).map(toStaff),hasMore,
+    nextCursor:hasMore?serializeStaffEventCursor({createdAt:anchor.created_at_cursor,id:anchor.id}):null};
+}
+
+async function transact<T>(pool: EventPool, action: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  let releaseError: Error | undefined;
+  try {
+    await client.query('BEGIN');
+    const value = await action(client);
+    await client.query('COMMIT');
+    return value;
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch { releaseError = new Error('EVENT_TRANSACTION_ROLLBACK_FAILED'); }
+    const pgError = error as {code?: unknown; constraint?: unknown} | null;
+    if (pgError?.code === '23505') {
+      if (pgError.constraint === 'event_single_organizer') {
+        throw new EventDirectoryError(409, 'EVENT_ORGANIZER_ALREADY_EXISTS');
+      }
+      throw businessConflict();
+    }
+    throw error;
+  } finally { client.release(releaseError); }
+}
+
+async function requireActiveCities(client: PoolClient, cityIds: string[]) {
+  const {rows} = await client.query(
+    'SELECT id FROM public.cities WHERE id=ANY($1::varchar[]) AND is_active ORDER BY id FOR SHARE',
+    [cityIds]);
+  if (rows.length !== cityIds.length) throw invalidCity();
+}
+
+export async function getStaffEvent(client: Pick<PoolClient, 'query'>, id: string): Promise<StaffEventListing> {
+  const {rows} = await client.query<ListingRow>(`
+    SELECT ${readonlyParams},l.business_id,l.city_ids,b.name,b.phone,l.status,l.revision ${base} WHERE l.id=$1`, [id]);
+  if (!rows[0]) throw missing();
+  return toStaff(rows[0]);
+}
+
+function creationFingerprint(input: EventInput): string {
+  // Fingerprint a fixed versioned set of validated fields, not raw JSON.
+  const {businessId,kind,cityIds,businessName,title,description,phone,address,capacity,
+    eventTypes,services,priceText,photos,catering} = input;
+  return createHash('sha256').update(JSON.stringify([1,businessId ?? null,kind,[...cityIds].sort(),
+    businessName,title,description,phone,address ?? null,capacity ?? null,
+    eventTypes,services,priceText ?? null,photos,catering])).digest('hex');
+}
+
+export async function saveEvent(pool: EventPool, input: EventInput):
+  Promise<{listing: StaffEventListing; replayed: boolean}> {
+  return transact(pool, async client => {
+    let businessId = input.businessId;
+    const id = input.id ?? randomUUID();
+    if (!input.id) {
+      if (!input.idempotencyKey) throw new EventDirectoryError(400, 'EVENT_INVALID_INPUT');
+      const fingerprint = creationFingerprint(input);
+      // Reserve the intent first. PostgreSQL serializes inserts on the unique
+      // key; the deferred FK ensures a committed intent always has a listing.
+      const {rows: inserted} = await client.query(`
+        INSERT INTO masterboy_events.create_intents(idempotency_key,fingerprint,listing_id)
+        VALUES($1,$2,$3) ON CONFLICT(idempotency_key) DO NOTHING RETURNING listing_id`,
+        [input.idempotencyKey,fingerprint,id]);
+      if (!inserted.length) {
+        const {rows: existing} = await client.query<{fingerprint: string;listing_id: string}>(
+          'SELECT fingerprint,listing_id FROM masterboy_events.create_intents WHERE idempotency_key=$1',
+          [input.idempotencyKey]);
+        if (existing[0]?.fingerprint !== fingerprint) {
+          throw new EventDirectoryError(409, 'EVENT_CREATE_INTENT_CONFLICT');
+        }
+        return {listing: await getStaffEvent(client,existing[0].listing_id), replayed: true};
+      }
+    }
+    if (input.id) {
+      const result = await client.query<{id: string; business_id: string; kind: EventKind; revision: number}>(
+        'SELECT id,business_id,kind,revision FROM masterboy_events.listings WHERE id=$1 FOR UPDATE', [id]);
+      const old = result.rows[0];
+      if (!old) throw missing();
+      if (old.revision !== input.revision) throw revisionConflict();
+      if (old.kind !== input.kind) throw new EventDirectoryError(409, 'EVENT_KIND_IMMUTABLE');
+      if (businessId && businessId !== old.business_id) throw businessConflict();
+      businessId = old.business_id;
+    }
+    await requireActiveCities(client,input.cityIds);
+    const key = businessKey(input.businessName);
+    if (!businessId) {
+      // Lock the existing matching business, including when concurrent staff
+      // submissions supplied the same normalized name and public phone.
+      const {rows} = await client.query<{id: string}>(`
+        INSERT INTO masterboy_events.businesses(id,name,name_key,phone) VALUES($1,$2,$3,$4)
+        ON CONFLICT(name_key,phone) DO UPDATE SET name_key=EXCLUDED.name_key
+        RETURNING id`, [randomUUID(),input.businessName,key,input.phone]);
+      businessId = rows[0].id;
+    } else {
+      const selected = await client.query<{name: string; name_key: string; phone: string}>(
+        'SELECT name,name_key,phone FROM masterboy_events.businesses WHERE id=$1 FOR UPDATE',[businessId]);
+      const business = selected.rows[0];
+      if (!business) throw new EventDirectoryError(404, 'EVENT_BUSINESS_NOT_FOUND');
+      if (!input.id) {
+        if (key !== business.name_key || input.phone !== business.phone) throw businessConflict();
+      } else if (input.businessName !== business.name || input.phone !== business.phone) {
+        // This edit is reviewed with this listing, so it must not rewrite
+        // contacts or names on any other already-published listing.
+        const other = await client.query(
+          'SELECT 1 FROM masterboy_events.listings WHERE business_id=$1 AND id<>$2 LIMIT 1',
+          [businessId,id]);
+        if (other.rows.length) throw businessConflict();
+        await client.query('UPDATE masterboy_events.businesses SET name=$2,name_key=$3,phone=$4 WHERE id=$1',
+          [businessId,input.businessName,key,input.phone]);
+      }
+    }
+    const fields = [input.cityIds,input.title,input.description,input.address ?? null,input.capacity ?? null,
+      input.eventTypes,input.services,input.priceText ?? null,input.photos,input.catering];
+    if (input.id) {
+      await client.query(`UPDATE masterboy_events.listings SET city_ids=$2,title=$3,description=$4,address=$5,
+        capacity=$6,event_types=$7,services=$8,price_text=$9,photos=$10,catering=$11,
+        status=CASE WHEN status='BLOCKED' THEN status ELSE 'DRAFT' END,revision=revision+1,updated_at=now()
+        WHERE id=$1`, [id,...fields]);
+    } else {
+      await client.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,description,
+        address,capacity,event_types,services,price_text,photos,catering)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [id,businessId,input.kind,...fields]);
+    }
+    return {listing: await getStaffEvent(client,id), replayed: false};
+  });
+}
+
+export async function setEventStatus(pool: EventPool, id: string, status: EventStatus, revision: number): Promise<StaffEventListing> {
+  return transact(pool, async client => {
+    const {rows} = await client.query<{city_ids: string[];status: EventStatus;revision: number}>(
+      'SELECT city_ids,status,revision FROM masterboy_events.listings WHERE id=$1 FOR UPDATE', [id]);
+    if (!rows[0]) throw missing();
+    if (rows[0].revision !== revision) throw revisionConflict();
+    if (rows[0].status === status) return getStaffEvent(client,id);
+    if (status === 'APPROVED') await requireActiveCities(client,rows[0].city_ids);
+    await client.query('UPDATE masterboy_events.listings SET status=$2,revision=revision+1,updated_at=now() WHERE id=$1',[id,status]);
+    return getStaffEvent(client,id);
+  });
+}

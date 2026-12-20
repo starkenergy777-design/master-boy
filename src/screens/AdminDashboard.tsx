@@ -124,6 +124,7 @@ interface AdminDashboardProps {
   onUserUpdated?: (user: User) => void;
   onBack?: () => void;
   restaurantPanel?: React.ReactNode;
+  eventPanel?: React.ReactNode;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -133,6 +134,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUserUpdated,
   onBack,
   restaurantPanel,
+  eventPanel,
 }) => {
   const t = translations[lang] || translations.ka;
   const isSuperAdmin = currentUser.roles.includes('SUPER_ADMIN');
@@ -141,11 +143,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const adminShareMissing = lang === 'ka' ? 'წილი მინიჭებული არ არის' : lang === 'ru' ? 'Доля не назначена' : 'No share assigned';
 
   const refreshVersion = usePageRefresh();
-  const [storedTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'tariffs' | 'listing' | 'top15-settings' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'menu' | 'finance' | keyof typeof craftsmanPricingTitles>(
+  const [storedTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'tariffs' | 'listing' | 'top15-settings' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'events' | 'menu' | 'finance' | keyof typeof craftsmanPricingTitles>(
     'admin-tab', isSuperAdmin ? 'menu' : 'analytics', {closeAtInitial:isSuperAdmin}
   );
   // A legacy super-admin prices history entry opens the consolidated menu.
   const activeTab = isSuperAdmin && (storedTab === 'prices' || storedTab === 'listing' || storedTab === 'top15-settings') ? 'tariffs' : storedTab;
+  // Keep this editor mounted while the same administrator changes cabinet tabs.
+  // Unsaved details stay in memory only; they are not kept across accounts.
+  const [openedEventDirectory,setOpenedEventDirectory]=useState(false);
+  useEffect(()=>{
+    if(!eventPanel)setOpenedEventDirectory(false);
+    else if(activeTab==='events')setOpenedEventDirectory(true);
+  },[activeTab,Boolean(eventPanel)]);
+
   const isPricingSection = (value: typeof activeTab): value is keyof typeof craftsmanPricingTitles =>
     craftsmanPricingSections.some(section=>section===value);
   const activePricingSection = isPricingSection(activeTab);
@@ -816,6 +826,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {restaurantPanel&&<button type="button" aria-pressed={activeTab==='restaurants'} data-cabinet-section={activeTab==='restaurants' ? 'parent' : undefined} onClick={()=>setActiveTab('restaurants')} className={"w-full min-h-12 rounded-xl border border-slate-700 p-3 text-base font-bold "+(activeTab==='restaurants'?'bg-emerald-600 text-white':'bg-slate-900 text-slate-100')}>{lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'}</button>}
       {activeTab==='restaurants'&&restaurantPanel}
+      {eventPanel&&<button type="button" aria-pressed={activeTab==='events'} aria-expanded={activeTab==='events'} aria-controls="events-admin-tab" data-cabinet-section={activeTab==='events'?'parent':undefined} onClick={()=>setActiveTab(activeTab==='events'?'analytics':'events')} className="w-full min-h-12 rounded-xl border border-slate-700 bg-slate-900 p-3 text-base font-bold text-slate-100">{lang==='ka'?'ღონისძიებების მართვა':lang==='ru'?'Управление мероприятиями':'Event directory management'}</button>}
+      {eventPanel&&(activeTab==='events'||openedEventDirectory)&&<div id="events-admin-tab" hidden={activeTab!=='events'}>{eventPanel}</div>}
       <div id={isSuperAdmin ? 'craftsmen-tools-content' : undefined} className="contents">
       {isSuperAdmin && tariffsOpen && (
         <section className="space-y-3">
