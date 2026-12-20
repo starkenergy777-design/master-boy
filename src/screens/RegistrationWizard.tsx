@@ -1,3 +1,4 @@
+import {RegistrationPasswordToggle} from '../components/RegistrationPasswordField.js';
 import {useGrowthStep} from '../growthAnalytics.js';
 import {CraftsmanNameChoices,nameChoiceCopy} from '../components/CraftsmanNameChoices.js';
 import {initialReferralCode,ReferralRegistrationField} from '../components/ReferralPanel.js';
@@ -6,7 +7,7 @@ import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from '..
 import { useOnPageRefresh } from '../pageRefresh.js';
 import { localizeTree } from '../i18n.js';
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Check, Sparkles, AlertCircle, Camera, Clock, Eye, EyeOff, ShieldCheck, Phone, Lock } from 'lucide-react';
+import { ArrowLeft, Check, Sparkles, AlertCircle, Camera, Clock, ShieldCheck, Phone, Lock } from 'lucide-react';
 import { translations } from '../i18n.js';
 import { Language, City, Profession } from '../types.js';
 import { api } from '../api.js';
@@ -392,7 +393,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
                 <label htmlFor="craftsman-register-password" className="text-[11px] font-medium text-slate-400 px-1">
                   {t.setPassword} *
                 </label>
-                <div className="relative">
+                <div className="relative mb-registration-password-inline">
                   <input
                     id="craftsman-register-password" name="password" autoComplete="new-password" autoCapitalize="none" spellCheck={false}
                     type={showPassword ? 'text' : 'password'}
@@ -400,17 +401,11 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     minLength={12}
                     placeholder="••••••••"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 pr-8 text-xs text-white font-mono focus:outline-none focus:border-amber-500"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-amber-500"
                     required={!api.getToken()}
                   />
-                  <button
-                    type="button"
-                    aria-label={lang==='ka'?showPassword?'პაროლის დამალვა':'პაროლის ჩვენება':lang==='ru'?showPassword?'Скрыть пароль':'Показать пароль':showPassword?'Hide password':'Show password'} aria-controls="craftsman-register-password"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-white"
-                  >
-                    {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
+                  <RegistrationPasswordToggle lang={lang} fieldId="craftsman-register-password" label={t.setPassword} iconOnly
+                    visible={showPassword} onToggle={()=>setShowPassword(value=>!value)}/>
                 </div>
               </div>
             </div>

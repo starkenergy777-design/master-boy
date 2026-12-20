@@ -1,3 +1,4 @@
+import {RegistrationPasswordField} from '../components/RegistrationPasswordField.js';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {api} from '../api.js';
 import {usePhoneView} from '../mobileBack.js';
@@ -207,11 +208,11 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
         <label>{t.accountPhone}<input name="accountPhone" className={input} required maxLength={32} type="tel" inputMode="tel" autoComplete="username"
           value={accountPhone} disabled={busy} onChange={e=>setAccountPhone(e.target.value)}/></label>
         {organizer&&<p className="text-sm">{help.mobile}</p>}
-        <label>{t.password}<input name="password" className={input} required minLength={12} maxLength={128} type="password" autoComplete="new-password"
-          value={password} disabled={busy} onChange={e=>setPassword(e.target.value)}/></label>
+        <RegistrationPasswordField id="event-account-password" lang={lang} label={t.password} name="password" className={input} required minLength={12} maxLength={128}
+          value={password} disabled={busy} onChange={e=>setPassword(e.target.value)}/>
         {organizer&&<p className="text-sm">{t.passwordHint}</p>}
-        <label>{t.confirmPassword}<input name="confirmation" className={input} required minLength={12} maxLength={128} type="password" autoComplete="new-password"
-          value={confirmation} disabled={busy} onChange={e=>setConfirmation(e.target.value)}/></label>
+        <RegistrationPasswordField id="event-confirm-password" lang={lang} label={t.confirmPassword} name="confirmation" className={input} required minLength={12} maxLength={128}
+          value={confirmation} disabled={busy} onChange={e=>setConfirmation(e.target.value)}/>
         {sms.loading&&<p role="status">{t.loading}</p>}
         {sms.error&&<p role="alert">{t.failed} <button className={button} type="button" onClick={()=>void sms.refresh().catch(()=>{})}>{t.retry}</button></p>}
         {sms.enabled&&<RegistrationSmsControl lang={lang} key={purpose+':'+canonical} phone={accountPhone} purpose={purpose}

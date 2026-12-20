@@ -82,6 +82,13 @@ try{
   await clickText(next);
   await wait('document.querySelectorAll("[data-restaurant-step]")[2].hidden===false');
   assert.equal(await evaluate('document.querySelector("input[name=password]").type'),'password');
+  const show={ka:'პაროლის ჩვენება',ru:'Показать пароль',en:'Show password'}[lang];
+  const hide={ka:'პაროლის დამალვა',ru:'Скрыть пароль',en:'Hide password'}[lang];
+  assert.ok(await evaluate(`[...document.querySelectorAll('[data-restaurant-step="2"] button')].find(b=>b.textContent.trim()===${JSON.stringify(show)}).getBoundingClientRect().height>=44`));
+  await clickText(show);
+  assert.deepEqual(await evaluate(`['password','confirmPassword'].map(name=>document.querySelector('input[name='+name+']').type)`),['text','text']);
+  await clickText(hide);
+  assert.deepEqual(await evaluate(`['password','confirmPassword'].map(name=>document.querySelector('input[name='+name+']').type)`),['password','password']);
   const stageLayout=await evaluate("(()=>{const e=document.querySelector('[data-screen=restaurant-registration]');return {width:e.clientWidth,scrollWidth:e.scrollWidth}})()");
   assert.ok(stageLayout.scrollWidth<=stageLayout.width+1,JSON.stringify(stageLayout));
   if(width===390&&lang==='ka'){
