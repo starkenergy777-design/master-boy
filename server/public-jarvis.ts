@@ -1,3 +1,4 @@
+import {intrusionReply,privateMetrics} from './jarvis-consultation.js';
 import {PublicChatHistory,publicChatQuota,PUBLIC_CHAT_MESSAGE_TTL_MS,type PublicChatPolicy,type DeviceLimit} from './public-chat-policy.js';
 import type {Request, RequestHandler} from 'express';
 import {redactAgentText} from './agent-rules.js';
@@ -91,7 +92,7 @@ export function publicJarvisIdentity(message:string,lang:Language):string|null {
   return {ka:'მე ვარ ჯარვისი (jarvis), Master Boy-ის AI დამხმარე. შემიძლია დაგეხმაროთ რეგისტრაციაში, მიმდინარე ფასებსა და აქციებში, ხელოსნის მოძებნაში ან ზოგად საკითხებში.',ru:'Я Джарвис (jarvis), AI-помощник Master Boy. Помогу с регистрацией, текущими ценами и акциями, поиском мастера и общими вопросами.',en:'I am Jarvis (jarvis), the Master Boy AI assistant. I can help with registration, current prices and offers, finding a craftsman, and general questions.'}[lang];
 }
 
-type Dependencies={now?:()=>number;policy:PublicChatPolicy;history?:PublicChatHistory;knowledgeReply?:(message:string,lang:Language,guide:unknown)=>string|null;guidance?:(lang:Language)=>Promise<unknown>;helpInstructions?:string;searchReply?:(raw:string,lang:Language)=>string|null;ip:(req:Request)=>string;allow:(key:string,limit:number,windowMs:number)=>boolean;configured:()=>boolean;rules:()=>Promise<string>;catalog:()=>PublicCatalog;generate:(input:string,instructions:string)=>Promise<string>;secrets:()=>string[]};
+type Dependencies={prices?:(message:string,lang:Language,owner:undefined,previous:string)=>Promise<string|null>;now?:()=>number;policy:PublicChatPolicy;history?:PublicChatHistory;knowledgeReply?:(message:string,lang:Language,guide:unknown)=>string|null;guidance?:(lang:Language)=>Promise<unknown>;helpInstructions?:string;searchReply?:(raw:string,lang:Language)=>string|null;ip:(req:Request)=>string;allow:(key:string,limit:number,windowMs:number)=>boolean;configured:()=>boolean;rules:()=>Promise<string>;catalog:()=>PublicCatalog;generate:(input:string,instructions:string)=>Promise<string>;secrets:()=>string[]};
 export function createPublicJarvisSessionHandler(policy:PublicChatPolicy,ip:(req:Request)=>string,allow:Dependencies['allow']):RequestHandler {
   return async(req,res)=>{
     res.locals.runtimeSnapshotHandled=true;res.set('Cache-Control','no-store');
@@ -124,13 +125,18 @@ export function createPublicJarvisHandler(deps:Dependencies):RequestHandler {
         history.append(conversation!,filterPublicJarvisText(input.message,secrets),filterPublicJarvisText(message,secrets),expiresAt);
         res.json({name:'jarvis',avatar:'/images/jarvis-avatar.png',message,expiresAt:new Date(expiresAt).toISOString(),quota:publicChatQuota(latest)});
       };
+      const denial=intrusionReply(input.message,lang,'public:'+device.key);
+      if(denial){await respond(denial);return;}
       const guard=publicJarvisGuard(input.message);
       if(guard){await respond(copy[lang][guard]);return;}
       const identity=publicJarvisIdentity(input.message,lang);
       if(identity){await respond(identity);return;}
+      const previous=history.read(conversation).filter(t=>t.role==='user').slice(-2).map(t=>t.content).join(' ');
+      const local=privateMetrics(input.message,lang)??await deps.prices?.(input.message,lang,undefined,previous);
+      if(local){await respond(local);return;}
       const rules=filterPublicJarvisText(await deps.rules(),secrets);
       const registrationGuidance=await deps.guidance?.(lang);
-      const restaurantThread=/რესტორ|restaurant|ресторан/i.test(history.read(conversation).slice(-4).map(turn=>turn.content).join(' '));
+      const restaurantThread=/რესტორ|საცხობ|restaurant|baker|ресторан|пекар/i.test(history.read(conversation).slice(-4).map(turn=>turn.content).join(' '));
       const explicitCraftsman=/ხელოს|craftsman|мастер/i.test(input.message);
       const knowledge=restaurantThread&&!explicitCraftsman?null:deps.knowledgeReply?.(input.message,lang,registrationGuidance);
       if(knowledge){await respond(knowledge);return;}
