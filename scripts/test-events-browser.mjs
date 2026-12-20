@@ -21,6 +21,9 @@ const listings=[
 
 ];
 let enabled=false, fail=0, listingDelay=0, badCities=false, badListings=false, partialPage=false, firstPageReads=0;
+const cursorToken='fixture cursor +/';
+let cursorMode=false, unpublishPrevious=false;
+const cursorRequests=[];
 const mock={name:'events-browser-fixtures',configureServer(vite){
   vite.middlewares.use((req,res,next)=>{
     const url=new URL(req.url,'http://127.0.0.1');
@@ -46,6 +49,16 @@ const mock={name:'events-browser-fixtures',configureServer(vite){
         const kind=url.searchParams.get('kind'),place=url.searchParams.get('cityId');
         const rows=listings.filter(item=>item.kind===kind&&(!place||item.cityIds.includes(place)));
         const offset=Number(url.searchParams.get('offset'));
+        if(cursorMode&&kind==='hall'){
+          const after=url.searchParams.get('after');
+          cursorRequests.push({after,offset:url.searchParams.get('offset')});
+          const visible=unpublishPrevious?rows.slice(1):rows;
+          // In this fixture the stable position follows the first record even
+          // after that record stops appearing in the live results.
+          const ordered=after===cursorToken?visible.filter(row=>row.id!=='Hall'):visible.slice(offset);
+          const hasMore=ordered.length>1;
+          return json({listings:ordered.slice(0,1),hasMore,nextCursor:hasMore?cursorToken:null});
+        }
         if(!offset)firstPageReads++;
         if(partialPage&&kind==='hall'){
           if(!offset)return json({listings:[{...rows[0],eventTypes:null},null,rows[0]],hasMore:true});
@@ -218,8 +231,26 @@ try{
   await wait('document.activeElement?.matches('+JSON.stringify(home)+')');
   await enter();await wait(has('Fixture Hall'));
   assert.equal(await evaluate(root+'.querySelector(".mb-event-city select").value'),'','new homepage navigation starts a fresh Events search');
+  cursorMode=true;
+  await click('.mb-event-header-nav button:first-child');await wait('!'+root);
+  await click(home);await wait(has('Fixture Hall'));
+  unpublishPrevious=true;
+  await click(more);await wait(has('Fixture Second Hall'));
+  assert.deepEqual(cursorRequests,[{after:null,offset:null},{after:cursorToken,offset:null}],
+    'cursor page still finds the next visible card when previous page changes; never send an offset with a cursor');
+  await evaluate('history.back()');await wait('!'+root);
+  await evaluate('history.forward()');await wait(has('Fixture Second Hall'));
+  assert.equal(await evaluate(has('Fixture Hall')),false,'Forward fetches fresh content rather than showing an unpublished card from history');
+  assert.deepEqual(cursorRequests.at(-1),{after:null,offset:null},'history starts fresh, not from a stale cursor');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:320,height:760,deviceScaleFactor:1,mobile:true});
+  await cdp('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:'active'},{name:'prefers-reduced-motion',value:'reduce'}]});
+  await evaluate('document.documentElement.style.fontSize="200%"');
+  assert.equal(await evaluate('matchMedia("(forced-colors: active)").matches'),true);
+  const visual=await evaluate('(()=>{const e='+root+',active=e.querySelector(".mb-event-kinds button[aria-pressed=true]"),inactive=e.querySelector(".mb-event-kinds button[aria-pressed=false]");return [e.clientWidth,e.scrollWidth,getComputedStyle(active).textDecorationLine,getComputedStyle(inactive).textDecorationLine];})()');
+  assert.ok(visual[1]<=visual[0]+1,JSON.stringify(visual));
+  assert.ok(visual[2].includes('underline')&&!visual[3].includes('underline'),'pressed category uses a non-color cue in forced colors');
   assert.deepEqual(errors,[]);
-  console.log('Events browser checked: feature flag, navigation, filtering, contact, retry, request ordering, keyboard/gallery/fallback, payload validation, Back/Forward history and scroll, mobile text contrast, 3 languages × 5 viewport widths.');
+  console.log('Events browser checked: cursor after unpublish, feature flag, navigation, filtering, contact, retry, request ordering, keyboard/gallery/fallback, payload validation, Back/Forward history and scroll, mobile text contrast, 3 languages × 5 viewport widths.');
 }finally{
   ws?.close();
   if(chrome&&chrome.exitCode===null){

@@ -127,8 +127,8 @@ type Results = {
   key: string;
   status: 'loading' | 'ready' | 'error';
   listings: EventListing[];
-  nextOffset: number;
-  hasMore: boolean;
+  loadedCount: number;
+  continuation: PagePosition | null;
   pageStatus?: 'loading' | 'error';
 };
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
@@ -161,20 +161,37 @@ function parseCityPage(value: unknown): EventCity[] {
   return [...new Map(cities.map(city => [city.id, city])).values()];
 }
 
-const noResults: Results = {key: '', status: 'loading', listings: [], nextOffset: 0, hasMore: false};
+type PagePosition = {after: string} | {offset: number};
+const noResults: Results = {key: '', status: 'loading', listings: [], loadedCount: 0, continuation: null};
 
-async function getPage(kind: EventListingKind, cityId: string, offset: number, signal: AbortSignal) {
+async function getPage(kind: EventListingKind, cityId: string, position: PagePosition | null, signal: AbortSignal) {
   const query = new URLSearchParams({kind});
   if (cityId) query.set('cityId', cityId);
-  if (offset) query.set('offset', String(offset));
+  if (position && 'after' in position) query.set('after', position.after);
+  else if (position?.offset) query.set('offset', String(position.offset));
   const data = asRecord(await api.request<unknown>('/events/listings?' + query, {signal}));
   if (!data || !Array.isArray(data.listings) || typeof data.hasMore !== 'boolean') throw new Error('Invalid events response');
   const records = data.listings.map(value => readListing(value, kind)).filter((row): row is EventListing => row !== null);
   if (data.listings.length > 0 && records.length === 0) throw new Error('Invalid event records');
-  return {listings: [...new Map(records.map(row => [row.id, row])).values()], hasMore: data.hasMore,
-    count: data.listings.length};
-
+  const count = data.listings.length;
+  let continuation: PagePosition | null = null;
+  if (Object.hasOwn(data, 'nextCursor')) {
+    const next = data.nextCursor;
+    if ((next !== null && (typeof next !== 'string' || !next || next.length > 4096)) ||
+        data.hasMore !== (next !== null) || (data.hasMore && count === 0) ||
+        (position && 'after' in position && next === position.after)) {
+      throw new Error('Invalid events cursor');
+    }
+    if (typeof next === 'string') continuation = {after: next};
+  } else {
+    // Apply the old offset contract only to older callers/fixtures from the
+    // first page onward; never switch back to offsets mid-cursor sequence.
+    if (position && 'after' in position) throw new Error('Missing events cursor');
+    if (data.hasMore && count > 0) continuation = {offset: (position?.offset ?? 0) + count};
+  }
+  return {listings: [...new Map(records.map(row => [row.id, row])).values()], continuation, count};
 }
+
 
 type SavedView = {kind: EventListingKind; cityId: string; scrollTop: number; loadedCount: number};
 const visitedViews = new Map<string, SavedView>();
@@ -232,11 +249,11 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
       viewport.scrollTop = pending.scrollTop;
     }
     const remember = () => saveView(navigationEntryId, {kind, cityId, scrollTop: viewport.scrollTop,
-      loadedCount: display.nextOffset});
+      loadedCount: display.loadedCount});
     remember();
     viewport.addEventListener('scroll', remember, {passive: true});
     return () => viewport.removeEventListener('scroll', remember);
-  }, [navigationEntryId, kind, cityId, display.status, display.nextOffset]);
+  }, [navigationEntryId, kind, cityId, display.status, display.loadedCount]);
 
   useEffect(() => {
     const target = focusNewCard.current;
@@ -266,22 +283,22 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
     const request = new AbortController();
     const restoreCount = restore.current?.kind === kind && restore.current.cityId === cityId
       ? restore.current.loadedCount : 0;
-    void getPage(kind, cityId, 0, request.signal)
+    void getPage(kind, cityId, null, request.signal)
       .then(async first => {
         const listings = new Map(first.listings.map(row => [row.id, row]));
-        let nextOffset = first.count, hasMore = first.hasMore && first.count > 0;
+        let loadedCount = first.count, continuation = first.continuation;
         // Entries never cache public record content; load fresh listing
         // statuses, also restoring pagination without an unbounded request loop.
-        for (let page = 1; page < MAX_RESTORED_PAGES && hasMore && nextOffset < restoreCount && !request.signal.aborted; page++) {
+        for (let page = 1; page < MAX_RESTORED_PAGES && continuation && loadedCount < restoreCount && !request.signal.aborted; page++) {
           try {
-            const data = await getPage(kind, cityId, nextOffset, request.signal);
+            const data = await getPage(kind, cityId, continuation, request.signal);
             for (const row of data.listings) if (!listings.has(row.id)) listings.set(row.id, row);
-            nextOffset += data.count;
-            hasMore = data.hasMore && data.count > 0;
+            loadedCount += data.count;
+            continuation = data.continuation;
           } catch { break; }
         }
         if (!request.signal.aborted) setResults({
-          key: queryKey, status: 'ready', listings: [...listings.values()], nextOffset, hasMore,
+          key: queryKey, status: 'ready', listings: [...listings.values()], loadedCount, continuation,
         });
       }).catch(() => {
         if (!request.signal.aborted) setResults({...noResults, key: queryKey, status: 'error'});
@@ -295,24 +312,24 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
   }, [kind, cityId, queryKey]);
 
   function loadMore() {
-    if (display.status !== 'ready' || !display.hasMore || display.pageStatus === 'loading' || paging.current) return;
+    if (display.status !== 'ready' || !display.continuation || display.pageStatus === 'loading' || paging.current) return;
     const request = new AbortController();
     paging.current = request;
     setResults(previous => previous.key === queryKey ? {...previous, pageStatus: 'loading'} : previous);
-    void getPage(kind, cityId, display.nextOffset, request.signal)
+    void getPage(kind, cityId, display.continuation, request.signal)
       .then(data => {
         if (request.signal.aborted) return;
         if (document.activeElement === paginationButton.current) {
           const newCard = data.listings.find(row => !display.listings.some(known => known.id === row.id));
           focusNewCard.current = newCard?.id ?? null;
-          if (!newCard && (!data.hasMore || data.count === 0)) heading.current?.focus({preventScroll: true});
+          if (!newCard && !data.continuation) heading.current?.focus({preventScroll: true});
         }
         setResults(previous => {
           if (previous.key !== queryKey) return previous;
           const rows = new Map(previous.listings.map(row => [row.id, row]));
           for (const row of data.listings) if (!rows.has(row.id)) rows.set(row.id, row);
-          return {...previous, listings: [...rows.values()], nextOffset: previous.nextOffset + data.count,
-            hasMore: data.hasMore && data.count > 0, pageStatus: undefined};
+          return {...previous, listings: [...rows.values()], loadedCount: previous.loadedCount + data.count,
+            continuation: data.continuation, pageStatus: undefined};
         });
       }).catch(() => {
         if (!request.signal.aborted) setResults(previous => previous.key === queryKey ? {...previous, pageStatus: 'error'} : previous);
@@ -353,7 +370,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
     {display.status === 'ready' && (display.listings.length
       ? <div className="mb-event-grid">{display.listings.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t}/>)}</div>
       : <p className="mb-event-status" role="status">{kind === 'hall' ? t.emptyHall : t.emptyOrganizer}</p>)}
-    {display.status === 'ready' && display.hasMore && <div className="mb-event-actions mb-event-pagination">
+    {display.status === 'ready' && display.continuation && <div className="mb-event-actions mb-event-pagination">
       {display.pageStatus === 'error' && <p role="alert">{t.error}</p>}
       <button type="button" ref={paginationButton} aria-disabled={display.pageStatus === 'loading'} onClick={loadMore}>
         {display.pageStatus === 'error' ? t.retry : t.more}

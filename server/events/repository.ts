@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool, PoolClient} from 'pg';
 import {
-  businessKey, EventDirectoryError, type EventInput, type EventKind, type EventListing,
+  businessKey, EventDirectoryError, serializeEventCursor, type EventCursor, type EventInput, type EventKind, type EventListing,
   type EventStatus, type StaffEventListing,
 } from './model.js';
 
@@ -41,13 +41,14 @@ export async function eventSchemaReady(pool: EventPool): Promise<boolean> {
     AND has_table_privilege('masterboy_events.listings','UPDATE')
     AND has_table_privilege('masterboy_events.businesses','INSERT')
     AND has_table_privilege('masterboy_events.businesses','UPDATE')
-    AND has_table_privilege('masterboy_events.create_intents','INSERT') AS ready`);
+    AND has_table_privilege('masterboy_events.create_intents','INSERT')
+    AND has_any_column_privilege('public.cities','UPDATE') AS ready`);
   return rows[0]?.ready === true;
 }
 
 export async function listEvents(
-  pool: EventPool, options: {kind?: EventKind; cityId?: string; offset?: number} = {},
-): Promise<{listings: EventListing[]; hasMore: boolean}> {
+  pool: EventPool, options: {kind?: EventKind; cityId?: string; offset?: number; after?: EventCursor} = {},
+): Promise<{listings: EventListing[]; hasMore: boolean;nextCursor: string | null}> {
   const pageSize = 60;
   const result = await pool.query<ListingRow>(`
     SELECT ${readonlyParams},${cityProjection} AS city_ids,b.name,b.phone
@@ -58,9 +59,13 @@ export async function listEvents(
         SELECT 1 FROM public.cities c WHERE c.is_active AND c.id=ANY(l.city_ids)
         AND ($2::varchar IS NULL OR c.id=$2)
       )
+      AND ($5::varchar IS NULL OR (l.title,l.id)>($5::varchar,$6::uuid))
     ORDER BY l.title,l.id LIMIT $3 OFFSET $4
-  `, [options.kind ?? null, options.cityId ?? null, pageSize+1, options.offset ?? 0]);
-  return {listings: result.rows.slice(0,pageSize).map(toPublic), hasMore: result.rows.length > pageSize};
+  `, [options.kind ?? null, options.cityId ?? null, pageSize+1, options.offset ?? 0,
+    options.after?.title ?? null, options.after?.id ?? null]);
+  const hasMore=result.rows.length > pageSize;
+  return {listings:result.rows.slice(0,pageSize).map(toPublic),hasMore,
+    nextCursor:hasMore ? serializeEventCursor(result.rows[pageSize-1]) : null};
 }
 
 export async function listEventsForStaff(pool: EventPool, offset = 0): Promise<{listings: StaffEventListing[]; hasMore: boolean}> {

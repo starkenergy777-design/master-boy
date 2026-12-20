@@ -71,3 +71,12 @@
     outline-color: #075985;
   }
 }
+
+@media (forced-colors: active) {
+  /* Forced colors can make pressed and unpressed buttons the same color.
+     Keep the selected category distinguishable without relying on color. */
+  .mb-event-directory .mb-event-kinds button[aria-pressed="true"] {
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+}

@@ -1,5 +1,5 @@
 import {Router,type RequestHandler,type Response} from 'express';
-import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventInput} from './model.js';
+import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventCursor,parseEventInput} from './model.js';
 import {eventSchemaReady,getStaffEvent,listEvents,listEventsForStaff,saveEvent,setEventStatus,type EventPool} from './repository.js';
 
 type EventRouterOptions = {
@@ -43,13 +43,14 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled}: EventRou
     next();
   });
   router.get('/listings',async (req,res) => {
-    const {kind,cityId} = req.query;
+    const {kind,cityId,after} = req.query;
+    const cursor=after === undefined ? undefined : parseEventCursor(after);
     const offset=offsetParam(req.query.offset);
-    if (offset === undefined || (kind !== undefined && !isEventKind(kind)) ||
+    if ((after !== undefined && (!cursor || req.query.offset !== undefined)) || offset === undefined || (kind !== undefined && !isEventKind(kind)) ||
         (cityId !== undefined && !isEventCityKey(cityId))) return reject(res);
     try {
       return res.json(await listEvents(pool(),{kind:isEventKind(kind)?kind:undefined,
-        cityId:isEventCityKey(cityId)?cityId:undefined,offset}));
+        cityId:isEventCityKey(cityId)?cityId:undefined,offset,after:cursor}));
     } catch (error) { return handleFailure(res,error); }
   });
   router.use('/admin',requireAdmin);

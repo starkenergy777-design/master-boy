@@ -169,5 +169,28 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal((await call('/admin/listings/'+saved.id,'GET',undefined,staff)).body.listing.revision,3);
     assert.equal((await call('/admin/listings/00000000-0000-0000-0000-000000000001','GET',undefined,staff)).response.status,404);
 
+    await db.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,address,capacity,status)
+      SELECT ('70000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,$1,'hall',ARRAY['city-kutaisi'],
+        'Venue '||lpad(n::text,3,'0'),'Example address',10,'APPROVED' FROM generate_series(1,65) n`,[saved.businessId]);
+    const pageOne=(await call('/listings?kind=hall&cityId=city-kutaisi')).body;
+    assert.equal(pageOne.listings.length,60);
+    assert.equal(pageOne.listings.at(-1).title,'Venue 060');
+    assert.equal(pageOne.hasMore,true);
+    assert.equal(typeof pageOne.nextCursor,'string');
+    await moderate(pageOne.listings[0].id,'DRAFT',1); // Administrator withdraws a previously seen card.
+    await moderate(pageOne.listings.at(-1).id,'DRAFT',1); // Cursor remains usable even when its anchor is withdrawn.
+    assert.equal((await call('/listings?kind=hall&offset=60')).body.listings[0].title,'Venue 063');
+    const pageTwo=(await call('/listings?kind=hall&cityId=city-kutaisi&after='+pageOne.nextCursor)).body;
+    assert.deepEqual(pageTwo.listings.map((listing:{title:string})=>listing.title),
+      ['Venue 061','Venue 062','Venue 063','Venue 064','Venue 065']);
+    assert.equal(pageTwo.nextCursor,null);
+    assert.equal(pageTwo.hasMore,false);
+    assert.equal((await call('/listings?after='+pageOne.nextCursor+'&offset=0')).response.status,400);
+    assert.equal((await call('/listings?after=not-a-cursor')).response.status,400);
+
+    await db.exec('RESET ROLE; REVOKE UPDATE ON public.cities FROM masterboy_app; SET ROLE masterboy_app;');
+    assert.deepEqual((await call('/availability')).body,{enabled:false});
+    assert.equal((await call('/listings')).response.status,503);
+
   } finally {server.close();await db.close();}
 });

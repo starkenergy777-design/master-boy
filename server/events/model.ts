@@ -97,3 +97,22 @@ export function parseEventInput(input: unknown): EventInput {
     catering: row.catering === true,
   };
 }
+
+export type EventCursor = {title: string; id: string};
+
+export function serializeEventCursor({title,id}: EventCursor): string {
+  return Buffer.from(JSON.stringify([title,id]),'utf8').toString('base64url');
+}
+
+export function parseEventCursor(input: unknown): EventCursor | undefined {
+  if (typeof input !== 'string' || !/^[A-Za-z0-9_-]{1,1024}$/.test(input)) return undefined;
+  try {
+    const encoded=Buffer.from(input,'base64url');
+    const value: unknown=JSON.parse(encoded.toString('utf8'));
+    if (!Array.isArray(value) || value.length !== 2 || typeof value[0] !== 'string' ||
+        !value[0].trim() || value[0].length > 120 || !noControls(value[0]) ||
+        !isEventId(value[1])) return undefined;
+    const cursor={title:value[0],id:value[1]};
+    return serializeEventCursor(cursor) === input ? cursor : undefined;
+  } catch { return undefined; }
+}
