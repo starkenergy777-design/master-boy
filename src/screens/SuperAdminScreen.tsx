@@ -3,7 +3,7 @@ import { useOnPageRefresh } from '../pageRefresh.js';
 import {RegistrationSmsAdmin} from '../components/RegistrationSms.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
 import { formatLocalizedDate, formatLocalizedTime, localizeTree } from '../i18n.js';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {ReferralAgentProposals} from '../components/ReferralAgentProposals.js';
 import {AgentRulesPanel} from '../components/AgentRulesPanel.js';
 import { StaffGroupChat } from '../components/StaffGroupChat.js';
@@ -29,6 +29,7 @@ import {
   EyeOff,
   Settings2,
   ChevronDown,
+  ArrowLeft,
 } from 'lucide-react';
 import { translations } from '../i18n.js';
 import { Language, User, Advertisement } from '../types.js';
@@ -165,6 +166,7 @@ const superAdminAgentCopy = {
 
 interface SuperAdminScreenProps {
   restaurantPanel?: React.ReactNode;
+  onEventsFocus?: (focused:boolean,close?:()=>void)=>void;
   eventPanel?: React.ReactNode;
   eventPanelForAdmins?: (eligible:readonly {id:string;name:string}[])=>React.ReactNode;
   lang: Language;
@@ -175,6 +177,7 @@ interface SuperAdminScreenProps {
 
 export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   restaurantPanel,
+  onEventsFocus,
   eventPanel,
   eventPanelForAdmins,
   lang,
@@ -186,6 +189,16 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   const panelCopy = cabinetPanelCopy[lang];
   const [openPanel,setOpenPanel] = usePhoneView<string|null>('superadmin-panel',null,{closeAtInitial:true});
   const togglePanel = (id:string) => setOpenPanel(current=>current===id ? null : id);
+  const eventsAvailable = !!(eventPanel || eventPanelForAdmins);
+  const eventsOpen = eventsAvailable && openPanel === 'events';
+  const eventsTitle = lang==='ka'?'ღონისძიებები':lang==='ru'?'Мероприятия':'Events';
+  const eventsBack = lang==='ka'?'უკან':lang==='ru'?'Назад':'Back';
+  const closeEvents = useRef<()=>void>(()=>{});
+  closeEvents.current = ()=>setOpenPanel(null);
+  useEffect(()=>{
+    onEventsFocus?.(eventsOpen,eventsOpen?()=>closeEvents.current():undefined);
+    return ()=>{if(eventsOpen)onEventsFocus?.(false);};
+  },[eventsOpen,onEventsFocus]);
   const administratorsExpanded = openPanel==='administrators' || openPanel==='admins' || openPanel==='staff-chat';
   const adviserExpanded = openPanel==='adviser' || openPanel==='ai' || openPanel==='agent-rules';
   const adminCopy = ({
@@ -807,12 +820,27 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
 
   return localizeTree(lang, (
     <div className="superadmin-dashboard @container/superadmin min-w-0 relative isolate mx-auto flex w-full max-w-[1480px] flex-1 flex-col gap-5 px-4 pb-24 pt-5 text-slate-100 animate-fade-in">
+      {eventsAvailable&&<section id="superadmin-events-panel" aria-labelledby="superadmin-events-title"
+        hidden={!eventsOpen} className="min-w-0 space-y-3">
+        <header className="flex min-w-0 flex-wrap items-center gap-3 rounded-3xl border border-cyan-400/20 bg-slate-900/80 p-4">
+          {!onEventsFocus&&<button type="button" onClick={onBack ?? (()=>setOpenPanel(null))} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-600 bg-slate-950 px-3 text-sm font-semibold">
+            <ArrowLeft aria-hidden="true" className="h-4 w-4"/> {eventsBack}
+          </button>}
+          <h2 id="superadmin-events-title" className="min-w-0 break-words text-xl font-bold text-white">{eventsTitle}</h2>
+        </header>
+        {eventPanelForAdmins?eventPanelForAdmins(managedAdmins.filter(a=>a.roles.includes('ADMIN')&&!a.roles.includes('SUPER_ADMIN')&&a.status!=='BLOCKED'&&a.status!=='DELETED').map(a=>({id:a.id,name:a.phone||a.id}))):eventPanel}
+      </section>}
+      <div hidden={eventsOpen} style={{display:eventsOpen?'none':'contents'}}>
       <header className="flex min-w-0 items-center gap-3 rounded-3xl border border-cyan-400/20 bg-slate-900/80 p-5">
         <ShieldAlert className="h-7 w-7 text-cyan-200" />
         <div className="min-w-0"><h2 className="text-xl font-bold text-white">{t.superAdminCabinet}</h2><p className="mt-1 text-sm text-slate-400">{panelCopy.hint}</p></div>
       </header>
       <div hidden={administratorsExpanded||adviserExpanded} className="min-w-0 space-y-2">
-        {(eventPanel||eventPanelForAdmins)&&<CabinetPanel lang={lang} id="events" title={lang==='ka'?'ღონისძიებები':lang==='ru'?'Мероприятия':'Events'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='events'} onToggle={()=>togglePanel('events')}>{eventPanelForAdmins?eventPanelForAdmins(managedAdmins.filter(a=>a.roles.includes('ADMIN')&&!a.roles.includes('SUPER_ADMIN')&&a.status!=='BLOCKED'&&a.status!=='DELETED').map(a=>({id:a.id,name:a.phone||a.id}))):eventPanel}</CabinetPanel>}
+        {eventsAvailable&&<button id="superadmin-events-toggle" type="button" aria-expanded={eventsOpen} aria-controls="superadmin-events-panel"
+          data-cabinet-tab="true" aria-pressed={eventsOpen} onClick={()=>togglePanel('events')} style={{minHeight:'5rem'}}
+          className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300">
+          <Building2 aria-hidden="true" className="h-5 w-5"/><span className="min-w-0 flex-1 break-words">{eventsTitle}</span><ChevronDown aria-hidden="true" className="h-5 w-5"/>
+        </button>}
         {restaurantPanel&&<CabinetPanel lang={lang} id="restaurants" title={lang==='ka'?'რესტორნები':lang==='ru'?'Рестораны':'Restaurants'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='restaurants'} onToggle={()=>togglePanel('restaurants')}>{restaurantPanel}</CabinetPanel>}
       <button type="button" onClick={onOpenAdminTools} style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold">
         <Settings2 className="h-5 w-5" /><span className="min-w-0 flex-1 break-words">{aiCopy.adminTools}</span>
@@ -1871,6 +1899,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           </div>
         </div>
       )}
+      </div>
       </div>
       </div>
     </div>

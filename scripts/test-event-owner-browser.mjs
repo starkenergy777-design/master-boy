@@ -13,9 +13,10 @@ const hallId='20000000-0000-0000-0000-000000000001';
 const organizerId='20000000-0000-0000-0000-000000000002';
 const registrationId='30000000-0000-0000-0000-000000000001';
 const topId='30000000-0000-0000-0000-000000000002';
+const campaignId='40000000-0000-0000-0000-000000000001';
 const cities=[{id:'kutaisi',name:'Kutaisi',isActive:true,lat:0,lng:0}];
 let signedIn=false,saved=[],registerBody,editBody,verified=false;
-let registered=false, topActive=false;
+let registered=false, topActive=false, promoActive=true;
 const smsRequests=[],orders=[];
 const commerceOrder=(id,product,state,amountMinor=0)=>({
   id,listingId:hallId,kind:'hall',cityId:product==='registration'?null:'kutaisi',product,state,amountMinor,currency:'GEL'
@@ -62,13 +63,18 @@ const mock={name:'event-owner-fixtures',configureServer(vite){
       }
       if(target===e+'/events/owner/commerce/'+hallId&&signedIn)return json({listingId:hallId,kind:'hall',registered,
         registrationFeeTetri:0,registrationExpiresAt:null,paidCheckoutAvailable:true,termsVersion:'test-terms-v1',
-        cities:[{cityId:'kutaisi',kind:'hall',registrationFeeTetri:0,top15FeeTetri:500,colorFeeTetri:0,smsEnabled:true,
+        cities:[{cityId:'kutaisi',kind:'hall',registrationFeeTetri:0,top15FeeTetri:promoActive?0:500,top15RegularFeeTetri:500,
+          top15Campaign:promoActive?{id:campaignId,endsAt:'2039-11-20T00:00:00Z',remaining:1}:null,colorFeeTetri:0,smsEnabled:true,
           occupied:0,top15ExpiresAt:topActive?'2039-11-20T00:00:00Z':null,colorExpiresAt:null}]});
       if(target===e+'/events/owner/commerce/'+hallId+'/orders'&&req.method==='POST'&&signedIn){
         const order=await body();orders.push(order);
         if(order.product==='registration'){
           registered=true;
           return json(commerceOrder(registrationId,'registration','ACTIVE'));
+        }
+        if(order.product==='top15'&&order.expectedAmountMinor===0){
+          promoActive=false;
+          return json({code:'EVENT_PRICE_CHANGED'},409);
         }
         if(order.product==='top15')return json(commerceOrder(topId,'top15','PENDING',500));
       }
@@ -205,14 +211,23 @@ try{
   await click(home);await wait(scopeText('.mb-event-directory','Business dashboard'));
   await textButton('.mb-event-directory','Business dashboard');await wait(scopeText(dashboard,'Published'));
   await textButton(dashboard+' article:first-of-type','Registration and paid placement');
+  await wait(scopeText(panel,'Free TOP 15 promotion'));
+  await textButton(panel,'TOP 15 · GEL 0');
+  await textButton(panel,'Confirm');
+  await wait('document.querySelector('+JSON.stringify(panel+' [role=alert]')+')');
+  assert.equal(orders[1].expectedCampaignId,campaignId);
+  assert.equal(orders[1].expectedAmountMinor,0);
+  assert.equal(orders[1].acceptedTermsVersion,undefined);
+  assert.equal(orders.length,2,'changed campaign never creates a paid order automatically');
+  assert.equal(await evaluate('document.querySelector('+JSON.stringify(panel+' form')+')===null'),true);
   await wait(scopeText(panel,'Registration active'));
   await evaluate('Array.from(document.querySelectorAll('+JSON.stringify(panel+' button')+')).find(x=>x.textContent.startsWith("TOP 15")).click()');
   await wait('document.querySelector('+JSON.stringify(panel+' form input[type=checkbox]')+')');
   assert.equal(await evaluate('document.querySelector('+JSON.stringify(panel+' form button[type=submit]')+').disabled'),true,'paid placement needs explicit consent');
   await click(panel+' form input[type=checkbox]');await textButton(panel,'Continue to payment');
   await wait('document.querySelector('+JSON.stringify(panel+' [data-event-order-state=PENDING]')+')');
-  assert.equal(orders.at(1).product,'top15');assert.equal(orders.at(1).expectedAmountMinor,500);
-  assert.equal(orders.at(1).acceptedTermsVersion,'test-terms-v1');
+  assert.equal(orders.at(2).product,'top15');assert.equal(orders.at(2).expectedAmountMinor,500);
+  assert.equal(orders.at(2).acceptedTermsVersion,'test-terms-v1');
   assert.equal(await evaluate(scopeText(panel,'TOP 15 · Active until')),false,'pending bank order never activates the listing');
   await evaluate('sessionStorage.setItem("mb_event_order",'+JSON.stringify(JSON.stringify({orderId:topId,listingId:hallId}))+')');
   await cdp('Page.navigate',{url:origin+'/?event_order='+topId});
@@ -223,7 +238,7 @@ try{
   const stored=await evaluate('JSON.stringify([...Object.keys(localStorage),...Object.keys(sessionStorage)].map(k=>[k,localStorage.getItem(k),sessionStorage.getItem(k)]))');
   assert.ok(!/fixture-password-strong|fixture-post-verification-proof|Synthetic Events Business/.test(stored),'registration secrets never persisted');
   assert.deepEqual(errors,[]);
-  console.log('Event owner browser checked: dual service registration, scoped SMS, distinct public/account phones, edits return to DRAFT, zero and pending→verified payment, no credential persistence.');
+  console.log('Event owner browser checked: dual service registration, scoped SMS, distinct public/account phones, edits return to DRAFT, campaign expiry requires a fresh price and explicit consent, pending→verified payment, no credential persistence.');
 }finally{
   ws?.close();
   if(chrome&&chrome.exitCode===null){

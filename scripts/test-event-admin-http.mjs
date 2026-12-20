@@ -1,0 +1,90 @@
+// Exercise the actual API mount and database role on loopback; no network providers or live data.
+import assert from 'node:assert/strict';
+import {readdir,readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import express from 'express';
+import {PGlite} from '@electric-sql/pglite';
+
+for(const v of ['DATABASE_URL','SUPABASE_DB_URL','SUPABASE_DB_CA_CERT'])delete process.env[v];
+Object.assign(process.env,{NODE_ENV:'test',EVENTS_DIRECTORY_ENABLED:'true',EVENTS_OWNER_ENABLED:'true'});
+const {apiRouter}=await import('../server/routes.ts');
+const {storage}=await import('../server/storage.ts');
+const {db}=await import('../server/db.ts');
+const pg=await PGlite.create();
+let queue=Promise.resolve(),server;
+const pool={
+ async connect(){
+  const before=queue;let release;queue=new Promise(r=>{release=r;});await before;
+  return {query:async(sql,params)=>{const r=await pg.query(sql,params);return {...r,rowCount:r.affectedRows??r.rows.length};},release};
+ },
+ async query(sql,params){const c=await this.connect();try{return await c.query(sql,params);}finally{c.release();}}
+};
+try{
+ await pg.exec('CREATE ROLE anon; CREATE ROLE authenticated;');
+ for(const f of (await readdir(new URL('../migrations/',import.meta.url))).filter(n=>n.endsWith('.sql')&&!n.startsWith('002_')).sort()){
+  await pg.exec((await readFile(new URL('../migrations/'+f,import.meta.url),'utf8')).replace('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";',''));
+ }
+ await pg.exec(`INSERT INTO cities(id,name_ka,name_ru,name_en,lat,lng) VALUES ('city-poti','ფოთი','Поти','Poti',42,41),('city-batumi','ბათუმი','Батуми','Batumi',42,41);
+   INSERT INTO users(id,phone,password_hash,roles) VALUES
+     ('fixture-super','+995555010600','fixture',ARRAY['SUPER_ADMIN']::user_role[]),
+     ('fixture-staff','+995555010601','fixture',ARRAY['ADMIN']::user_role[]);`);
+ await pg.exec('SET ROLE masterboy_app');
+ storage.pool=pool;
+ db.users.clear();db.sessions.clear();
+ for(const [id,role,phone] of [['fixture-super','SUPER_ADMIN','+995555010600'],['fixture-staff','ADMIN','+995555010601']]){
+  db.users.set(id,{id,roles:[role],phone,status:'ACTIVE',password:'fixture',createdAt:new Date().toISOString()});
+  db.sessions.set(id,{userId:id,createdAt:Date.now()});
+ }
+ const app=express();app.use(express.json());app.use('/api/v1',apiRouter);
+ await new Promise(resolve=>{server=app.listen(0,'127.0.0.1',resolve);});
+ const origin='http://127.0.0.1:'+server.address().port+'/api/v1';
+ async function req(path,{method='GET',token,json,status=200}={}){
+  const r=await fetch(origin+path,{method,redirect:'manual',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(json?{'Content-Type':'application/json'}:{})},body:json?JSON.stringify(json):undefined});
+  const t=await r.text();assert.equal(r.status,status,path+': '+t);
+  return t.startsWith('{')?JSON.parse(t):null;
+ }
+ const superToken='fixture-super',staffToken='fixture-staff',city='city-poti';
+ assert.deepEqual(await req('/events/owner/availability'),{enabled:true});
+ await req('/events/admin/overview/hall',{token:staffToken,status:403});
+ await req('/events/admin/overview/hall',{status:401});
+ await req('/events/admin/campaigns/hall',{token:staffToken,status:403});
+ const settings=await req('/events/admin/settings/hall',{token:superToken});
+ const {revision}=settings.settings;
+ await req('/events/admin/settings/hall/staff/'+staffToken,{method:'PUT',token:superToken,json:{enabled:true,revision}});
+ assert.deepEqual(await req('/events/admin/access',{token:staffToken}),{kinds:['hall']});
+ await req('/events/admin/overview/organizer',{token:staffToken,status:403});
+ const revised=await req('/events/admin/settings/hall',{token:superToken});
+ await req('/events/admin/settings/hall',{method:'PUT',token:superToken,json:{revision:revised.settings.revision,registrationFeeTetri:0,top15FeeTetri:900,defaultColorFeeTetri:0,smsEnabled:false}});
+ const account=await req('/auth/event-owner/register',{method:'POST',status:201,json:{
+  accountPhone:'+995555010612',password:'synthetic-event-password',listings:[{
+   kind:'hall',cityIds:[city],businessName:'Synthetic Hall',title:'Synthetic Poti function room',address:'Test road',capacity:80,phone:'+995555010613'
+  }]
+ }});
+ const id=account.listings[0].id,ownerToken=account.sessionToken,route='/events/owner/commerce/'+id;
+ await req(route+'/orders',{method:'POST',token:ownerToken,json:{product:'registration',requestKey:randomUUID(),expectedAmountMinor:0}});
+ const saved=await req('/events/admin/listings/'+id+'/status',{method:'PATCH',token:staffToken,json:{status:'APPROVED',publicationConfirmed:true,revision:1}});
+ assert.equal(saved.listing.status,'APPROVED');
+ const dates={startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+120000).toISOString()};
+ const config={...dates,enabled:true,limit:1,revision:0};
+ await req('/events/admin/campaigns/hall/'+city,{method:'PUT',token:staffToken,json:config,status:403});
+ const {campaign}=await req('/events/admin/campaigns/hall/'+city,{method:'PUT',token:superToken,json:config});
+ const quote=(await req(route,{token:ownerToken})).cities[0];
+ assert.equal(quote.top15FeeTetri,0);
+ assert.equal(quote.top15Campaign.id,campaign.id);
+ assert.equal(quote.top15RegularFeeTetri,900);
+ const activated=await req(route+'/orders',{method:'POST',token:ownerToken,json:{product:'top15',cityId:city,expectedAmountMinor:0,expectedCampaignId:campaign.id,requestKey:randomUUID()}});
+ assert.equal(activated.state,'ACTIVE');
+ assert.equal((await req('/events/admin/campaigns/hall',{token:superToken})).campaigns[0].used,1);
+ const publicResults=await req('/events/listings?kind=hall&cityId='+city);
+ assert.equal(publicResults.promoted[0].id,id);
+ const overview=(await req('/events/admin/overview/hall?days=7',{token:staffToken})).cities.find(row=>row.cityId===city);
+ assert.equal(overview.top15Active,1);assert.equal(overview.top15Free,1);assert.equal(overview.slotsRemaining,14);
+ assert.equal(Object.hasOwn(overview,'financial'),false);
+ const full=(await req('/events/admin/overview/hall',{token:superToken})).cities.find(row=>row.cityId===city);
+ assert.equal(full.financial.netMinor,0);
+ assert.equal((await req('/events/admin/overview/organizer',{token:superToken})).cities.find(row=>row.cityId===city).top15Active,0);
+ console.log('PASS actual event routes: owner signup, approval, separate staff access, free TOP15 claim/public listing, scoped counts and Super Admin-only finance.');
+}finally{
+ if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+ storage.pool=null;await pg.close();
+}

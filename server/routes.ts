@@ -20,6 +20,8 @@ import {resolveEventFees} from './events/settings.js';
 import {listPromotedEvents} from './events/repository.js';
 import {createEventOwnerRouter} from './events/owner.js';
 import {createEventCommerceRouter} from './events/commerce-http.js';
+import {createEventOverviewRouter} from './events/overview.js';
+import {createEventCampaignRouter} from './events/campaign-http.js';
 import {eventBogCallback} from './events/commerce-bog.js';
 import {eventOwnerModeEnabled,eventOwnerModeReady,eventKindsForStaff,mayPublishEventOwnerListing,eventRegistrationSmsEnabled,requireEventOwner} from './events/service-integration.js';
 import {restaurantBogGateway,restaurantBogCallback} from './restaurants/bog.js';
@@ -937,6 +939,15 @@ apiRouter.use('/events',createEventSettingsRouter({pool:eventPool,enabled:eventR
 apiRouter.use('/events/owner/commerce',createEventCommerceRouter({pool:eventPool,
   requireOwner:requireEventOwner(requireAuth),enabled:eventRolloutReady,
   allowRequest:(owner,op)=>rateLimit('event-commerce:'+op+':'+owner,op==='write'?15:60,60_000),
+}));
+apiRouter.use('/events',createEventOverviewRouter({pool:eventPool,enabled:eventRolloutReady,requireAdmin,
+  allowedKinds:req=>eventKindsForStaff(eventPool(),(req as AuthRequest).user),
+}));
+apiRouter.use('/events/admin/campaigns',createEventCampaignRouter({pool:eventPool,enabled:eventRolloutReady,
+  requireSuperAdmin:(req,res,next)=>requireSuperAdmin(req,res,()=>{
+    if(req.method==='PUT')return checkConfigLock(req,res,next);
+    next();
+  }),
 }));
 apiRouter.use('/events',createEventDirectoryRouter({
   pool:eventPool,requireAdmin,enabled:()=>process.env.EVENTS_DIRECTORY_ENABLED==='true',

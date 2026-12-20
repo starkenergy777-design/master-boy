@@ -14,7 +14,7 @@ import { FinancialCasesAdmin } from './FinancialCasesAdmin.js';
 import { SuperAdminCraftsmanContact } from '../components/SuperAdminCraftsmanContact.js';
 import {AdministratorAssistant} from '../components/AdministratorAssistant.js';
 import { StaffGroupChat } from '../components/StaffGroupChat.js';
-import { Shield, Users, DollarSign, BarChart3, FileText, AlertOctagon, Lock, Unlock, Trash2, Ban, CheckCircle, RefreshCw, X, PhoneCall, Search } from 'lucide-react';
+import { Shield, Users, DollarSign, BarChart3, FileText, AlertOctagon, Lock, Unlock, Trash2, Ban, CheckCircle, RefreshCw, X, PhoneCall, Search, ArrowLeft } from 'lucide-react';
 import { translations } from '../i18n.js';
 import { Language, User, Analytics, AiReport, AdminTop15Member } from '../types.js';
 import { api, type AccessBlockMode } from '../api.js';
@@ -124,6 +124,7 @@ interface AdminDashboardProps {
   onUserUpdated?: (user: User) => void;
   onBack?: () => void;
   restaurantPanel?: React.ReactNode;
+  onEventsFocus?: (focused:boolean,close?:()=>void)=>void;
   eventPanel?: React.ReactNode;
 }
 
@@ -134,6 +135,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUserUpdated,
   onBack,
   restaurantPanel,
+  onEventsFocus,
   eventPanel,
 }) => {
   const t = translations[lang] || translations.ka;
@@ -161,6 +163,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const activePricingSection = isPricingSection(activeTab);
   const tariffsOpen = activeTab === 'tariffs' || activePricingSection;
   const phoneNavigation = useContext(MobileBack);
+  const eventsOpen = Boolean(eventPanel) && activeTab==='events';
+  const eventsTitle = lang==='ka'?'ღონისძიებების მართვა':lang==='ru'?'Управление мероприятиями':'Event directory management';
+  const eventsBack = lang==='ka'?'უკან':lang==='ru'?'Назад':'Back';
+  const beforeEvents = useRef<typeof activeTab>('analytics');
+  const closeEvents = useRef<()=>void>(()=>{});
+  closeEvents.current = ()=>setActiveTab(beforeEvents.current,true);
+  useEffect(()=>{
+    onEventsFocus?.(eventsOpen,eventsOpen?()=>closeEvents.current():undefined);
+    return ()=>{if(eventsOpen)onEventsFocus?.(false);};
+  },[eventsOpen,onEventsFocus]);
+  const openEvents = () => {
+    if(activeTab!=='events')beforeEvents.current=activeTab;
+    setActiveTab('events');
+  };
+  const [staffChatRequested, setStaffChatRequested] = useState(false);
+  // StaffGroupChat updates its own history entry in the push handler. Leave
+  // Events only after that write, so the two updates cannot overwrite each other.
+  useEffect(()=>{
+    if(!staffChatRequested)return;
+    setStaffChatRequested(false);
+    if(activeTab==='events')setActiveTab(beforeEvents.current,true);
+  },[staffChatRequested,activeTab,setActiveTab]);
   const closePricingSection = () => {
     if (phoneNavigation) phoneNavigation.change('admin-tab', storedTab, 'tariffs', {dismiss:true});
     else setActiveTab('tariffs');
@@ -550,6 +574,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   return localizeTree(lang, (
     <div className="admin-console relative isolate mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-4 pb-24 pt-5 text-slate-100 animate-fade-in sm:gap-6 lg:px-6">
+      {eventPanel&&(eventsOpen||openedEventDirectory)&&<section id="events-admin-tab" aria-labelledby="events-admin-title"
+        hidden={!eventsOpen} className="min-w-0 space-y-3">
+        <header className="flex min-w-0 flex-wrap items-center gap-3 rounded-3xl border border-cyan-400/20 bg-slate-900/80 p-4">
+          {!onEventsFocus&&<button type="button" onClick={onBack ?? (()=>setActiveTab(beforeEvents.current))} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-600 bg-slate-950 px-3 text-sm font-semibold">
+            <ArrowLeft aria-hidden="true" className="h-4 w-4"/> {eventsBack}
+          </button>}
+          <h2 id="events-admin-title" className="min-w-0 break-words text-xl font-bold text-white">{eventsTitle}</h2>
+        </header>
+        {eventPanel}
+      </section>}
+      <div hidden={eventsOpen} style={{display:eventsOpen?'none':'contents'}}>
       {/* Admin cabinet identity */}
       <header className="relative overflow-hidden rounded-[1.75rem] border border-cyan-400/20 bg-[radial-gradient(ellipse_at_top_right,_rgba(34,211,238,0.12),_transparent_45%),linear-gradient(135deg,_rgba(15,23,42,0.98),_rgba(17,24,39,0.96)_58%,_rgba(12,74,110,0.36))] p-5 shadow-[0_18px_50px_rgba(2,6,23,0.34)] sm:p-6">
         <div className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full border border-cyan-300/10" />
@@ -589,7 +624,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       </header>
 
-      {!isSuperAdmin && <StaffGroupChat lang={lang} />}
+      {!isSuperAdmin && <StaffGroupChat lang={lang} onOpen={()=>{if(eventsOpen)setStaffChatRequested(true);}} />}
       {isStaffAdmin && <AdministratorAssistant lang={lang} />}
       {!isSuperAdmin && <FinancialCasesAdmin lang={lang} />}
 
@@ -826,8 +861,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {restaurantPanel&&<button type="button" aria-pressed={activeTab==='restaurants'} data-cabinet-section={activeTab==='restaurants' ? 'parent' : undefined} onClick={()=>setActiveTab('restaurants')} className={"w-full min-h-12 rounded-xl border border-slate-700 p-3 text-base font-bold "+(activeTab==='restaurants'?'bg-emerald-600 text-white':'bg-slate-900 text-slate-100')}>{lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'}</button>}
       {activeTab==='restaurants'&&restaurantPanel}
-      {eventPanel&&<button type="button" aria-pressed={activeTab==='events'} aria-expanded={activeTab==='events'} aria-controls="events-admin-tab" data-cabinet-section={activeTab==='events'?'parent':undefined} onClick={()=>setActiveTab(activeTab==='events'?'analytics':'events')} className="w-full min-h-12 rounded-xl border border-slate-700 bg-slate-900 p-3 text-base font-bold text-slate-100">{lang==='ka'?'ღონისძიებების მართვა':lang==='ru'?'Управление мероприятиями':'Event directory management'}</button>}
-      {eventPanel&&(activeTab==='events'||openedEventDirectory)&&<div id="events-admin-tab" hidden={activeTab!=='events'}>{eventPanel}</div>}
+      {eventPanel&&<button type="button" aria-pressed={eventsOpen} aria-expanded={eventsOpen} aria-controls="events-admin-tab"
+        onClick={openEvents} className="w-full min-h-12 rounded-xl border border-slate-700 bg-slate-900 p-3 text-base font-bold text-slate-100">{eventsTitle}</button>}
       <div id={isSuperAdmin ? 'craftsmen-tools-content' : undefined} className="contents">
       {isSuperAdmin && tariffsOpen && (
         <section className="space-y-3">
@@ -1344,6 +1379,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </section>
         </dialog>
       )}
+      </div>
     </div>
   ));
 };

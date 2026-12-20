@@ -13,7 +13,8 @@ export type EventCommerceOrder = {
 export type EventCommerceQuote = {
   listingId:string;kind:EventListingKind;registrationFeeTetri:number;registered:boolean;registrationExpiresAt:string|null;
   cities:Array<{cityId:string;kind:EventListingKind;registrationFeeTetri:number;top15FeeTetri:number;colorFeeTetri:number;
-    smsEnabled:boolean;occupied:number;top15ExpiresAt:string|null;colorExpiresAt:string|null}>;
+    smsEnabled:boolean;occupied:number;top15ExpiresAt:string|null;colorExpiresAt:string|null;
+    top15RegularFeeTetri?:number;top15Campaign?:{id:string;endsAt:string;remaining:number}|null}>;
   orders?:EventCommerceOrder[];termsVersion:string;paidCheckoutAvailable:boolean;
 };
 const orderKey='mb_event_order';
@@ -47,15 +48,15 @@ const copy={
   ka:{ heading:'რეგისტრაცია და განთავსება', registration:'რეგისტრაციის აქტივაცია', registrationActive:'რეგისტრაცია აქტიურია',
     top15:'TOP 15', color:'ბარათის გამორჩევა', ends:'მოქმედებს', full:'რჩეული ადგილები შევსებულია.', approval:'TOP 15-ისთვის საჭიროა გამოქვეყნებული ბარათი და აქტიური რეგისტრაცია.',
     colorNeedsTop:'ბარათის გამორჩევისთვის ჯერ გაააქტიურე TOP 15 ამ ქალაქში.', unavailable:'ბანკის გვერდი ახლა მიუწვდომელია.', confirm:'დაადასტურე', resume:'ბანკის გვერდის გახსნა',
-    active:'დადასტურებულია', failed:'ვერ დასრულდა', review:'გადახდა მოწმდება', refunded:'თანხა დაბრუნებულია', free:'0 ლარი', expires:'ვადის გასვლის თარიღი'},
+    promotion:'უფასო TOP 15 აქცია', remaining:'დარჩენილია', active:'დადასტურებულია', failed:'ვერ დასრულდა', review:'გადახდა მოწმდება', refunded:'თანხა დაბრუნებულია', free:'0 ლარი', expires:'ვადის გასვლის თარიღი'},
   ru:{ heading:'Регистрация и размещение', registration:'Активировать регистрацию', registrationActive:'Регистрация активна',
     top15:'TOP 15', color:'Выделить карточку', ends:'Действует до', full:'Все места уже заняты.', approval:'Для TOP 15 нужны опубликованная карточка и активная регистрация.',
     colorNeedsTop:'Сначала активируйте TOP 15 в этом городе.', unavailable:'Страница банка сейчас недоступна.', confirm:'Подтвердить', resume:'Открыть страницу банка',
-    active:'Подтверждено', failed:'Не завершено', review:'Платёж проверяется', refunded:'Возвращён', free:'0 лари', expires:'Срок действия'},
+    promotion:'Бесплатная акция TOP 15', remaining:'Осталось', active:'Подтверждено', failed:'Не завершено', review:'Платёж проверяется', refunded:'Возвращён', free:'0 лари', expires:'Срок действия'},
   en:{ heading:'Registration and placement', registration:'Activate registration', registrationActive:'Registration active',
     top15:'TOP 15', color:'Highlight listing', ends:'Active until', full:'All featured places are taken.', approval:'TOP 15 requires a published listing and an active registration.',
     colorNeedsTop:'Activate TOP 15 in this city first.', unavailable:'Bank checkout is not available right now.', confirm:'Confirm', resume:'Open the bank page',
-    active:'Confirmed', failed:'Not completed', review:'Payment under review', refunded:'Refunded', free:'GEL 0', expires:'Expiration date'},
+    promotion:'Free TOP 15 promotion', remaining:'Remaining', active:'Confirmed', failed:'Not completed', review:'Payment under review', refunded:'Refunded', free:'GEL 0', expires:'Expiration date'},
 } as const;
 const locale={ka:'ka-GE',ru:'ru-RU',en:'en-GE'} as const;
 const validAmount=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0;
@@ -73,13 +74,15 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
   const [error,setError]=useState<'quoteFailed'|'quoteChanged'|'failed'|'paymentUnknown'|null>(null);
   const [loading,setLoading]=useState(true),[recheck,setRecheck]=useState(0);
   const [pending,setPending]=useState(false);
-  const [confirm,setConfirm]=useState<{product:EventCommerceProduct;amount:number;cityId?:string;requestKey:string;version:string}|null>(null);
+  const [confirm,setConfirm]=useState<{product:EventCommerceProduct;amount:number;cityId?:string;requestKey:string;version:string;campaignId?:string}|null>(null);
   const [accepted,setAccepted]=useState(false);
   const [order,setOrder]=useState<EventCommerceOrder|null>(null);
   const activeRequest=useRef(false),mounted=useRef(false);
   useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const intent=useRef(new Map<string,string>());
   const selected=quote?.cities.find(city=>city.cityId===cityId);
+  const campaign=selected?.top15FeeTetri===0&&selected.top15Campaign&&uuid.test(selected.top15Campaign.id)&&
+    Number.isSafeInteger(selected.top15Campaign.remaining)&&selected.top15Campaign.remaining>0?selected.top15Campaign:null;
   const money=(amount:number)=>amount===0?c.free:new Intl.NumberFormat(locale[lang],{style:'currency',currency:'GEL'}).format(amount/100);
   useEffect(()=>{
     const request=new AbortController();
@@ -109,9 +112,10 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
   },[endpoint,listingId]);
   function choose(product:EventCommerceProduct,amount:number,city?:string) {
     if(!quote||pending||!validAmount(amount)||(amount>0&&!quote.paidCheckoutAvailable))return;
-    const key=JSON.stringify([product,city,amount,quote.termsVersion]);
+    const campaignId=product==='top15'&&amount===0?campaign?.id:undefined;
+    const key=JSON.stringify([product,city,amount,quote.termsVersion,campaignId]);
     if(!intent.current.has(key))intent.current.set(key,crypto.randomUUID());
-    setConfirm({product,amount,cityId:city,requestKey:intent.current.get(key)!,version:quote.termsVersion});
+    setConfirm({product,amount,cityId:city,requestKey:intent.current.get(key)!,version:quote.termsVersion,campaignId});
     setAccepted(false);setError(null);
   }
   function acceptOrder(result:EventCommerceOrder){
@@ -135,7 +139,7 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
     try{
       const result=await api.request<EventCommerceOrder>(endpoint+'/orders',{method:'POST',body:JSON.stringify({
         product:confirm.product,cityId:confirm.cityId,requestKey:confirm.requestKey,expectedAmountMinor:confirm.amount,
-        acceptedTermsVersion:confirm.amount>0?confirm.version:undefined,
+        acceptedTermsVersion:confirm.amount>0?confirm.version:undefined,expectedCampaignId:confirm.campaignId,
       })});
       // Completing a request after the owner leaves must not start a bank
       // navigation. The server order remains recoverable via a fresh quote.
@@ -185,6 +189,10 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
         {quote.cities.map(city=><option value={city.cityId} key={city.cityId}>{cities.find(item=>item.id===city.cityId)?.name??city.cityId}</option>)}
       </select></label>}
       {selected&&<>
+        {canFeature&&campaign&&selected.occupied<15&&!selected.top15ExpiresAt&&<p data-testid="event-top15-campaign">
+          {c.promotion} · {c.remaining}: {campaign.remaining}
+          {dateString(campaign.endsAt,lang)?' · '+c.ends+' '+dateString(campaign.endsAt,lang):''}
+        </p>}
         {selected.top15ExpiresAt?<p>{c.top15} · {c.ends} {dateString(selected.top15ExpiresAt,lang)}</p>:
           <button type="button" className={button} disabled={!canFeature||selected.occupied>=15||pending||openOrder||(selected.top15FeeTetri>0&&!quote.paidCheckoutAvailable)}
             onClick={()=>choose('top15',selected.top15FeeTetri,cityId)}>{c.top15} · {money(selected.top15FeeTetri)}</button>}
