@@ -8,6 +8,7 @@ import {createEventOwnerRouter} from './owner.js';
 import {storage} from '../storage.js';
 import {db} from '../db.js';
 import {RegistrationSmsError} from '../registration-sms.js';
+import {eventLogo,nonSquareEventLogo,otherEventLogo} from './logo-test-fixtures.js';
 
 test('event owner: one account for both kinds, isolated draft access and changes, paid draft only',async()=>{
   const pg=await PGlite.create();
@@ -16,7 +17,7 @@ test('event owner: one account for both kinds, isolated draft access and changes
     CREATE TABLE public.users(id varchar(64) PRIMARY KEY,phone text UNIQUE NOT NULL,password_hash text,roles public.user_role[],status text);
     CREATE TABLE public.cities(id varchar(64) PRIMARY KEY,is_active boolean);
     INSERT INTO public.cities VALUES('city-test',true);`);
-  for(const file of ['20261220000200_event_directory.sql','20261220000300_event_listing_revision.sql','20261220000700_event_owner_accounts.sql']){
+  for(const file of ['20261220000200_event_directory.sql','20261220000300_event_listing_revision.sql','20261220000700_event_owner_accounts.sql','20261220001300_event_organizer_logo.sql']){
     await pg.exec(await readFile(new URL('../../migrations/'+file,import.meta.url),'utf8'));
   }
   const access=storage as unknown as {pool:unknown};
@@ -41,9 +42,20 @@ test('event owner: one account for both kinds, isolated draft access and changes
     headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
   const common={businessName:'Fixture business',title:'Party',cityIds:['city-test'],phone:'+995555777999'};
   const payload={accountPhone:'+995555777999',password:'synthetic-test-pass',registrationSmsProof:'event-both',
-    listings:[{...common,kind:'hall',address:'Example 10',capacity:30},{...common,kind:'organizer'}]};
+    listings:[{...common,kind:'hall',address:'Example 10',capacity:30},{...common,kind:'organizer',logo:eventLogo}]};
   try{
     assert.equal((await request('/auth/event-owner/register','POST',{...payload,registrationSmsProof:'event-hall'})).status,428);
+    assert.equal((await pg.query('SELECT id FROM public.users')).rows.length,0);
+    const hallWithLogo={...payload,listings:[{...payload.listings[0],logo:eventLogo},payload.listings[1]]};
+    assert.equal((await request('/auth/event-owner/register','POST',hallWithLogo)).status,400);
+    const organizerBadLogo={...payload,listings:[payload.listings[0],{...payload.listings[1],logo:nonSquareEventLogo}]};
+    assert.equal((await request('/auth/event-owner/register','POST',organizerBadLogo)).status,400);
+    for(const invalidLogo of ['https://example.org/logo.webp','data:image/png;base64,AAAA','data:image/webp;base64,AAAA',
+      'data:image/webp;base64,'+Buffer.alloc(24*1024+1).toString('base64')]){
+      assert.equal((await request('/auth/event-owner/register','POST',{
+        ...payload,listings:[payload.listings[0],{...payload.listings[1],logo:invalidLogo}],
+      })).status,400);
+    }
     assert.equal((await pg.query('SELECT id FROM public.users')).rows.length,0);
     const registered=await request('/auth/event-owner/register','POST',payload);
     assert.equal(registered.status,201);
@@ -58,6 +70,25 @@ test('event owner: one account for both kinds, isolated draft access and changes
     const edited=await request('/events/me/listings/'+hall.id,'PATCH',{...payload.listings[0],revision:hall.revision,title:'Edited',status:'APPROVED'},result.sessionToken);
     assert.equal(edited.status,200);
     assert.equal((await edited.json()).listing.status,'DRAFT');
+    const organizer=result.listings.find((row:{kind:string})=>row.kind==='organizer');
+    assert.equal(organizer.logo,eventLogo);
+    assert.equal(hall.logo,undefined);
+    const saveLogo=async(logo:string|null|undefined,revision:number)=>request('/events/me/listings/'+organizer.id,'PATCH',
+      {...payload.listings[1],revision,logo},result.sessionToken);
+    const ambiguous=await saveLogo(eventLogo+' ',organizer.revision);
+    assert.equal(ambiguous.status,400);
+    const replaced=await saveLogo(otherEventLogo,organizer.revision);
+    assert.equal(replaced.status,200);
+    const changed=(await replaced.json()).listing;
+    assert.equal(changed.logo,otherEventLogo);
+    assert.equal(changed.status,'DRAFT');
+    const omitted=await saveLogo(undefined,changed.revision);
+    assert.equal(omitted.status,200);
+    const stored=(await omitted.json()).listing;
+    assert.equal(stored.logo,otherEventLogo);
+    const removed=await saveLogo(null,stored.revision);
+    assert.equal(removed.status,200);
+    assert.equal((await removed.json()).listing.logo,undefined);
     assert.equal((await request('/auth/event-owner/register','POST',{...payload,accountPhone:'+995555777998'})).status,409);
     assert.equal((await pg.query('SELECT id FROM public.users')).rows.length,1);
   }finally{

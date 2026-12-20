@@ -15,7 +15,7 @@ const registrationId='30000000-0000-0000-0000-000000000001';
 const topId='30000000-0000-0000-0000-000000000002';
 const campaignId='40000000-0000-0000-0000-000000000001';
 const cities=[{id:'kutaisi',name:'Kutaisi',isActive:true,lat:0,lng:0}];
-let signedIn=false,saved=[],registerBody,editBody,verified=false;
+let signedIn=false,saved=[],registerBody,editBody,organizerEditBody,verified=false;
 let registered=false, topActive=false, promoActive=true;
 const smsRequests=[],orders=[];
 const commerceOrder=(id,product,state,amountMinor=0)=>({
@@ -61,6 +61,11 @@ const mock={name:'event-owner-fixtures',configureServer(vite){
         editBody=await body();
         saved=saved.map(item=>item.id===hallId?{...item,...editBody,status:'DRAFT',revision:item.revision+1}:item);
         return json({listing:saved.find(item=>item.id===hallId)});
+      }
+      if(target===e+'/events/me/listings/'+organizerId&&req.method==='PATCH'&&signedIn){
+        organizerEditBody=await body();
+        saved=saved.map(item=>item.id===organizerId?{...item,...organizerEditBody,status:'DRAFT',revision:item.revision+1}:item);
+        return json({listing:saved.find(item=>item.id===organizerId)});
       }
       if(target===e+'/events/owner/commerce/'+hallId&&signedIn)return json({listingId:hallId,kind:'hall',registered,
         registrationFeeTetri:0,registrationExpiresAt:null,paidCheckoutAvailable:true,termsVersion:'test-terms-v1',
@@ -194,10 +199,47 @@ try{
   assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(dashboard+' article[data-event-status=DRAFT]')+').length'),2);
   await textButton(dashboard+' article:first-of-type','Edit');
   await wait('document.querySelector('+JSON.stringify(dashboard+' [name="hall-title"]')+')');
+  assert.equal(await evaluate('document.querySelector("[data-testid=organizer-logo-input]")'),null,'hall editor never exposes the organizer logo picker');
   await set(dashboard+' [name="hall-title"]','Fixture Owner Hall Updated');
   await textButton(dashboard,'Save');await wait(scopeText(dashboard,'Fixture Owner Hall Updated'));
   assert.equal(editBody.revision,1);
   assert.equal(editBody.kind,'hall');
+  await textButton(dashboard+' article:last-of-type','Edit');
+  const logoInput='[data-testid="organizer-logo-input"]', preview='form [data-testid="organizer-logo-preview"]';
+  await wait('document.querySelector('+JSON.stringify(logoInput)+')');
+  const loadLogo=(invalid=false)=>evaluate(`(async()=>{
+    const element=document.querySelector(${JSON.stringify(logoInput)});
+    const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=500;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#0a7f63';ctx.fillRect(0,0,1200,500);
+    const blob=${invalid?'new Blob(["not a PNG"],{type:"image/png"})':"await new Promise(r=>canvas.toBlob(r,'image/png'))"};
+    const transfer=new DataTransfer();transfer.items.add(new File([blob],'synthetic.png',{type:'image/png'}));
+    element.files=transfer.files;element.dispatchEvent(new Event('change',{bubbles:true}));
+  })()`);
+  await loadLogo(true);await wait(scopeText(dashboard,'Could not prepare this logo'));
+  await loadLogo();await wait('document.querySelector('+JSON.stringify(preview)+')?.naturalWidth===256');
+  const picture=await evaluate(`(()=>{
+    const image=document.querySelector(${JSON.stringify(preview)}), canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+    const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+    const pixel=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);
+    const box=image.getBoundingClientRect();
+    return {path:image.getAttribute('src').slice(0,23),naturalHeight:image.naturalHeight,top:pixel(128,10)[3],center:pixel(128,128)[3],left:pixel(1,128)[3],bottom:pixel(128,245)[3],width:box.width,height:box.height};
+  })()`);
+  assert.deepEqual(picture,{path:'data:image/webp;base64,',naturalHeight:256,top:0,center:255,left:255,bottom:0,width:64,height:64},'wide logo is contained, centered and not stretched');
+  await set(dashboard+' [name="organizer-description"]','Editing after the logo upload');
+  await textButton(dashboard,'Save');
+  await wait('!document.querySelector('+JSON.stringify(logoInput)+')');
+  assert.ok(organizerEditBody.logo.startsWith('data:image/webp;base64,'));
+  assert.ok(Buffer.from(organizerEditBody.logo.split(',')[1],'base64').length<=24*1024);
+  assert.equal(organizerEditBody.description,'Editing after the logo upload');
+  await cdp('Emulation.setTouchEmulationEnabled',{enabled:false,maxTouchPoints:1});
+  await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await textButton(dashboard+' article:last-of-type','Edit');
+  await wait('document.querySelector('+JSON.stringify(preview)+')?.naturalWidth===256');
+  await textButton(dashboard,'Remove logo');await textButton(dashboard,'Save');
+  await wait('!document.querySelector('+JSON.stringify(logoInput)+')');
+  assert.equal(organizerEditBody.logo,null,'remove is explicit');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:800,deviceScaleFactor:1,mobile:false});
+  await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   await textButton(dashboard+' article:first-of-type','Registration and paid placement');
   await wait(scopeText(panel,'Activate registration'));
   await textButton(panel,'Activate registration · GEL 0');
@@ -239,7 +281,7 @@ try{
   const stored=await evaluate('JSON.stringify([...Object.keys(localStorage),...Object.keys(sessionStorage)].map(k=>[k,localStorage.getItem(k),sessionStorage.getItem(k)]))');
   assert.ok(!/fixture-password-strong|fixture-post-verification-proof|Synthetic Events Business/.test(stored),'registration secrets never persisted');
   assert.deepEqual(errors,[]);
-  console.log('Event owner browser checked: dual service registration, scoped SMS, distinct public/account phones, edits return to DRAFT, campaign expiry requires a fresh price and explicit consent, pending→verified payment, no credential persistence.');
+  console.log('Event owner browser checked: dual service registration, scoped SMS, distinct public/account phones, edits return to DRAFT, campaign expiry requires a fresh price and explicit consent, pending→verified payment, organizer-only square logo pick/validation/preview/removal, no credential persistence.');
 }finally{
   ws?.close();
   if(chrome&&chrome.exitCode===null){

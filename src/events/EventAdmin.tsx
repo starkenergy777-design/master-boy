@@ -1,3 +1,4 @@
+import {EventOrganizerLogo} from './EventOrganizerLogo.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {api} from '../api.js';
 import type {City, Language} from '../types.js';
@@ -135,6 +136,7 @@ export function EventAdmin({lang,kind}: {lang: Language;kind?:EventListingKind})
     {notice&&<p role={notice==='saved'?'status':'alert'} className={notice==='saved'?'text-emerald-300':'text-rose-300'}>{noticeText[notice]}</p>}
     {publish&&<div className="space-y-3 rounded-xl border border-emerald-600 p-3" data-testid="event-publish-review">
       <h3 className="break-words font-bold">{publish.item.title}</h3>
+      {publish.item.kind==='organizer'&&<EventOrganizerLogo logo={publish.item.logo} preview/>}
       <p className="break-words">{t[47]}: {publish.item.phone}{publish.item.address?' · '+publish.item.address:''}</p>
       {publish.item.photos.length>0&&<div className="space-y-1"><p>{t[48]}</p><ul>{publish.item.photos.map(photo=><li className="break-all text-sm text-slate-300" key={photo}>{photo}</li>)}</ul></div>}
       <label className="flex min-h-11 items-center gap-2"><input ref={publicationCheck} type="checkbox" disabled={busy} checked={publish.consent} onChange={e=>{const consent=e.target.checked;setPublish(previous=>previous?{...previous,consent}:null);}}/>{t[38]}</label>
@@ -167,6 +169,7 @@ export function EventAdmin({lang,kind}: {lang: Language;kind?:EventListingKind})
     {!loading&&!loadFailed&&list.length===0&&<p>{t[27]}</p>}
     {list.map(item=><article key={item.id} className="space-y-2 rounded-xl border border-slate-700 p-3">
       <h3 className="break-words font-bold">{item.title}</h3>
+      {item.kind==='organizer'&&<EventOrganizerLogo logo={item.logo} preview/>}
       <p className="break-words text-sm text-slate-300">{item.businessName} · {item.kind==='hall'?t[1]:t[2]} · {statusLabel(item.status)}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={buttonClass} disabled={commandsLocked} onClick={()=>begin(editing(item))}>{t[16]}</button>

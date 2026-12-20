@@ -1,3 +1,4 @@
+import {EventOrganizerLogo} from './EventOrganizerLogo.js';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {api} from '../api.js';
 import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from '../components/RegistrationSms.js';
@@ -136,13 +137,14 @@ export function EventOwnerCabinet({lang,onBack,onLogout,accountPhone=''}:{
             {commerce===item.id?hideCopy[lang]:commercialCopy[lang]}
           </button>
         </div>}
+        {item.kind==='organizer'&&<EventOrganizerLogo logo={item.logo} preview/>}
         {activeCommerce?.id===item.id&&<EventOwnerCommerce key={item.id} lang={lang} listingId={item.id} cities={cities} status={item.status}/>}
       </article>)}
     </>}
     {draft&&<form onSubmit={save} className={surface}>
       <h2 className="font-bold">{t.details}</h2>
       <fieldset disabled={busy} className="grid min-w-0 gap-3">
-        <EventOwnerFields lang={lang} draft={draft} onChange={setDraft} cities={cities}/>
+        <EventOwnerFields key={draft.kind+':'+(draft.id??'new')+':'+(draft.revision??0)} lang={lang} draft={draft} onChange={setDraft} cities={cities} showLogo/>
         {firstKind&&sms.loading&&<p role="status">{t.loading}</p>}
         {firstKind&&sms.error&&<p role="alert">{t.failed} <button type="button" className={button}
           onClick={()=>void sms.refresh().catch(()=>{})}>{t.retry}</button></p>}
@@ -156,7 +158,7 @@ export function EventOwnerCabinet({lang,onBack,onLogout,accountPhone=''}:{
         {conflict&&<div className="grid gap-2"><p>{versionCopy[lang]}</p>
           <button type="button" className={button} onClick={()=>void showLatest()} disabled={loading}>{t.refresh}</button>
         </div>}
-        <button type="submit" className={primary} disabled={conflict||loading||(firstKind&&(sms.loading||sms.error||(sms.enabled&&!sms.proof)))}>
+        <button type="submit" className={primary} disabled={conflict||loading||draft.logoPending||(firstKind&&(sms.loading||sms.error||(sms.enabled&&!sms.proof)))}>
           {busy?t.saving:t.save}
         </button>
         <button type="button" className={button} onClick={()=>begin(null)}>{t.cancel}</button>
