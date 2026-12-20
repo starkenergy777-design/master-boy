@@ -1,12 +1,13 @@
 import React, {useEffect, useState} from 'react';
+import {CreditCard} from 'lucide-react';
 import {api} from '../api.js';
 import type {City, Language, Profession} from '../types.js';
 
 type Tariffs = Awaited<ReturnType<typeof api.getRegistrationTariffs>>;
 const copy = {
-  ka: {title:'რეგისტრაციის ფასი ქალაქისა და პროფესიის მიხედვით', city:'ქალაქი', profession:'პროფესია', allCities:'ყველა ქალაქი', allProfessions:'ყველა პროფესია', universalNote:'ეს ფასი ყველა ქალაქსა და პროფესიაზე გავრცელდება.', order:'ფასის რიგი: ქალაქი და პროფესია → ქალაქი → პროფესია → საერთო ფასი. ვრცელდება მხოლოდ ახალ რეგისტრაციებზე.', effective:'მოქმედი ფასი', inherited:'მემკვიდრეობით მიღებული ფასი', amount:'ფასი (GEL, 0 = უფასო)', save:'ტარიფის შენახვა', remove:'სპეციალური ფასის მოხსნა', overwrite:'დადასტურება: საერთო ფასი ჩაანაცვლებს ყველა სპეციალურ ტარიფს.',saved:'ტარიფი შენახულია.', error:'ტარიფის შენახვა ვერ მოხერხდა.', loadError:'ტარიფების ჩატვირთვა ვერ მოხერხდა.', invalid:'შეიყვანეთ არაუარყოფითი ფასი, მაქსიმუმ ორი ათწილადით.'},
-  ru: {title:'Цена регистрации по городу и профессии', city:'Город', profession:'Профессия', allCities:'Все города', allProfessions:'Все профессии', universalNote:'Эта цена будет действовать во всех городах и профессиях.', order:'Приоритет: город и профессия → город → профессия → общая цена. Только для новых регистраций.', effective:'Действующая цена', inherited:'Унаследованная цена', amount:'Цена (GEL, 0 = бесплатно)', save:'Сохранить тариф', remove:'Удалить специальную цену', overwrite:'Подтверждаю: общая цена заменит все специальные тарифы.',saved:'Тариф сохранён.', error:'Не удалось сохранить тариф.', loadError:'Не удалось загрузить тарифы.', invalid:'Введите неотрицательную цену с точностью до двух знаков.'},
-  en: {title:'Registration price by city and profession', city:'City', profession:'Profession', allCities:'All cities', allProfessions:'All professions', universalNote:'This price will apply to every city and profession.', order:'Priority: city and profession → city → profession → default price. New registrations only.', effective:'Effective price', inherited:'Inherited price', amount:'Price (GEL, 0 = free)', save:'Save tariff', remove:'Remove special price', overwrite:'Confirm: the universal price will replace all special rates.',saved:'Tariff saved.', error:'Could not save the tariff.', loadError:'Could not load the tariffs.', invalid:'Enter a non-negative price with up to two decimal places.'},
+  ka: {title:'ხელოსნის გამოწერის ფასის რეგულირება', city:'ქალაქი', profession:'პროფესია', allCities:'ყველა ქალაქი', allProfessions:'ყველა პროფესია', universalNote:'ეს ფასი ყველა ქალაქსა და პროფესიაზე გავრცელდება.', order:'ფასის რიგი: ქალაქი და პროფესია → ქალაქი → პროფესია → საერთო ფასი. ვრცელდება მხოლოდ ახალ რეგისტრაციებზე.', effective:'მოქმედი ფასი', inherited:'მემკვიდრეობით მიღებული ფასი', amount:'ფასი (GEL, 0 = უფასო)', save:'ტარიფის შენახვა', remove:'სპეციალური ფასის მოხსნა', overwrite:'დადასტურება: საერთო ფასი ჩაანაცვლებს ყველა სპეციალურ ტარიფს.',saved:'ტარიფი შენახულია.', error:'ტარიფის შენახვა ვერ მოხერხდა.', loadError:'ტარიფების ჩატვირთვა ვერ მოხერხდა.', invalid:'შეიყვანეთ არაუარყოფითი ფასი, მაქსიმუმ ორი ათწილადით.'},
+  ru: {title:'Настройка цены подписки мастера', city:'Город', profession:'Профессия', allCities:'Все города', allProfessions:'Все профессии', universalNote:'Эта цена будет действовать во всех городах и профессиях.', order:'Приоритет: город и профессия → город → профессия → общая цена. Только для новых регистраций.', effective:'Действующая цена', inherited:'Унаследованная цена', amount:'Цена (GEL, 0 = бесплатно)', save:'Сохранить тариф', remove:'Удалить специальную цену', overwrite:'Подтверждаю: общая цена заменит все специальные тарифы.',saved:'Тариф сохранён.', error:'Не удалось сохранить тариф.', loadError:'Не удалось загрузить тарифы.', invalid:'Введите неотрицательную цену с точностью до двух знаков.'},
+  en: {title:'Craftsman subscription price settings', city:'City', profession:'Profession', allCities:'All cities', allProfessions:'All professions', universalNote:'This price will apply to every city and profession.', order:'Priority: city and profession → city → profession → default price. New registrations only.', effective:'Effective price', inherited:'Inherited price', amount:'Price (GEL, 0 = free)', save:'Save tariff', remove:'Remove special price', overwrite:'Confirm: the universal price will replace all special rates.',saved:'Tariff saved.', error:'Could not save the tariff.', loadError:'Could not load the tariffs.', invalid:'Enter a non-negative price with up to two decimal places.'},
 };
 
 export function CraftsmanRegistrationTariffs({lang,locked,reload}:{
@@ -67,26 +68,29 @@ export function CraftsmanRegistrationTariffs({lang,locked,reload}:{
     }
     finally{setBusy(false);}
   }
-  const field='w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white';
-  return <section className="superadmin-panel space-y-3 rounded-3xl p-5 text-sm">
-    <h3 className="font-semibold">{c.title}</h3>
-    <p className="text-slate-300">{c.order}</p>
-    <form className="space-y-3" onSubmit={e=>{e.preventDefault();void save(false);}}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">{c.city}<select className={field} value={city} disabled={loading||busy||!catalog}
+  const field='w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white';
+  return <div className="min-w-0 space-y-3">
+    <div className="flex items-center gap-2">
+      <CreditCard className="w-5 h-5 shrink-0 text-amber-400" />
+      <div>
+        <h3 className="text-xs font-bold text-white">{c.title}</h3>
+        <p className="text-[10px] text-slate-400">{c.order}</p>
+      </div>
+    </div>
+    <form id="craftsman-subscription-rate" className="space-y-3 text-xs" onSubmit={e=>{e.preventDefault();void save(false);}}>
+        <label className="block space-y-1"><span className="text-slate-400">{c.city}</span><select className={field} value={city} disabled={loading||busy||!catalog}
           onChange={e=>{setCity(e.target.value);setNotice('');setError('');}}>
           <option value="">{c.allCities}</option>
           {catalog?.cities.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}
         </select></label>
-        <label className="block">{c.profession}<select className={field} value={profession} disabled={loading||busy||!catalog}
+        <label className="block space-y-1"><span className="text-slate-400">{c.profession}</span><select className={field} value={profession} disabled={loading||busy||!catalog}
           onChange={e=>{setProfession(e.target.value);setNotice('');setError('');}}>
           <option value="">{c.allProfessions}</option>
           {catalog?.professions.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}
         </select></label>
-      </div>
       {!scoped&&<p>{c.universalNote}</p>}
         {data&&effective!==undefined&&<p className="text-amber-300">{exact===undefined?c.inherited:c.effective}: {(effective/100).toFixed(2)} GEL</p>}
-        <label className="block">{c.amount}<input className={field} type="number" min="0" max="21474836.47" step="0.01"
+        <label className="block space-y-1"><span className="text-slate-400">{c.amount}</span><input className={field} type="number" min="0" max="21474836.47" step="0.01"
           required value={amount} onChange={e=>setAmount(e.target.value)} disabled={disabled}/></label>
         {!scoped&&!!data?.overrides.length&&<label className="flex items-start gap-2">
           <input type="checkbox" checked={replaceAll} onChange={e=>setReplaceAll(e.target.checked)} disabled={disabled}/>
@@ -100,5 +104,5 @@ export function CraftsmanRegistrationTariffs({lang,locked,reload}:{
       {notice&&<p role="status" className="text-emerald-300">{notice}</p>}
       {error&&<p role="alert" className="text-rose-300">{error==='load'?c.loadError:error==='invalid'?c.invalid:c.error}</p>}
     </form>
-  </section>;
+  </div>;
 }

@@ -141,11 +141,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const adminShareMissing = lang === 'ka' ? 'წილი მინიჭებული არ არის' : lang === 'ru' ? 'Доля не назначена' : 'No share assigned';
 
   const refreshVersion = usePageRefresh();
-  const [storedTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'tariffs' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'menu' | 'finance' | keyof typeof craftsmanPricingTitles>(
+  const [storedTab, setActiveTab] = usePhoneView<'craftsmen' | 'prices' | 'tariffs' | 'listing' | 'top15-settings' | 'analytics' | 'reports' | 'top15' | 'restaurants' | 'menu' | 'finance' | keyof typeof craftsmanPricingTitles>(
     'admin-tab', isSuperAdmin ? 'menu' : 'analytics', {closeAtInitial:isSuperAdmin}
   );
   // A legacy super-admin prices history entry opens the consolidated menu.
-  const activeTab = isSuperAdmin && storedTab === 'prices' ? 'tariffs' : storedTab;
+  const activeTab = isSuperAdmin && (storedTab === 'prices' || storedTab === 'listing' || storedTab === 'top15-settings') ? 'tariffs' : storedTab;
   const isPricingSection = (value: typeof activeTab): value is keyof typeof craftsmanPricingTitles =>
     craftsmanPricingSections.some(section=>section===value);
   const activePricingSection = isPricingSection(activeTab);
@@ -736,7 +736,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {([
             ['analytics', {ka:'ანალიტიკა', ru:'Аналитика', en:'Analytics'}],
             ['craftsmen', {ka:'ხელოსნები (CRM)', ru:'Мастера (CRM)', en:'Craftsmen (CRM)'}],
-            ['tariffs', {ka:'ფასები და ტარიფები', ru:'Цены и тарифы', en:'Prices and tariffs'}],
+            ['tariffs', {ka:'ფასების რეგულირება', ru:'Настройка цен', en:'Price settings'}],
             ['top15', {ka:'Top 15 წევრები', ru:'Участники Top 15', en:'Top 15 Members'}],
             ['reports', {ka:'AI ანგარიშები', ru:'AI Отчёты', en:'AI Reports'}],
             ['finance', {ka:'ფინანსური დავები', ru:'Финансовые споры', en:'Financial cases'}],
@@ -819,6 +819,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <div id={isSuperAdmin ? 'craftsmen-tools-content' : undefined} className="contents">
       {isSuperAdmin && tariffsOpen && (
         <section className="space-y-3">
+          <div id="craftsmen-pricing-panel">
+            {(activeTab==='tariffs'||activePricingSection)&&<SuperAdminCraftsmanPricing key={activeTab} lang={lang} section={activeTab}
+              onTop15Saved={price=>setPrices(previous=>[...previous.filter(row=>row.cityId!==price.cityId||row.professionId!==price.professionId),price])}/>}
+          </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {craftsmanPricingSections.map(section => (
               <button key={section} id={`craftsmen-tools-${section}`} type="button"
@@ -829,10 +833,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {craftsmanPricingTitles[section][lang]}
               </button>
             ))}
-          </div>
-          <div id="craftsmen-pricing-panel">
-            {activePricingSection&&<SuperAdminCraftsmanPricing key={activeTab} lang={lang} section={activeTab}
-              onTop15Saved={price=>setPrices(previous=>[...previous.filter(row=>row.cityId!==price.cityId||row.professionId!==price.professionId),price])}/>}
           </div>
         </section>
       )}

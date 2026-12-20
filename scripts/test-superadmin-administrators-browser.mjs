@@ -82,31 +82,25 @@ try {
     assert.equal(visible.chat,false);
     assert.equal(visible.finance,finance);
   }
-  assert.equal(await evaluate('!!document.querySelector("#craftsmen-tools-prices")'),false);
-  await tap('#craftsmen-tools-listing',mobile);
-  await wait('document.querySelector("#craftsmen-pricing-panel input")?.value==="12.50"');
-  assert.equal(await evaluate('document.querySelector("#craftsmen-pricing-panel form button[type=submit]").disabled'),true);
-  assert.equal(await color('#craftsmen-tools-listing'),childBrown);
-  assert.equal(await evaluate('document.querySelectorAll("#craftsmen-pricing-panel select").length'),2);
-  assert.deepEqual(await evaluate('[...document.querySelectorAll("#craftsmen-pricing-panel select")].map(s=>s.selectedOptions[0].textContent)'),['ყველა ქალაქი','ყველა პროფესია']);
-  assert.equal(await evaluate('document.querySelectorAll("#craftsmen-pricing-panel form").length'),1);
-  assert.equal(await evaluate('document.querySelectorAll("button[aria-controls=craftsmen-pricing-panel]").length'),5);
-  assert.deepEqual((await state()).active,['craftsmen-tools-tariffs','craftsmen-tools-listing']);
-  await tap('#craftsmen-tools-top15-settings',mobile);
-  await wait('document.querySelectorAll("#craftsmen-pricing-panel form:first-of-type select").length>=2');
-  assert.deepEqual((await state()).active,['craftsmen-tools-tariffs','craftsmen-tools-top15-settings']);
-  assert.equal(await evaluate('document.querySelector("#craftsmen-pricing-panel form button[type=submit]").disabled'),true);
-  assert.equal(await evaluate('document.querySelectorAll("#craftsmen-pricing-panel form").length'),1,'Only the TOP 15 price form is open');
+  assert.equal(await evaluate('!!document.querySelector("#craftsmen-tools-prices,#craftsmen-tools-listing,#craftsmen-tools-top15-settings")'),false);
+  assert.equal(await evaluate('document.querySelector("#craftsmen-tools-tariffs").textContent.trim()'),'ფასების რეგულირება');
+  await wait('document.querySelector("#craftsman-subscription-rate input")?.value==="12.50"');
+  assert.equal(await evaluate('document.querySelectorAll("#craftsmen-rate-card").length'),1);
+  assert.equal(await evaluate('document.querySelectorAll("#craftsmen-rate-card form").length'),2);
+  assert.equal(await evaluate('document.querySelectorAll("#craftsmen-rate-card select").length'),4);
+  assert.equal(await evaluate('[...document.querySelectorAll("#craftsmen-rate-card button[type=submit]")].every(b=>b.disabled)'),true);
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("#craftsman-subscription-rate select")].map(s=>s.selectedOptions[0].textContent)'),['ყველა ქალაქი','ყველა პროფესია']);
+  assert.deepEqual((await state()).active,['craftsmen-tools-tariffs']);
+  assert.equal(await evaluate('document.querySelectorAll("button[aria-controls=craftsmen-pricing-panel]").length'),3);
   for (const tab of ['craft-color-price','craft-top15-offers','craft-referral']){
     await tap('#craftsmen-tools-'+tab,mobile);
     assert.deepEqual((await state()).active,['craftsmen-tools-tariffs','craftsmen-tools-'+tab]);
-    assert.equal(await evaluate('!document.querySelector("#craftsmen-pricing-panel").textContent.includes("Top 15-ის ფასის რეგულირება")'),true);
+    assert.equal(await evaluate('!!document.querySelector("#craftsmen-rate-card")'),false);
   }
-  await tap('#craftsmen-tools-top15-settings',mobile);
   await evaluate("window.dispatchEvent(new Event('masterboy-open-staff-chat'))");
   assert.equal((await state()).chat,false);
-  await tap('#craftsmen-tools-top15-settings',mobile);
-  await wait("!document.querySelector('#craftsmen-pricing-panel form')");
+  await tap('#craftsmen-tools-craft-referral',mobile);
+  await wait('document.querySelectorAll("#craftsmen-rate-card form").length===2');
   assert.deepEqual((await state()).active,['craftsmen-tools-tariffs']);
   await tap('#craftsmen-tools-tariffs',mobile);
   await wait("!document.querySelector('.admin-console-tabs [aria-expanded=true]')");

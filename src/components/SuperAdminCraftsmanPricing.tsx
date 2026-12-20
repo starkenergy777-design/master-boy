@@ -10,8 +10,6 @@ import { Top15OfferPanel } from './Top15OfferPanel.js';
 import { ReferralAdminPanel } from './ReferralAdminPanel.js';
 
 export const craftsmanPricingTitles={
-  listing:{ka:'ხელოსნის გამოწერის ფასი',ru:'Цена подписки мастера',en:'Craftsman subscription price'},
-  'top15-settings':{ka:'TOP 15-ის ფასი',ru:'Цена TOP 15',en:'TOP 15 price'},
   'craft-color-price':{ka:'ხელოსნის ბარათის ფერი',ru:'Цвет карточки мастера',en:'Craftsman card color'},
   'craft-top15-offers':{ka:'TOP 15-ის აქციები',ru:'Акции TOP 15',en:'TOP 15 offers'},
   'craft-referral':{ka:'მოწვევის აქცია',ru:'Реферальная акция',en:'Referral campaign'},
@@ -19,7 +17,7 @@ export const craftsmanPricingTitles={
 
 export const craftsmanPricingSections = Object.keys(craftsmanPricingTitles) as Array<keyof typeof craftsmanPricingTitles>;
 
-type Props={lang:Language;section:keyof typeof craftsmanPricingTitles;onTop15Saved:(price:{cityId:string;professionId:string;amountMinor:number})=>void};
+type Props={lang:Language;section:'tariffs'|keyof typeof craftsmanPricingTitles;onTop15Saved:(price:{cityId:string;professionId:string;amountMinor:number})=>void};
 export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
   const [top15Cities, setTop15Cities] = useState<Array<{id:string;name:string}>>([]);
   const [top15Professions, setTop15Professions] = useState<Array<{id:string;name:string}>>([]);
@@ -39,8 +37,8 @@ export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
     setConfigError(false);
     void api.getConfigLock().then(value=>{if(live)setConfigLock(value);})
       .catch(()=>{if(live){setConfigLock(null);setConfigError(true);}});
-    if(section==='top15-settings'||section==='craft-top15-offers'||section==='craft-referral'){
-      void Promise.all([api.getCities(),api.getProfessions(),section==='top15-settings'?api.getAdminTop15Prices():[]]).then(([cities,professions,prices])=>{
+    if(section==='tariffs'||section==='craft-top15-offers'||section==='craft-referral'){
+      void Promise.all([api.getCities(),api.getProfessions(),section==='tariffs'?api.getAdminTop15Prices():[]]).then(([cities,professions,prices])=>{
         if(!live)return;
         setTop15Cities(cities);setTop15Professions(professions);setTop15Prices(prices);setTop15Error('');
       }).catch(()=>{if(live)setTop15Error('Top 15-ის ფასები ვერ ჩაიტვირთა.');});
@@ -76,7 +74,6 @@ export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
   return localizeTree(lang,(
     <div className="min-w-0 space-y-3">
       {configError&&<p role="alert">{lang==='ka'?'კონფიგურაციის სტატუსი ვერ ჩაიტვირთა. განაახლეთ გვერდი.':lang==='ru'?'Не удалось загрузить состояние настроек. Обновите страницу.':'Could not load the configuration status. Refresh the page.'}</p>}
-      {section==='listing' && <CraftsmanRegistrationTariffs lang={lang} locked={configLock?.locked!==false} reload={reload}/>}
       {section==='craft-color-price' && <div className="superadmin-panel rounded-3xl p-5">
         <CardColorPrice lang={lang} kind="craftsman" locked={configLock?.locked!==false}/>
       </div>}
@@ -86,8 +83,11 @@ export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
       {section==='craft-referral' && <div className="superadmin-panel rounded-3xl p-5">
         <ReferralAdminPanel lang={lang} cities={top15Cities} professions={top15Professions} locked={configLock?.locked!==false}/>
       </div>}
-      {section==='top15-settings' &&
-      <div className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
+      {section==='tariffs' &&
+      <section id="craftsmen-rate-card" className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-5" aria-labelledby="craftsmen-rate-card-title">
+        <h2 id="craftsmen-rate-card-title" className="text-lg font-bold">{lang==='ka'?'ფასების რეგულირება':lang==='ru'?'Настройка цен':'Price settings'}</h2>
+        <CraftsmanRegistrationTariffs lang={lang} locked={configLock?.locked!==false} reload={reload}/>
+        <div className="min-w-0 border-t border-slate-600/35 pt-5 space-y-3">
         <div className="flex items-center gap-2">
           <CreditCard className="w-5 h-5 text-amber-400" />
           <div>
@@ -121,7 +121,8 @@ export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
             {top15Busy ? '...' : 'Top 15-ის ფასის შენახვა'}
           </button>
         </form>
-      </div>}
+        </div>
+      </section>}
     </div>
   ));
 }
