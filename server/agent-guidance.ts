@@ -1,3 +1,4 @@
+import {highlightFees} from './jarvis-prices.js';
 import {ADDITIONAL_PROFESSION_PRICE_MINOR,ADDITIONAL_PROFESSION_DAYS} from './additional-professions.js';
 import {db} from './db.js';
 import {storage} from './storage.js';
@@ -37,6 +38,7 @@ export async function registrationGuidance(lang:Language,actor:User|null=null,re
   return {
     checkedAt:new Date().toISOString(),
     referrals,
+    optionalHighlightGELMinor:await highlightFees(),
     restaurants:await restaurantAgentContext(actor,request),
     catalog:publicJarvisCatalog({cities:db.cities,professions:db.professions,prices:[...db.top15Prices.values()]},lang),
     registration:{amountMinor:db.listingPrice.amountMinor,currency:db.listingPrice.currency,listingDurationDays:180,passwordMinimumCharacters:12,smsVerification,
@@ -69,7 +71,7 @@ export {registrationHelpInstructions} from './agent-help-policy.js';
 export function publicRegistrationAnswer(message:string,lang:Language,value:unknown):string|null {
   const text=message.toLowerCase();
   // The craftsman-only deterministic FAQ must not answer restaurant questions.
-  if(/რესტორ|restaurant|ресторан/i.test(text))return null;
+  if(/რესტორ|საცხობ|restaurant|baker|ресторан|пекар/i.test(text))return null;
   const bank=/(?:საბანკო|ბანკის\s+ანგარიშ|ბარათ|იბან|iban|банковск|карт|card|bank account)/i.test(text)&&/(?:რეგისტრ|მიბმ|რატომ|აუცილებელ|უსაფრთხო|რაში|регистрац|привяз|зачем|безопас|register|registration|link|bind|why|safe|secure)/i.test(text);
   const how=/(?:როგორ.{0,100}(?:დავრეგისტრ|რეგისტრ)|(?:как|how).{0,100}(?:зарегистр|регистрац|register|sign up)|registration steps)/i.test(text);
   if(!bank&&!how)return null;

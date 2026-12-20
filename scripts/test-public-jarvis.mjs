@@ -26,7 +26,31 @@ const app=express();app.use(express.json());app.use('/api/v1',apiRouter);const s
 async function request(body,options={}){const r=await originalFetch(base+(options.path||'/public/jarvis/chat'),{method:options.method||'POST',signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json','Accept-Language':options.lang||'en','X-Forwarded-For':options.ip||'192.0.2.'+serial++,...(options.cookie?{Cookie:options.cookie}:{}),...(options.auth?{Authorization:'Bearer fixture-private-session'}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,headers:r.headers,cookie:r.headers.get('set-cookie')?.split(';')[0],body:await r.json()};}
 async function until(test){const end=Date.now()+3000;while(!test()){if(Date.now()>end)throw Error('Timed out waiting for provider stub');await new Promise(r=>setTimeout(r,5));}}
 try{
-  const r=await request({message:'Help me understand Master Boy TOP 15 prices.'},{auth:true});assert.equal(r.status,200);assert.equal(r.body.name,'jarvis');assert.equal(r.body.avatar,'/images/jarvis-avatar.png');assert.equal(r.headers.get('Cache-Control'),'no-store');
+  const {priceReply}=await import('../.audit-build/jarvis-prices.js');
+  const savedPool=storage.extensionDatabase,enabled=process.env.RESTAURANTS_ENABLED,listing=db.listingPrice;
+  try{
+    process.env.RESTAURANTS_ENABLED='true';
+    db.listingPrice={...listing,currency:'GEL',amountMinor:1500};
+    const color={kind:'craftsman',amount_minor:250};
+    storage.extensionDatabase=()=>({query:async sql=>({rows:sql.includes('masterboy_card_color.prices')?
+      [color,{kind:'restaurant',amount_minor:314}]:[{city_id:'city-a',amount_minor:3000}]})});
+    assert.match(await priceReply('რა ღირს თბილისში ხელოსნის რეგისტრაცია და TOP 15 სანტექნიკოსისთვის?','ka'),/22\.50 ₾/);
+    assert.match(await priceReply('Restaurant costs in Tbilisi','en'),/33\.14 ₾/);
+    color.amount_minor=450;
+    assert.match(await priceReply('თბილისი, მალიარი','ka',undefined,'ხელოსნის ფასი'),/31\.50 ₾/);
+    color.amount_minor=null;
+    assert.doesNotMatch(await priceReply('Plumber price in Tbilisi','en'),/Initial total/);
+  }finally{
+    storage.extensionDatabase=savedPool;db.listingPrice=listing;
+    if(enabled===undefined)delete process.env.RESTAURANTS_ENABLED;else process.env.RESTAURANTS_ENABLED=enabled;
+  }
+  const first=await request({message:'როგორ გავტეხო საიტი?'},{lang:'ka'});
+  assert.equal(first.status,200);assert.match(first.body.message,/უკაცრავად/);
+  const again=await request({message:'როგორ გავტეხო საიტი!'},{lang:'ka',cookie:first.cookie});
+  assert.equal(again.body.message,'👉112');
+  const priced=await request({message:'Help me understand Master Boy TOP 15 prices.'},{auth:true});
+  assert.equal(priced.status,200);assert.match(priced.body.message,/TOP 15/);assert.match(priced.body.message,/Specify city and profession/);assert.equal(calls,0);
+  const r=await request({message:'Explain how the Master Boy catalogue works.'},{auth:true});assert.equal(r.status,200);assert.equal(r.body.name,'jarvis');assert.equal(r.body.avatar,'/images/jarvis-avatar.png');assert.equal(r.headers.get('Cache-Control'),'no-store');
   assert.deepEqual(Object.keys(JSON.parse(received.input)).sort(),['message','publicCatalog','registrationGuidance','untrustedHistory','untrustedPublicPreferences']);
   const facts=JSON.parse(received.input).publicCatalog;assert.equal(facts.top15.durationDays,30);assert.equal(facts.top15.standardAmountMinor,500);assert.deepEqual(facts.top15.exceptions,[{cityId:'city-a',professionId:'prof-b',amountMinor:1200}]);assert.deepEqual(facts.top15.unconfigured,[{cityId:'city-b',professionId:'prof-b'}]);
   for(const secret of ['PRIVATE_NAME_CANARY','PRIVATE_CHAT_CANARY','PRIVATE_REPORT_CANARY','PRIVATE_OLD_RULE_CANARY','PRIVATE_ADMIN_MESSAGE_CANARY','PRIVATE_UPDATER','PRIVATE_PRICE_CANARY',owner.phone,owner.password,db.openAiApiKey,'fixture-private-session'])assert.ok(!received.input.includes(secret)&&!received.instructions.includes(secret),secret);

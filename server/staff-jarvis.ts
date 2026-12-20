@@ -1,3 +1,5 @@
+import {intrusionReply} from './jarvis-consultation.js';
+import {priceReply} from './jarvis-prices.js';
 import {growthForStaff,growthAnalyticsIntent,growthAgentGuidance} from './growth-jarvis.js';
 import {registrationGuidance,registrationHelpInstructions,publicCraftsmanSearchReply} from './agent-guidance.js';
 import {db} from './db.js';
@@ -77,11 +79,15 @@ export function createStaffJarvis(dependencies:{
       const conversation=await dependencies.read(invocation);
       if(!conversation||!invokesJarvis(conversation.question))return;
       if([...active.values()].filter(role=>role===invocation.actorRole).length>2||!dependencies.allowed(invocation.actorId)){await dependencies.publish(invocation,busy[lang]);return;}
+      const denial=intrusionReply(conversation.question,lang,'room:'+invocation.actorId);
+      if(denial){await dependencies.publish(invocation,denial);return;}
       if(invocation.actorRole==='ADMIN'&&requestsRestrictedStaffAccess(conversation.question)&&!referralAgentIntent(conversation.question)){
         await dependencies.publish(invocation,adminAccessDenied[lang]);return;
       }
       if(!await dependencies.enabled()){await dependencies.publish(invocation,failure[lang]);return;}
       const growthRequested=growthAnalyticsIntent(conversation.question);
+      const price=growthRequested?null:await priceReply(conversation.question,lang);
+      if(price){await dependencies.publish(invocation,price.slice(0,1800));return;}
       const referralReply=growthRequested?null:await dependencies.referral?.(invocation,conversation,lang);
       if(referralReply!=null){await dependencies.publish(invocation,filterSharedReply(referralReply).slice(0,2000));return;}
       if(invocation.actorRole==='ADMIN'&&requestsRestrictedStaffAccess(conversation.question)){
@@ -112,7 +118,7 @@ export function createStaffJarvis(dependencies:{
       const preferences=filterSharedReply(await dependencies.rules());
       const history=await jarvisHistory(conversation,dependencies.generate,lang);
       const {verifiedActor:_audience,...snapshot}=buildAgentContext(sharedAudience,conversation.question,[],new Set(),Date.now(),staffCraftsmanView);
-      const input=JSON.stringify({verifiedCaller:{role:'SUPER_ADMIN',senderName:'Master boy'},question:filterSharedReply(conversation.question),currentDiscussion:history,sharedApplicationRecords:snapshot,growthAnalytics:await dependencies.growth?.('SUPER_ADMIN',conversation.question,lang),registrationGuidance:await dependencies.guidance?.(lang)});
+      const input=JSON.stringify({verifiedCaller:{role:'SUPER_ADMIN',senderName:'Master boy'},question:filterSharedReply(conversation.question),currentDiscussion:history,sharedApplicationRecords:snapshot,growthAnalytics:await dependencies.growth?.('ADMIN',conversation.question,lang),registrationGuidance:await dependencies.guidance?.(lang)});
       const raw=await dependencies.generate(input,instructions(lang,preferences)+'\n'+growthAgentGuidance);
       const contacts=publicCraftsmanSearchReply(raw,lang,includeStaffCraftsman);
       const answer=contacts??textReply(raw);

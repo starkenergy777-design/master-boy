@@ -1,3 +1,5 @@
+import {priceReply} from './jarvis-prices.js';
+import {intrusionReply,privateMetrics} from './jarvis-consultation.js';
 import {growthForStaff,growthAnalyticsIntent,growthAgentGuidance} from './growth-jarvis.js';
 import {parseGrowthEvent,writeGrowthEvent,readGrowthSnapshot,allowGrowthEvent} from './growth-analytics.js';
 import {nicknameTaken,NicknameTaken} from './craftsman-nicknames.js';
@@ -1017,7 +1019,7 @@ apiRouter.use('/public/tools', (req, res, next) => {
 const publicJarvisPolicy=publicChatPolicy(()=>storage.publicChatDeviceStore());
 apiRouter.get('/public/jarvis/session',createPublicJarvisSessionHandler(publicJarvisPolicy,getClientIp,rateLimit));
 apiRouter.post('/public/jarvis/chat', createPublicJarvisHandler({
-  policy:publicJarvisPolicy,
+  policy:publicJarvisPolicy,prices:priceReply,
   guidance: async lang => {const {catalog,...guide}=await registrationGuidance(lang);return guide;},
   helpInstructions: registrationHelpInstructions,
   knowledgeReply: publicRegistrationAnswer,
@@ -3147,7 +3149,10 @@ apiRouter.post(['/support/messages', '/support/chat'], requireCraftsman, async (
     flaggedForHuman: false,
   };
 
-  if (db.providerConfig.ai.configured) {
+  const local=intrusionReply(text,lang,'craft:'+c.userId)??privateMetrics(text,lang)
+    ??await priceReply(text,lang,{kind:'craftsman',id:c.userId});
+  if(local)replyResult.reply=local;
+  else if (db.providerConfig.ai.configured) {
     try {
       replyResult = await generateSupportReply(c.id, text, lang);
     } catch {
@@ -3946,11 +3951,15 @@ apiRouter.post('/restaurants/me/assistant/chat',restaurantGate,requireRestaurant
   if(typeof message!=='string'||!message.trim()||message.length>4000)return res.status(400).json({code:'INVALID_AGENT_MESSAGE'});
   if(!rateLimit('restaurant-assistant:'+user.id,20,10*60*1000))return res.status(429).json({code:'AGENT_RATE_LIMITED'});
   if(agentChatsInProgress.has(user.id))return res.status(409).json({code:'AGENT_REQUEST_IN_PROGRESS'});
-  if(!db.providerConfig.ai.configured)return res.status(503).json({code:'AI_PROVIDER_NOT_CONFIGURED'});
   agentChatsInProgress.add(user.id);
   try {
     const settings=await storage.loadSuperAdminAgentSettings();
     if(!settings.enabled)return res.status(409).json({code:'AGENT_DISABLED'});
+    const lang=getLang(req);
+    const local=intrusionReply(message,lang,'restaurant:'+user.id)
+      ??privateMetrics(message,lang)??await priceReply(message,lang,{kind:'restaurant',id:user.id});
+    if(local)return res.json({message:local,role:'RESTAURANT_OWNER'});
+    if(!db.providerConfig.ai.configured)return res.status(503).json({code:'AI_PROVIDER_NOT_CONFIGURED'});
     const rules=await storage.loadAgentRoleRules();
     const guide=await registrationGuidance(getLang(req),user,message);
     const snapshot=buildAgentContext(user,message);
@@ -3973,11 +3982,15 @@ apiRouter.post('/admin/assistant/chat', requireStaffAdmin, async (req:AuthReques
   if(typeof message!=='string'||!message.trim()||message.length>4000)return res.status(400).json({code:'INVALID_AGENT_MESSAGE'});
   if(!rateLimit('admin-assistant:'+user.id,20,10*60*1000))return res.status(429).json({code:'AGENT_RATE_LIMITED'});
   if(agentChatsInProgress.has(user.id))return res.status(409).json({code:'AGENT_REQUEST_IN_PROGRESS'});
-  if(!db.providerConfig.ai.configured)return res.status(503).json({code:'AI_PROVIDER_NOT_CONFIGURED'});
   agentChatsInProgress.add(user.id);
   try {
     const settings=await storage.loadSuperAdminAgentSettings();
     if(!settings.enabled)return res.status(409).json({code:'AGENT_DISABLED'});
+    const lang=getLang(req);
+    const local=intrusionReply(message,lang,'admin:'+user.id)
+      ??(growthAnalyticsIntent(message)?null:await priceReply(message,lang));
+    if(local)return res.json({message:local,role:'ADMIN'});
+    if(!db.providerConfig.ai.configured)return res.status(503).json({code:'AI_PROVIDER_NOT_CONFIGURED'});
     const rules=await storage.loadAgentRoleRules();
     const secrets=agentSecrets();
     const referralReply=growthAnalyticsIntent(message)?null:await consultReferralAgent(user.id,message,getLang(req),false,req.body?.history);
@@ -4067,7 +4080,8 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
   let responseLanguage:Language = 'ka';
   let failedTranscript: Array<{ role: 'user' | 'assistant'; content: string; createdAt: string }> = [];
   try {
-    const directReply = localCraftsmanContactReply(req.user!, message, getLang(req));
+    const directReply = intrusionReply(message,getLang(req),'super:'+userId)
+      ??(growthAnalyticsIntent(message)?null:await priceReply(message,getLang(req))??localCraftsmanContactReply(req.user!, message, getLang(req)));
     if (directReply === null && !db.providerConfig.ai.configured) {
       return res.status(503).json({ code: 'AI_PROVIDER_NOT_CONFIGURED', message: 'Choose and verify an AI provider first.' });
     }
