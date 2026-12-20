@@ -83,3 +83,10 @@
 
 .mb-event-promoted { display: grid; gap: .6rem; padding: .75rem; border-radius: .75rem; border: 1px solid var(--event-line); }
 @media (max-width: 979px) { .mb-event-promoted > h2 { color: #172337; } }
+
+.mb-event-organizer-heading { display: flex; align-items: center; gap: .7rem; min-width: 0; }
+.mb-event-organizer-heading > h2 { min-width: 0; overflow-wrap: anywhere; }
+.mb-event-organizer-logo {
+  display: block; flex: 0 0 auto; width: 4rem; height: 4rem;
+  aspect-ratio: 1; object-fit: contain; border-radius: .5rem;
+}

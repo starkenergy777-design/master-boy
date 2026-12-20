@@ -16,7 +16,10 @@ const missing = () => new EventDirectoryError(404, 'EVENT_LISTING_NOT_FOUND');
 const businessConflict = () => new EventDirectoryError(409, 'EVENT_BUSINESS_DETAILS_CONFLICT');
 const revisionConflict = () => new EventDirectoryError(409, 'EVENT_REVISION_CONFLICT');
 const invalidCity = () => new EventDirectoryError(400, 'EVENT_CITY_UNAVAILABLE');
-const readonlyParams = 'l.id,l.kind,l.title,l.description,l.address,l.capacity,l.event_types,l.services,l.price_text,l.photos,l.catering';
+const listingColumns = 'l.id,l.kind,l.title,l.description,l.address,l.capacity,l.event_types,l.services,l.price_text,l.photos,l.catering';
+const logoColumn = "to_jsonb(l)->>'organizer_logo'";
+const readonlyParams = `${listingColumns},${logoColumn} AS organizer_logo`;
+const publicParams = `${listingColumns},(${logoColumn}) IS NOT NULL AS has_logo`;
 const cityProjection = `ARRAY(SELECT ids.city_id FROM unnest(l.city_ids) WITH ORDINALITY ids(city_id, ord)
   JOIN public.cities c ON c.id=ids.city_id AND c.is_active ORDER BY ids.ord)::varchar(64)[]`;
 const base = 'FROM masterboy_events.listings l JOIN masterboy_events.businesses b ON b.id=l.business_id';
@@ -24,7 +27,7 @@ const base = 'FROM masterboy_events.listings l JOIN masterboy_events.businesses 
 type ListingRow = {
   id: string; business_id: string; kind: EventKind; city_ids: string[]; title: string; description: string;
   address: string | null; capacity: number | null; event_types: string[]; services: string[];
-  price_text: string | null; photos: string[]; catering: boolean; name: string; phone: string; status: EventStatus; revision: number;
+  organizer_logo?: string | null; has_logo?: boolean; price_text: string | null; photos: string[]; catering: boolean; name: string; phone: string; status: EventStatus; revision: number;
 };
 function toPublic(row: ListingRow): EventListing {
   const {id, kind, title, description, phone, photos, catering} = row;
@@ -32,9 +35,10 @@ function toPublic(row: ListingRow): EventListing {
     phone, ...(row.address == null ? {} : {address: row.address}),
     ...(row.capacity == null ? {} : {capacity: row.capacity}),
     eventTypes: row.event_types, services: row.services,
+    ...(kind === 'organizer' && row.has_logo ? {logoUrl: '/api/v1/events/listings/'+id+'/logo'} : {}),
     ...(row.price_text == null ? {} : {priceText: row.price_text}), photos, catering};
 }
-const toStaff = (row: ListingRow): StaffEventListing => ({...toPublic(row), businessId: row.business_id, status: row.status, revision: row.revision});
+const toStaff = (row: ListingRow): StaffEventListing => ({...toPublic(row), ...(row.kind==='organizer'&&row.organizer_logo?{logo:row.organizer_logo}:{}), businessId: row.business_id, status: row.status, revision: row.revision});
 
 export async function eventSchemaReady(pool: EventPool): Promise<boolean> {
   // Resolve the actual schema and SELECT privileges without loading any business
@@ -57,7 +61,7 @@ export async function listEvents(
 ): Promise<{listings: EventListing[]; hasMore: boolean;nextCursor: string | null}> {
   const pageSize = 60;
   const result = await pool.query<ListingRow>(`
-    SELECT ${readonlyParams},${cityProjection} AS city_ids,b.name,b.phone
+    SELECT ${publicParams},${cityProjection} AS city_ids,b.name,b.phone
     ${base}
     WHERE l.status='APPROVED' ${options.ownerFilter?'AND '+activeEventOwnerSql:''} AND ($1::varchar IS NULL OR l.kind=$1)
       AND ($2::varchar IS NULL OR l.city_ids @> ARRAY[$2]::varchar(64)[])
@@ -76,7 +80,7 @@ export async function listEvents(
 
 export async function listPromotedEvents(pool:EventPool,kind:EventKind,city:string) {
   const result=await pool.query<ListingRow&{color_highlighted:boolean}>(`
-    SELECT ${readonlyParams},${cityProjection} AS city_ids,b.name,b.phone,
+    SELECT ${publicParams},${cityProjection} AS city_ids,b.name,b.phone,
       EXISTS(SELECT 1 FROM masterboy_events.entitlements col WHERE col.listing_id=l.id
         AND col.kind=l.kind AND col.city_id=$2 AND col.product='color' AND col.expires_at>now()) color_highlighted
     ${base}
@@ -87,6 +91,16 @@ export async function listPromotedEvents(pool:EventPool,kind:EventKind,city:stri
     ORDER BY l.title,l.id LIMIT 15
   `,[kind,city]);
   return result.rows.map(row=>({...toPublic(row),colorHighlighted:row.color_highlighted}));
+}
+
+export async function readPublicEventLogo(pool: EventPool,id:string,ownerFilter:boolean) {
+  const {rows:[row]}=await pool.query<{logo:string|null}>(`SELECT ${logoColumn} AS logo ${base}
+    WHERE l.id=$1 AND l.kind='organizer' AND l.status='APPROVED' ${ownerFilter?'AND '+activeEventOwnerSql:''}
+      AND EXISTS(SELECT 1 FROM public.cities c WHERE c.id=ANY(l.city_ids) AND c.is_active)`,[id]);
+  if(!row?.logo)return null;
+  const prefix='data:image/webp;base64,';
+  if(!row.logo.startsWith(prefix)||row.logo.length>prefix.length+32768)return null;
+  return Buffer.from(row.logo.slice(prefix.length),'base64');
 }
 
 export async function listEventsForStaff(pool: EventPool, offset = 0, after?: StaffEventCursor, kinds?: EventKind[]):
@@ -144,10 +158,16 @@ export async function getStaffEvent(client: Pick<PoolClient, 'query'>, id: strin
 function creationFingerprint(input: EventInput): string {
   // Fingerprint a fixed versioned set of validated fields, not raw JSON.
   const {businessId,kind,cityIds,businessName,title,description,phone,address,capacity,
-    eventTypes,services,priceText,photos,catering} = input;
+    eventTypes,services,priceText,photos,catering,logo} = input;
   return createHash('sha256').update(JSON.stringify([1,businessId ?? null,kind,[...cityIds].sort(),
     businessName,title,description,phone,address ?? null,capacity ?? null,
-    eventTypes,services,priceText ?? null,photos,catering])).digest('hex');
+    eventTypes,services,priceText ?? null,photos,catering,...(logo ? [logo] : [])])).digest('hex');
+}
+
+// Called only after the owning listing has been written under its existing lock.
+export async function writeEventLogo(client:Pick<PoolClient,'query'>,id:string,logo:string|null|undefined) {
+  if(logo !== undefined) await client.query(
+    "UPDATE masterboy_events.listings SET organizer_logo=$2 WHERE id=$1 AND kind='organizer'",[id,logo]);
 }
 
 export async function saveEvent(pool: EventPool, input: EventInput):
@@ -224,6 +244,7 @@ export async function saveEvent(pool: EventPool, input: EventInput):
         address,capacity,event_types,services,price_text,photos,catering)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [id,businessId,input.kind,...fields]);
     }
+    await writeEventLogo(client,id,input.logo);
     return {listing: await getStaffEvent(client,id), replayed: false};
   });
 }

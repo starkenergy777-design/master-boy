@@ -3,6 +3,8 @@ import {api} from '../api.js';
 import {usePageRefresh} from '../pageRefresh.js';
 import type {City, Language} from '../types.js';
 import './eventDirectory.css';
+import {EventOrganizerLogo} from './EventOrganizerLogo.js';
+import {publicOrganizerLogoUrl} from './organizerLogo.js';
 
 export type EventListingKind = 'hall' | 'organizer';
 export type EventListing = {
@@ -19,6 +21,8 @@ export type EventListing = {
   services: string[];
   priceText?: string | null;
   photos: string[];
+  logo?: string | null;
+  logoUrl?: string | null;
   catering?: boolean | null;
   colorHighlighted?: boolean;
 };
@@ -112,7 +116,10 @@ function EventCard({item, cities, labels}: {item: EventListing; cities: EventCit
       </div>}
     </div>}
     <div className="mb-event-card-content">
-      <h2 id={headingId} ref={cardHeading} tabIndex={-1}>{item.title}</h2>
+      {item.kind==='organizer'&&item.logoUrl?<div className="mb-event-organizer-heading">
+        <EventOrganizerLogo logo={item.logoUrl} publicListingId={item.id}/>
+        <h2 id={headingId} ref={cardHeading} tabIndex={-1}>{item.title}</h2>
+      </div>:<h2 id={headingId} ref={cardHeading} tabIndex={-1}>{item.title}</h2>}
       {item.businessName && item.businessName !== item.title && <p className="mb-event-business">{item.businessName}</p>}
       <p className="mb-event-description">{item.description}</p>
       <dl>
@@ -159,7 +166,7 @@ function readListing(value: unknown, kind: EventListingKind): EventListing | nul
     description: stringValue(row.description), phone: stringValue(row.phone), address: stringValue(row.address),
     capacity: typeof row.capacity === 'number' && Number.isInteger(row.capacity) ? row.capacity : undefined,
     eventTypes: stringList(row.eventTypes), services: stringList(row.services), priceText: stringValue(row.priceText),
-    photos: stringList(row.photos), catering: row.catering === true, colorHighlighted: row.colorHighlighted === true,
+    photos: stringList(row.photos), ...(kind==='organizer'?{logoUrl:publicOrganizerLogoUrl(row.logoUrl,row.id)}:{}), catering: row.catering === true, colorHighlighted: row.colorHighlighted === true,
   };
 }
 function parseCityPage(value: unknown): EventCity[] {

@@ -13,10 +13,12 @@ const record=(id,kind,cityIds,extra={})=>({
   phone:'+995 555 010 500',eventTypes:['Conference'],services:['Projector'],photos:[],...extra,
 });
 const photo=(suffix)=>'/api/v1/photos/00000000-0000-0000-0000-00000000000'+suffix;
+const logo='/api/v1/events/listings/Organizer/logo';
+const logoFixture=Buffer.from('UklGRioAAABXRUJQVlA4TB0AAAAv/8A/EA8wi+MyV/Mf8BAIEP6nXRDR/yRf3E/yBQA=','base64');
 const listings=[
   record('Hall','hall',['kutaisi'],{capacity:75,address:'Test Address',catering:true,photos:[photo('1'),photo('2'),photo('3')]}),
   record('Second-Hall','hall',['kutaisi']),
-  record('Organizer','organizer',['kutaisi','batumi'],{description:'A long, local organizer description. '.repeat(60)}),
+  record('Organizer','organizer',['kutaisi','batumi'],{description:'A long, local organizer description. '.repeat(60),logoUrl:logo}),
   record('Organizer-Next','organizer',['batumi'],{description:'A second public organizer. '.repeat(80)}),
 
 ];
@@ -71,6 +73,7 @@ const mock={name:'events-browser-fixtures',configureServer(vite){
       case '/api/v1/cities':
         if(localeMode)return setTimeout(()=>json([...cities,{id:'akhalkalaki',name:local.city,isActive:true,lat:0,lng:0}]),1200);
         return json(badCities?{cities}:cities);
+      case logo: res.setHeader('Content-Type','image/webp');return res.end(logoFixture);
       case photo('1'):
       case photo('3'):
         res.setHeader('Content-Type','image/svg+xml');
@@ -215,6 +218,10 @@ try{
     if(width<980)await goodContrast(['.mb-event-status[role="status"]']);
     await click('.mb-event-kinds button:last-child');await wait(has('Fixture Organizer'));
     assert.equal(await evaluate(root+'.querySelector(".mb-event-kinds button:last-child").getAttribute("aria-pressed")'),'true');
+    const logoElement=root+'?.querySelector("[data-testid=organizer-card-logo]")';
+    await wait(logoElement+'?.naturalWidth===256');
+    assert.deepEqual(await evaluate(`(()=>{const e=${logoElement},b=e.getBoundingClientRect();return [e.naturalHeight,b.width,b.height,e.getAttribute('src')];})()`),[256,64,64,logo]);
+
     assert.equal(await evaluate(root+'.querySelector(".mb-event-city select").value'),'batumi');
     assert.equal(await evaluate('Boolean('+root+'.querySelector('+JSON.stringify('a[href*="google.com/maps"]')+'))'),false,'organizer has no venue directions');
     await click('.mb-event-header-nav button:first-child');await wait('!'+root);

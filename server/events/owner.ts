@@ -7,7 +7,7 @@ import {issueSession} from '../browser-session.js';
 import {RegistrationSmsError} from '../registration-sms.js';
 import type {User} from '../types.js';
 import {businessKey,EventDirectoryError,isEventKind,parseEventInput,type EventKind} from './model.js';
-import {getStaffEvent} from './repository.js';
+import {getStaffEvent,writeEventLogo} from './repository.js';
 
 type EventPurpose = 'event-hall' | 'event-organizer' | 'event-both';
 const purposeFor = (kinds: EventKind[]):EventPurpose => kinds.length===2?'event-both':kinds[0]==='hall'?'event-hall':'event-organizer';
@@ -79,6 +79,7 @@ export function createEventOwnerRouter(deps:Dependencies) {
             const id=randomUUID();
             await client.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,description,address,capacity,event_types,services,price_text,photos,catering)
               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,[id,businessId,data.kind,data.cityIds,data.title,data.description,data.address??null,data.capacity??null,data.eventTypes,data.services,data.priceText??null,data.photos,data.catering]);
+            await writeEventLogo(client,id,data.logo);
             saved.push(await getStaffEvent(client,id));
           }
           await client.query('COMMIT');
@@ -142,6 +143,7 @@ export function createEventOwnerRouter(deps:Dependencies) {
           WHERE id=$1 AND business_id=$2 AND kind=$3`,values);
         else await client.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,description,address,capacity,event_types,services,price_text,photos,catering)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,values);
+        await writeEventLogo(client,id,input.logo);
         const listing=await getStaffEvent(client,id);
         await client.query('COMMIT');
         return res.status(editing?200:201).json({listing});

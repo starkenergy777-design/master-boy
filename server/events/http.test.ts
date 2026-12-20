@@ -6,6 +6,7 @@ import {PGlite} from '@electric-sql/pglite';
 import type {PoolClient} from 'pg';
 import {createEventDirectoryRouter} from './http.js';
 import type {EventPool} from './repository.js';
+import {eventLogo,otherEventLogo} from './logo-test-fixtures.js';
 
 test('event directory: private writes, shared business, revision checks, approval, city filtering and blocking', async () => {
   const db = new PGlite();
@@ -24,6 +25,9 @@ test('event directory: private writes, shared business, revision checks, approva
   `);
   await db.exec(await readFile(new URL('../../migrations/20261220000300_event_listing_revision.sql',import.meta.url),'utf8'));
   assert.deepEqual((await db.query('SELECT title,revision FROM masterboy_events.listings')).rows,[{title:'Upgrade card',revision:1}]);
+  await db.exec(await readFile(new URL('../../migrations/20261220001300_event_organizer_logo.sql',import.meta.url),'utf8'));
+  assert.deepEqual((await db.query('SELECT title,revision,organizer_logo FROM masterboy_events.listings')).rows,
+    [{title:'Upgrade card',revision:1,organizer_logo:null}]);
   await db.exec('DELETE FROM masterboy_events.listings; DELETE FROM masterboy_events.businesses; SET ROLE anon;');
   await assert.rejects(db.query('SELECT * FROM masterboy_events.listings'),{code:'42501'});
   await db.exec('RESET ROLE; SET ROLE authenticated;');
@@ -126,10 +130,15 @@ test('event directory: private writes, shared business, revision checks, approva
     const second=await call('/admin/listings','POST',{...hall,title:'Hall B',idempotencyKey:intent(2),cityIds:['city-poti']},staff);
     assert.equal(second.body.listing.businessId,saved.businessId);
     const organizer={...hall,businessName:'example  events',title:'Events Organizer',kind:'organizer',idempotencyKey:intent(3),
-      cityIds:['city-kutaisi','city-poti'],address:undefined,capacity:undefined};
+      cityIds:['city-kutaisi','city-poti'],address:undefined,capacity:undefined,logo:eventLogo};
     const o=await call('/admin/listings','POST',organizer,staff);
     assert.equal(o.response.status,201);
     assert.equal(o.body.listing.businessId,saved.businessId);
+    assert.equal(o.body.listing.logo,eventLogo);
+    assert.equal((await call('/admin/listings','POST',organizer,staff)).response.status,200);
+    assert.equal((await call('/admin/listings','POST',{...organizer,logo:otherEventLogo},staff)).body.code,'EVENT_CREATE_INTENT_CONFLICT');
+    assert.equal((await call('/admin/listings','POST',{...hall,idempotencyKey:intent(100),logo:eventLogo},staff)).response.status,400);
+    assert.deepEqual((await call('/listings?kind=organizer')).body.listings,[]);
     assert.equal((await call('/admin/listings','POST',{...organizer,idempotencyKey:intent(4)},staff)).body.code,'EVENT_ORGANIZER_ALREADY_EXISTS');
     assert.equal((await call('/admin/listings/'+saved.id+'/status','PATCH',{status:'APPROVED'},staff)).response.status,400);
     assert.equal((await call('/admin/listings/'+saved.id+'/status','PATCH',
@@ -148,7 +157,13 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal((await moderate(saved.id,'APPROVED',saved.revision)).body.code,'EVENT_REGISTRATION_REQUIRED');
     publicationHeld='';
     const approved=await moderate(saved.id,'APPROVED',saved.revision);
-    const approvedOrganizer=await moderate(o.body.listing.id,'APPROVED',o.body.listing.revision);
+    const organizerEdited=await call('/admin/listings','POST',{
+      ...organizer,id:o.body.listing.id,revision:o.body.listing.revision,idempotencyKey:undefined,logo:undefined,
+      title:'Updated organizer title',businessName:o.body.listing.businessName,
+    },staff);
+    assert.equal(organizerEdited.response.status,200);
+    assert.equal(organizerEdited.body.listing.logo,eventLogo);
+    const approvedOrganizer=await moderate(o.body.listing.id,'APPROVED',organizerEdited.body.listing.revision);
     assert.equal(approved.response.status,200);
     assert.equal(approved.body.listing.revision,2);
     const approvedReplay=await call('/admin/listings','POST',{...hall,idempotencyKey:intent(1)},staff);

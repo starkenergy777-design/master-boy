@@ -1,3 +1,5 @@
+import {inspectWebP} from '../photos/webp.js';
+
 export type EventKind = 'hall' | 'organizer';
 export type EventStatus = 'DRAFT' | 'APPROVED' | 'BLOCKED';
 export type EventListing = {
@@ -14,10 +16,12 @@ export type EventListing = {
   services: string[];
   priceText?: string;
   photos: string[];
+  logo?: string | null;
+  logoUrl?: string;
   catering: boolean;
 };
 export type StaffEventListing = EventListing & {businessId: string; status: EventStatus; revision: number};
-export type EventInput = Omit<EventListing, 'id'> & {id?: string; businessId?: string; revision?: number; idempotencyKey?: string};
+export type EventInput = Omit<EventListing, 'id'|'logoUrl'> & {id?: string; businessId?: string; revision?: number; idempotencyKey?: string};
 
 export class EventDirectoryError extends Error {
   constructor(public status: number, public code: string) { super(code); }
@@ -65,6 +69,25 @@ const photoUrl = (input: unknown) => {
   return url.href;
 };
 
+
+const logoPrefix = 'data:image/webp;base64,';
+const maxLogoBytes = 24 * 1024;
+function organizerLogo(kind: EventKind,value: unknown): string | null | undefined {
+  if(value === undefined) return undefined;
+  if(kind !== 'organizer' && value !== null) return invalid();
+  if(value === null) return kind === 'organizer' ? null : undefined;
+  if(typeof value !== 'string' || !value.startsWith(logoPrefix) ||
+    value.length > logoPrefix.length + 4 * Math.ceil(maxLogoBytes / 3)) return invalid();
+  const encoded=value.slice(logoPrefix.length);
+  const bytes=Buffer.from(encoded,'base64');
+  if(bytes.length > maxLogoBytes || bytes.toString('base64') !== encoded) return invalid();
+  try {
+    const {width,height}=inspectWebP(bytes);
+    if(width !== 256 || height !== 256) return invalid();
+  } catch { return invalid(); }
+  return value;
+}
+
 export function parseEventInput(input: unknown): EventInput {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid();
   const row = input as Record<string, unknown>;
@@ -94,6 +117,7 @@ export function parseEventInput(input: unknown): EventInput {
     services: list(row.services, 12, value => str(value, 120, true)),
     priceText: str(row.priceText, 120) || undefined,
     photos: list(row.photos, 8, photoUrl),
+    logo: organizerLogo(kind,row.logo),
     catering: row.catering === true,
   };
 }

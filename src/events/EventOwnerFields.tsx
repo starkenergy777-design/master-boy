@@ -1,6 +1,8 @@
-import {useId} from 'react';
+import {useId,useRef} from 'react';
 import type {City, Language} from '../types.js';
 import type {EventListingKind, EventListing} from './EventDirectory.js';
+import {OrganizerLogoPicker} from './EventOrganizerLogo.js';
+import {organizerLogoUrl} from './organizerLogo.js';
 
 export const input = 'w-full min-h-11 rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-base text-slate-100';
 export const button = 'min-h-11 rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 font-semibold text-slate-100 disabled:opacity-50';
@@ -91,6 +93,7 @@ export const ownerCopy = {
 export type OwnerDraft = {
   id?:string; revision?:number; kind:EventListingKind; title:string; cityIds:string[]; address:string; capacity:string;
   description:string; eventTypes:string; services:string; priceText:string; photos:string; catering:boolean;
+  logo?:string|null; logoPending?:boolean; logoDirty?:boolean;
 };
 export const freshOwnerDraft = (kind:EventListingKind):OwnerDraft=>({
   kind,title:'',cityIds:[],address:'',capacity:'',description:'',eventTypes:'',services:'',priceText:'',photos:'',catering:false,
@@ -100,6 +103,7 @@ export function draftFromListing(row:EventListing & {revision:number}):OwnerDraf
     id:row.id,revision:row.revision,kind:row.kind,title:row.title,cityIds:[...row.cityIds],address:row.address??'',
     capacity:row.capacity==null?'':String(row.capacity),description:row.description,eventTypes:row.eventTypes.join(', '),
     services:row.services.join(', '),priceText:row.priceText??'',photos:row.photos.join('\n'),catering:row.catering===true,
+    ...(row.kind==='organizer'&&organizerLogoUrl(row.logo)?{logo:row.logo}:{}),
   };
 }
 export function canonicalOwnerPhone(value:string) {
@@ -113,6 +117,7 @@ const split=(value:string,separator:RegExp)=>[...new Set(value.split(separator).
 export function prepareOwnerDraft(form:OwnerDraft,cities:ReadonlyArray<City>) {
   const cityIds=[...new Set(form.cityIds)];
   if(!cityIds.length||cityIds.some(id=>!cities.some(city=>city.id===id&&city.isActive)))return {error:'unavailable'} as const;
+  if(form.logoPending)return {error:'invalid'} as const;
   if(!form.title.trim()||!form.description.trim())return {error:'invalid'} as const;
   const capacity=Number(form.capacity);
   if(form.kind==='hall'&&(!form.address.trim()||!Number.isInteger(capacity)||capacity<1||capacity>100000||cityIds.length!==1))
@@ -127,15 +132,17 @@ export function prepareOwnerDraft(form:OwnerDraft,cities:ReadonlyArray<City>) {
   return {value:{
     id:form.id,revision:form.revision,kind:form.kind,title:form.title.trim(),cityIds,description:form.description.trim(),
     eventTypes,services,priceText:form.priceText.trim()||undefined,photos,
-    ...(form.kind==='hall'?{address:form.address.trim(),capacity,catering:form.catering}:{}),
+    ...(form.kind==='hall'?{address:form.address.trim(),capacity,catering:form.catering}:form.logoDirty?{logo:form.logo??null}:{}),
   }} as const;
 }
 
-export function EventOwnerFields({lang,draft,cities,onChange}:{
-  lang:Language;draft:OwnerDraft;cities:ReadonlyArray<City>;onChange:(draft:OwnerDraft)=>void;
+export function EventOwnerFields({lang,draft,cities,onChange,showLogo=false}:{
+  lang:Language;draft:OwnerDraft;cities:ReadonlyArray<City>;onChange:(draft:OwnerDraft)=>void;showLogo?:boolean;
 }) {
   const t=ownerCopy[lang], hint=useId();
-  const update=<K extends keyof OwnerDraft,>(key:K,value:OwnerDraft[K])=>onChange({...draft,[key]:value});
+  const current=useRef(draft);current.current=draft;
+  const patch=(value:Partial<OwnerDraft>)=>{const next={...current.current,...value};current.current=next;onChange(next);};
+  const update=<K extends keyof OwnerDraft,>(key:K,value:OwnerDraft[K])=>patch({[key]:value});
   const list=cities.filter(city=>city.isActive);
   return <fieldset className={surface} data-event-kind={draft.kind}>
     <legend className="px-1 font-bold">{t[draft.kind]}</legend>
@@ -157,6 +164,8 @@ export function EventOwnerFields({lang,draft,cities,onChange}:{
         </label>)}
       </div>
     </fieldset>}
+    {showLogo&&draft.kind==='organizer'&&<OrganizerLogoPicker lang={lang} logo={draft.logo}
+      onChange={logo=>patch({logo,logoDirty:true})} onPending={pending=>update('logoPending',pending)}/>}
     <label>{t.description}<textarea name={draft.kind+'-description'} className={input} rows={3} required maxLength={2500}
       value={draft.description} onChange={e=>update('description',e.target.value)}/></label>
     <label>{t.eventTypes}<input className={input} maxLength={1451} value={draft.eventTypes} onChange={e=>update('eventTypes',e.target.value)}/></label>

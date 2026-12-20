@@ -1,6 +1,6 @@
 import {Router,type RequestHandler,type Response,type Request} from 'express';
 import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventCursor,parseEventInput,parseStaffEventCursor,type EventKind} from './model.js';
-import {eventSchemaReady,getStaffEvent,listEvents,listEventsForStaff,saveEvent,setEventStatus,type EventPool} from './repository.js';
+import {eventSchemaReady,getStaffEvent,listEvents,listEventsForStaff,readPublicEventLogo,saveEvent,setEventStatus,type EventPool} from './repository.js';
 
 type EventRouterOptions = {
   pool: () => EventPool;
@@ -59,6 +59,14 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled,ownerFilte
       const featured=promoted&&isEventKind(kind)&&isEventCityKey(cityId)&&!cursor&&!offset?await promoted(kind,cityId):undefined;
       return res.json(featured===undefined?page:{...page,promoted:featured});
     } catch (error) { return handleFailure(res,error); }
+  });
+  router.get('/listings/:id/logo',async (req,res)=>{
+    if(!isEventId(req.params.id))return reject(res);
+    try{
+      const bytes=await readPublicEventLogo(pool(),req.params.id,ownerFilter?await ownerFilter():false);
+      if(!bytes)return res.sendStatus(404);
+      return res.set('X-Content-Type-Options','nosniff').type('image/webp').send(bytes);
+    }catch(error){return handleFailure(res,error);}
   });
   router.use('/admin',requireAdmin);
   const permitted=(req:Request)=>staffKinds?staffKinds(req):Promise.resolve<EventKind[]>(['hall','organizer']);
