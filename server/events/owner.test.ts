@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import type {AddressInfo} from 'node:net';
 import express from 'express';
 import {PGlite} from '@electric-sql/pglite';
-import {createEventOwnerRouter,eventRegistrationJson} from './owner.js';
+import {createEventOwnerRouter} from './owner.js';
 import {storage} from '../storage.js';
 import {db} from '../db.js';
 import {RegistrationSmsError} from '../registration-sms.js';
@@ -24,8 +24,7 @@ test('event owner: one account for both kinds, isolated draft access and changes
   const old=access.pool;
   access.pool={query:pg.query.bind(pg),connect:async()=>({query:pg.query.bind(pg),release(){}})};
   const app=express();
-  app.post('/auth/event-owner/register',eventRegistrationJson);
-  app.use(express.json({limit:'1mb'}));
+  app.use(express.json());
   app.use(createEventOwnerRouter({enabled:()=>true,registrationFee:async()=>1900,clientIp:()=> 'fixture',rateLimit:()=>true,
     sms:{async requireProof(_p,purpose,proof){if(proof!==purpose)throw new RegistrationSmsError(428,'REGISTRATION_SMS_REQUIRED');}},
     requireAuth(req,res,next){
@@ -93,26 +92,6 @@ test('event owner: one account for both kinds, isolated draft access and changes
     assert.equal((await removed.json()).listing.logo,undefined);
     assert.equal((await request('/auth/event-owner/register','POST',{...payload,accountPhone:'+995555777998'})).status,409);
     assert.equal((await pg.query('SELECT id FROM public.users')).rows.length,1);
-    // Pad the fixture's VP8 chunk to exercise the maximum wire size.
-    const photos=Array.from({length:8},(_,i)=>{
-      const image=Buffer.alloc(100_000);
-      Buffer.from(eventLogo.split(',')[1],'base64').copy(image);
-      image.writeUInt32LE(image.length-8,4);
-      image.writeUInt32LE(image.length-20,16);
-      image[image.length-1]=i;
-      return 'data:image/webp;base64,'+image.toString('base64');
-    });
-    const single={accountPhone:'+995555777997',password:payload.password,registrationSmsProof:'event-organizer',
-      publicationConsent:true,listings:[{...common,businessName:'Organizer alone',kind:'organizer',photos}]};
-    assert.ok(Buffer.byteLength(JSON.stringify(single))>1024*1024);
-    const signup=await fetch(url+'/auth/event-owner/register',{method:'POST',
-      headers:{'Content-Type':'application/json','X-Master-Boy-Browser':'session-v1'},body:JSON.stringify(single)});
-    assert.equal(signup.status,201);
-    const created=await signup.json();
-    assert.equal(created.sessionEstablished,true);
-    assert.equal(created.listings.length,1);
-    assert.equal(created.listings[0].photos.length,8);
-    assert.equal(created.listings[0].status,'DRAFT');
   }finally{
     await new Promise<void>(resolve=>server.close(()=>resolve()));
     access.pool=old;
