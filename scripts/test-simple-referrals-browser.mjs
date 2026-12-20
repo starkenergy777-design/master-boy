@@ -48,7 +48,9 @@ try{
    assert.equal(await evaluate('window.__posts.filter(p=>p.p.endsWith("/simple")).length'),1,'Busy blocks double tap');assert.equal(await evaluate('document.querySelector("[data-campaign] button").getAttribute("aria-pressed")'),'true');
    await wait('document.querySelectorAll("[data-free] button[aria-pressed]")[1]?.getAttribute("aria-pressed")==="true"');await layout();
    await tap('[data-free] button[aria-pressed=false]');await wait('document.querySelector("[data-campaign] button").getAttribute("aria-pressed")==="false"');await layout();
-   await cdp('Page.navigate',{url:origin+'/__simple-referral-ui?view=register&lang='+lang});await wait('document.querySelector("input[name=bankAccount]")');await wait('document.querySelector("button[aria-busy=false]")');
+   await cdp('Page.navigate',{url:origin+'/__simple-referral-ui?view=register&lang='+lang});// Step 3 appears before the selected-category quote returns. Wait to tick consent
+   // until the shown quote is active, since loading the quote resets stale consent.
+   await wait('document.querySelector("input[name=bankAccount]") && document.querySelector("button[aria-busy=false]")?.textContent.includes("10.00 GEL")');
    await evaluate('for(const c of document.querySelectorAll("input[type=checkbox]"))if(!c.checked)c.click()');assert.equal(await evaluate('document.querySelector("button[aria-busy]").disabled'),true,'IBAN required before bank');
    await evaluate('(()=>{const e=document.querySelector("input[name=bankAccount]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,"GE29NB0000000101904917");e.dispatchEvent(new Event("input",{bubbles:true}));})()');
    await wait('!document.querySelector("button[aria-busy]").disabled');
