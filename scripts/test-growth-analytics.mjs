@@ -93,6 +93,24 @@ try{
   assert.equal(received.growthAnalytics.counts.find(x=>x.event==='visit').n,2);
   assert.equal(published,'Two measured browser-days');
  }
+ const {superFunnel}=await import('../server/super-jarvis.ts');
+ const add=(browser,event,detail='')=>g.writeGrowthEvent(pool,g.parseGrowthEvent({id:browser,event,detail},()=>true,()=>true));
+ await add(id,'craft_guided_step','1');
+ await add(id,'craft_guided_step','9');
+ await add(second,'source','facebook');
+ await add(second,'craft_standard_step','1');
+ await add(second,'craft_standard_step','3');
+ await add(second,'craft_registration_checkout');
+ const f=await superFunnel(pool);
+ assert.equal(f.today.visits,2);assert.equal(f.today.facebook_visits,1);
+ assert.equal(f.today.registration_starts,2);assert.equal(f.today.facebook_starts,1);
+ assert.equal(f.today.final_without_submit,1);assert.equal(f.today.final_without_success,2);
+ assert.equal(f.today.checkout_without_success,1);
+ await add(second,'craft_registration_success');
+ const refreshed=await superFunnel(pool);
+ assert.equal(refreshed.today.checkout_without_success,0);
+ assert.equal(refreshed.today.final_without_success,1);
+ assert.ok(!JSON.stringify(refreshed).includes('browser_id'));
  assert.equal(g.allowGrowthEvent('isolated-budget',Date.now()+120000),true);
  for(let i=1;i<40;i++)assert.equal(g.allowGrowthEvent('isolated-budget',Date.now()+120000),true);
  assert.equal(g.allowGrowthEvent('isolated-budget',Date.now()+120000),false);

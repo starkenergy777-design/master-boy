@@ -1,3 +1,4 @@
+import {superFunnel,superInstructions,superMetricsQuestion,superPeriod} from './super-jarvis.js';
 import {priceReply} from './jarvis-prices.js';
 import {intrusionReply,privateMetrics} from './jarvis-consultation.js';
 import {growthForStaff,growthAnalyticsIntent,growthAgentGuidance} from './growth-jarvis.js';
@@ -4080,35 +4081,43 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
   let responseLanguage:Language = 'ka';
   let failedTranscript: Array<{ role: 'user' | 'assistant'; content: string; createdAt: string }> = [];
   try {
-    const directReply = intrusionReply(message,getLang(req),'super:'+userId)
-      ??(growthAnalyticsIntent(message)?null:await priceReply(message,getLang(req))??localCraftsmanContactReply(req.user!, message, getLang(req)));
+    const analytics=superMetricsQuestion(message);
+    const directReply=analytics?null:localCraftsmanContactReply(req.user!,message,getLang(req));
     if (directReply === null && !db.providerConfig.ai.configured) {
       return res.status(503).json({ code: 'AI_PROVIDER_NOT_CONFIGURED', message: 'Choose and verify an AI provider first.' });
     }
     const secrets = agentSecrets();
-    const roleRules = await storage.loadAgentRoleRules();
     const requestLanguage = getLang(req);
     responseLanguage = requestLanguage;
     const userMessage = {role:'user' as const,content:redactAgentText(message,secrets),createdAt:new Date().toISOString()};
     const conversation = [...settings.messages.slice(-10).map(item=>({...item,content:redactAgentText(item.content,secrets)})),userMessage];
     failedTranscript = conversation;
-    const referralReply=directReply===null&&!growthAnalyticsIntent(message)?await consultReferralAgent(userId,message,responseLanguage,false,conversation):null;
+    const referralReply=directReply===null&&!analytics?await consultReferralAgent(userId,message,responseLanguage,false,conversation):null;
     if (directReply !== null || referralReply !== null) {
       const updated = await storage.patchSuperAdminAgentSettings({
         messages: [...conversation, {role:'assistant' as const,content:directReply??referralReply!,createdAt:new Date().toISOString()}].slice(-50),
       });
       return res.json(updated);
     }
-    const isReportRequest = /(?:ანგარიშ|აუდიტ|შეჯამ|report|audit|summary|summar|отч[её]т|аудит|сводк)/i.test(message);
+    // providerInput deliberately drops 'content' on every record. Project only
+    // the authorized conversation here; keep the global privacy filter intact.
+    const prior=conversation.slice(0,-1);
+    const days=superPeriod(message,prior.filter(t=>t.role==='user').map(t=>t.content));
+    const [growthAnalytics,funnel]=await Promise.all([
+      growthForStaff('SUPER_ADMIN',days===1?'analytics today':'analytics '+days+' days',responseLanguage),
+      Promise.resolve().then(()=>superFunnel(storage.extensionDatabase())).catch(()=>null),
+    ]);
     const snapshot = await buildSuperAdminAgentAuditSnapshot();
     const aliases = await storage.agentAdministratorAliases();
     const records = buildAgentContext(req.user!,message,aliases,staffCabinetPresence.onlineUsers(db.sessions,SESSION_TTL_MS));
-    const instructions = agentInstructions('SUPER_ADMIN',isReportRequest?'ka':responseLanguage,redactAgentText(roleRules.SUPER_ADMIN,secrets));
-    const growthAnalytics=await growthForStaff('SUPER_ADMIN',message,responseLanguage);
-    const input = JSON.stringify({recentConversation:conversation,currentAdminSnapshot: snapshot,records,growthAnalytics,registrationGuidance:await registrationGuidance(responseLanguage,req.user!,message)});
-    const raw = await generateAIText(input,instructions+'\n'+growthAgentGuidance,true,{reliableChat:true});
-    const directoryReply = publicCraftsmanSearchReply(raw,responseLanguage);
-    const safeFinalMessage = (directoryReply??providerText(getPlainAgentReply(raw,parseAgentPlan(raw),responseLanguage,isReportRequest),secrets)).slice(0,4000);
+    const input=JSON.stringify({
+      currentQuestion:userMessage.content,
+      recentConversation:prior.filter(t=>t.role==='user'||!/(?:\bGE\d{2}|\+995)/i.test(t.content)).map(t=>({role:t.role,text:t.content})),
+      funnel,growthAnalytics,currentAdminSnapshot: snapshot,records,
+      registrationGuidance:await registrationGuidance(responseLanguage,req.user!,message)
+    });
+    const raw=await generateAIText(input,superInstructions(responseLanguage)+'\n'+growthAgentGuidance,true,{reliableChat:true});
+    const safeFinalMessage=providerText(getPlainAgentReply(raw,parseAgentPlan(raw),responseLanguage),secrets).slice(0,4000);
     const assistantMessage = { role: 'assistant' as const, content: safeFinalMessage, createdAt: new Date().toISOString() };
     const updated = await storage.patchSuperAdminAgentSettings({
       messages: [...conversation, assistantMessage].slice(-50),
