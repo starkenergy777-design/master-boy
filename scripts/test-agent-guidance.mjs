@@ -4,10 +4,13 @@ for(const key of Object.keys(process.env))if(/DATABASE|SUPABASE|PGHOST|PGPASSWOR
 const [{db},{storage},guidance,{retryTransientChat},gemini]=await Promise.all([
   import('../.audit-build/db.js'),import('../.audit-build/storage.js'),import('../.audit-build/agent-guidance.js'),import('../.audit-build/ai-chat-retry.js'),import('../.audit-build/gemini.js'),
 ]);
+const {readRegistrationTariffs}=await import('../.audit-build/registration-tariffs.js');
+let registrationTariffs={};
+const tariffFixture=()=>({amountMinor:db.listingPrice.amountMinor,tariffs:registrationTariffs,locked:false});
 const oldRead=storage.readTop15OfferData,oldSms=storage.loadRegistrationSmsSettings,oldFetch=globalThis.fetch;
 storage.loadRegistrationSmsSettings=async()=>({enabled:false});
 let offer={status:'ACTIVE',cityId:null,professionId:null,amountMinor:0,currency:'GEL',durationMonths:2,limit:50,used:4,pending:2,participantUsed:false,privatePhone:'PRIVATE_PROMO_CANARY'};
-storage.readTop15OfferData=async(read)=>{assert.equal(typeof read,'function');return offer;};
+storage.readTop15OfferData=async(read)=>{assert.equal(typeof read,'function');return read===readRegistrationTariffs?tariffFixture():offer;};
 db.cities=[{id:'tbilisi',name:{ka:'თბილისი',ru:'Тбилиси',en:'Tbilisi'},isActive:true},{id:'batumi',name:{ka:'ბათუმი',ru:'Батуми',en:'Batumi'},isActive:true}];
 db.professions=[{id:'plumber',name:{ka:'სანტექნიკოსი',ru:'Сантехник',en:'Plumber'}},{id:'electrician',name:{ka:'ელექტრიკოსი',ru:'Электрик',en:'Electrician'}}];
 db.top15Prices.clear();db.top15Prices.set('tbilisi:plumber',{cityId:'tbilisi',professionId:'plumber',amountMinor:500,currency:'GEL'});
@@ -36,11 +39,18 @@ try{
   db.listingPrice.amountMinor=1000;offer={...offer,cityId:'batumi',professionId:'plumber',amountMinor:700,pending:46};
   data=await guidance.registrationGuidance('ru');assert.equal(data.registration.amountMinor,1000);assert.equal(data.top15Promotion.amountMinor,700);assert.equal(data.top15Promotion.cityId,'batumi');assert.equal(data.top15Promotion.activationBudgetAvailable,0);
   offer=null;data=await guidance.registrationGuidance('en');assert.equal(data.top15Promotion,null);assert.equal(data.promotionState,'NONE');
-  storage.readTop15OfferData=async()=>{throw Error('fixture storage failure');};data=await guidance.registrationGuidance('en');assert.equal(data.promotionState,'UNKNOWN');assert.equal(data.top15Promotion,null);assert.equal(data.registration.amountMinor,1000);
+  storage.readTop15OfferData=async read=>{if(read===readRegistrationTariffs)return tariffFixture();throw Error('fixture offer storage failure');};data=await guidance.registrationGuidance('en');assert.equal(data.promotionState,'UNKNOWN');assert.equal(data.top15Promotion,null);assert.equal(data.registration.amountMinor,1000);
   assert.equal(data.registration.passwordMinimumCharacters,12);
   for(const [message,lang] of [['როგორ დავრეგისტრირდე ხელოსნად?','ka'],['Как зарегистрироваться мастеру?','ru'],['How do I register as a craftsman?','en']]){
     const answer=guidance.publicRegistrationAnswer(message,lang,data);assert.ok(answer.includes('12'));assert.ok(answer.includes('180'));assert.ok(answer.includes('10.00'));assert.ok(!answer.includes('10-12'));assert.ok(answer.length<4000);assert.match(answer,/IBAN/);assert.ok(!/for current free registration|მიმდინარე უფასო რეგისტრაციისთვის|для текущей бесплатной регистрации/.test(answer));
   }
+  const globalGuidance=data;
+  registrationTariffs={'["batumi","plumber"]':250};
+  const scopedGuidance=await guidance.registrationGuidance('en');
+  assert.equal(scopedGuidance.registration.scopedTariffs,true);
+  assert.match(guidance.publicRegistrationAnswer('How do I register as a craftsman?','en',scopedGuidance),/exact price depends on your city and profession/);
+  assert.ok(!guidance.publicRegistrationAnswer('How do I register as a craftsman?','en',scopedGuidance).includes('10.00'));
+  registrationTariffs={};data=globalGuidance;
   data={...data,registration:{...data.registration,amountMinor:0},promotionState:'CONFIRMED',top15Promotion:{status:'ACTIVE',cityId:null,professionId:null,amountMinor:0,currency:'GEL',durationMonths:2,activationBudgetAvailable:3}};
   const exact=guidance.publicRegistrationAnswer('როგორ დავრეგისტრირდე და რა აქციაა?','ka',data);assert.match(exact,/2 კალენდარული თვე/);assert.ok(!exact.includes('60 დღე'));assert.match(exact,/0 ლარი/);
   for(const [message,lang] of [['რეგისტრაციისთვის საბანკო ბარათის მიბმა აუცილებელია?','ka'],['Зачем привязка карты при регистрации?','ru'],['Is card binding required for registration?','en']]){const answer=guidance.publicRegistrationAnswer(message,lang,data);assert.match(answer,/IBAN/);assert.match(answer,/CVV/);assert.ok(answer.length<4000);}

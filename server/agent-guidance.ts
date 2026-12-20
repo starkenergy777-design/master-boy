@@ -38,7 +38,7 @@ export async function registrationGuidance(lang:Language,actor:User|null=null,re
 
   // Do not advertise the default as a specific quote when scoped tariffs exist.
   const scopedTariffs = await storage.readTop15OfferData(readRegistrationTariffs,null)
-    .then(config=>!!config&&Object.keys(config.tariffs).length>0,()=>true);
+    .then(config=>config ? !config.tariffs || Object.keys(config.tariffs).length>0 : process.env.NODE_ENV==='production',()=>true);
   return {
     checkedAt:new Date().toISOString(),
     referrals,
