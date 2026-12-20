@@ -37,6 +37,7 @@ const mock={name:'event-owner-fixtures',configureServer(vite){
       if(target===e+'/auth/me')return signedIn?json(owner):json({code:'AUTH_REQUIRED'},401);
       if(target===e+'/events/settings'){
         const kind=url.searchParams.get('kind');
+        assert.equal(url.searchParams.get('cityId'),'kutaisi');
         return json({settings:{kind,registrationFeeTetri:kind==='hall'?0:3000,top15FeeTetri:500,colorFeeTetri:0,smsEnabled:true}});
       }
       if(target===e+'/auth/registration-sms')return json({enabled:url.searchParams.get('purpose')==='event-both'});

@@ -8,10 +8,22 @@ import type {Language} from '../types.js';
 import type {Venue} from './portalApi.js';
 import {portalCopy} from './portalCopy.js';
 import {apiError,buttonClass,cityLabel,inputClass,localizedStatus,panelClass,parseTetri,primaryClass,type CatalogCity} from './portalUtils.js';
+import {registrationTariffCopy} from './registrationTariffCopy.js';
+import {RestaurantBulkTariffs} from './RestaurantBulkTariffs.js';
 import {gelAmount,tbilisiInputValue,tbilisiDate} from './portalMoney.js';
 
 type Campaign={id:string;limit:number;startsAt:string;endsAt:string};
 type CityStats={cityId:string;amountMinor:number;occupied:number;freeSlots:number;campaign:Campaign|null;netMinor:string;reviewCount?:number;campaignUsed?:number};
+const priceConflicts={
+ ka:{registration:'მოიხსნება ქალაქის ცალკე რეგისტრაციის ტარიფები:',top:'ჩანაცვლდება TOP 15-ის მოქმედი ფასები:',changed:'ტარიფები შეიცვალა. გადაამოწმეთ და კვლავ დაადასტურეთ.'},
+ ru:{registration:'Будут сняты отдельные тарифы регистрации:',top:'Будут заменены действующие цены TOP 15:',changed:'Тарифы изменились. Проверьте и повторите подтверждение.'},
+ en:{registration:'These city registration overrides will be removed:',top:'These current TOP 15 prices will be replaced:',changed:'Tariffs changed. Review and confirm again.'},
+} as const;
+const campaignConflicts={
+  ka:{replace:'არსებული აქციის ჩანაცვლება',stop:'არსებული აქციის გამორთვა',old:'გამოირთვება TOP 15-ის უფასო აქცია',base:'ჩვეულებრივი ტარიფი და უკვე მინიჭებული ადგილები უცვლელი დარჩება.',changed:'აქციის პირობები შეიცვალა. გადაამოწმეთ მიმდინარე პირობები.'},
+  ru:{replace:'Заменить текущую акцию',stop:'Отключить текущую акцию',old:'Будет отключена бесплатная акция TOP 15',base:'Базовый тариф и уже выданные места не изменятся.',changed:'Акция изменилась. Проверьте действующие условия.'},
+  en:{replace:'Replace current promotion',stop:'Disable current promotion',old:'This free TOP 15 promotion will be disabled',base:'The regular tariff and already granted places stay unchanged.',changed:'The promotion changed. Review the current terms.'},
+} as const;
 type ManagedVenue=Venue & {createdAt:string;top15:{id?:string;startsAt:string;endsAt:string}|null};
 type VenuesPage={restaurants:ManagedVenue[];hasMore:boolean;total:number;statusCounts?:{active:number;draft:number;blocked:number}};
 const crmCopy={
@@ -19,11 +31,11 @@ const crmCopy={
   ru:{search:'Поиск по названию, адресу или телефону',allCities:'Все города',allStatuses:'Все статусы',allPlaces:'Все размещения',inTop:'В TOP 15',outside:'Вне TOP 15',created:'Регистрация',started:'Активация',ends:'Окончание',left:'Осталось',days:'дн.',found:'Найдено ресторанов',confirm:(name:string,action:string)=>`«${name}» — подтвердить действие «${action}»?`},
   en:{search:'Search by name, address or phone',allCities:'All cities',allStatuses:'All statuses',allPlaces:'All placements',inTop:'In TOP 15',outside:'Outside TOP 15',created:'Registered',started:'Activated',ends:'Ends',left:'Time left',days:'d',found:'Restaurants found',confirm:(name:string,action:string)=>`Confirm “${action}” for “${name}”?`},
 };
-type AdminSection='venues'|'stats'|'prices'|'campaigns'|'color'|'sms';
+type AdminSection='venues'|'stats'|'tariffs'|'registration'|'prices'|'campaigns'|'color'|'sms';
 const sectionCopy:Record<Language,Record<AdminSection,string>>={
-  ka:{venues:'რესტორნების სია და მართვა',stats:'TOP 15 სტატისტიკა და შემოსავლები',prices:'TOP 15 ტარიფები',campaigns:'TOP 15 უფასო აქციები',color:'ბარათის ფერის ტარიფი',sms:'რესტორნების SMS ვერიფიკაცია'},
-  ru:{venues:'Список и управление ресторанами',stats:'TOP 15: статистика и доходы',prices:'TOP 15: тарифы',campaigns:'TOP 15: бесплатные акции',color:'Цена выделения карточки',sms:'SMS-проверка ресторанов'},
-  en:{venues:'Restaurant list and management',stats:'TOP 15 statistics and revenue',prices:'TOP 15 tariffs',campaigns:'TOP 15 free promotions',color:'Card highlight price',sms:'Restaurant SMS verification'},
+  ka:{venues:'რესტორნების სია და მართვა',stats:'TOP 15 სტატისტიკა და შემოსავლები',tariffs:'ფასები და ტარიფები',registration:'რეგისტრაციის ტარიფები',prices:'TOP 15 ტარიფები',campaigns:'TOP 15 უფასო აქციები',color:'ბარათის ფერის ტარიფი',sms:'რესტორნების SMS ვერიფიკაცია'},
+  ru:{venues:'Список и управление ресторанами',stats:'TOP 15: статистика и доходы',tariffs:'Цены и тарифы',registration:'Тарифы регистрации',prices:'TOP 15: тарифы',campaigns:'TOP 15: бесплатные акции',color:'Цена выделения карточки',sms:'SMS-проверка ресторанов'},
+  en:{venues:'Restaurant list and management',stats:'TOP 15 statistics and revenue',tariffs:'Prices and tariffs',registration:'Registration tariffs',prices:'TOP 15 tariffs',campaigns:'TOP 15 free promotions',color:'Card highlight price',sms:'Restaurant SMS verification'},
 };
 function countdown(ms:number,days:string){
   const seconds=Math.max(0,Math.floor(ms/1000));
@@ -35,6 +47,19 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
   const t=portalCopy[lang], c=crmCopy[lang],sections=sectionCopy[lang];
   const [section,setSection]=usePhoneView<AdminSection|null>('restaurant-management-section',null,{closeAtInitial:true});
   const activeSection=canManageFinances?section:'venues';
+  const pricing=registrationTariffCopy[lang];
+  const [registrationScope,setRegistrationScope]=useState('*');
+  const [registrationRates,setRegistrationRates]=useState<{cityId:string;amountMinor:number}[]|null>(null);
+  const [registrationFailed,setRegistrationFailed]=useState(false),[registrationVersion,setRegistrationVersion]=useState(0);
+  useEffect(()=>{
+    if(activeSection!=='registration')return;
+    const controller=new AbortController();
+    setRegistrationFailed(false);setRegistrationRates(null);
+    void api.request<{cityId:string;amountMinor:number}[]>('/admin/restaurants/registration-tariffs',{signal:controller.signal})
+      .then(rows=>{if(!controller.signal.aborted)setRegistrationRates(rows);})
+      .catch(()=>{if(!controller.signal.aborted)setRegistrationFailed(true);});
+    return ()=>controller.abort();
+  },[activeSection,registrationVersion]);
   const refreshVersion = usePageRefresh();
   const [search,setSearch]=useState(''),[query,setQuery]=useState('');
   const [filterCity,setFilterCity]=useState(''),[status,setStatus]=useState(''),[placement,setPlacement]=useState('');
@@ -63,6 +88,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
   const [total,setTotal]=useState(0),[more,setMore]=useState(false),[loading,setLoading]=useState(true);
   const [listFailed,setListFailed]=useState(false),[statsFailed,setStatsFailed]=useState(false),[retry,setRetry]=useState(0);
   const [city,setCity]=useState(''),[version,setVersion]=useState(0);
+  useEffect(()=>{if(activeSection==='campaigns'&&city==='*')setCity('');},[activeSection,city]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState('');
   const pending=useRef(false);
   useEffect(()=>{
@@ -83,7 +109,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
     }).catch(()=>{if(!controller.signal.aborted)setStatsFailed(true);})
       .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
-  },[retry,refreshVersion,canManageFinances]);
+  },[retry,refreshVersion,canManageFinances,activeSection]);
   async function action(callback:()=>Promise<void>,notice=true){
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');setSuccess('');
@@ -92,35 +118,72 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
     finally{pending.current=false;setBusy(false);}
   }
   const config=stats.find(item=>item.cityId===city);
+  const defaultRate=registrationRates?.find(x=>x.cityId==='*')?.amountMinor??0;
+  const registrationOverride=registrationRates?.find(x=>x.cityId===registrationScope)?.amountMinor;
+  const effectiveRegistration=registrationOverride??defaultRate;
+  const activeCities=cities.filter(item=>item.isActive);
+  const allCityTopValues=new Set(activeCities.map(item=>stats.find(row=>row.cityId===item.id)?.amountMinor));
+  const commonTop=allCityTopValues.size===1?[...allCityTopValues][0]:undefined;
+  const tariffConflict=priceConflicts[lang];
+  const tariffRows=(rows:{cityId:string;amountMinor:number|null}[])=>rows.map(r=>{
+    const name=activeCities.find(c=>c.id===r.cityId);
+    return `${name?cityLabel(name,lang):r.cityId} — ${r.amountMinor===null?pricing.noTariff:gelAmount(r.amountMinor)+' GEL'}`;
+  }).join('\n');
+  function saveRegistration(amountMinor:number|null,replaceAll=false){
+    const expected=(registrationRates??[]).filter(r=>activeCities.some(c=>c.id===r.cityId));
+    if(replaceAll&&!window.confirm([pricing.confirmRegistration,...(expected.length?[tariffConflict.registration,tariffRows(expected)]:[])].join('\n')))return;
+    void action(async()=>{
+      try{await api.request('/admin/restaurants/registration-tariffs',{method:'PUT',body:JSON.stringify({scope:registrationScope,amountMinor,replaceAll,expected:replaceAll?expected:undefined})});}
+      catch(e){if((e as {code?:string})?.code==='RESTAURANT_TARIFFS_CHANGED'){setRegistrationVersion(n=>n+1);setError(tariffConflict.changed);return;}throw e;}
+      setRegistrationVersion(n=>n+1);setSuccess(t.saved);
+    },false);
+  }
   const occupied=stats.reduce((total,item)=>total+item.occupied,0);
   const free=stats.reduce((total,item)=>total+item.freeSlots,0) + 15*cities.filter(item=>item.isActive&&!stats.some(row=>row.cityId===item.id)).length;
   const net=stats.reduce((total,item)=>total+(/^-?\d+$/.test(item.netMinor)?BigInt(item.netMinor):0n),0n);
+  const conflict=campaignConflicts[lang];
+  const campaignDescription=(existing:Campaign)=>`${cityLabel(activeCities.find(c=>c.id===city)??{id:city,name:city,isActive:true},lang)} · ${tbilisiInputValue(existing.startsAt)} – ${tbilisiInputValue(existing.endsAt)} · ${t.campaignLimit}: ${existing.limit}`;
   function saveCity(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();
     const editingCampaign=activeSection==='campaigns';
     const form=new FormData(event.currentTarget),amountMinor=parseTetri(String(form.get('amount')??''));
     if(!editingCampaign&&(amountMinor===null||amountMinor<1||amountMinor>10_000_000)){setError(t.invalidTariff);return;}
+    if(!editingCampaign){
+      const expected=city==='*'?activeCities.map(c=>({cityId:c.id,amountMinor:stats.find(row=>row.cityId===c.id)?.amountMinor??null})):undefined;
+      const impacted=expected?.filter(r=>r.amountMinor!==null&&r.amountMinor!==amountMinor)??[];
+      if(expected&&!window.confirm([pricing.confirmTop,...(impacted.length?[tariffConflict.top,tariffRows(impacted)]:[])].join('\n')))return;
+      void action(async()=>{
+        try{await api.request('/admin/restaurants/top15-tariffs',{method:'PUT',body:JSON.stringify({cityId:city,amountMinor,expected})});}
+        catch(e){if((e as {code?:string})?.code==='RESTAURANT_TARIFFS_CHANGED'){setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(n=>n+1);setError(tariffConflict.changed);return;}throw e;}
+        setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);setSuccess(t.saved);
+      },false);
+      return;
+    }
     const limitText=String(form.get('limit')??'').trim(),rawStart=String(form.get('startsAt')??''),rawEnd=String(form.get('endsAt')??'');
     let campaign:Campaign|null=null;
-    if(editingCampaign&&(limitText||rawStart||rawEnd)){
+    const submitter=(event.nativeEvent as SubmitEvent).submitter;
+    const operation=submitter instanceof HTMLButtonElement ? submitter.value : '';
+    const old=config?.campaign??null;
+    if(operation!=='stop'&&(limitText||rawStart||rawEnd)){
       const startsAt=tbilisiDate(rawStart),endsAt=tbilisiDate(rawEnd),limit=Number(limitText);
       if(!/^\d+$/.test(limitText)||!Number.isSafeInteger(limit)||limit<1||limit>100000||!startsAt||!endsAt||startsAt>=endsAt){setError(t.invalidCampaign);return;}
-      campaign={id:config?.campaign?.id??crypto.randomUUID(),limit,startsAt,endsAt};
+      campaign={id:operation==='replace'?crypto.randomUUID():old?.id??crypto.randomUUID(),limit,startsAt,endsAt};
     }
+    const replaces=!!old&&campaign?.id!==old.id;
+    if(old&&replaces&&!window.confirm(`${conflict.old}: ${campaignDescription(old)}. ${conflict.base}`))return;
+    const body={amountMinor:config?.amountMinor,campaign,expectedCampaign:old,confirmReplacement:replaces};
     void action(async()=>{
-      // The existing endpoint saves the city configuration atomically. Read
-      // its latest value so editing a tariff cannot erase or change a campaign
-      // and editing a campaign does not silently change a tariff.
-      const latest=(await api.request<CityStats[]>('/admin/restaurants/top15')).find(item=>item.cityId===city);
-      if(editingCampaign&&!latest)throw new Error('RESTAURANT_CONFIG_CHANGED');
-      const differs=editingCampaign
-        ? JSON.stringify(latest?.campaign??null)!==JSON.stringify(config?.campaign??null)
-        : latest?.amountMinor!==config?.amountMinor;
-      if(differs){setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);throw new Error('RESTAURANT_CONFIG_CHANGED');}
-      const body=editingCampaign?{amountMinor:latest!.amountMinor,campaign}:{amountMinor,campaign:latest?.campaign??null};
-      await api.request('/admin/restaurants/top15/'+encodeURIComponent(city),{method:'PUT',body:JSON.stringify(body)});
-      setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);
-    });
+      try{await api.request('/admin/restaurants/top15/'+encodeURIComponent(city),{method:'PUT',body:JSON.stringify(body)});}
+      catch(error){
+        if((error as {code?:string})?.code==='RESTAURANT_CAMPAIGN_CHANGED'){
+          setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);
+          setError(conflict.changed);return;
+        }
+        throw error;
+      }
+      setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);setSuccess(t.saved);
+    },false);
+
   }
   return <section className="w-full min-w-0 space-y-4 p-3 text-base text-slate-100" aria-labelledby="restaurant-admin-heading">
     <h2 id="restaurant-admin-heading" className="text-xl font-bold">{t.admin}</h2>
@@ -181,8 +244,34 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
           setRows(previous=>[...previous,...next.restaurants.filter(item=>!previous.some(p=>p.id===item.id))]);setTotal(next.total);setCounts(next.statusCounts??null);setMore(next.hasMore);
         },false)}>{t.more}</button>}
       </section>}
+      {canManageFinances&&activeSection==='tariffs'&&<section className={panelClass} data-restaurant-admin-section="tariffs">
+        <RestaurantBulkTariffs lang={lang} cities={cities}/>
+      </section>}
+      {canManageFinances&&activeSection==='registration'&&<section className={panelClass} data-restaurant-admin-section="registration">
+        <h3 className="text-lg font-bold">{sections.registration}</h3>
+        {registrationFailed?<div><p role="alert">{pricing.unable}</p><button type="button" className={buttonClass} onClick={()=>setRegistrationVersion(n=>n+1)}>{t.reload}</button></div>:
+          !registrationRates?<p role="status">{t.loading}</p>:<>
+            <label className="block">{t.cityPrices}<select className={inputClass} value={registrationScope} disabled={busy} onChange={e=>setRegistrationScope(e.target.value)}>
+              <option value="*">{pricing.all} ({pricing.default})</option>
+              {activeCities.map(item=><option key={item.id} value={item.id}>{cityLabel(item,lang)}</option>)}
+            </select></label>
+            <p>{registrationScope==='*'?pricing.default:pricing.effective}: {gelAmount(effectiveRegistration)} ₾</p>
+            <form key={registrationScope+':'+registrationVersion} className="space-y-3" onSubmit={event=>{
+              event.preventDefault();
+              const form=new FormData(event.currentTarget),value=parseTetri(String(form.get('amount')??''));
+              if(value===null||value<0||value>10000000){setError(t.invalidTariff);return;}
+              saveRegistration(value,form.has('replaceAll'));
+            }}>
+              <label className="block">{t.price}<input name="amount" defaultValue={gelAmount(effectiveRegistration)} inputMode="decimal" className={inputClass} required disabled={busy}/></label>
+              {registrationScope==='*'&&<><p>{pricing.defaultHelp}</p><label className="flex items-start gap-2"><input type="checkbox" name="replaceAll" disabled={busy}/>{pricing.overwrite}</label></>}
+              <div className="flex flex-wrap gap-2"><button type="submit" className={primaryClass} disabled={busy}>{t.save}</button>
+                {registrationScope!=='*'&&registrationOverride!==undefined&&<button type="button" className={buttonClass} disabled={busy} onClick={()=>saveRegistration(null)}>{pricing.inherit}</button>}
+              </div>
+            </form>
+          </>}
+      </section>}
       {canManageFinances&&activeSection==='color'&&<section className={panelClass} data-restaurant-admin-section="color">
-        <CardColorPrice lang={lang} kind="restaurant"/>
+        <CardColorPrice lang={lang} kind="restaurant" cities={cities}/>
       </section>}
       {canManageFinances&&activeSection==='sms'&&<section className={panelClass} data-restaurant-admin-section="sms">
         <h3 className="text-lg font-bold">{sections.sms}</h3>
@@ -200,19 +289,25 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
         <h3 className="text-lg font-bold">{sections[activeSection]}</h3>
         <label className="block">{t.cityPrices}<select className={inputClass} value={city} onChange={event=>setCity(event.target.value)} disabled={busy}>
           <option value="">{t.selectCity}</option>
-          {cities.filter(c=>c.isActive).map(c=><option key={c.id} value={c.id}>{cityLabel(c,lang)}</option>)}
+          {activeSection==='prices'&&<option value="*">{pricing.all}</option>}
+          {activeCities.map(c=><option key={c.id} value={c.id}>{cityLabel(c,lang)}</option>)}
         </select></label>
         {city&&activeSection==='campaigns'&&!config&&<p>{t.invalidTariff}</p>}
         {city&&(activeSection!=='campaigns'||config)&&<form key={activeSection+':'+city+':'+version} className="space-y-3" onSubmit={saveCity}>
-          <p>{t.occupied}: {config?.occupied??0} · {t.vacant}: {config?.freeSlots??15} · {t.revenue}: {gelAmount(config?.netMinor??'0')} GEL</p>
+          {city==='*'?<p>{pricing.effective}: {commonTop!==undefined?gelAmount(commonTop)+' ₾':allCityTopValues.size>1?pricing.mixed:pricing.noTariff}</p>:
+            <p>{t.occupied}: {config?.occupied??0} · {t.vacant}: {config?.freeSlots??15} · {t.revenue}: {gelAmount(config?.netMinor??'0')} GEL</p>}
           <fieldset className="space-y-3 min-w-0" disabled={busy}>
-            {activeSection==='prices'&&<><label className="block">{t.price}<input name="amount" inputMode="decimal" required className={inputClass} defaultValue={config?gelAmount(config.amountMinor):''} aria-describedby="restaurant-tariff-help"/></label><p id="restaurant-tariff-help" className="text-slate-300">{t.tariffHelp}</p></>}
+            {activeSection==='prices'&&<><label className="block">{t.price}<input name="amount" inputMode="decimal" required className={inputClass} defaultValue={config?gelAmount(config.amountMinor):city==='*'&&commonTop!==undefined?gelAmount(commonTop):''} aria-describedby="restaurant-tariff-help"/></label><p id="restaurant-tariff-help" className="text-slate-300">{t.tariffHelp}</p></>}
             {activeSection==='campaigns'&&<><label className="block">{t.campaignLimit}<input name="limit" type="number" min={1} step={1} className={inputClass} defaultValue={config?.campaign?.limit}/></label>
             <p className="text-slate-300">{t.campaignHelp}</p>
             <label className="block">{t.campaignStarts}<input name="startsAt" type="datetime-local" className={inputClass} defaultValue={tbilisiInputValue(config?.campaign?.startsAt)}/></label>
             <label className="block">{t.campaignEnds}<input name="endsAt" type="datetime-local" className={inputClass} defaultValue={tbilisiInputValue(config?.campaign?.endsAt)}/></label></>}
           </fieldset>
           <button type="submit" className={primaryClass} disabled={busy}>{t.save}</button>
+          {activeSection==='campaigns'&&config?.campaign&&<div className="flex flex-wrap gap-2">
+            <button type="submit" value="replace" className={buttonClass} disabled={busy}>{conflict.replace}</button>
+            <button type="submit" value="stop" className={buttonClass} disabled={busy}>{conflict.stop}</button>
+          </div>}
         </form>}
       </section>}
     </>}

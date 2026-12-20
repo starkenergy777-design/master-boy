@@ -10,7 +10,7 @@ import {apiError,buttonClass,panelClass,primaryClass} from './portalUtils.js';
 import {clearRestaurantOrder,redirectRestaurantCheckout,savedRestaurantOrder} from './top15Checkout.js';
 import {RESTAURANT_TOP15_TERMS_VERSION,restaurantTop15Terms} from '../../server/restaurants/terms.js';
 
-type Order={id:string;requestKey:string;state:string;endsAt:string|null;amountMinor:number;redirectUrl:string|null};
+type Order={id:string;requestKey:string;state:string;endsAt:string|null;amountMinor:number;redirectUrl:string|null;campaignId?:string|null};
 type Quote={bankAccount?:string|null;registrationGraceEndsAt?:string|null;amountMinor:number;cityId:string;campaignId:string|null;freeSlots:number;currentOrder?:Order;paidCheckoutAvailable:boolean;termsVersion?:string};
 const copy={
   ka:{pending:'გადახდის დადასტურების მოლოდინშია. ბანკის პასუხამდე ადგილი შენარჩუნებულია.',check:'გადახდის შემოწმება',continue:'გადახდის გაგრძელება',review:'გადახდას გადამოწმება სჭირდება. დაგვიკავშირდით მთავარ გვერდზე მითითებული საკონტაქტო მონაცემებით.',failed:'შეძენა არ გააქტიურდა. განაახლეთ ინფორმაცია და სცადეთ ხელახლა.',accept:'გავეცანი და ვეთანხმები პირობებს',days:'30 დღე',grace:'უფასო რეგისტრაციის ვადა',graceNotice:'ვადის გასვლის შემდეგ TOP 15-ის გარეშე ანგარიში, კერძები და ფოტოები წაიშლება.'},
@@ -76,7 +76,7 @@ export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:
     pending.current=true;setSending(true);setError('');
     try{
       const confirmed=await api.request<Order>('/restaurants/me/top15',{method:'POST',body:JSON.stringify({requestKey:draft.current.requestKey,
-        expectedAmountMinor:amount,...(!free?{acceptedTermsVersion:RESTAURANT_TOP15_TERMS_VERSION,...(needsAccount?{bankAccount:validAccount}:{})}:{})})});
+        expectedAmountMinor:amount,expectedCampaignId:resuming?(order.campaignId??null):quote.campaignId,...(!free?{acceptedTermsVersion:RESTAURANT_TOP15_TERMS_VERSION,...(needsAccount?{bankAccount:validAccount}:{})}:{})})});
       if(confirmed.amountMinor!==amount)throw new Error('RESTAURANT_PRICE_CHANGED');
       setOrder(confirmed);
       if(needsAccount&&validAccount)setQuote(current=>current?{...current,bankAccount:validAccount}:current);

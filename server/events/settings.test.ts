@@ -13,7 +13,7 @@ test('event settings separate kinds, scoped admin grants and city price override
     CREATE TABLE public.cities(id varchar(64) PRIMARY KEY,is_active boolean NOT NULL);
     INSERT INTO public.cities VALUES('city-a',true),('city-b',true),('city-inactive',false);
     GRANT SELECT,UPDATE ON public.cities TO masterboy_app;`);
-  for (const file of ['20261220000200_event_directory.sql','20261220000600_event_service_settings.sql']) {
+  for (const file of ['20261220000200_event_directory.sql','20261220000600_event_service_settings.sql','20261220001000_event_registration_city_tariffs.sql']) {
     await db.exec(await readFile(new URL('../../migrations/'+file,import.meta.url),'utf8'));
   }
   await db.exec('SET ROLE anon;');
@@ -65,15 +65,15 @@ test('event settings separate kinds, scoped admin grants and city price override
     const organizer=(await send('/settings?kind=organizer&cityId=city-a')).body.settings;
     assert.deepEqual(organizer,{kind:'organizer',registrationFeeTetri:0,top15FeeTetri:0,colorFeeTetri:0,smsEnabled:false});
     assert.equal((await config('hall/cities/city-inactive',{top15FeeTetri:0,colorFeeTetri:null,revision:2})).status,400);
-    const cityA=await config('hall/cities/city-a',{top15FeeTetri:0,colorFeeTetri:900,revision:2});
+    const cityA=await config('hall/cities/city-a',{registrationFeeTetri:1100,top15FeeTetri:0,colorFeeTetri:900,revision:2});
     assert.equal(cityA.status,200);
-    assert.deepEqual(cityA.body.cityFees,[{cityId:'city-a',top15FeeTetri:0,colorFeeTetri:900}]);
+    assert.deepEqual(cityA.body.cityFees,[{cityId:'city-a',registrationFeeTetri:1100,top15FeeTetri:0,colorFeeTetri:900}]);
     assert.deepEqual((await send('/settings?kind=hall&cityId=city-a')).body.settings,
-      {kind:'hall',registrationFeeTetri:2200,top15FeeTetri:0,colorFeeTetri:900,smsEnabled:true});
+      {kind:'hall',registrationFeeTetri:1100,top15FeeTetri:0,colorFeeTetri:900,smsEnabled:true});
     assert.deepEqual((await send('/settings?kind=hall&cityId=city-b')).body.settings,
       {kind:'hall',registrationFeeTetri:2200,top15FeeTetri:3000,colorFeeTetri:400,smsEnabled:true});
     const cleared=(await config('hall/cities/city-a',{top15FeeTetri:null,colorFeeTetri:0,revision:3})).body;
-    assert.deepEqual(cleared.cityFees,[{cityId:'city-a',top15FeeTetri:null,colorFeeTetri:0}]);
+    assert.deepEqual(cleared.cityFees,[{cityId:'city-a',registrationFeeTetri:1100,top15FeeTetri:null,colorFeeTetri:0}]);
     const clearedQuote=(await send('/settings?kind=hall&cityId=city-a')).body.settings;
     assert.equal(clearedQuote.top15FeeTetri,3000);
     assert.equal(clearedQuote.colorFeeTetri,0);
@@ -85,5 +85,23 @@ test('event settings separate kinds, scoped admin grants and city price override
     assert.equal((await config('hall/staff/eligible-admin',{enabled:false,revision:4})).status,409);
     assert.equal((await config('hall/staff/eligible-admin',{enabled:false,revision:5})).status,200);
     assert.equal(await staffHasEventScope(pool,'eligible-admin','hall'),false);
+    assert.equal((await send('/admin/settings/hall/bulk','PUT',{registrationFeeTetri:2300,revision:6},'ordinary-admin')).status,403);
+    assert.equal((await config('hall/bulk',{registrationFeeTetri:null,revision:6})).status,400);
+    assert.equal((await config('hall/bulk',{registrationFeeTetri:2300,revision:5})).status,409);
+    await db.exec("INSERT INTO masterboy_events.tariffs VALUES('hall','city-inactive','registration',2501)");
+    const draft={registrationFeeTetri:2300,top15FeeTetri:900,revision:6};
+    const preview=await config('hall/bulk',draft);
+    assert.equal(preview.status,409);
+    assert.deepEqual(preview.body.overrides,[{cityId:'city-a',product:'registration',amountMinor:1100}]);
+    assert.equal((await send('/settings?kind=hall&cityId=city-a')).body.settings.registrationFeeTetri,1100);
+    assert.equal((await config('hall/bulk',{...draft,confirmOverrides:[{...preview.body.overrides[0],amountMinor:1101}]})).status,409);
+    const bulk=await config('hall/bulk',{...draft,confirmOverrides:preview.body.overrides});
+    assert.equal(bulk.status,200);
+    assert.equal((await db.query<{amount_minor:number}>("SELECT amount_minor FROM masterboy_events.tariffs WHERE kind='hall' AND city_id='city-inactive' AND product='registration'")).rows[0]?.amount_minor,2501);
+    assert.deepEqual(bulk.body.cityFees,[{cityId:'city-a',registrationFeeTetri:null,top15FeeTetri:null,colorFeeTetri:0}]);
+    assert.equal((await send('/settings?kind=hall&cityId=city-a')).body.settings.registrationFeeTetri,2300);
+    assert.equal((await send('/settings?kind=hall&cityId=city-b')).body.settings.registrationFeeTetri,2300);
+    assert.equal((await send('/settings?kind=organizer&cityId=city-a')).body.settings.registrationFeeTetri,0);
+
   } finally {server.close();await db.close();}
 });

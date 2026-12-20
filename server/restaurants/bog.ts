@@ -1,12 +1,14 @@
 import {createBankCheckout, readBogReceipt, type BogEnvironment} from '../bank-gateway.js';
 import {bogCheckoutConnection, getBogEnvironment, isBogCheckoutAvailable} from '../bog-checkout-flow.js';
 import {storage} from '../storage.js';
-import {RESTAURANT_TOP15_TERMS_VERSION} from './terms.js';
+import {RESTAURANT_REGISTRATION_TERMS_VERSION,RESTAURANT_TOP15_TERMS_VERSION} from './terms.js';
 import type {ExistingRestaurantBogGateway} from './top15-bank.js';
 import {reconcileRestaurantTop15BankOrder} from './top15-bank.js';
+import {nextRestaurantRegistrationOrder,reconcileRestaurantRegistration,touchRestaurantRegistrationOrder} from './registration-commerce.js';
 import {loadRestaurantBankOrder, type VerifiedRestaurantBankReceipt} from './top15.js';
 
 let ledgerKnown=false,lastLedgerProbe=0;
+export const restaurantRegistrationBogGateway=(environment:BogEnvironment=getBogEnvironment())=>restaurantBogGateway(environment,fetch,true);
 async function hasRestaurantLedger() {
   if(process.env.RESTAURANTS_ENABLED==='true')return true;
   if(ledgerKnown)return true;
@@ -17,9 +19,9 @@ async function hasRestaurantLedger() {
   return ledgerKnown;
 }
 
-export function restaurantBogGateway(environment: BogEnvironment = getBogEnvironment(), fetcher: typeof fetch = fetch): ExistingRestaurantBogGateway {
+export function restaurantBogGateway(environment: BogEnvironment = getBogEnvironment(), fetcher: typeof fetch = fetch, registration=false): ExistingRestaurantBogGateway {
   return {
-    environment, activeFinancialTermsVersion: RESTAURANT_TOP15_TERMS_VERSION,
+    environment, activeFinancialTermsVersion: registration?RESTAURANT_REGISTRATION_TERMS_VERSION:RESTAURANT_TOP15_TERMS_VERSION,
     isAvailable: () => process.env.RESTAURANTS_ENABLED === 'true' && environment === getBogEnvironment() && isBogCheckoutAvailable(),
     async createOrder(input) {
       const connection = bogCheckoutConnection(environment);
@@ -27,7 +29,7 @@ export function restaurantBogGateway(environment: BogEnvironment = getBogEnviron
       const order = await createBankCheckout({bank:'prov-bog', credentials:connection.credentials, bogEnvironment:environment,
         paymentId:input.id, requestKey:input.id, amountMinor:input.amountMinor, manualCapture:false, ttlMinutes:15,
         callbackUrl:`${connection.origin}/api/v1/payments/bog/callback/${environment}`,
-        returnUrl:`${connection.origin}/?restaurant_order=${input.id}`},fetcher);
+        returnUrl:`${connection.origin}/?${registration?"restaurant_registration_order":"restaurant_order"}=${input.id}`},fetcher);
       return {bankId:order.bankPaymentId,redirectUrl:order.redirectUrl};
     },
     async readReceipt(input) {
@@ -63,7 +65,8 @@ export async function restaurantBogCallback(id:string,bankId:string,environment:
   // Turning off new restaurant sales must never strand an existing bank payment.
   if(!await hasRestaurantLedger())return false;
   const pool=storage.extensionDatabase();
-  if(!await loadRestaurantBankOrder(pool,id))return false;
+  if(!await loadRestaurantBankOrder(pool,id))return !!await storage.withRuntimeWriteLock(()=>
+    reconcileRestaurantRegistration(pool,id,restaurantRegistrationBogGateway(environment),bankId));
   await reconcileRestaurantTop15BankOrder(pool,id,restaurantBogGateway(environment),{bankId,environment});
   return true;
 }
@@ -75,7 +78,18 @@ export async function reconcilePendingRestaurantOrders() {
   // rotates the oldest receipt, so a failing bank order cannot starve the rest.
   const {rows:[order]}=await pool.query<{id:string;environment:BogEnvironment}>(
     "SELECT id,environment FROM masterboy_restaurant_top15.orders WHERE bank_id IS NOT NULL AND state IN ('PENDING','ACTIVE','EXPIRED','REVIEW') ORDER BY updated_at,id LIMIT 1");
-  if(!order)return;
-  try {await reconcileRestaurantTop15BankOrder(pool,order.id,restaurantBogGateway(order.environment));}
-  finally {await pool.query('UPDATE masterboy_restaurant_top15.orders SET updated_at=clock_timestamp() WHERE id=$1',[order.id]);}
+  const results=await Promise.allSettled([
+    (async()=>{
+      if(!order)return;
+      try{await reconcileRestaurantTop15BankOrder(pool,order.id,restaurantBogGateway(order.environment));}
+      finally{await pool.query('UPDATE masterboy_restaurant_top15.orders SET updated_at=clock_timestamp() WHERE id=$1',[order.id]);}
+    })(),
+    (async()=>{
+      const registration=await nextRestaurantRegistrationOrder(pool);
+      if(!registration)return;
+      try{await storage.withRuntimeWriteLock(()=>reconcileRestaurantRegistration(pool,registration.id,restaurantRegistrationBogGateway(registration.environment)));}
+      finally{await touchRestaurantRegistrationOrder(pool,registration.id);}
+    })(),
+  ]);
+  for(const result of results)if(result.status==='rejected')throw result.reason;
 }

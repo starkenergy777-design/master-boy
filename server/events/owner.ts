@@ -17,7 +17,7 @@ type Dependencies = {
   rateLimit:(key:string,limit:number,ms:number)=>boolean;
   clientIp:(request:Request)=>string;
   sms:Sms;
-  registrationFee:(kind:EventKind)=>Promise<number>;
+  registrationFee:(kind:EventKind,cityId:string)=>Promise<number>;
   enabled?:()=>boolean|Promise<boolean>;
 };
 type AuthRequest = Request & {user?:User};
@@ -56,7 +56,7 @@ export function createEventOwnerRouter(deps:Dependencies) {
       if(new Set(kinds).size!==kinds.length||parsed.some(p=>p.businessName!==first.businessName||p.phone!==first.phone)){
         throw new EventDirectoryError(400,'EVENT_INVALID_INPUT');
       }
-      const fees=await Promise.all(kinds.map(deps.registrationFee));
+      const fees=await Promise.all(parsed.map(p=>deps.registrationFee(p.kind,p.cityIds[0])));
       if(fees.some(fee=>!Number.isSafeInteger(fee)||fee<0)) throw new EventDirectoryError(503,'EVENT_REGISTRATION_QUOTE_UNAVAILABLE');
       // Signup only creates non-public DRAFT listings. Commerce must establish
       // one registration entitlement per kind before any owner draft can be approved.
