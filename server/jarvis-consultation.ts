@@ -28,7 +28,15 @@ export type Product='craftsman'|'restaurant';
 type Named={id:string;name:Record<Language,string>};
 export function matchNames(items:Named[],message:string){
   const q=' '+norm(message)+' ';
-  return items.filter(item=>Object.values(item.name).some(value=>{
+  const synonyms:Record<string,RegExp>={
+    'prof-sewer-cleaning':/კანალიზაც|sewer cleaning|прочистк.{0,15}канализац/,
+    'prof-plumber':/სანტექნიკ|plumber|сантехник/,
+    'prof-electrician':/ელექტრიკ|electrician|электрик/,
+    'prof-painter':/მღებავ|მალიარ|маляр/,
+    'prof-house-cleaning':/სახლის დალაგებ|სახლის დასუფთავებ|house cleaning/,
+    'prof-stairwell-cleaning':/სადარბაზოს (დალაგებ|დასუფთავებ)|stairwell cleaning/
+  };
+  return items.filter(item=>synonyms[item.id]?.test(q)||Object.values(item.name).some(value=>{
     const name=norm(value);
     if(!name)return false;
     if(value.split(/[/()]/).some(part=>norm(part).length>=4&&q.includes(' '+norm(part)+' ')))return true;
@@ -42,7 +50,7 @@ export function exactFee(values:unknown[]){
   return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&values.every(v=>v===value)?value:null;
 }
 type Estimate={product:Product;area:string;registration:number|null;top:number|null;color:number|null;
-  clarify:boolean;personal?:number|null;months?:number;full?:boolean;active?:boolean};
+  options?:number[];clarify:boolean;personal?:number|null;months?:number;full?:boolean;active?:boolean};
 export function estimate(x:Estimate,lang:Language){
   const venue=x.product==='restaurant';
   const t={
@@ -57,6 +65,17 @@ export function estimate(x:Estimate,lang:Language){
     lines.push(t.sub+' — '+money(subtotal));
     if(x.color!==null)lines.push(t.total+' — '+money(subtotal+x.color));
   }
+  if(x.top===null&&x.options?.length){
+    const choices=x.options;
+    const amounts=(extra:number)=>choices.length>5
+      ?money(choices[0]+extra)+' – '+money(choices[choices.length-1]+extra)
+      :choices.map(v=>money(v+extra)).join(' / ');
+    lines[2]='TOP 15 ('+t.base+') — '+amounts(0);
+    if(x.registration!==null){
+      lines.push(t.sub+' — '+amounts(x.registration));
+      if(x.color!==null)lines.push(t.total+' — '+amounts(x.registration+x.color));
+    }
+  }
   if(x.clarify)lines.push(t.ask);
   lines.push(t.note);
   if(x.active)lines.push(t.active);
@@ -65,7 +84,7 @@ export function estimate(x:Estimate,lang:Language){
     const term=x.months?x.months+' '+t.months:t.base;
     lines.push(t.personal+' ('+term+') — '+money(x.personal)+(x.color===null?'':', '+t.add+' — '+money(x.personal+x.color)));
   }
-  if(!x.full&&!x.active)lines.push(x.personal===undefined?t.next:t.own);
+  if(!x.full&&!x.active&&!x.clarify)lines.push(x.personal===undefined?t.next:t.own);
   return lines.join('\n');
 }
 

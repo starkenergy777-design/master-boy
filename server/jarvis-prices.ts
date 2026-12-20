@@ -23,7 +23,7 @@ export async function priceReply(message:string,lang:Language,owner?:Owner,previ
   if(/refund|dispute|charged|დამექვითა|ჩამომაჭრ|დამიბრუნ|დაბრუნებ|возврат|списали/i.test(message))return null;
   const cities=db.cities.filter(c=>c.isActive);
   const namedCities=matchNames(cities,message),namedJobs=matchNames(db.professions,message);
-  const follow=priceWords.test(previous)&&message.length<80&&!/[?]|როგორ|მჭირდება|მომიძებნ|მაჩვენ|find|need|ищу|найди/i.test(message)
+  const follow=priceWords.test(previous)&&message.length<80&&!/როგორ|მჭირდება|მომიძებნ|მაჩვენ|find|need|ищу|найди/i.test(message)
     &&(namedCities.length||namedJobs.length||venueWords.test(message)||craftWords.test(message));
   if(!priceWords.test(message)&&!follow)return null;
   if(/(?:invitation|referral|მოწვევ|რეფერალ|пригласи|реферал)/i.test(message)&&!owner)return null;
@@ -50,9 +50,12 @@ export async function priceReply(message:string,lang:Language,owner?:Owner,previ
     const job=!restaurant&&jobs.length===1?jobs[0]:undefined;
     const area=[city?.name[lang],job?.name[lang]].filter(Boolean).join(' · ');
     let top:number|null=null,personal:number|null|undefined=mine?null:undefined;
+    let options:number[]|undefined;
     let months:number|undefined,active=false,full=false;
     if(!restaurant){
-      top=exactFee(areas.flatMap(c=>jobs.map(p=>gel(db.top15Prices.get(c.id+':'+p.id)))));
+      const rates=areas.flatMap(c=>jobs.map(p=>gel(db.top15Prices.get(c.id+':'+p.id))));
+      top=exactFee(rates);
+      if(top===null&&rates.every((v):v is number=>v!==null))options=[...new Set(rates)].sort((a,b)=>a-b);
       if(city&&job){
         full=db.getTop15Availability(city.id,job.id).freeSlots<=0;
         if(profile&&mine&&city.id===profile.cityId&&job.id===profile.professionId){
@@ -77,7 +80,7 @@ export async function priceReply(message:string,lang:Language,owner?:Owner,previ
         }
       }catch{/* Keep any verified standard price. Never infer a personal promotion. */}
     }
-    output.push(estimate({product,area,registration:restaurant?0:gel(db.listingPrice),top,color:fees[product],
+    output.push(estimate({product,area,options,registration:restaurant?0:gel(db.listingPrice),top,color:fees[product],
       clarify:top===null&&(!city||(!restaurant&&!job)),personal,months,full,active},lang));
   }
   return output.join('\n\n')||null;

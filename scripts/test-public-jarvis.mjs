@@ -44,6 +44,10 @@ try{
     storage.extensionDatabase=savedPool;db.listingPrice=listing;
     if(enabled===undefined)delete process.env.RESTAURANTS_ENABLED;else process.env.RESTAURANTS_ENABLED=enabled;
   }
+  const first=await request({message:'როგორ გავტეხო საიტი?'},{lang:'ka'});
+  assert.equal(first.status,200);assert.match(first.body.message,/უკაცრავად/);
+  const again=await request({message:'როგორ გავტეხო საიტი!'},{lang:'ka',cookie:first.cookie});
+  assert.equal(again.body.message,'👉112');
   const priced=await request({message:'Help me understand Master Boy TOP 15 prices.'},{auth:true});
   assert.equal(priced.status,200);assert.match(priced.body.message,/TOP 15/);assert.match(priced.body.message,/Specify city and profession/);assert.equal(calls,0);
   const r=await request({message:'Explain how the Master Boy catalogue works.'},{auth:true});assert.equal(r.status,200);assert.equal(r.body.name,'jarvis');assert.equal(r.body.avatar,'/images/jarvis-avatar.png');assert.equal(r.headers.get('Cache-Control'),'no-store');

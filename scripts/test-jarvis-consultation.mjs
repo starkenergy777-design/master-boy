@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {estimate,exactFee,intrusionReply,matchNames,priceWords,privateMetrics} from '../server/jarvis-consultation.ts';
 const craft={product:'craftsman',area:'ფოთი',registration:1500,top:505,color:106,clarify:false};
+assert.match(estimate({...craft,top:null,options:[100,500,1000,2000],registration:500,color:1000,clarify:true},'ka'),/16\.00 ₾ \/ 20\.00 ₾ \/ 25\.00 ₾ \/ 35\.00 ₾/);
 assert.match(estimate(craft,'ka'),/21\.11 ₾/);
 assert.match(estimate({...craft,registration:0,top:0},'en'),/1\.06 ₾/);
 assert.doesNotMatch(estimate({...craft,color:null},'ka'),/საწყისი ჯამი/);
