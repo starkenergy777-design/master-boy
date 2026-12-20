@@ -821,7 +821,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <section className="space-y-3">
           <div id="craftsmen-pricing-panel">
             {(activeTab==='tariffs'||activePricingSection)&&<SuperAdminCraftsmanPricing key={activeTab} lang={lang} section={activeTab}
-              onTop15Saved={price=>setPrices(previous=>[...previous.filter(row=>row.cityId!==price.cityId||row.professionId!==price.professionId),price])}/>}
+              onTop15Saved={saved=>{const keys=new Set(saved.map(price=>`${price.cityId}:${price.professionId}`));setPrices(previous=>[...previous.filter(row=>!keys.has(`${row.cityId}:${row.professionId}`)),...saved]);}}/>}
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {craftsmanPricingSections.map(section => (
