@@ -149,11 +149,41 @@ try{
   const home='[data-testid="home-events"]';
   const scopeText=(scope,value)=>'document.querySelector('+JSON.stringify(scope)+')?.innerText.includes('+JSON.stringify(value)+')';
   const field=name=>reg+' [name="'+name+'"]';
+  const assertUploadButton=async label=>{
+    const observed=await evaluate(`(()=>{
+      const button=document.querySelector('[data-testid="event-gallery-upload-button"]');
+      const input=document.querySelector('[data-testid="event-gallery-input"]');
+      let opened=false;
+      input.addEventListener('click',event=>{event.preventDefault();opened=true;},{once:true});
+      button.click();
+      const css=getComputedStyle(button);
+      return {label:button.textContent.trim(),type:button.type,background:css.backgroundColor,shadow:css.boxShadow,opened,hidden:input.hidden};
+    })()`);
+    assert.equal(observed.label,label);
+    assert.equal(observed.type,'button');
+    assert.equal(observed.background,'rgb(17, 115, 67)');
+    assert.notEqual(observed.shadow,'none');
+    assert.equal(observed.opened,true);
+    assert.equal(observed.hidden,true);
+  };
   await cdp('Network.enable');await cdp('Runtime.enable');await cdp('Page.enable');
   await cdp('Network.setBlockedURLs',{urls:['https://*/*']});
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:800,deviceScaleFactor:1,mobile:false});
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   await cdp('Page.navigate',{url:origin});await wait('document.querySelector(".mb-home")');
+  await evaluate('localStorage.setItem("mb_lang","ka")');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await cdp('Page.navigate',{url:origin});await wait('document.querySelector('+JSON.stringify(home)+')');
+  await click(home);await wait('document.querySelector(".mb-event-register")');
+  await click('.mb-event-register');await wait('document.querySelector('+JSON.stringify(reg)+')');
+  await click(reg+' [value="organizer"]');
+  await set(field('businessName'),'Synthetic Georgian profile');
+  await set(field('contactPhone'),'555010599');
+  await textButton(reg,'გაგრძელება');await wait('document.querySelector('+JSON.stringify(field('organizer-title'))+')');
+  await assertUploadButton('ფოტოების ატვირთვა');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:800,deviceScaleFactor:1,mobile:false});
+  await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   await evaluate('localStorage.setItem("mb_lang","en")');await cdp('Page.navigate',{url:origin});await wait('document.querySelector('+JSON.stringify(home)+')');
   await click(home);await wait(scopeText('.mb-event-directory','Add a business'));
   const registrationPaint=()=>evaluate(`[...document.querySelectorAll('.mb-event-header-nav > button')].map(button=>{
@@ -203,6 +233,7 @@ try{
   await textButton(reg,'Continue');
   await wait(scopeText(reg,'Select at least one service city.'));
   await click(field('organizer-cities'));
+  await assertUploadButton('Upload photos');
   const gallery='[data-testid="event-gallery-input"]';
   const loadGallery=(count,color='#bc3219')=>evaluate(`(async()=>{
     const input=document.querySelector(${JSON.stringify(gallery)});
@@ -220,7 +251,10 @@ try{
   await wait('document.querySelector('+JSON.stringify(field('accountPhone'))+')');
   await wait(scopeText(reg,'Free registration'));
   await wait(scopeText(reg,'At least 12 characters.'));
-  await wait(scopeText(reg,'confirm registration activation'));
+  await wait(scopeText(reg,'confirm activation. This step is required even on a free plan.'));
+  await wait(scopeText(reg,'photos in the business profile public after approval'));
+  await wait(scopeText(reg,'The business profile will appear in the directory only after review'));
+
   await set(field('accountPhone'),'555010500');
   await set(field('password'),'fixture-password-strong');
   await set(field('confirmation'),'fixture-password-strong');

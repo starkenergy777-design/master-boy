@@ -101,3 +101,20 @@
   display: block; flex: 0 0 auto; width: 4rem; height: 4rem;
   aspect-ratio: 1; object-fit: contain; border-radius: .5rem;
 }
+
+/* Keep the organizer registration upload control distinct from the shared mobile theme. */
+#root .mb-application [data-testid="event-owner-registration"] .mb-event-gallery-upload {
+  background-color: #117343 !important;
+  background-image: linear-gradient(180deg, #18804a, #09603a) !important;
+  border-color: #20834f !important;
+  color: #fff;
+  box-shadow: 0 4px 0 #06462a, inset 0 1px 0 #42a871;
+}
+#root .mb-application [data-testid="event-owner-registration"] .mb-event-gallery-upload:focus-visible {
+  outline: 2px solid #117343;
+  outline-offset: 4px;
+}
+#root .mb-application [data-testid="event-owner-registration"] .mb-event-gallery-upload:enabled:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #06462a;
+}
