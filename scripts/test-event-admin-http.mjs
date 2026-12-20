@@ -35,7 +35,10 @@ try{
   db.users.set(id,{id,roles:[role],phone,status:'ACTIVE',password:'fixture',createdAt:new Date().toISOString()});
   db.sessions.set(id,{userId:id,createdAt:Date.now()});
  }
- const app=express();app.use(express.json());app.use('/api/v1',apiRouter);
+ const {eventRegistrationJson}=await import('../server/events/owner.ts');
+ const app=express();
+ app.post('/api/v1/auth/event-owner/register',eventRegistrationJson);
+ app.use(express.json({limit:'1mb'}));app.use('/api/v1',apiRouter);
  await new Promise(resolve=>{server=app.listen(0,'127.0.0.1',resolve);});
  const origin='http://127.0.0.1:'+server.address().port+'/api/v1';
  async function req(path,{method='GET',token,json,status=200}={}){
@@ -128,6 +131,28 @@ try{
  assert.equal((await req('/events/listings?kind=organizer&cityId='+city)).listings[0].logoUrl,undefined);
  console.log('PASS actual organizer routes: compressed logo upload, owner authorization, draft privacy, public deferred WebP, replacement and removal.');
 
+ // Pad the fixture's VP8 chunk to exercise the maximum wire size.
+  const photos=Array.from({length:8},(_,i)=>{
+    const image=Buffer.alloc(100_000);
+    Buffer.from(eventLogo.split(',')[1],'base64').copy(image);
+    image.writeUInt32LE(image.length-8,4);
+    image.writeUInt32LE(image.length-20,16);
+    image[image.length-1]=i;
+    return 'data:image/webp;base64,'+image.toString('base64');
+  });
+ const single={accountPhone:'+995555010619',password:reg.password,publicationConsent:true,
+  listings:[{...organizer,cityIds:[city,'city-batumi'],businessName:'Organizer full gallery',phone:'+995555010618',description:'Test',photos}]};
+ const body=JSON.stringify(single);
+ assert.ok(Buffer.byteLength(body)>1024*1024);
+ const signup=await fetch(origin+'/auth/event-owner/register',{method:'POST',
+  headers:{'Content-Type':'application/json','X-Master-Boy-Browser':'session-v1','Sec-Fetch-Site':'same-origin'},body});
+ assert.equal(signup.status,201);
+ const created=await signup.json();
+ assert.equal(created.sessionEstablished,true);
+ assert.equal(created.listings.length,1);
+ assert.equal(created.listings[0].photos.length,8);
+ assert.equal(created.listings[0].status,'DRAFT');
+ console.log('PASS organizer browser session with two cities and eight 100 KB gallery photos.');
 }finally{
  if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
  storage.pool=null;await pg.close();

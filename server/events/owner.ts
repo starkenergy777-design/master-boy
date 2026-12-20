@@ -1,5 +1,5 @@
 import {randomBytes,randomUUID} from 'node:crypto';
-import {Router,type Request,type Response,type RequestHandler} from 'express';
+import {json,Router,type Request,type Response,type RequestHandler} from 'express';
 import {db,hashPassword} from '../db.js';
 import {storage} from '../storage.js';
 import {canonicalRestaurantPhone} from '../restaurants/http.js';
@@ -8,6 +8,9 @@ import {RegistrationSmsError} from '../registration-sms.js';
 import type {User} from '../types.js';
 import {businessKey,EventDirectoryError,isEventKind,parseEventInput,type EventKind} from './model.js';
 import {getStaffEvent,writeEventLogo} from './repository.js';
+
+// Eight 100 KB organizer photos expand to 1,066,688 bytes in base64, before listing fields.
+export const eventRegistrationJson=json({limit:'1200kb'});
 
 type EventPurpose = 'event-hall' | 'event-organizer' | 'event-both';
 const purposeFor = (kinds: EventKind[]):EventPurpose => kinds.length===2?'event-both':kinds[0]==='hall'?'event-hall':'event-organizer';
