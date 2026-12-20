@@ -173,6 +173,9 @@ try{
  pass('deleted-account identity cannot recycle referral rewards; ordinary same-phone re-registration still succeeds');
  await status(created.id,'PAUSED');await assert.rejects(transaction(sql=>ref.previewReferral(sql,g3.code)),e=>e.code==='REFERRAL_CODE_UNAVAILABLE');
  const pending=await person('pending-registration');
+ // Use the fixture's actual configured price for the synthetic paid orders.
+ await pool.query("UPDATE system_config SET standard_listing_price_minor=1000 WHERE id='global_config'");
+ db.listingPrice.amountMinor=1000;
  // Emulate a paid-registration receipt accepted before pause by temporarily resuming the campaign.
  await status(created.id,'ACTIVE');
  const paidRegistration=await person('paid-registration');
@@ -191,6 +194,8 @@ try{
  assert.equal((await pool.query('SELECT status FROM referral_bindings WHERE craftsman_id=$1',[pending.c.id])).rows[0].status,'CANCELLED');
  await pool.query('DELETE FROM craftsmen WHERE id=$1',[pending.c.id]);await pool.query('DELETE FROM users WHERE id=$1',[pending.user.id]);db.craftsmen.delete(pending.c.id);db.users.delete(pending.user.id);
  await status(created.id,'ACTIVE');
+ await pool.query("UPDATE system_config SET standard_listing_price_minor=0 WHERE id='global_config'");
+ db.listingPrice.amountMinor=0;
  const retryUser={...pending.user,id:'retry-pending-user'},retryCraft={...pending.c,id:'retry-pending-craft',userId:retryUser.id,createdAt:iso(Date.now())};
  await transaction(sql=>ref.bindRegistrationReferral(sql,retryUser,retryCraft,{code:g3.code,phoneVerified:true},true,'retry-payment'));
  assert.equal(Number((await pool.query('SELECT count(*) AS n FROM referral_bindings WHERE identity_tag IN (SELECT identity_tag FROM referral_bindings WHERE craftsman_id=$1)',[retryCraft.id])).rows[0].n),1);

@@ -129,7 +129,8 @@ try {
   // schema. The only migration under test remains the unmodified SQL 019.
   await postgres.exec(`
     CREATE TYPE payment_status AS ENUM ('PENDING','SUCCEEDED','FAILED','REFUNDED');
-    ALTER TABLE public.system_config ADD COLUMN standard_listing_price_minor integer NOT NULL DEFAULT 0;
+    ALTER TABLE public.system_config ADD COLUMN standard_listing_price_minor integer NOT NULL DEFAULT 0,
+      ADD COLUMN config_locked boolean NOT NULL DEFAULT false, ADD COLUMN lock_expires_at timestamptz;
     INSERT INTO public.system_config(id) VALUES('global_config') ON CONFLICT DO NOTHING;
     ALTER TABLE public.payment_intents ADD COLUMN reservation_id text, ADD COLUMN craftsman_id text,
       ADD COLUMN provider text, ADD COLUMN amount_minor integer, ADD COLUMN currency text,

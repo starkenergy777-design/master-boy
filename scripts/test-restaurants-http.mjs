@@ -103,6 +103,7 @@ try{
   }
   await pg.exec(`INSERT INTO cities(id,name_ka,name_ru,name_en,lat,lng) VALUES('${catalog}','ფოთი','Поти','Poti',42,41);
      INSERT INTO professions(id,name_ka,name_ru,name_en) VALUES('${trade}','ხელოსანი','Мастер','Craft');
+     INSERT INTO system_config(id,standard_listing_price_minor) VALUES('global_config',0);
      INSERT INTO users(id,phone,password_hash,roles) VALUES('super','+995555399999','fixture',ARRAY['SUPER_ADMIN']::user_role[]),
        ('admin','+995555399998','fixture',ARRAY['ADMIN']::user_role[]),('existing-craft','+995555399997','fixture',ARRAY['CRAFTSMAN']::user_role[]);`);
   await pg.exec('SET ROLE masterboy_app');
@@ -324,6 +325,15 @@ try{
   const approvedRestaurant=await req('/auth/restaurant/register',{method:'POST',json:{...newRestaurant,registrationSmsProof:venueProof},status:201});
   assert.equal(approvedRestaurant.user.phone,'+995555010324');
   assert.ok(!JSON.stringify(approvedRestaurant).includes(venueProof));
+  // This fixture uses masterboy_app with real column grants, not the SQL owner.
+  const tariffPath='/admin/listing/registration-tariffs';
+  const scoped={cityId:catalog,professionId:trade};
+  await req(tariffPath,{method:'PUT',token:'admin',json:{...scoped,amountMinor:750},status:403});
+  await req(tariffPath,{method:'PUT',token:'super',json:{...scoped,amountMinor:750}});
+  assert.equal((await req('/craftsmen/registration-price?'+new URLSearchParams(scoped))).amountMinor,750);
+  await req(tariffPath,{method:'PUT',token:'super',json:{...scoped,amountMinor:null}});
+  assert.equal((await req('/craftsmen/registration-price?'+new URLSearchParams(scoped))).amountMinor,0);
+  console.log('PASS: production SQL role can read and save only the permitted registration tariff columns');
   const newCraft={name:'Fixture',cityId:catalog,professionId:trade,phone:'+995555010327',password:'very-long-craft-password'};
   assert.equal((await req('/auth/register',{method:'POST',json:newCraft,status:428})).code,'REGISTRATION_SMS_REQUIRED');
   const craftProof=await completeSms(newCraft.phone,'craftsman');

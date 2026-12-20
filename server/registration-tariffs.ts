@@ -25,11 +25,13 @@ export function registrationTariffAmount(defaultAmount: number, tariffs: Record<
 }
 
 export async function readRegistrationTariffs(sql: Sql, lock: 'read' | 'share' | 'update' = 'read') {
-  // The projection also supports readers during migration rollout and older isolated fixtures.
-  // Tariff writes still require the migration; they never silently succeed without it.
-  const row = (await sql.query(`SELECT to_jsonb(c)->>'standard_listing_price_minor' AS standard_listing_price_minor,
-    to_jsonb(c)->'config_locked' AS config_locked, to_jsonb(c)->>'lock_expires_at' AS lock_expires_at,
-    to_jsonb(c)->'registration_tariffs' AS tariffs FROM public.system_config c WHERE id='global_config'`
+  // Read only columns granted to masterboy_app. A whole-row projection would
+  // also require access to legacy secret columns, which must stay inaccessible.
+  const column = await sql.query(`SELECT 1 FROM pg_catalog.pg_attribute
+    WHERE attrelid='public.system_config'::regclass AND attname='registration_tariffs' AND NOT attisdropped`);
+  const tariffs = column.rows.length ? 'registration_tariffs' : "'{}'::jsonb";
+  const row = (await sql.query(`SELECT standard_listing_price_minor, config_locked, lock_expires_at,
+    ${tariffs} AS tariffs FROM public.system_config WHERE id='global_config'`
     + (lock === 'share' ? ' FOR SHARE' : lock === 'update' ? ' FOR UPDATE' : ''))).rows[0];
   if (!row || row.standard_listing_price_minor == null) return null;
   return { amountMinor: Number(row.standard_listing_price_minor), tariffs: (row.tariffs ?? {}) as Record<string, number>,
