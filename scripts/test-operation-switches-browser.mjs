@@ -65,12 +65,14 @@ try{
   assert.ok(await evalJs('document.documentElement.scrollWidth<=innerWidth'));
   assert.ok(await evalJs('[...document.querySelectorAll('+JSON.stringify(trigger)+')].every(b=>b.getBoundingClientRect().height>=44 && getComputedStyle(b).backgroundColor==="rgb(185, 28, 28)")'));
   if(lang==='ka')assert.deepEqual(await evalJs('[...document.querySelectorAll('+JSON.stringify(trigger)+')].map(b=>b.textContent)'),['რეგისტრაციების გათიშვა','შესყიდვების გათიშვა']);
+  if(lang==='ka')assert.deepEqual(await evalJs('[...document.querySelectorAll("[data-operation-status]")].map(e=>[e.textContent,e.nextElementSibling.dataset.emergencySwitch])'),[['პოზიცია 1: ჩართულია','registration'],['პოზიცია 1: ჩართულია','purchase']]);
   const start=requests.length;
   await click(trigger);await wait('document.querySelector('+JSON.stringify(group)+')');
   assert.equal(requests.length,start);
   await click(group+':last-child');assert.equal(requests.length,start);
   await click(trigger);await click(group+':first-of-type');await wait('document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[0]?.textContent!==document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[1]?.textContent');
   assert.equal(state.registration.paused,true);assert.equal(state.purchase.paused,false);
+  if(lang==='ka')assert.equal(await evalJs('document.querySelector("[data-operation-status=registration]").textContent'),'პოზიცია 0: რეგისტრაციები გამორთულია');
   const label={ka:'რეგისტრაციები გამორთულია',ru:'Регистрации отключены',en:'Registrations disabled'}[lang];
   assert.deepEqual(await evalJs('[...document.querySelectorAll("[data-operation-paused]")].map(e=>[e.textContent,getComputedStyle(e).color])'),[[label,'rgb(185, 28, 28)']]);
   await click(trigger);await click(group+':first-of-type');await wait('document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[0]?.textContent===document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[1]?.textContent');
