@@ -93,6 +93,11 @@ import {
 export const apiRouter = Router();
 apiRouter.use(validateBrowserSessionRequest);
 apiRouter.use(operationGate(() => storage.operationSwitches.read()));
+apiRouter.get('/public/registration-status',async(_req,res)=>{
+  res.set('Cache-Control','no-store');
+  try { const state=await storage.operationSwitches.read(); return res.json({paused:state.registration.paused}); }
+  catch { return res.status(503).json({code:'OPERATION_STATUS_UNAVAILABLE'}); }
+});
 
 const TOP15_PAYMENT_ARBITRATION_MS = 10_000;
 type Top15PaymentAttempt = { reservationId: string; requestedAt: number; order: number };
