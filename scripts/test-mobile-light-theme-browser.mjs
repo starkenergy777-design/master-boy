@@ -7,6 +7,9 @@ import path from 'node:path';
 import {createServer} from 'vite';
 const artwork=await fs.readFile(new URL('../public/images/mobile-blue-gold.svg',import.meta.url),'utf8');
 assert.ok(!/<(?:image|text|script|foreignObject)\b/i.test(artwork),'Background must be decorative SVG artwork without a captured phone interface');
+const optimizedAssets=['icons/icon-192.jpg','payment-logos/Bog-logo.webp','payment-logos/Visa.webp','payment-logos/MC.webp','payment-logos/Amex.webp'];
+const assetSizes=await Promise.all(optimizedAssets.map(asset=>fs.stat(new URL('../public/'+asset,import.meta.url))));
+assert.ok(assetSizes.reduce((total,asset)=>total+asset.size,0)<35_000,'Visible home logos must fit the 35 kB total asset budget');
 const entry=`import React from 'react';import {createRoot} from 'react-dom/client';import '/src/index.css';import {guidedCopy} from '/src/guidedRegistration.ts';window.__copy=guidedCopy;
 const qs=new URLSearchParams(location.search);history.replaceState({screen:qs.get('screen')||'main'},'');localStorage.clear();localStorage.setItem('mb_lang',qs.get('lang')||'ka');
 window.__featuredCalls=0;window.__requests=[];window.__registered=qs.has('view');window.__paid=qs.has('paid');window.__sms=qs.has('sms');window.__fail=qs.has('lost');
@@ -102,6 +105,8 @@ try{
     for(const screen of ['main','wizard']){
       await cdp('Page.navigate',{url:origin+'/__theme-ui?screen='+screen+'&lang=ka'});await wait(screen==='main'?"document.querySelector('.mb-home-selector')":"document.querySelector('.mb-registration-fields input')");await delay(400);
       if(phase==='after'&&screen==='main'){
+        await wait(`(()=>{const logo=document.querySelector('.mb-brand-logo'),banks=[...document.querySelectorAll('.mb-bank-banner img')];return logo?.complete&&logo.naturalWidth===192&&banks.length===4&&banks.every(i=>i.complete&&i.naturalWidth>0&&i.currentSrc.endsWith('.webp'));})()`);
+        assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.mb-bank-banner img'), i=>i.naturalWidth)`),[576,168,120,96]);
         const register=await paint('.mb-home-register-trigger','rgb(22, 101, 52)','rgb(255, 255, 255)');assert.match(register.shadow,/inset.*inset/,'Registration is visibly raised');
         await paint(width<980?'.mb-mobile-home-login':'.mb-home-login-trigger','rgb(125, 211, 252)','rgb(12, 54, 86)');
         if(width>=980)await paint('.mb-home-login-color','rgb(125, 211, 252)','rgb(12, 54, 86)');
