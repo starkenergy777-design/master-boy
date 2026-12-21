@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {createServer} from 'vite';
 const entry=`import React from 'react';import {createRoot} from 'react-dom/client';import '/src/index.css';import {guidedCopy} from '/src/guidedRegistration.ts';window.__copy=guidedCopy;
-const qs=new URLSearchParams(location.search);if(location.pathname==='/__guided-ui')history.replaceState({screen:'wizard'},'');localStorage.clear();localStorage.setItem('mb_lang',qs.get('lang')||'ka');
+const qs=new URLSearchParams(location.search);
+if(qs.get('entry')==='events'||qs.get('entry')==='restaurants')document.getElementById('mb-public-page').textContent=JSON.stringify({screen:qs.get('entry')});
+if(location.pathname==='/__guided-ui')history.replaceState({screen:'wizard'},'');localStorage.clear();localStorage.setItem('mb_lang',qs.get('lang')||'ka');
 window.__requests=[];window.__registered=false;window.__paid=qs.has('paid');window.__sms=qs.has('sms');window.__fail=qs.has('lost');
 const native=fetch.bind(window),reply=x=>Promise.resolve(Response.json(x));
 const user={id:'synthetic-craftsman',roles:['CRAFTSMAN'],phone:'+995555123123',status:'ACTIVE'};
@@ -20,6 +22,9 @@ if(p==='/public/registration-status')return qs.has('unavailable')?Promise.resolv
 if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
 if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'}]);
 if(p==='/restaurants/availability')return reply({enabled:true});
+if(p==='/events/availability'||p==='/events/owner/availability')return reply({enabled:true});
+if(p==='/events/listings')return reply({listings:[],hasMore:false,nextCursor:null});
+if(p==='/restaurants')return reply({restaurants:[],hasMore:false});
 if(p==='/craftsmen/registration-price')return reply({amountMinor:window.__paid?3000:0,currency:'GEL'});
 if(p==='/auth/registration-sms')return reply({enabled:window.__sms});
 if(p==='/auth/registration-sms/send')return reply({challengeId:'fixture-challenge'});
@@ -68,6 +73,17 @@ try{
     assert.equal(await evaluate('Boolean(document.querySelector(".mb-standard-registration input"))'),false);
     assert.equal(await evaluate('window.__requests.some(x=>x.p.startsWith("/auth/craftsman/")||x.p.startsWith("/auth/registration-sms"))'),false);
   }
+  for(const [entry,selector] of [['restaurants','.mb-restaurant-register-entry'],['events','.mb-event-register']]){
+    await cdp('Page.navigate',{url:origin+'/__guided-ui?lang=ka&paused=1&entry='+entry});
+    await wait('document.querySelector('+JSON.stringify(selector)+')');
+    await tap(selector);
+    await wait('document.querySelector("[data-registration-availability=paused]")');
+    const notice=await evaluate(`(()=>{const n=document.querySelector('[data-registration-availability="paused"] [role="alert"]');return [n.textContent,getComputedStyle(n).color];})()`);
+    assert.deepEqual(notice,['რეგისტრაცია დროებით შეჩერებულია','rgb(185, 28, 28)'],entry);
+    assert.equal(await evaluate('Boolean(document.querySelector(".mb-screen-viewport form"))'),false,entry);
+    assert.equal(await evaluate('window.__requests.some(x=>x.body&&(x.p==="/auth/restaurant/register"||x.p==="/auth/event-owner/register"||x.p==="/auth/registration-sms/send"))'),false,entry);
+  }
+  console.log('PASS: paused craft, restaurant/bakery, and shared event hall/organizer entry display the same red notice without opening signup forms');
   // The ordinary form fits without hiding overflow or dropping any fields.
   const assertStandardFits=async(label)=>{
     await evaluate('document.fonts.ready');await delay(300);
