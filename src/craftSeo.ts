@@ -7,6 +7,12 @@ export function localizedCraftPath(path: string, lang: Language): string {
 }
 
 export const craftSeoLanguages = ['ka', 'ru', 'en'] as const;
+export const sewerCleaningIntro: Record<Language, string> = {
+  ka: 'თუ კანალიზაცია გაიჭედა ან წყალი აღარ გადის, აქ შეგიძლიათ იპოვოთ კანალიზაციის გაწმენდის სპეციალისტები და დაუკავშირდეთ მათ მითითებულ საჯარო ნომრებზე.',
+  ru: 'Если засорилась канализация или не уходит вода, здесь можно найти специалистов по прочистке канализации и позвонить им по указанным номерам.',
+  en: 'If a drain backs up, find drain and sewer cleaning specialists who clear blocked drains and sewers. Call them using the listed numbers.',
+};
+
 export const craftSeoCopy = {
   "ka": {
     "citiesTitle": "ხელოსნები ქალაქების მიხედვით",

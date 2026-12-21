@@ -10,7 +10,7 @@ import { Language, CraftsmanPublic, City, Profession } from '../types.js';
 import { api } from '../api.js';
 import { getProfessionDisplayNumber, ProfessionPicker } from '../components/ProfessionPicker.js';
 import { getProfessionSeo } from '../../server/professionSeoLocales.js';
-import { localizedCraftPath, craftSeoCopy, craftSeoLanguages, craftSeoCities } from '../craftSeo.js';
+import { localizedCraftPath, craftSeoCopy, craftSeoLanguages, craftSeoCities, sewerCleaningIntro } from '../craftSeo.js';
 
 interface SearchResultsScreenProps {
   lang: Language;
@@ -48,6 +48,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   const seoCopy = craftSeoCopy[lang];
   const seoCities = craftSeoCities(allCraftsmen.filter(c => c.professionId === professionId), lang);
   const hasBothFilters = !!(cityId && professionId);
+  const sewerIntro = professionId === 'prof-sewer-cleaning' ? sewerCleaningIntro[lang] : undefined;
 
   const fetchData = async (cId: string, pId: string, retry = true): Promise<void> => {
     const requestId = ++searchRequestId.current;
@@ -216,6 +217,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
       {!cityId && professionId && professionInfo && (
         <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-3 text-sm leading-relaxed text-slate-300">
           <h1 className="mb-1 text-base font-bold text-white">{professions.find(p => p.id === professionId)?.name}</h1>
+          {sewerIntro && <p>{sewerIntro}</p>}
           <p>{professionInfo.service}</p>
           <p className="mt-2">{seoCopy.synonyms}: {professionInfo.also}.</p>
           <p className="mt-2">{professionInfo.ask}</p>
@@ -234,6 +236,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
           </nav>
         </section>
       )}
+      {cityId && sewerIntro && <p className="text-sm leading-relaxed text-slate-300">{sewerIntro}</p>}
       {/* Top Filter Bar */}
       <div className="w-full min-w-0">
         <div className="mb-results-filters grid w-full min-w-0 gap-2" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>

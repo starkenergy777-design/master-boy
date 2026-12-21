@@ -250,6 +250,11 @@ try {
   addProfile('seo-sewer-blocked', { professionId: sewerId, phone: '+995555000023', phoneVisible: true, status: 'BLOCKED' });
   const sewerSitemap = await (await get('/sitemap.xml')).text();
   for (const lang of craftSeoLanguages) {
+    const wordForms = {
+      ka: ['კანალიზაცია', 'კანალიზაციის'],
+      ru: ['канализация', 'канализации'],
+      en: ['sewer', 'sewers'],
+    }[lang];
     const phrase = { ka: 'კანალიზაციის გაწმენდა', ru: 'Прочистка канализации', en: 'Drain and sewer cleaning' }[lang];
     for (const suffix of [`/profesiebi/${sewerId}`, `/xelosnebi/city-tbilisi/${sewerId}`]) {
       const path = localizedCraftPath(suffix, lang);
@@ -257,6 +262,17 @@ try {
       assert.equal(response.status, 200);
       const page = await response.text();
       assert.ok(page.includes(`<title>${phrase}`) && page.includes(`<h1>${phrase}`));
+      const visibleIntro = page.match(/<h1>[^<]*<\/h1><p>([^<]*)<\/p>/)?.[1] ?? '';
+      const metaDescription = page.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';
+      for (const word of wordForms) {
+        const standalone = new RegExp(`(?:^|[^\\p{L}])${word}(?:$|[^\\p{L}])`, 'iu');
+        assert.match(visibleIntro, standalone, path);
+        assert.match(metaDescription, standalone, path);
+      }
+      assert.ok(page.includes(`<link rel="canonical" href="https://master-boy.onrender.com${path}"`));
+      for (const alternate of craftSeoLanguages) {
+        assert.ok(page.includes(`hreflang="${alternate}" href="https://master-boy.onrender.com${localizedCraftPath(path, alternate)}"`));
+      }
       assert.ok(sewerSitemap.includes(`<loc>https://master-boy.onrender.com${path}</loc>`));
       assert.ok(page.includes(`href="${localizedCraftPath('/xelosani/seo-sewer-public', lang)}"`));
       assert.ok(page.includes('href="tel:+995555000021"'));
