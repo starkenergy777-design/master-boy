@@ -16,6 +16,7 @@ const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.bo
 if(p==='/public/jarvis/session'||p==='/public/jarvis/chat')return reply({name:'jarvis',avatar:'/images/jarvis-avatar.png',message:'Synthetic real Jarvis answer',expiresAt:new Date(Date.now()+300000).toISOString(),quota:{limit:4,remaining:p.endsWith('/chat')?3:4,resetAt:new Date(Date.now()+86400000).toISOString(),serverNow:new Date().toISOString()}});
 if(p==='/craftsmen/nicknames')return reply({names:['master123a','master548h','master777c']});
 if(p==='/public/home-top15')return reply({cards:qs.has('featured')?Array.from({length:4},(_,i)=>({...craft,id:'featured-'+i,name:'Master '+i,cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true})):[],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+3600000).toISOString()});
+if(p==='/public/registration-status')return qs.has('unavailable')?Promise.resolve(Response.json({code:'OPERATION_STATUS_UNAVAILABLE'},{status:503})):reply({paused:qs.has('paused')});
 if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
 if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'}]);
 if(p==='/restaurants/availability')return reply({enabled:true});
@@ -59,6 +60,13 @@ try{
     assert.equal(await evaluate("document.querySelectorAll('.mb-home-account-actions > button').length"),1,'The existing close control remains available');
   };
   await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
+  for(const mode of ['paused','unavailable']){
+    await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await cdp('Page.navigate',{url:origin+'/__guided-ui?lang=ka&'+mode+'=1'});
+    await wait('document.querySelector("[data-registration-availability='+mode+']")');
+    assert.equal(await evaluate('Boolean(document.querySelector(".mb-standard-registration input"))'),false);
+    assert.equal(await evaluate('window.__requests.some(x=>x.p.startsWith("/auth/craftsman/")||x.p.startsWith("/auth/registration-sms"))'),false);
+  }
   // The ordinary form fits without hiding overflow or dropping any fields.
   const assertStandardFits=async(label)=>{
     await evaluate('document.fonts.ready');await delay(300);
