@@ -9,11 +9,11 @@ const entryId=resolve('operation-switches-fixture.tsx');
 const entry=`
 import React from 'react';import {createRoot} from 'react-dom/client';import '/src/index.css';
 import {OperationSwitchPanel} from '/src/components/OperationSwitchPanel.tsx';
-createRoot(document.getElementById('root')).render(<div className="p-3 text-white bg-slate-950"><OperationSwitchPanel lang={new URLSearchParams(location.search).get('lang')||'ka'}/></div>);
+createRoot(document.getElementById('root')).render(<div className="mb-application"><div className="mb-site-frame p-3 text-white bg-slate-950"><OperationSwitchPanel lang={new URLSearchParams(location.search).get('lang')||'ka'}/></div></div>);
 `;
 const state={registration:{paused:false,revision:null},purchase:{paused:false,revision:null}};
 const requests=[];
-let lost=false;
+let lost=false,readUnavailable=false;
 const server=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0,hmr:false},plugins:[{
  name:'operation-switches-fixture',resolveId(id){if(id==='/__switch-fixture.tsx'||id===entryId)return entryId;},load(id){if(id===entryId)return entry;},
  configureServer(vite){
@@ -26,7 +26,7 @@ const server=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:
    }
    if(!route.startsWith('/api/v1/admin/operation-switches'))return next();
    res.setHeader('Content-Type','application/json');
-   if(req.method==='GET'){res.end(JSON.stringify(state));return;}
+   if(req.method==='GET'){if(readUnavailable){res.statusCode=503;res.end('{"code":"OPERATION_STATUS_UNAVAILABLE"}');return;}res.end(JSON.stringify(state));return;}
    assert.equal(req.method,'PUT');
    const chunks=[];for await(const b of req)chunks.push(b);
    const patch=JSON.parse(Buffer.concat(chunks).toString());
@@ -61,25 +61,41 @@ try{
  await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*']});
  for(const [lang,width] of [['ka',320],['ru',390],['en',1440]]){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<500});
-  await cdp('Page.navigate',{url:origin+'/__switches?lang='+lang});await wait('location.search==='+JSON.stringify('?lang='+lang)+' && document.querySelectorAll('+JSON.stringify(trigger)+').length===2');
+  await cdp('Page.navigate',{url:origin+'/__switches?lang='+lang});await wait('location.search==='+JSON.stringify('?lang='+lang)+' && document.querySelectorAll('+JSON.stringify(trigger)+').length===2 && !document.querySelector('+JSON.stringify(trigger)+').disabled');
   assert.ok(await evalJs('document.documentElement.scrollWidth<=innerWidth'));
-  assert.ok(await evalJs('[...document.querySelectorAll('+JSON.stringify(trigger)+')].every(b=>b.getBoundingClientRect().height>=44 && getComputedStyle(b).backgroundColor!==getComputedStyle(document.body).backgroundColor)'));
+  assert.ok(await evalJs('[...document.querySelectorAll('+JSON.stringify(trigger)+')].every(b=>b.getBoundingClientRect().height>=44 && getComputedStyle(b).backgroundColor==="rgb(185, 28, 28)")'));
+  if(lang==='ka')assert.deepEqual(await evalJs('[...document.querySelectorAll('+JSON.stringify(trigger)+')].map(b=>b.textContent)'),['რეგისტრაციების გათიშვა','შესყიდვების გათიშვა']);
   const start=requests.length;
   await click(trigger);await wait('document.querySelector('+JSON.stringify(group)+')');
   assert.equal(requests.length,start);
   await click(group+':last-child');assert.equal(requests.length,start);
   await click(trigger);await click(group+':first-of-type');await wait('document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[0]?.textContent!==document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[1]?.textContent');
   assert.equal(state.registration.paused,true);assert.equal(state.purchase.paused,false);
+  const label={ka:'რეგისტრაციები გამორთულია',ru:'Регистрации отключены',en:'Registrations disabled'}[lang];
+  assert.deepEqual(await evalJs('[...document.querySelectorAll("[data-operation-paused]")].map(e=>[e.textContent,getComputedStyle(e).color])'),[[label,'rgb(185, 28, 28)']]);
   await click(trigger);await click(group+':first-of-type');await wait('document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[0]?.textContent===document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[1]?.textContent');
   assert.equal(state.registration.paused,false);
  }
+ const purchase=panel+' [data-emergency-switch=purchase]';
+ await click(purchase);await click(group+':first-of-type');
+ await wait('document.querySelector('+JSON.stringify(purchase)+')?.textContent.includes("Resume purchases")');
+ assert.ok(await evalJs('!document.querySelector('+JSON.stringify(trigger)+').disabled'));
  lost=true;
  await click(trigger);await click(group+':first-of-type');
- await wait('document.querySelector('+JSON.stringify(panel+' [role=alert]')+')');
- assert.equal(await evalJs('document.querySelectorAll('+JSON.stringify(trigger)+').length'),0);
- assert.equal(state.registration.paused,false);
- lost=false;
- await click(panel+' button');await wait('document.querySelectorAll('+JSON.stringify(trigger)+').length===2');
+ await wait('document.querySelector('+JSON.stringify(panel+' [role=alert]')+') && !document.querySelector('+JSON.stringify(trigger)+').disabled');
+ assert.equal(await evalJs('document.querySelectorAll('+JSON.stringify(trigger)+').length'),2);
+ assert.equal(state.registration.paused,false);assert.equal(state.purchase.paused,true);
+ readUnavailable=true;
+ await click(trigger);await click(group+':first-of-type');
+ await wait('document.querySelectorAll('+JSON.stringify(panel+' [role=alert]')+').length===2');
+ assert.ok(await evalJs('[...document.querySelectorAll('+JSON.stringify(trigger)+')].every(b=>b.disabled && getComputedStyle(b).backgroundColor==="rgb(185, 28, 28)")'));
+ lost=false;readUnavailable=false;
+ await click(panel+' button:not([data-emergency-switch])');await wait('!document.querySelector('+JSON.stringify(trigger)+').disabled');
+ assert.ok(await evalJs('document.querySelector('+JSON.stringify(purchase)+').textContent.includes("Resume purchases")'));
+ await click(trigger);await click(group+':first-of-type');
+ await wait('document.querySelector('+JSON.stringify(trigger)+')?.textContent.includes("Resume registrations")');
+ assert.equal(state.registration.paused,true);assert.equal(state.purchase.paused,true);
+ assert.deepEqual(await evalJs('[...document.querySelectorAll("[data-operation-paused]")].map(e=>[e.textContent,getComputedStyle(e).color])'),[['Registrations disabled','rgb(185, 28, 28)'],['Payments disabled','rgb(185, 28, 28)']]);
  console.log('AUDIT 3 PASS: mobile/desktop controls in all three languages; cancel sends nothing, durable status, independent pause/resume, failure never shows a false success.');
 }finally{
  ws?.close();browser.kill();await new Promise(resolve=>browser.exitCode!==null||browser.signalCode!==null?resolve():browser.once('exit',resolve));await server.close();await rm(profile,{recursive:true,force:true,maxRetries:3});
