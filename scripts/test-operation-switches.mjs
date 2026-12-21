@@ -111,7 +111,7 @@ try {
  GRANT USAGE ON SCHEMA masterboy_deploy TO masterboy_app;
  GRANT SELECT,UPDATE ON masterboy_deploy.writer_control TO masterboy_app;
  GRANT SELECT,INSERT,UPDATE ON public.server_secrets TO masterboy_app;
- CREATE FUNCTION masterboy_deploy.require_current_writer() RETURNS trigger LANGUAGE plpgsql AS $
+ CREATE FUNCTION masterboy_deploy.require_current_writer() RETURNS trigger LANGUAGE plpgsql AS $writer_fixture$
  BEGIN
   IF NULLIF(current_setting('masterboy.writer_token',true),'') IS DISTINCT FROM
    (SELECT writer_token FROM masterboy_deploy.writer_control WHERE singleton) THEN
@@ -119,7 +119,7 @@ try {
   END IF;
   RETURN NEW;
  END;
- $;
+ $writer_fixture$;
  CREATE TRIGGER deployment_writer_fence BEFORE INSERT OR UPDATE ON public.server_secrets
  FOR EACH ROW EXECUTE FUNCTION masterboy_deploy.require_current_writer();`);
  const sql={query:(...args)=>pg.query(...args)};
