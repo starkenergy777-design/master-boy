@@ -1,3 +1,4 @@
+import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
 import {ReferralPurchaseNotice} from '../components/ReferralPanel.js';
 import { localizeTree } from '../i18n.js';
@@ -420,6 +421,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
 
             <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 text-xs text-slate-300 space-y-2">
               {reservation.specialOffer&&<p>{offerText.offerTerms} {period(reservation.specialOffer)}</p>}
+      <ServicePolicyLinks lang={lang} topics={['craftsmen']} />
               <button type="button" onClick={onOpenFinancialTerms} className="text-amber-400 underline text-left">{lang === 'ka' ? 'Top 15-ის გადახდისა და დაბრუნების წესები' : lang === 'ru' ? 'Правила оплаты и возврата Top 15' : 'Top 15 payment and refund terms'}</button>
             </div>
             {availability?.alreadyActive && <p role="status" className="rounded-xl bg-emerald-950/60 p-3 text-emerald-300 text-xs">{lang==='ka'?'ამ ქალაქსა და პროფესიაში უკვე აქტიური TOP 15 გაქვთ.':lang==='ru'?'В этом городе и профессии у вас уже есть активный TOP 15.':'You already have active TOP 15 in this city and profession.'}</p>}

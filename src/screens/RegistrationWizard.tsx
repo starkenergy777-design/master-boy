@@ -1,3 +1,4 @@
+import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
 import {RegistrationPasswordToggle} from '../components/RegistrationPasswordField.js';
 import {useGrowthStep} from '../growthAnalytics.js';
 import {CraftsmanNameChoices,nameChoiceCopy} from '../components/CraftsmanNameChoices.js';
@@ -548,6 +549,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
               </>}
             </div>
 
+            <ServicePolicyLinks lang={lang} topics={['craftsmen']} />
             {!isFreeRegistration && selectedPrice && paymentProviders.length === 0 && (
               <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-200">
                 {lang === 'ka' ? 'გადახდის მეთოდი ჯერ არ არის ხელმისაწვდომი.' : lang === 'ru' ? 'Способ оплаты пока недоступен.' : 'No payment method is available yet.'}

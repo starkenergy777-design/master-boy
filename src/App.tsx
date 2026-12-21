@@ -1,3 +1,4 @@
+import { policyTopic } from './servicePolicies.js';
 import {captureGrowthSource,measure,useGrowthVisit} from './growthAnalytics.js';
 import {CabinetPreviewGate} from './cabinetPreview/CabinetPreviewGate.js';
 import {ColorPaymentReturn,getColorReturn} from './components/CardColor.js';
@@ -204,7 +205,9 @@ export default function App() {
           ? `/profesiebi/${encodeURIComponent(selectedProfessionId)}` : activeScreen === 'tools' ? '/tools' : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : '/';
     const publicPath = localizedCraftPath(basePublicPath, lang);
     // The staff chat consumes its notification link after its cabinet has loaded.
-    const navigationUrl = staffChatOpenedFromPush() ? `${publicPath}?open=staff-chat` : publicPath;
+    const currentHash = window.location.hash;
+    const policyHash = activeScreen === 'platform-info' && policyTopic(currentHash) ? currentHash : '';
+    const navigationUrl = staffChatOpenedFromPush() ? `${publicPath}?open=staff-chat` : publicPath + policyHash;
     window.history.replaceState(window.history.state, '', navigationUrl);
     const title = activeScreen === 'tools' ? 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy' : activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
       : activeScreen === 'financial-terms' ? `${termsFor('ka').title} | მასტერ ბოი` : activeScreen === 'detail' && selectedCraftsman
@@ -723,7 +726,6 @@ export default function App() {
               accountOpen={homeAccountMode !== null}
               registrationOpen={activeScreen === 'wizard'}
               homeMenuOpen={homeMenuOpen}
-              onOpenFinancialTerms={() => pushScreen('financial-terms', 'search')}
               informationPanel={<HomeInformationPanel lang={lang} />}
               accountPanel={
                 <HomeAccountPanel

@@ -1,3 +1,4 @@
+import { ServicePolicyLinks } from './ServicePolicyLinks.js';
 import {useEffect,useState,useRef} from 'react';
 import {api} from '../api.js';
 import type {Language} from '../types.js';
@@ -55,7 +56,7 @@ export function CardColorOwner({lang,kind,id}:{lang:Language;kind:Kind;id:string
   {quote.highlighted?<p className="font-bold text-violet-300">{quote.paid?t.paid:t.enabled}</p>:pending?<><p>{t.pending} · {gel(purchase!.amount_minor)}</p><button type="button" className={btn} disabled={busy} onClick={()=>void buy()}>{t.continue}</button> <button type="button" className={btn} disabled={busy} onClick={()=>void check()}>{t.check}</button></>:review?<p role="status">{t.review} · {purchase!.id}</p>:<>
    {purchase?.state==='FAILED'&&<p>{t.failed}</p>}{purchase?.state==='REFUNDED'&&<p>{t.refunded}</p>}
    {quote.amountMinor!==null&&<p>{t.price}: {gel(quote.amountMinor)}</p>}
-   {offer?<><label className="flex items-start gap-2"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/><span>{t.terms}<br/>{colorTerms[lang]}</span></label>
+   {offer?<><ServicePolicyLinks lang={lang} topics={[kind === 'craftsman' ? 'craftsmen' : 'restaurants']} /><label className="flex items-start gap-2"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/><span>{t.terms}<br/>{colorTerms[lang]}</span></label>
    <button type="button" className={btn} disabled={!accepted||busy} onClick={()=>void buy()}>{t.buy} · {gel(quote.amountMinor!)}</button></>:<p>{expiring?t.expiring:t.disabled}</p>}
   </>}
   {error&&<p role="alert">{error}</p>}<button type="button" className="underline text-xs" disabled={busy} onClick={()=>{request.current=null;setReload(n=>n+1);}}>{t.retry}</button>

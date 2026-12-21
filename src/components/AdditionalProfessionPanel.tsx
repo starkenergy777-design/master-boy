@@ -1,3 +1,4 @@
+import { ServicePolicyLinks } from './ServicePolicyLinks.js';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { redirectToBog } from '../bogCheckout.js';
@@ -70,6 +71,7 @@ export function AdditionalProfessionPanel({lang,craftsman,listings,onTop15,onTer
       <p className="text-sm font-bold text-slate-100">10 GEL / 180 {copy('დღე','дней','days')}</p>
       <p className="text-xs text-slate-300">{copy('დამატებითი პროფესია და მისი TOP 15 ყოველთვის ფასიანია. აქციები არ მოქმედებს. TOP 15 შეიძინება ცალკე, მოქმედი ფასითა და წესებით.','Дополнительная профессия и её TOP 15 всегда платные. Акции не действуют. TOP 15 приобретается отдельно по действующим тарифам и правилам.','The additional profession and its TOP 15 are always paid. Promotions do not apply. TOP 15 is purchased separately at the current price and rules.')}</p>
       <label className="flex items-start gap-2 text-xs text-slate-200"><input type="checkbox" checked={accepted} disabled={busy} onChange={event=>setAccepted(event.target.checked)}/>{copy('ვეთანხმები გადახდის, დაბრუნებისა და დავის წესებს','Принимаю правила оплаты, возврата и споров','I accept the payment, refund and dispute terms')}</label>
+      <ServicePolicyLinks lang={lang} topics={['craftsmen']} />
       <button type="button" className="text-xs text-amber-300 underline" onClick={onTerms}>{copy('წესების ნახვა','Посмотреть правила','View terms')}</button>
       {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
       {order&&<a className="block text-sm text-amber-300 underline" href={`/?bog_order=${encodeURIComponent(order)}`}>{copy('გადახდის შემოწმება','Проверить оплату','Check payment')}</a>}

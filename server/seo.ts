@@ -1,3 +1,4 @@
+import { servicePolicies, type PolicyTopic } from '../src/servicePolicies.js';
 import { Router } from 'express';
 import { financialTerms, FINANCIAL_TERMS_VERSION } from '../src/financialTerms.js';
 import { readFileSync } from 'node:fs';
@@ -78,8 +79,17 @@ export function seoRouter(templatePath: string) {
       `<section><h2>${escapeHtml(heading)}</h2>${paragraphs(body)}${index === restaurant.sections.length - 1 ? paragraphs(copy.privacy.slice(6)) : ''}${index === 2 ? `<h3>${escapeHtml(restaurant.checkout)}</h3><small>${RESTAURANT_TOP15_TERMS_VERSION}</small>${paragraphs([restaurantTop15Terms.ka])}` : ''}</section>${index === 0 ? `<section><h2>${escapeHtml(copy.headings[1])}</h2>${contacts}</section>` : ''}`).join('');
     const sharedUsage = `<section><h2>${escapeHtml(copy.headings[6])}</h2>${paragraphs([copy.usage[0], copy.usage[2]])}</section>`;
     const craftsmenBody = `${section(0, paragraphs(copy.about))}${section(1, contacts)}${section(2, paragraphs(copy.services))}${section(3, paragraphs([`${copy.listing}: ${formatPublicPrice(info.listing)}`, `${copy.top15}: ${prices.join(' / ') || copy.unavailable}`, copy.pricing]) + priceTable)}${section(4, paragraphs(copy.delivery) + financial)}${section(5, paragraphs(copy.privacy))}${section(6, paragraphs(copy.usage))}`;
-    const topic = (label: string, body: string) => `<details name="${platformTermsGroup}"><summary class="${platformTopicSummary}">${escapeHtml(label)}</summary>${body}</details>`;
-    const content = `<main style="max-width:720px;margin:auto;padding:16px;overflow-wrap:anywhere"><a href="/">Master Boy</a><h1>${escapeHtml(copy.title)}</h1>${topic(restaurant.restaurant, restaurantBody + sharedUsage)}${topic(restaurant.craftsman, craftsmenBody)}</main>`;
+    const policy = servicePolicies.ka;
+    const topic = (id: PolicyTopic, body: string) => `<details id="${id}" name="${platformTermsGroup}"><summary class="${platformTopicSummary}">${escapeHtml(policy[id])}</summary>${body}</details>`;
+    const contactBlock = `<section><h2>${escapeHtml(copy.headings[1])}</h2>${contacts}</section>`;
+    const eventBody = (id: 'event-halls' | 'event-organizers') => paragraphs([
+      id === 'event-halls' ? policy.hall : policy.organizer, policy.eventOffer, policy.paymentHelp, policy.statutory, copy.usage[0],
+    ]) + contactBlock;
+    const content = `<main style="max-width:720px;margin:auto;padding:16px;overflow-wrap:anywhere"><a href="/">Master Boy</a><h1>${escapeHtml(copy.title)}</h1>${
+      topic('privacy', paragraphs([policy.sharedPrivacy, ...copy.privacy]) + contactBlock)
+    }${topic('payments', paragraphs([policy.paymentSummary, policy.paymentHelp, policy.statutory, copy.usage[0]]) + contactBlock)}${
+      topic('restaurants', restaurantBody + sharedUsage)
+    }${topic('event-halls', eventBody('event-halls'))}${topic('event-organizers', eventBody('event-organizers'))}${topic('craftsmen', craftsmenBody)}</main>`;
     const title = `${copy.title} | Master Boy`;
     const description = copy.about[0];
     const canonical = `${origin}/platform-info`;

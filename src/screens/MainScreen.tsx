@@ -1,3 +1,4 @@
+import { policyPath, servicePolicies } from '../servicePolicies.js';
 import {MobileHomeTop15} from '../components/MobileHomeTop15.js';
 import {usePhoneBackEnabled} from '../mobileBack.js';
 import { usePageRefresh } from '../pageRefresh.js';
@@ -30,7 +31,6 @@ interface MainScreenProps {
   onSelectCraftsman: (craftsman: CraftsmanPublic) => void;
   accountPanel?: React.ReactNode;
   informationPanel?: React.ReactNode;
-  onOpenFinancialTerms: () => void;
   accountOpen?: boolean;
   registrationOpen?: boolean;
   homeMenuOpen?: boolean;
@@ -47,7 +47,6 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   onOpenEvents,
   accountPanel,
   informationPanel,
-  onOpenFinancialTerms,
   accountOpen = false,
   registrationOpen = false,
   homeMenuOpen = false,
@@ -291,9 +290,10 @@ export const MainScreen: React.FC<MainScreenProps> = ({
         <a href="/platform-info" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenPlatformInformation(); } }} className="mx-3 sm:mx-4 mb-2 flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
           {informationFor(lang).button}
         </a>
-        <button type="button" onClick={onOpenFinancialTerms} className="mb-home-terms mx-3 sm:mx-4 mb-2 rounded-lg border border-amber-500/30 bg-slate-900 px-3 py-2 text-left text-xs font-semibold text-amber-300">
-          {lang === 'ka' ? 'ხელოსნის გადახდის, დაბრუნებისა და დავის წესები' : lang === 'ru' ? 'Правила оплаты, возврата и жалоб для мастеров' : 'Craftsman payment, refund and complaint terms'} →
-        </button>
+        <a href={policyPath('payments')} className="mb-home-terms mx-3 sm:mx-4 mb-2 rounded-lg border border-amber-500/30 bg-slate-900 px-3 py-2 text-left text-xs font-semibold text-amber-300">
+          {servicePolicies[lang].payments} →
+        </a>
+        <a href={policyPath('privacy')} className="mb-home-terms mx-3 sm:mx-4 mb-2 rounded-lg border border-amber-500/30 bg-slate-900 px-3 py-2 text-left text-xs font-semibold text-amber-300">{servicePolicies[lang].privacy} →</a>
       </div>}
       {registrationOpen&&mobile&&!accountOpen&&!homeMenuOpen&&<MobileHomeTop15 lang={lang} onSelect={onSelectCraftsman}/>}
     </div>
