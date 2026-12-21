@@ -165,7 +165,8 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
     }catch(error){
       const {status,code}=error as {status?:number;code?:string};
       const smsMessage=registrationSmsError(lang,error);
-      if(smsMessage){setMessage(smsMessage);sms.handleError(error);sms.setProof('');}
+      if(code==='GLOBAL_REGISTRATION_PAUSED'||code==='OPERATION_STATUS_UNAVAILABLE')setMessage((error as Error).message);
+      else if(smsMessage){setMessage(smsMessage);sms.handleError(error);sms.setProof('');}
       else if(organizer&&status===429)setMessage(help.limit);
       else if(organizer&&status===413)setMessage(help.size);
       else if(organizer&&code==='EVENT_INVALID_CITY')setMessage(t.unavailable);

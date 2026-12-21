@@ -99,6 +99,10 @@ async function persist(intent: PaymentIntent, changes: CheckoutChanges = {}) {
 async function startStoredBogOrder(intent: PaymentIntent) {
   const checkout = intent.providerCheckout!;
   if (intent.status !== 'PENDING' || intent.bankPaymentId) return checkoutResponse(intent);
+  const gate=await storage.operationSwitches.read().catch(()=>null);
+  if(!gate)throw new BogCheckoutError(503,'OPERATION_STATUS_UNAVAILABLE');
+  if(checkout.kind==='REGISTRATION'&&gate.registration.paused)throw new BogCheckoutError(503,'GLOBAL_REGISTRATION_PAUSED');
+  if(gate.purchase.paused)throw new BogCheckoutError(503,'GLOBAL_PURCHASE_PAUSED');
   const connection = config(checkout.environment);
   if (!connection) throw new BogCheckoutError(503, 'PAYMENT_PROVIDER_NOT_READY');
   const start = await createBankCheckout({ bank: 'prov-bog', credentials: connection.credentials, bogEnvironment: connection.environment,

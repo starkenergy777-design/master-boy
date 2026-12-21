@@ -1,3 +1,4 @@
+import {isOperation,operationGate} from './operation-switches.js';
 import { RegistrationTariffError, MAX_TARIFF_MINOR, listRegistrationTariffs, readRegistrationTariffs, registrationTariffAmount, writeRegistrationTariff } from './registration-tariffs.js';
 import {superFunnel,superInstructions,superMetricsQuestion,superPeriod} from './super-jarvis.js';
 import {priceReply} from './jarvis-prices.js';
@@ -91,6 +92,7 @@ import {
 
 export const apiRouter = Router();
 apiRouter.use(validateBrowserSessionRequest);
+apiRouter.use(operationGate(() => storage.operationSwitches.read()));
 
 const TOP15_PAYMENT_ARBITRATION_MS = 10_000;
 type Top15PaymentAttempt = { reservationId: string; requestedAt: number; order: number };
@@ -1648,6 +1650,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
     return res.status(409).json({code:'REGISTRATION_PRICE_CHANGED'});
   }
   const isFree = price.amountMinor === 0;
+  if(!isFree&&res.locals.operationSwitches?.purchase.paused)return res.status(503).json({code:'GLOBAL_PURCHASE_PAUSED'});
   if(!isFree&&!/^GE\d{2}[A-Z0-9]{18}$/.test(normalizedBankAccount.toUpperCase().replace(/\s/g,'')))return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED',message:'ფასიან რეგისტრაციამდე მიუთითეთ საქართველოში არსებული ნებისმიერი ბანკის ანგარიშის ნომერი (IBAN).'});
   // The quote binds the user's reviewed price; paid guided registration can only use real BOG.
   if(guided&&!isFree&&(!isBogCheckoutAvailable()||providerId!=='prov-bog'))return res.status(503).json({code:'PAYMENT_PROVIDER_NOT_READY'});
@@ -1824,7 +1827,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
       },guided||referral?async client=>{
         await bindRegistrationReferral(client,user!,newCraftsman,referral);
         if(!guided)return;
-        const accepted=body.top15TermsAccepted===true&&hasMerchantDisclosure()&&!await simpleReferralDiscount(client,newCraftsman.id,newCraftsman.cityId,newCraftsman.professionId,1);
+        const accepted=!res.locals.operationSwitches?.purchase.paused&&body.top15TermsAccepted===true&&hasMerchantDisclosure()&&!await simpleReferralDiscount(client,newCraftsman.id,newCraftsman.cityId,newCraftsman.professionId,1);
         if(hasMerchantDisclosure()){
           await client.query('UPDATE public.craftsmen SET financial_terms_version=$2,financial_terms_accepted_at=$3 WHERE id=$1',[newCraftsman.id,FINANCIAL_TERMS_VERSION,startsAt]);
           newCraftsman.financialTermsVersion=FINANCIAL_TERMS_VERSION;newCraftsman.financialTermsAcceptedAt=startsAt;
@@ -1995,6 +1998,7 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
   }
 
   const isFree = price.amountMinor === 0;
+  if(!isFree&&res.locals.operationSwitches?.purchase.paused)return res.status(503).json({code:'GLOBAL_PURCHASE_PAUSED'});
   const isPaid = isFree || data.paid === true;
   const bogRegistration = !isFree && data.providerId === 'prov-bog' && isBogCheckoutAvailable();
   const proofHash = bogRegistration ? registrationProofHash(data.checkoutProof) : undefined;
@@ -4904,6 +4908,27 @@ apiRouter.put('/admin/config/backend-url', requireSuperAdmin, checkConfigLock, a
   }
 
   res.json(db.backendConfig);
+});
+
+apiRouter.get('/admin/operation-switches',requireSuperAdmin,async(_req,res)=>{
+  res.set('Cache-Control','no-store');
+  try{return res.json(await storage.operationSwitches.read());}
+  catch{return res.status(503).json({code:'OPERATION_STATUS_UNAVAILABLE'});}
+});
+apiRouter.put('/admin/operation-switches/:kind',requireSuperAdmin,async(req:AuthRequest,res)=>{
+  res.set('Cache-Control','no-store');
+  res.locals.runtimeSnapshotHandled=true;
+  const kind=req.params.kind,{paused,expectedRevision}=req.body??{};
+  if(!isOperation(kind)||typeof paused!=='boolean'||(expectedRevision!==null&&
+    (typeof expectedRevision!=='string'||!/^[0-9a-f-]{36}$/i.test(expectedRevision)))){
+    return res.status(400).json({code:'INVALID_OPERATION_SWITCH'});
+  }
+  try {
+    await storage.assertDeploymentWriter();
+    const result=await storage.operationSwitches.write(kind,paused,expectedRevision,req.user!.id);
+    if(!result)return res.status(409).json({code:'OPERATION_SWITCH_CHANGED'});
+    return res.json(result);
+  }catch{return res.status(503).json({code:'OPERATION_STATUS_UNAVAILABLE'});}
 });
 
 // GET /admin/config/lock

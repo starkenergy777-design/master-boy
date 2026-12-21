@@ -1299,6 +1299,12 @@ const apiErrorRows: Array<readonly [string, string, string, string]> = [
   ['INVALID_CATEGORY','აირჩიეთ მოქმედი ქალაქი და პროფესია.','Выберите действующий город и профессию.','Choose a valid city and profession.'],
 ];
 
+apiErrorRows.push(
+  ['GLOBAL_REGISTRATION_PAUSED','რეგისტრაცია დროებით შეჩერებულია.','Регистрация временно приостановлена.','Registration is temporarily paused.'],
+  ['GLOBAL_PURCHASE_PAUSED','ახალი შესყიდვები დროებით შეჩერებულია.','Новые покупки временно приостановлены.','New purchases are temporarily paused.'],
+  ['OPERATION_STATUS_UNAVAILABLE','მდგომარეობა ვერ გადამოწმდა. სცადეთ მოგვიანებით.','Не удалось проверить состояние. Попробуйте позже.','Status could not be verified. Please try again later.'],
+);
+
 const apiErrorLookup = new Map(apiErrorRows.map(([code, ka, ru, en]) => [code, { ka, ru, en }]));
 
 export function localizeApiError(lang: Language, code: string | undefined, message: string): string {

@@ -1,0 +1,65 @@
+import {useEffect,useRef,useState} from 'react';
+import {api} from '../api.js';
+import {usePageRefresh} from '../pageRefresh.js';
+import type {Language} from '../types.js';
+import type {Operation,OperationSwitches,SwitchEntry} from '../../server/operation-switches.js';
+
+const copy={
+ ka:{title:'რეგისტრაციისა და შესყიდვების მართვა',registration:['ყველა რეგისტრაციის გათიშვა','ყველა რეგისტრაციის აღდგენა'],purchase:['ყველა შესყიდვის გათიშვა','ყველა შესყიდვის აღდგენა'],on:'ჩართულია',off:'გათიშულია',confirm:'ვადასტურებ',cancel:'გაუქმება',loading:'მდგომარეობა იტვირთება…',error:'მდგომარეობა ვერ გადამოწმდა. განაახლეთ და სცადეთ ხელახლა.',retry:'განახლება',saving:'ინახება…',note:'შეჩერდება ახალი მოთხოვნები. ბანკში უკვე დაწყებული გადახდების შემოწმება და თანხის დაბრუნება გაგრძელდება. მოქმედი ვადები არ შეჩერდება.'},
+ ru:{title:'Управление регистрацией и покупками',registration:['Остановить все регистрации','Возобновить все регистрации'],purchase:['Остановить все покупки','Возобновить все покупки'],on:'Включено',off:'Приостановлено',confirm:'Подтвердить',cancel:'Отмена',loading:'Проверяем состояние…',error:'Не удалось проверить состояние. Обновите и попробуйте снова.',retry:'Обновить',saving:'Сохранение…',note:'Новые запросы будут остановлены. Проверка уже начатых банковских платежей и возвраты продолжатся. Действующие сроки не приостанавливаются.'},
+ en:{title:'Registration and purchase controls',registration:['Pause all registrations','Resume all registrations'],purchase:['Pause all purchases','Resume all purchases'],on:'Enabled',off:'Paused',confirm:'Confirm',cancel:'Cancel',loading:'Checking status…',error:'Could not verify the status. Refresh and try again.',retry:'Refresh',saving:'Saving…',note:'New requests will stop. Previously started bank payments can still settle, and refunds can still be processed. Existing service periods continue.'},
+} as const;
+const kinds=['registration','purchase'] as const;
+const endpoint='/admin/operation-switches';
+const button='min-h-11 rounded-xl border border-red-500 bg-red-800 px-3 py-2 text-left text-sm font-semibold text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-300 disabled:opacity-60';
+type Choice={kind:Operation;paused:boolean;expectedRevision:string|null};
+
+export function OperationSwitchPanel({lang}:{lang:Language}){
+ const t=copy[lang], refresh=usePageRefresh(), inFlight=useRef(false);
+ const [data,setData]=useState<OperationSwitches|null>(null);
+ const [choice,setChoice]=useState<Choice|null>(null);
+ const [failed,setFailed]=useState(false),[busy,setBusy]=useState(false),[attempt,setAttempt]=useState(0);
+ useEffect(()=>{
+  const stop=new AbortController();
+  setFailed(false);setData(null);setChoice(null);
+  api.request<OperationSwitches>(endpoint,{signal:stop.signal}).then(value=>{
+   if(!stop.signal.aborted){
+    if(!kinds.every(k=>typeof value?.[k]?.paused==='boolean'&&(value[k].revision===null||typeof value[k].revision==='string'))) {
+     setFailed(true); return;
+    }
+    setData(value);
+   }
+  }).catch(()=>{if(!stop.signal.aborted)setFailed(true);});
+  return()=>stop.abort();
+ },[attempt,refresh]);
+
+ async function save(target:Choice){
+  if(inFlight.current||!data)return;
+  inFlight.current=true;setBusy(true);setFailed(false);
+  try{
+   const value=await api.request<SwitchEntry>(endpoint+'/'+target.kind,{
+    method:'PUT',body:JSON.stringify({paused:target.paused,expectedRevision:target.expectedRevision}),
+   });
+   if(value?.paused!==target.paused||typeof value.revision!=='string')throw Error('Unconfirmed toggle');
+   setData(previous=>previous?{...previous,[target.kind]:value}:null);
+  }catch{setData(null);setFailed(true);}
+  finally{setChoice(null);inFlight.current=false;setBusy(false);}
+ }
+ return <section aria-label={t.title} data-operation-switches className="min-w-0 space-y-3 rounded-2xl border border-red-400/40 bg-slate-900 p-3">
+  <h3 className="font-bold">{t.title}</h3>
+  <p className="text-sm">{t.note}</p>
+  {!data&&!failed&&<p role="status">{t.loading}</p>}
+  {failed&&<div className="space-y-2"><p role="alert">{t.error}</p><button type="button" className={button} onClick={()=>setAttempt(n=>n+1)}>{t.retry}</button></div>}
+  {data&&<div className="grid min-w-0 gap-2 sm:grid-cols-2">{kinds.map(kind=><div key={kind} className="min-w-0 space-y-1">
+   <button type="button" className={button+' w-full break-words'} disabled={busy||!!choice} onClick={()=>setChoice({kind,paused:!data[kind].paused,expectedRevision:data[kind].revision})}>
+    {t[kind][Number(data[kind].paused)]}
+   </button>
+   <p role="status" className="text-sm">{data[kind].paused?t.off:t.on}</p>
+  </div>)}</div>}
+  {choice&&<div role="group" aria-label={t[choice.kind][Number(!choice.paused)]} className="flex flex-wrap items-center gap-2">
+   <strong className="basis-full">{t[choice.kind][Number(!choice.paused)]}?</strong>
+   <button type="button" disabled={busy} className={button} onClick={()=>void save(choice)}>{busy?t.saving:t.confirm}</button>
+   <button type="button" disabled={busy} className="min-h-11 rounded-xl border border-slate-500 px-3 py-2 text-sm" onClick={()=>setChoice(null)}>{t.cancel}</button>
+  </div>}
+ </section>;
+}

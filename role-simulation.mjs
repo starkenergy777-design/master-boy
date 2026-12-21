@@ -513,6 +513,11 @@ try {
   // Temporarily emulate production to assert payment APIs stay fail-closed even
   // when old provider metadata says a provider is active. No gateway request is made.
   const previousNodeEnv = process.env.NODE_ENV;
+  const readOperationSwitches = storage.operationSwitches.read;
+  const openOperationSwitches = async () => ({
+    registration: { paused: false, revision: null },
+    purchase: { paused: false, revision: null },
+  });
   const paymentIntentCount = db.paymentIntents.size;
   const previousProviderStates = db.providerConfig.payment.map(provider => provider.isActive);
   db.providerConfig.payment.forEach(provider => { provider.isActive = true; });
@@ -523,6 +528,14 @@ try {
       ['/top15/reserve', roles.CRAFTSMAN],
       ['/partner/pay', roles.AD_PARTNER],
     ];
+    // No database is configured: production must first fail closed at the global switch.
+    for (const [path, session] of blockedPaymentRoutes) {
+      const result = await request(path, { method: 'POST', token: session.token, body: {} });
+      check(`production payment stops when global status is unavailable at ${path}`,
+        result.status === 503 && result.body.code === 'OPERATION_STATUS_UNAVAILABLE');
+    }
+    // Simulate a successful switch read to test the independent gateway guard.
+    storage.operationSwitches.read = openOperationSwitches;
     for (const [path, session] of blockedPaymentRoutes) {
       const result = await request(path, { method: 'POST', token: session.token, body: {} });
       check(`production payment stays disabled at ${path}`, result.status === 503 && result.body.code === 'PAYMENT_PROVIDER_NOT_READY');
@@ -537,6 +550,7 @@ try {
     check('production paid registration is rejected before account creation', paidRegistration.status === 503 && !Array.from(db.users.values()).some(user => user.phone === '+995555901235'));
   } finally {
     process.env.NODE_ENV = previousNodeEnv;
+    storage.operationSwitches.read = readOperationSwitches;
     db.providerConfig.payment.forEach((provider, index) => { provider.isActive = previousProviderStates[index]; });
   }
 
@@ -581,6 +595,7 @@ try {
   const originalBogProvider = { ...bogProvider };
   const tbcProvider = db.providerConfig.payment.find(provider => provider.id === 'prov-tbc');
   const originalTbcProvider = { ...tbcProvider };
+  storage.operationSwitches.read = openOperationSwitches;
   db.persistSuperAdminConfig = async () => ({ success: true, database: true, snapshot: false });
   process.env.NODE_ENV = 'production';
   try {
@@ -654,6 +669,7 @@ try {
     Object.assign(bogProvider, originalBogProvider);
     Object.assign(tbcProvider, originalTbcProvider);
     db.persistSuperAdminConfig = originalPersistConfig;
+    storage.operationSwitches.read = readOperationSwitches;
     process.env.NODE_ENV = previousNodeEnv;
   }
 
