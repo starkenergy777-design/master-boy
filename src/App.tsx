@@ -16,6 +16,7 @@ import { SearchResultsScreen } from './screens/SearchResultsScreen.js';
 import { CraftsmanDetailScreen } from './screens/CraftsmanDetailScreen.js';
 import { LoginScreen } from './screens/LoginScreen.js';
 import { RegistrationWizard } from './screens/RegistrationWizard.js';
+import { RegistrationAvailabilityGate } from './components/RegistrationAvailabilityGate.js';
 import { Top15Screen } from './screens/Top15Screen.js';
 import { SupportChatScreen } from './screens/SupportChatScreen.js';
 import { HomeInformationPanel } from './components/HomeInformationPanel.js';
@@ -740,7 +741,7 @@ export default function App() {
                 >
                   {activeScreen === 'login' && <LoginScreen lang={lang} onBack={goBack} onLoginSuccess={handleLoginSuccess} />}
                   {activeScreen === 'wizard' && (
-                    <RegistrationWizard
+                    <RegistrationAvailabilityGate lang={lang} onBack={goBack}><RegistrationWizard
                       lang={lang}
                       onLogin={()=>pushScreen('login','craftsman')}
                       onOpenFinancialTerms={() => pushScreen('financial-terms', 'craftsman')}
@@ -748,7 +749,7 @@ export default function App() {
                       onStepChange={changeWizardStep}
                       onCancel={goBack}
                       onComplete={async () => { sessionRestoreEpoch.current++; const user = await api.getMe(); if(rememberedCraftsman()&&!rememberedCraftsman(user))forgetCraftsmanAutoSignIn(); setCurrentUser(user); pushScreen('dashboard', 'craftsman', undefined, user); }}
-                    />
+                    /></RegistrationAvailabilityGate>
                   )}
                 </HomeAccountPanel>
               }
@@ -760,7 +761,7 @@ export default function App() {
               onCabinet={eventOwnersEnabled&&(!currentUser||currentUser.roles.includes('EVENT_OWNER'))?()=>pushScreen(currentUser?'event-owner-cabinet':'event-owner-login','craftsman'):undefined}/></Suspense>:<section className="space-y-3 p-4"><p role="status">{lang==='ka'?'ღონისძიებების განყოფილება დროებით მიუწვდომელია.':lang==='ru'?'Раздел мероприятий временно недоступен.':'The event directory is temporarily unavailable.'}</p><button type="button" onClick={goBack} className="min-h-11 rounded-lg border px-4">{lang==='ka'?'უკან':lang==='ru'?'Назад':'Back'}</button></section>)}
           {eventOwnersEnabled&&<Suspense fallback={cabinetLoading}>
             {activeScreen==='event-owner-login'&&<LoginScreen lang={lang} titleOverride={lang==='ka'?'ღონისძიებების ბიზნესის შესვლა':lang==='ru'?'Вход для бизнеса мероприятий':'Event business sign in'} onBack={goBack} onLoginSuccess={handleLoginSuccess} onOpenRegister={()=>pushScreen('event-owner-registration','craftsman')}/>}
-            {activeScreen==='event-owner-registration'&&!currentUser&&<EventOwnerRegistration lang={lang} onBack={goBack} onRegistered={user=>handleLoginSuccess(user,false)} onLogin={()=>pushScreen('event-owner-login','craftsman')}/>}
+            {activeScreen==='event-owner-registration'&&!currentUser&&<RegistrationAvailabilityGate lang={lang} onBack={goBack}><EventOwnerRegistration lang={lang} onBack={goBack} onRegistered={user=>handleLoginSuccess(user,false)} onLogin={()=>pushScreen('event-owner-login','craftsman')}/></RegistrationAvailabilityGate>}
             {activeScreen==='event-owner-cabinet'&&currentUser?.roles.includes('EVENT_OWNER')&&<EventOwnerCabinet key={currentUser.id} lang={lang} accountPhone={currentUser.phone} onBack={goBack} onLogout={handleLogout}/>}
           </Suspense>}
           {restaurantsEnabled&&<Suspense fallback={<p role="status" className="p-4">{lang==='ka'?'იტვირთება…':lang==='ru'?'Загрузка…':'Loading…'}</p>}>
