@@ -1,4 +1,4 @@
-import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
+import { policyPath, servicePolicies } from '../servicePolicies.js';
 import {RegistrationPasswordToggle} from '../components/RegistrationPasswordField.js';
 import {useGrowthStep} from '../growthAnalytics.js';
 import {CraftsmanNameChoices,nameChoiceCopy} from '../components/CraftsmanNameChoices.js';
@@ -300,6 +300,11 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
                 : lang === 'ka' ? `გამოწერა (${registrationPriceLabel})` : lang === 'ru' ? `Подписка (${registrationPriceLabel})` : `Subscription (${registrationPriceLabel})`)}
             </span>
           </div>
+          {step === 1 && <a href={policyPath('privacy')} target="_blank" rel="noopener noreferrer"
+            aria-label={servicePolicies[lang].privacy + ' (' + servicePolicies[lang].newTab + ')'}
+            className="inline-flex min-h-6 shrink-0 items-center ps-1 text-[11px] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-current">
+            {{ka:'მონაცემთა დაცვა',ru:'О данных',en:'Privacy'}[lang]}
+          </a>}
           {step > 1 && (
             <button
               type="button"
@@ -339,7 +344,6 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
         )}
 
         {/* Step 1: Personal Info & Profession & Photo */}
-        {step === 1 && <ServicePolicyLinks lang={lang} />}
         {step === 1 && (
           <div className="mb-registration-fields space-y-4">
             <div className="mb-registration-identity grid gap-2">
@@ -550,7 +554,6 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
               </>}
             </div>
 
-            <ServicePolicyLinks lang={lang} topics={['craftsmen']} />
             {!isFreeRegistration && selectedPrice && paymentProviders.length === 0 && (
               <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-200">
                 {lang === 'ka' ? 'გადახდის მეთოდი ჯერ არ არის ხელმისაწვდომი.' : lang === 'ru' ? 'Способ оплаты пока недоступен.' : 'No payment method is available yet.'}
