@@ -159,6 +159,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
     {help?<PublicJarvisChat lang={lang} open={help} onClose={()=>setHelp(false)}/>:<>
       <h3 className="text-lg font-bold" tabIndex={-1}>{step===0?c.intro:c.steps[step]}</h3>
       {(step===1||step===2||step===7)&&<p className="text-sm text-cyan-200">{c.private}</p>}
+      {step===0&&<ServicePolicyLinks lang={lang} />}
       <fieldset disabled={busy||uncertain||registered} className="min-w-0 space-y-3">
         {step===0&&<><input aria-label={c.steps[0]} className={field} value={data.name} maxLength={150} autoComplete="name" onChange={e=>update('name',e.target.value)}/><CraftsmanNameChoices lang={lang} onSelect={name=>update('name',name)}/></>}
         {step===1&&<input id="guided-account-phone" name="username" aria-label={c.steps[1]} className={field} type="tel" inputMode="tel" autoComplete="username" defaultValue={data.phone} onChange={e=>update('phone',e.target.value)}/>}

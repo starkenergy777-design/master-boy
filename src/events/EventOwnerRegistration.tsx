@@ -185,6 +185,7 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
     {!organizer&&message&&<p role="alert" className="rounded-lg border border-rose-600 p-2">{message}</p>}
     <form className={surface} onSubmit={next}>
       {step===0&&<>
+        <ServicePolicyLinks lang={lang} />
         <fieldset className="grid gap-1">
           <legend className="font-semibold">{t.category}</legend>
           {(['hall','organizer','both'] as const).map(value=><label key={value} className="inline-flex min-h-11 items-center gap-2">

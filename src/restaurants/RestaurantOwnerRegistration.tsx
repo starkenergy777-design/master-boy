@@ -198,6 +198,7 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
     </div>:signedIn?<p role="status">{t.signOutToRegister}</p>:<form ref={formRef} className={panelClass} onSubmit={submit} onPointerDownCapture={syncAccountPhone} onFocusCapture={syncAccountPhone} noValidate>
       <p role="status" className="font-semibold text-emerald-300">{t.stepProgress} {step+1}/3</p>
       <h2 className="text-xl font-bold">{[t.stepInfo,t.stepLocation,t.stepAccount][step]}</h2>
+      {step===0&&<ServicePolicyLinks lang={lang} />}
       <RestaurantDetails cities={cities} lang={lang} onCity={setCity} disabled={pending} hidden={step!==0}/>
       {city&&<div aria-live="polite"><p>{quote?pricing.quote+': '+(quote.amountMinor?gelAmount(quote.amountMinor)+' ₾':pricing.free):quoteFailed?pricing.unable:t.loading}</p>
         {quoteFailed&&<button type="button" className={buttonClass} onClick={()=>bumpQuote(n=>n+1)}>{t.reload}</button>}

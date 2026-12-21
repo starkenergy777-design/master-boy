@@ -339,6 +339,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
         )}
 
         {/* Step 1: Personal Info & Profession & Photo */}
+        {step === 1 && <ServicePolicyLinks lang={lang} />}
         {step === 1 && (
           <div className="mb-registration-fields space-y-4">
             <div className="mb-registration-identity grid gap-2">

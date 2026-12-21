@@ -23,7 +23,7 @@ if(location.pathname==='/platform-info'){
   window.fetch=(input,opts)=>new URL(String(input),location.href).pathname.startsWith('/api/')?Promise.resolve(Response.json({}, {status:404})):oldFetch(input,opts);
   const {default:App}=await import('/src/App.tsx');
   root.render(<App/>);
-}else root.render(<form onSubmit={event=>{event.preventDefault();document.body.dataset.submitted='true';}}><input aria-label="Draft" defaultValue="Must stay"/><ServicePolicyLinks lang={lang} topics={['event-halls','event-organizers']}/></form>);
+}else root.render(<><aside><ServicePolicyLinks lang={lang}/></aside><form onSubmit={event=>{event.preventDefault();document.body.dataset.submitted='true';}}><input aria-label="Draft" defaultValue="Must stay"/><ServicePolicyLinks lang={lang} topics={['event-halls','event-organizers']}/></form></>);
 `;
 const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0,hmr:false},plugins:[{
   name:'service-policies-test',resolveId(id){if(id==='/__service-policies.tsx'||id===fixture)return fixture;},load(id){if(id===fixture)return entry;},
@@ -71,6 +71,7 @@ try {
  await cdp('Page.navigate',{url:origin+'/__service-policies'});
  await wait('Boolean(document.querySelector("form nav a"))');
  assert.deepEqual(await evaluate('[...document.querySelectorAll("form nav a")].map(a=>[a.getAttribute("href"),a.target,a.rel])'),['privacy','payments','event-halls','event-organizers'].map(id=>['/platform-info#'+id,'_blank','noopener noreferrer']));
+ assert.deepEqual(await evaluate('[...document.querySelectorAll("aside nav a")].map(a=>a.getAttribute("href"))'),['/platform-info#privacy']);
  await evaluate('document.querySelector("form nav a").click()');
  assert.equal(await evaluate('document.querySelector("form input").value'),'Must stay');
  assert.equal(await evaluate('document.body.dataset.submitted'),undefined);
