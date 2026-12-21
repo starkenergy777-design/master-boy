@@ -64,6 +64,7 @@ try{
     await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
     await cdp('Page.navigate',{url:origin+'/__guided-ui?lang=ka&'+mode+'=1'});
     await wait('document.querySelector("[data-registration-availability='+mode+']")');
+    if(mode==='paused')assert.deepEqual(await evaluate('(()=>{const n=document.querySelector(\'[data-registration-availability="paused"] [role="alert"]\');return [n.textContent,getComputedStyle(n).color];})()'),['რეგისტრაცია დროებით შეჩერებულია','rgb(185, 28, 28)']);
     assert.equal(await evaluate('Boolean(document.querySelector(".mb-standard-registration input"))'),false);
     assert.equal(await evaluate('window.__requests.some(x=>x.p.startsWith("/auth/craftsman/")||x.p.startsWith("/auth/registration-sms"))'),false);
   }
