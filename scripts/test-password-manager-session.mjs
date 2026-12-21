@@ -17,11 +17,16 @@ const app=read('src/App.tsx');
 assert.match(app,/if\(isRejectedSession\(err\)\)\{\s*api.setToken\(null\)/);
 assert.match(app,/retry=setTimeout\(\(\)=>void checkSession\(\),15000\)/);
 assert.match(app,/epoch===sessionRestoreEpoch.current/);
-for(const file of ['src/screens/RegistrationWizard.tsx','src/components/GuidedRegistration.tsx','src/restaurants/RestaurantOwnerRegistration.tsx','src/components/PasswordRecovery.tsx'])
+for(const file of ['src/screens/RegistrationWizard.tsx','src/restaurants/RestaurantOwnerRegistration.tsx','src/components/PasswordRecovery.tsx'])
   assert.match(read(file),/autoComplete="new-password"/,file);
+const guided=read('src/components/GuidedRegistration.tsx');
+assert.match(guided,/import \{RegistrationPasswordField\} from '\.\/RegistrationPasswordField\.js'/);
+assert.match(guided,/<RegistrationPasswordField[^>]* id="guided-password" name="guided-password"/);
+assert.match(guided,/<RegistrationPasswordField[^>]* id="guided-password-confirmation" name="guided-password-confirmation"/);
+assert.match(read('src/components/RegistrationPasswordField.tsx'),/<input[^>]*autoComplete="new-password"/);
 const restaurant=read('src/restaurants/RestaurantOwnerRegistration.tsx');
 assert.match(restaurant,/onPointerDownCapture=\{syncAccountPhone\}/);
 assert.match(restaurant,/const submittedPhone=String\(new FormData\(form\).get\('accountPhone'\)/);
 assert.match(restaurant,/if\(submittedPhone!==accountPhone\)setAccountPhone\(submittedPhone\);/);
-assert.match(restaurant,/const enabled=await sms\.refresh\(\)\.catch\(\(\)=>sms.enabled\);\s*if\(enabled&&\(submittedPhone!==accountPhone\|\|!sms.proof\)\)\{\s*setError\(registrationSmsError\(lang,\{code:'REGISTRATION_SMS_REQUIRED'\}\)!\);return;\s*\}\s*const \{user,sessionEstablished\}=await registerOwner/);
+assert.match(restaurant,/const enabled=await sms\.refresh\(\)\.catch\(\(\)=>sms.enabled\);\s*if\(enabled&&\(submittedPhone!==accountPhone\|\|!sms.proof\)\)\{\s*setError\(registrationSmsError\(lang,\{code:'REGISTRATION_SMS_REQUIRED'\}\)!\);return;\s*\}\s*const \{user,sessionEstablished,payment\}=await registerOwner/);
 console.log('PASS: only authoritative session rejection clears the marker; credential field semantics and submit-time DOM reads');

@@ -147,7 +147,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
         ) : (
           <div className="flex items-center gap-2">
             <img
-              src="/icons/icon-192.jpg"
+              src="/icons/icon-192.jpg?v=20261222-optimized"
               alt="MASTER_BOY"
               width={32}
               height={32}

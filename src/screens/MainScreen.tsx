@@ -207,7 +207,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
           <div className="mb-home-payment-disclosure pt-1 grid grid-cols-1 gap-1.5">
             <div className="mb-bank-banner grid h-10 min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-1.5 rounded-lg border border-orange-500 bg-white px-1.5 text-slate-950" aria-label="Bank of Georgia">
               <div className="flex h-8 min-w-0 items-center border-r border-slate-300 pr-1.5">
-                <img src="/payment-logos/Bog-logo.png" alt="საქართველოს ბანკი / Bank of Georgia" width={1200} height={417} className="h-full w-full object-cover" />
+                <img src="/payment-logos/Bog-logo.webp" alt="საქართველოს ბანკი / Bank of Georgia" width={576} height={200} className="h-full w-full object-cover" />
               </div>
               <div className="flex min-w-0 flex-col items-center gap-0.5">
                 <p className="text-center text-[8px] min-[360px]:text-[9px] sm:text-[10px] font-semibold leading-[1.1]">
@@ -215,9 +215,9 @@ export const MainScreen: React.FC<MainScreenProps> = ({
                   <span className="block">{lang === 'ka' ? 'საქართველოს ბანკის მეშვეობით.' : lang === 'ru' ? 'через Банк Грузии.' : 'through Bank of Georgia.'}</span>
                 </p>
                 <div className="flex h-3 items-center justify-center gap-2">
-                  <img src="/payment-logos/Visa.png" alt="Visa" width={1000} height={323} className="h-2.5 w-7 object-contain" />
-                  <img src="/payment-logos/MC.PNG" alt="Mastercard" width={1000} height={778} className="h-3 w-5 object-contain" />
-                  <img src="/payment-logos/Amex.png" alt="American Express" width={1000} height={1000} className="h-3 w-3 object-contain" />
+                  <img src="/payment-logos/Visa.webp" alt="Visa" width={168} height={54} className="h-2.5 w-7 object-contain" />
+                  <img src="/payment-logos/MC.webp" alt="Mastercard" width={120} height={93} className="h-3 w-5 object-contain" />
+                  <img src="/payment-logos/Amex.webp" alt="American Express" width={96} height={96} className="h-3 w-3 object-contain" />
                 </div>
               </div>
             </div>
