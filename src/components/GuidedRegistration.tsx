@@ -1,3 +1,4 @@
+import { ServicePolicyLinks } from './ServicePolicyLinks.js';
 import {CraftsmanNameChoices,nameChoiceCopy} from './CraftsmanNameChoices.js';
 import {initialReferralCode,ReferralRegistrationField} from './ReferralPanel.js';
 import {referralError} from './referralCopy.js';
@@ -158,6 +159,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
     {help?<PublicJarvisChat lang={lang} open={help} onClose={()=>setHelp(false)}/>:<>
       <h3 className="text-lg font-bold" tabIndex={-1}>{step===0?c.intro:c.steps[step]}</h3>
       {(step===1||step===2||step===7)&&<p className="text-sm text-cyan-200">{c.private}</p>}
+      {step===0&&<ServicePolicyLinks lang={lang} />}
       <fieldset disabled={busy||uncertain||registered} className="min-w-0 space-y-3">
         {step===0&&<><input aria-label={c.steps[0]} className={field} value={data.name} maxLength={150} autoComplete="name" onChange={e=>update('name',e.target.value)}/><CraftsmanNameChoices lang={lang} onSelect={name=>update('name',name)}/></>}
         {step===1&&<input id="guided-account-phone" name="username" aria-label={c.steps[1]} className={field} type="tel" inputMode="tel" autoComplete="username" defaultValue={data.phone} onChange={e=>update('phone',e.target.value)}/>}
@@ -170,6 +172,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
         {step===7&&(smsStatus===null?<><p>{c.unavailable}</p><button type="button" className={button} onClick={()=>void loadSms()}>{c.retry}</button></>:(smsStatus||sms.enabled)?<RegistrationSmsControl key={data.phone} lang={lang} phone={data.phone} purpose="craftsman" proof={sms.proof} onProof={sms.setProof} disabled={busy}/>:<p>{c.smsOff}</p>)}
         {step===8&&<>
           <ReferralRegistrationField lang={lang} value={data.referralCode} onChange={value=>update('referralCode',value)}/>
+          <ServicePolicyLinks lang={lang} topics={['craftsmen']} />
           <div className="space-y-2">{c.steps.slice(0,8).map((label,i)=><div key={label} className="flex min-w-0 items-start justify-between gap-2 border-b border-slate-700 pb-2"><div className="min-w-0"><p className="font-semibold">{label}</p><p className="break-words text-sm text-slate-300">{i===0?data.name:i===1?data.phone:i===2?'••••••••••••':i===3?cities.find(x=>x.id===data.cityId)?.name:i===4?professions.find(x=>x.id===data.professionId)?.name:i===5?`${data.description} ${data.photoUrl}`:i===6?Object.values(data.workingHours).map((v,j)=>`${c.days[j]}: ${v||c.closed}`).join(' · '):'✓'}</p></div><button type="button" className={button} onClick={()=>edit(i)}>{c.edit}</button></div>)}</div>
           {preparing?<p role="status">{c.busy}</p>:preparation?<>
             <p className="font-bold">{c.price}: {(preparation.price.amountMinor/100).toFixed(2)} {preparation.price.currency}</p>

@@ -1,3 +1,4 @@
+import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
 import {RegistrationPasswordField} from '../components/RegistrationPasswordField.js';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {api} from '../api.js';
@@ -184,6 +185,7 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
     {!organizer&&message&&<p role="alert" className="rounded-lg border border-rose-600 p-2">{message}</p>}
     <form className={surface} onSubmit={next}>
       {step===0&&<>
+        <ServicePolicyLinks lang={lang} />
         <fieldset className="grid gap-1">
           <legend className="font-semibold">{t.category}</legend>
           {(['hall','organizer','both'] as const).map(value=><label key={value} className="inline-flex min-h-11 items-center gap-2">
@@ -217,6 +219,7 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
         {sms.error&&<p role="alert">{t.failed} <button className={button} type="button" onClick={()=>void sms.refresh().catch(()=>{})}>{t.retry}</button></p>}
         {sms.enabled&&<RegistrationSmsControl lang={lang} key={purpose+':'+canonical} phone={accountPhone} purpose={purpose}
           proof={sms.proof} onProof={sms.setProof} disabled={!canonical||busy}/>}
+        <ServicePolicyLinks lang={lang} topics={services.map(kind => kind === 'hall' ? 'event-halls' : 'event-organizers')} />
         <label className="inline-flex min-h-11 items-center gap-2">
           <input type="checkbox" checked={consent} required disabled={busy} onChange={e=>setConsent(e.target.checked)}/>{organizer?organizerProfileCopy[lang].consent:t.publicConsent}
         </label>

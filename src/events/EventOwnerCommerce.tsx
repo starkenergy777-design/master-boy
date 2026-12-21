@@ -1,3 +1,4 @@
+import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
 import {useEffect,useLayoutEffect,useRef,useState,type FormEvent} from 'react';
 import {api} from '../api.js';
 import type {City,Language} from '../types.js';
@@ -208,6 +209,7 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
     </>}
     {confirm&&quote&&<form onSubmit={create} className={surface}>
       <p>{c[confirm.product]} · {money(confirm.amount)}</p>
+      <ServicePolicyLinks lang={lang} topics={[quote.kind === 'hall' ? 'event-halls' : 'event-organizers']} />
       {confirm.amount>0&&<label className="inline-flex min-h-11 items-center gap-2">
         <input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)} disabled={pending}/>{t.paymentConsent}
       </label>}

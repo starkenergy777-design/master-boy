@@ -1,3 +1,4 @@
+import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
 import {useGrowthStep} from '../growthAnalytics.js';
 import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from '../components/RegistrationSms.js';
 import {usePhoneView} from '../mobileBack.js';
@@ -197,6 +198,7 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
     </div>:signedIn?<p role="status">{t.signOutToRegister}</p>:<form ref={formRef} className={panelClass} onSubmit={submit} onPointerDownCapture={syncAccountPhone} onFocusCapture={syncAccountPhone} noValidate>
       <p role="status" className="font-semibold text-emerald-300">{t.stepProgress} {step+1}/3</p>
       <h2 className="text-xl font-bold">{[t.stepInfo,t.stepLocation,t.stepAccount][step]}</h2>
+      {step===0&&<ServicePolicyLinks lang={lang} />}
       <RestaurantDetails cities={cities} lang={lang} onCity={setCity} disabled={pending} hidden={step!==0}/>
       {city&&<div aria-live="polite"><p>{quote?pricing.quote+': '+(quote.amountMinor?gelAmount(quote.amountMinor)+' ₾':pricing.free):quoteFailed?pricing.unable:t.loading}</p>
         {quoteFailed&&<button type="button" className={buttonClass} onClick={()=>bumpQuote(n=>n+1)}>{t.reload}</button>}
@@ -213,7 +215,7 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
         {!!quote?.amountMinor&&(quote.paymentAvailable?<label className="flex items-start gap-2">
           <input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>{pricing.consent}
         </label>:<p role="status">{pricing.payUnavailable}</p>)}
-        <a href="/platform-info" target="_blank" rel="noopener noreferrer" className="text-sky-300 underline">{t.terms}</a>
+        <ServicePolicyLinks lang={lang} topics={['restaurants']} />
       </fieldset>
       {error&&<p role="alert" className="text-rose-300">{error}</p>}
       <button type="submit" className={'w-full '+primaryClass} disabled={pending||step===2&&(!quote||quote.amountMinor>0&&(!accepted||!quote.paymentAvailable))}>{pending?t.loading:step<2?t.next:quote?.amountMinor?pricing.pay:t.register}</button>

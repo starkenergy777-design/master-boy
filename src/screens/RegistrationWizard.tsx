@@ -1,3 +1,4 @@
+import { policyPath, servicePolicies } from '../servicePolicies.js';
 import {RegistrationPasswordToggle} from '../components/RegistrationPasswordField.js';
 import {useGrowthStep} from '../growthAnalytics.js';
 import {CraftsmanNameChoices,nameChoiceCopy} from '../components/CraftsmanNameChoices.js';
@@ -299,6 +300,11 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
                 : lang === 'ka' ? `გამოწერა (${registrationPriceLabel})` : lang === 'ru' ? `Подписка (${registrationPriceLabel})` : `Subscription (${registrationPriceLabel})`)}
             </span>
           </div>
+          {step === 1 && <a href={policyPath('privacy')} target="_blank" rel="noopener noreferrer"
+            aria-label={servicePolicies[lang].privacy + ' (' + servicePolicies[lang].newTab + ')'}
+            className="inline-flex min-h-6 shrink-0 items-center ps-1 text-[11px] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-current">
+            {{ka:'მონაცემთა დაცვა',ru:'О данных',en:'Privacy'}[lang]}
+          </a>}
           {step > 1 && (
             <button
               type="button"

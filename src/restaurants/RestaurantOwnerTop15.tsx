@@ -1,3 +1,4 @@
+import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
 import {normalizedRestaurantIban} from '../../server/restaurants/iban.js';
 import {CardColorOwner} from '../components/CardColor.js';
 import { usePageRefresh } from '../pageRefresh.js';
@@ -118,6 +119,7 @@ export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:
       {bankNotice&&<p role="status" className="text-emerald-300">{bankNotice}</p>}
     </section>}
     {!free&&quote?.paidCheckoutAvailable&&(!order||resuming||order.state==='EXPIRED'||order.state==='ACTIVE'&&!activeOrder)&&<label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={accepted} onChange={event=>setAccepted(event.target.checked)}/><span><strong>{c.accept}</strong><br/>{restaurantTop15Terms[lang]}</span></label>}
+    <ServicePolicyLinks lang={lang} topics={['restaurants']} />
     {endsAt?<div className="font-semibold text-emerald-300"><p role="status">{t.enabledUntil}: {endsAt} (UTC+4)</p><p>{t.timeLeft}: {Math.floor(remaining/86400)} · {timer}</p></div>:order?.state==='PENDING'?<>
       <p role="status">{c.pending}</p>
       {resuming&&<button type="button" className={primaryClass} disabled={!purchasable||!free&&!accepted||sending||editingBank||bankBusy} onClick={activate}>{sending?t.loading:c.continue}</button>}

@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { termsFor, FINANCIAL_TERMS_VERSION } from '../financialTerms.js';
 import { informationFor, formatPublicPrice, platformTopicSummary, platformTermsGroup, restaurantInformationFor, type PlatformInformation } from '../platformInformation.js';
 
+import { policyTopic, servicePolicies, type PolicyTopic } from '../servicePolicies.js';
 import { restaurantTop15Terms, RESTAURANT_TOP15_TERMS_VERSION } from '../../server/restaurants/terms.js';
 
 export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () => void }> = ({ lang, onBack }) => {
@@ -18,8 +19,19 @@ export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () =>
 
   const terms = termsFor(lang);
   const restaurant = restaurantInformationFor(lang);
-  const [openCraftsmanFromHash] = useState(() => typeof window !== 'undefined' && /^#information-[0-6]$/.test(window.location.hash));
-  const [topic, setTopic, phone] = usePhoneView<'restaurants' | 'craftsmen' | null>('platform-terms-topic', openCraftsmanFromHash ? 'craftsmen' : null, {closeAtInitial:true});
+  const policy = servicePolicies[lang];
+  const [initialTopic] = useState(() => typeof window === 'undefined' ? null : policyTopic(window.location.hash));
+  const [topic, setTopic, phone] = usePhoneView<PolicyTopic | null>('platform-terms-topic', initialTopic, {dismissValue:null});
+  const topicProps = (id: PolicyTopic) => ({
+    id,
+    name:platformTermsGroup,
+    className:'min-w-0',
+    open:phone ? topic === id : initialTopic === id ? true : undefined,
+  });
+  const topicClick = (id: PolicyTopic) => phone ? (event: React.MouseEvent) => {
+    event.preventDefault();
+    setTopic(topic === id ? null : id);
+  } : undefined;
   const refreshVersion = usePageRefresh();
   const [data, setData] = useState<PlatformInformation | null>(null);
   const [failed, setFailed] = useState(false);
@@ -43,8 +55,22 @@ export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () =>
   return <main className="w-full min-w-0 p-3 sm:p-4 space-y-4 text-slate-100 break-words">
     <button type="button" onClick={onBack} className="min-h-10 text-sm text-amber-400">← {copy.back}</button>
     <h1 className="text-xl font-bold">{copy.title}</h1>
-    <details name={platformTermsGroup} className="min-w-0" open={phone ? topic === 'restaurants' : undefined}>
-      <summary className={platformTopicSummary} onClick={phone ? event => { event.preventDefault(); setTopic(topic === 'restaurants' ? null : 'restaurants'); } : undefined}>{restaurant.restaurant}</summary>
+    <details {...topicProps('privacy')}>
+      <summary className={platformTopicSummary} onClick={topicClick('privacy')}>{policy.privacy}</summary>
+      <section className={sectionClass + ' mt-3'}>
+        {paragraphs([policy.sharedPrivacy, ...copy.privacy])}{analyticsNotice}
+        <h2 className="font-semibold text-amber-400">{copy.headings[1]}</h2>{contacts}
+      </section>
+    </details>
+    <details {...topicProps('payments')}>
+      <summary className={platformTopicSummary} onClick={topicClick('payments')}>{policy.payments}</summary>
+      <section className={sectionClass + ' mt-3'}>
+        {paragraphs([policy.paymentSummary, policy.paymentHelp, policy.statutory, copy.usage[0]])}
+        <h2 className="font-semibold text-amber-400">{copy.headings[1]}</h2>{contacts}
+      </section>
+    </details>
+    <details {...topicProps('restaurants')}>
+      <summary className={platformTopicSummary} onClick={topicClick('restaurants')}>{policy.restaurants}</summary>
       <div className="mt-3 space-y-3">
         {restaurant.sections.map(([heading, body], index) => <React.Fragment key={heading}>
           <section className={sectionClass}>
@@ -68,8 +94,15 @@ export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () =>
         </section>
       </div>
     </details>
-    <details name={platformTermsGroup} className="min-w-0" open={phone ? topic === 'craftsmen' : openCraftsmanFromHash ? true : undefined}>
-      <summary className={platformTopicSummary} onClick={phone ? event => { event.preventDefault(); setTopic(topic === 'craftsmen' ? null : 'craftsmen'); } : undefined}>{restaurant.craftsman}</summary>
+    {(['event-halls', 'event-organizers'] as const).map(id => <details key={id} {...topicProps(id)}>
+      <summary className={platformTopicSummary} onClick={topicClick(id)}>{policy[id]}</summary>
+      <section className={sectionClass + ' mt-3'}>
+        {paragraphs([id === 'event-halls' ? policy.hall : policy.organizer, policy.eventOffer, policy.paymentHelp, policy.statutory, copy.usage[0]])}
+        <h2 className="font-semibold text-amber-400">{copy.headings[1]}</h2>{contacts}
+      </section>
+    </details>)}
+    <details {...topicProps('craftsmen')}>
+      <summary className={platformTopicSummary} onClick={topicClick('craftsmen')}>{policy.craftsmen}</summary>
       <div className="mt-3 space-y-3">
         <nav aria-label={copy.title} className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-amber-300">
           {copy.headings.map((heading, index) => <a className="underline" href={`#information-${index}`} key={heading} onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); document.getElementById(`information-${index}`)?.scrollIntoView({ block: 'start' }); } }}>{heading}</a>)}
