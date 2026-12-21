@@ -17,6 +17,7 @@ window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:
 const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.body):null;window.__requests.push({p,body});
 if(p==='/craftsmen/nicknames')return reply({names:['master123a','master548h','master777c']});
 if(p==='/public/home-top15'){const offset=(window.__featuredCalls++)*6;return reply({cards:qs.has('featured')?Array.from({length:6},(_,i)=>({...craft,id:'featured-'+(offset+i),name:'Master '+(offset+i),cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true})):[],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+(qs.has('rotate')?1100:3600000)).toISOString()});}
+if(p==='/public/registration-status')return reply({paused:false});
 if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
 if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'}]);
 if(p==='/search')return reply({content:[craft],totalPages:1,totalElements:1});
