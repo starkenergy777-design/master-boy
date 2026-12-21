@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import type {PointerEvent} from 'react';
 import {api} from '../api.js';
 import {usePageRefresh} from '../pageRefresh.js';
 import type {Language} from '../types.js';
@@ -16,6 +17,8 @@ type Choice={kind:Operation;paused:boolean;expectedRevision:string|null};
 
 export function OperationSwitchPanel({lang}:{lang:Language}){
  const t=copy[lang], refresh=usePageRefresh(), inFlight=useRef(false);
+ const drag=useRef<{kind:Operation;x:number;y:number;id:number}|null>(null);
+ const swallowClick=useRef<Operation|null>(null);
  const [data,setData]=useState<OperationSwitches|null>(null);
  const [choice,setChoice]=useState<Choice|null>(null);
  const [failed,setFailed]=useState(false),[saveFailed,setSaveFailed]=useState(false),[busy,setBusy]=useState(false),[attempt,setAttempt]=useState(0);
@@ -33,6 +36,24 @@ export function OperationSwitchPanel({lang}:{lang:Language}){
   return()=>stop.abort();
  },[attempt,refresh]);
 
+ function choose(kind:Operation,paused:boolean){
+  const current=data?.[kind];
+  if(current&&paused!==current.paused&&!inFlight.current)setChoice({kind,paused,expectedRevision:current.revision});
+ }
+ function startDrag(e:PointerEvent<HTMLButtonElement>,kind:Operation){
+  if(!e.isPrimary||e.button!==0)return;
+  swallowClick.current=null;
+  drag.current={kind,x:e.clientX,y:e.clientY,id:e.pointerId};
+  e.currentTarget.setPointerCapture(e.pointerId);
+ }
+ function endDrag(e:PointerEvent<HTMLButtonElement>,kind:Operation){
+  const initial=drag.current;drag.current=null;
+  if(initial?.kind!==kind||initial.id!==e.pointerId)return;
+  const dx=e.clientX-initial.x,dy=e.clientY-initial.y;
+  if(Math.abs(dx)<22||Math.abs(dx)<=Math.abs(dy))return;
+  swallowClick.current=kind;
+  choose(kind,dx<0);
+ }
  async function save(target:Choice){
   if(inFlight.current||!data)return;
   inFlight.current=true;setBusy(true);setSaveFailed(false);
@@ -52,8 +73,13 @@ export function OperationSwitchPanel({lang}:{lang:Language}){
   {saveFailed&&<p role="alert">{t.saveError}</p>}
   {failed&&<div className="space-y-2"><p role="alert">{t.error}</p><button type="button" className="min-h-11 rounded-xl border px-3 py-2 text-sm" onClick={()=>setAttempt(n=>n+1)}>{t.retry}</button></div>}
   <div className="grid min-w-0 gap-2 sm:grid-cols-2">{kinds.map(kind=><div key={kind} className="min-w-0 space-y-1">
-   <button type="button" data-emergency-switch={kind} className={button+' w-full break-words'} disabled={!data||busy||!!choice} onClick={()=>data&&setChoice({kind,paused:!data[kind].paused,expectedRevision:data[kind].revision})}>
-    {t[kind][data?.[kind].paused?1:0]}
+   <button type="button" data-emergency-switch={kind} className={button+' flex w-full items-center justify-between gap-2 break-words'}
+    role={data?'switch':undefined} aria-checked={data?!data[kind].paused:undefined}
+    data-position={data?(data[kind].paused?'off':'on'):'unknown'} disabled={!data||busy||!!choice}
+    onPointerDown={e=>startDrag(e,kind)} onPointerUp={e=>endDrag(e,kind)} onPointerCancel={()=>{drag.current=null;}}
+    onClick={e=>{if(e.detail!==0&&swallowClick.current===kind){swallowClick.current=null;return;}if(data)choose(kind,!data[kind].paused);}}>
+    <span>{t[kind][data?.[kind].paused?1:0]}</span>
+    <span aria-hidden="true" data-emergency-track><span data-emergency-thumb /></span>
    </button>
    <p role="status" data-operation-paused={data?.[kind].paused?kind:undefined} className="text-sm">{data?(data[kind].paused?t.off[kind]:t.on):t.unknown}</p>
   </div>)}</div>
