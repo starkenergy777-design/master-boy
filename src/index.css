@@ -1179,3 +1179,15 @@
 @media (prefers-reduced-motion: reduce) {
   [data-operation-switches] [data-emergency-thumb] { transition: none; }
 }
+
+/* Show the verified pause as a red notice, including in the mobile theme. */
+#root .mb-application .mb-site-frame [data-registration-availability="paused"] > [role="alert"],
+#root [data-registration-availability="paused"] > [role="alert"] {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  font-weight: 700;
+  color: #b91c1c !important;
+  background: #fff1f2 !important;
+}

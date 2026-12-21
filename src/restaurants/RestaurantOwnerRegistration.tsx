@@ -1,3 +1,4 @@
+import {RegistrationAvailabilityGate} from '../components/RegistrationAvailabilityGate.js';
 import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
 import {useGrowthStep} from '../growthAnalytics.js';
 import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from '../components/RegistrationSms.js';
@@ -195,7 +196,7 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
       <p role="status">{paymentState==='ACTIVE'?pricing.paid:paymentState==='FAILED'?pricing.failed:paymentState==='PENDING'?pricing.pending:pricing.paymentReview}</p>
       {paymentState==='PENDING'&&<button type="button" className={buttonClass} onClick={()=>bumpStatus(n=>n+1)}>{pricing.check}</button>}
       {paymentState==='FAILED'&&<button type="button" className={buttonClass} onClick={()=>{exitPaymentReturn();setStep(0,true);}}>{t.register}</button>}
-    </div>:signedIn?<p role="status">{t.signOutToRegister}</p>:<form ref={formRef} className={panelClass} onSubmit={submit} onPointerDownCapture={syncAccountPhone} onFocusCapture={syncAccountPhone} noValidate>
+    </div>:signedIn?<p role="status">{t.signOutToRegister}</p>:<RegistrationAvailabilityGate lang={lang}><form ref={formRef} className={panelClass} onSubmit={submit} onPointerDownCapture={syncAccountPhone} onFocusCapture={syncAccountPhone} noValidate>
       <p role="status" className="font-semibold text-emerald-300">{t.stepProgress} {step+1}/3</p>
       <h2 className="text-xl font-bold">{[t.stepInfo,t.stepLocation,t.stepAccount][step]}</h2>
       {step===0&&<ServicePolicyLinks lang={lang} />}
@@ -219,7 +220,7 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
       </fieldset>
       {error&&<p role="alert" className="text-rose-300">{error}</p>}
       <button type="submit" className={'w-full '+primaryClass} disabled={pending||step===2&&(!quote||quote.amountMinor>0&&(!accepted||!quote.paymentAvailable))}>{pending?t.loading:step<2?t.next:quote?.amountMinor?pricing.pay:t.register}</button>
-    </form>}
+    </form></RegistrationAvailabilityGate>}
     {onLogin&&!signedIn&&<button type="button" className={buttonClass} onClick={()=>{if(returnedId)exitPaymentReturn();onLogin();}}>{t.login}</button>}
   </section>;
 }

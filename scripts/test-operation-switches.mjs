@@ -54,6 +54,10 @@ try {
   assert.equal((await call(route,{method:'GET',role})).status,role?403:401);
   assert.equal((await call(route+'/registration',{method:'PUT',role,body:{paused:false,expectedRevision:r.revision}})).status,role?403:401);
  }
+ const publicStatus='/public/registration-status';
+ const pausedPublic=await call(publicStatus,{method:'GET',role:''});
+ assert.equal(pausedPublic.status,200);assert.equal(pausedPublic.cache,'no-store');
+ assert.deepEqual(pausedPublic.data,{paused:true});
  const state=(await call(route,{method:'GET'})).data;
  assert.deepEqual(state.registration,r);
  assert.equal(Object.hasOwn(state.registration,'changedBy'),false);
@@ -81,6 +85,7 @@ try {
  const resumed=await call(route+'/registration',{method:'PUT',body:{paused:false,expectedRevision:r.revision}});
  assert.equal(resumed.status,200);
  assert.notEqual((await call('/auth/restaurant/register')).code,'GLOBAL_REGISTRATION_PAUSED');
+ assert.deepEqual((await call(publicStatus,{method:'GET',role:''})).data,{paused:false});
  assert.notEqual((await call('/events/owner/commerce/listing/orders',{body:{product:'registration',expectedAmountMinor:0}})).code,'GLOBAL_PURCHASE_PAUSED');
  assert.equal((await call('/events/owner/commerce/listing/orders',{body:{product:'registration',expectedAmountMinor:10}})).code,'GLOBAL_PURCHASE_PAUSED');
  // This is an existing, unlinked pending order, not an amount that has been charged.
@@ -99,6 +104,7 @@ try {
  // Simulate unavailable storage, then restore; a read failure must not admit a new purchase.
  storage.pool={query:async()=>{throw Error('Isolated unavailable DB');}};
  assert.equal((await call('/partner/pay')).code,'OPERATION_STATUS_UNAVAILABLE');
+ assert.equal((await call(publicStatus,{method:'GET',role:''})).status,503);
  storage.pool=pg;
  assert.equal((await call(route+'/purchase',{method:'PUT',body:{paused:false,expectedRevision:paused.data.revision}})).status,200);
  assert.notEqual((await call('/top15/pay')).code,'GLOBAL_PURCHASE_PAUSED');
