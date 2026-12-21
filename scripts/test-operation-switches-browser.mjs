@@ -65,21 +65,33 @@ try{
   assert.ok(await evalJs('document.documentElement.scrollWidth<=innerWidth'));
   assert.ok(await evalJs('[...document.querySelectorAll('+JSON.stringify(trigger)+')].every(b=>b.getBoundingClientRect().height>=44 && getComputedStyle(b).backgroundColor==="rgb(185, 28, 28)")'));
   if(lang==='ka')assert.deepEqual(await evalJs('[...document.querySelectorAll('+JSON.stringify(trigger)+')].map(b=>b.textContent)'),['რეგისტრაციების გათიშვა','შესყიდვების გათიშვა']);
+  if(lang==='ka')assert.deepEqual(await evalJs('[...document.querySelectorAll("[data-operation-status]")].map(e=>[e.textContent,e.nextElementSibling.dataset.emergencySwitch])'),[['პოზიცია 1: ჩართულია','registration'],['პოზიცია 1: ჩართულია','purchase']]);
   const start=requests.length;
   await click(trigger);await wait('document.querySelector('+JSON.stringify(group)+')');
   assert.equal(requests.length,start);
   await click(group+':last-child');assert.equal(requests.length,start);
   await click(trigger);await click(group+':first-of-type');await wait('document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[0]?.textContent!==document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[1]?.textContent');
   assert.equal(state.registration.paused,true);assert.equal(state.purchase.paused,false);
+  if(lang==='ka')assert.equal(await evalJs('document.querySelector("[data-operation-status=registration]").textContent'),'პოზიცია 0: რეგისტრაციები გამორთულია');
   const label={ka:'რეგისტრაციები გამორთულია',ru:'Регистрации отключены',en:'Registrations disabled'}[lang];
   assert.deepEqual(await evalJs('[...document.querySelectorAll("[data-operation-paused]")].map(e=>[e.textContent,getComputedStyle(e).color])'),[[label,'rgb(185, 28, 28)']]);
   await click(trigger);await click(group+':first-of-type');await wait('document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[0]?.textContent===document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[1]?.textContent');
   assert.equal(state.registration.paused,false);
  }
  const purchase=panel+' [data-emergency-switch=purchase]';
- await click(purchase);await click(group+':first-of-type');
+ const slide=async (selector,dx)=>{
+  const v=await evalJs('(()=>{const b=document.querySelector('+JSON.stringify(selector)+');b.scrollIntoView({block:"center"});const s=b.querySelector("[data-emergency-track]").getBoundingClientRect();return {x:s.left+s.width/2,y:s.top+s.height/2};})()');
+  await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:v.x,y:v.y,button:'left',buttons:1,clickCount:1});
+  await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:v.x+dx,y:v.y,button:'left',buttons:1});
+  await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:v.x+dx,y:v.y,button:'left',buttons:0,clickCount:1});
+  await wait('document.querySelector('+JSON.stringify(group)+')');
+  await click(group+':first-of-type');
+ };
+ assert.equal(await evalJs('document.querySelector('+JSON.stringify(purchase)+').getAttribute("aria-checked")'),'true');
+ await slide(purchase,-28);
  await wait('document.querySelector('+JSON.stringify(purchase)+')?.textContent.includes("Resume purchases")');
  assert.ok(await evalJs('!document.querySelector('+JSON.stringify(trigger)+').disabled'));
+ assert.equal(await evalJs('document.querySelector('+JSON.stringify(purchase)+').getAttribute("aria-checked")'),'false');
  lost=true;
  await click(trigger);await click(group+':first-of-type');
  await wait('document.querySelector('+JSON.stringify(panel+' [role=alert]')+') && !document.querySelector('+JSON.stringify(trigger)+').disabled');
@@ -96,6 +108,9 @@ try{
  await wait('document.querySelector('+JSON.stringify(trigger)+')?.textContent.includes("Resume registrations")');
  assert.equal(state.registration.paused,true);assert.equal(state.purchase.paused,true);
  assert.deepEqual(await evalJs('[...document.querySelectorAll("[data-operation-paused]")].map(e=>[e.textContent,getComputedStyle(e).color])'),[['Registrations disabled','rgb(185, 28, 28)'],['Payments disabled','rgb(185, 28, 28)']]);
+ await slide(purchase,28);
+ await wait('document.querySelector('+JSON.stringify(purchase)+')?.getAttribute("aria-checked")==="true"');
+ assert.equal(state.registration.paused,true);assert.equal(state.purchase.paused,false);
  console.log('AUDIT 3 PASS: mobile/desktop controls in all three languages; cancel sends nothing, durable status, independent pause/resume, failure never shows a false success.');
 }finally{
  ws?.close();browser.kill();await new Promise(resolve=>browser.exitCode!==null||browser.signalCode!==null?resolve():browser.once('exit',resolve));await server.close();await rm(profile,{recursive:true,force:true,maxRetries:3});

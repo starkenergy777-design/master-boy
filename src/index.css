@@ -1153,3 +1153,29 @@
   color: #b91c1c !important;
   background: #fff1f2 !important;
 }
+
+[data-operation-switches] button[data-emergency-switch] { touch-action: pan-y; }
+[data-operation-switches] [data-emergency-track] {
+  position: relative;
+  flex: 0 0 2.75rem;
+  width: 2.75rem;
+  height: 1.5rem;
+  border-radius: 1rem;
+  background: #450a0a;
+  border: 1px solid #fecaca;
+}
+[data-operation-switches] [data-emergency-thumb] {
+  position: absolute;
+  left: 0.125rem;
+  top: 0.125rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 160ms ease;
+}
+[data-operation-switches] [data-position="on"] [data-emergency-thumb] { transform: translateX(1.25rem); }
+[data-operation-switches] [data-position="unknown"] [data-emergency-thumb] { transform: translateX(0.625rem); opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) {
+  [data-operation-switches] [data-emergency-thumb] { transition: none; }
+}

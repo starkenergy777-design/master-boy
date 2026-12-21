@@ -103,6 +103,45 @@ try {
  assert.equal((await call(route+'/purchase',{method:'PUT',body:{paused:false,expectedRevision:paused.data.revision}})).status,200);
  assert.notEqual((await call('/top15/pay')).code,'GLOBAL_PURCHASE_PAUSED');
  console.log('AUDIT 2 PASS: role restriction, real HTTP route coverage, independent gates, resume, normalized paths, recovery exemptions, fail-closed, no external requests');
+ // Run the actual production write path against a disposable database that fences writes.
+ await pg.exec(`CREATE ROLE masterboy_app;
+ CREATE SCHEMA masterboy_deploy;
+ CREATE TABLE masterboy_deploy.writer_control(singleton boolean PRIMARY KEY,writer_token text,enforced boolean,generation integer,claimed_at timestamptz);
+ INSERT INTO masterboy_deploy.writer_control VALUES(true,NULL,true,0,NULL);
+ GRANT USAGE ON SCHEMA masterboy_deploy TO masterboy_app;
+ GRANT SELECT,UPDATE ON masterboy_deploy.writer_control TO masterboy_app;
+ GRANT SELECT,INSERT,UPDATE ON public.server_secrets TO masterboy_app;
+ CREATE FUNCTION masterboy_deploy.require_current_writer() RETURNS trigger LANGUAGE plpgsql AS $writer_fixture$
+ BEGIN
+  IF NULLIF(current_setting('masterboy.writer_token',true),'') IS DISTINCT FROM
+   (SELECT writer_token FROM masterboy_deploy.writer_control WHERE singleton) THEN
+    RAISE EXCEPTION 'writer token required';
+  END IF;
+  RETURN NEW;
+ END;
+ $writer_fixture$;
+ CREATE TRIGGER deployment_writer_fence BEFORE INSERT OR UPDATE ON public.server_secrets
+ FOR EACH ROW EXECUTE FUNCTION masterboy_deploy.require_current_writer();`);
+ const sql={query:(...args)=>pg.query(...args)};
+ storage.pool={...sql,connect:async()=>({...sql,release(){}})};
+ process.env.NODE_ENV='production';
+ try {
+  await storage.claimDeploymentWriter();
+  await assert.rejects(()=>pg.query("UPDATE public.server_secrets SET updated_at=now() WHERE secret_name='provider_config'"),/writer token required/);
+  const before=(await call(route,{method:'GET'})).data;
+  for(const kind of ['purchase','registration']){
+   const saved=await call(route+'/'+kind,{method:'PUT',body:{paused:true,expectedRevision:before[kind].revision}});
+   assert.equal(saved.status,200,kind);assert.equal(saved.data.paused,true);
+   assert.deepEqual((await call(route,{method:'GET'})).data[kind],saved.data);
+  }
+  const stillPaused=(await call(route,{method:'GET'})).data;
+  const resumedPurchase=await call(route+'/purchase',{method:'PUT',body:{paused:false,expectedRevision:stillPaused.purchase.revision}});
+  assert.equal(resumedPurchase.status,200);assert.equal(resumedPurchase.data.paused,false);
+  assert.equal((await call(route,{method:'GET'})).data.registration.paused,true);
+  const resumedRegistration=await call(route+'/registration',{method:'PUT',body:{paused:false,expectedRevision:stillPaused.registration.revision}});
+  assert.equal(resumedRegistration.status,200);assert.equal(resumedRegistration.data.paused,false);
+  console.log('PASS: production deploy-writer fence rejects raw writes and admits independent protected switch writes');
+ }finally{process.env.NODE_ENV='test';}
 }finally{
  globalThis.fetch=fetchNative;
  await new Promise(resolve=>server.close(resolve));
