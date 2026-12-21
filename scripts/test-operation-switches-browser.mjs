@@ -61,7 +61,7 @@ try{
  await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*']});
  for(const [lang,width] of [['ka',320],['ru',390],['en',1440]]){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<500});
-  await cdp('Page.navigate',{url:origin+'/__switches?lang='+lang});await wait('location.search==='+JSON.stringify('?lang='+lang)+' && document.querySelectorAll('+JSON.stringify(trigger)+').length===2');
+  await cdp('Page.navigate',{url:origin+'/__switches?lang='+lang});await wait('location.search==='+JSON.stringify('?lang='+lang)+' && document.querySelectorAll('+JSON.stringify(trigger)+').length===2 && !document.querySelector('+JSON.stringify(trigger)+').disabled');
   assert.ok(await evalJs('document.documentElement.scrollWidth<=innerWidth'));
   assert.ok(await evalJs('[...document.querySelectorAll('+JSON.stringify(trigger)+')].every(b=>b.getBoundingClientRect().height>=44 && getComputedStyle(b).backgroundColor==="rgb(185, 28, 28)")'));
   if(lang==='ka')assert.deepEqual(await evalJs('[...document.querySelectorAll('+JSON.stringify(trigger)+')].map(b=>b.textContent)'),['რეგისტრაციების გათიშვა','შესყიდვების გათიშვა']);
