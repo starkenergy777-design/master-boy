@@ -5,7 +5,7 @@ import { db } from './db.js';
 import { professionSeo } from './professionSeo.js';
 import { getProfessionSeo } from './professionSeoLocales.js';
 import type { Language } from '../src/types.js';
-import { localizedCraftPath, craftSeoLanguages, craftSeoCopy, craftSeoCities, sewerCleaningIntro } from '../src/craftSeo.js';
+import { localizedCraftPath, craftSeoLanguages, craftSeoCopy, craftSeoCities, sewerCleaningIntro, tbilisiSewerSeo } from '../src/craftSeo.js';
 import { getPlatformInformation } from './platformInformation.js';
 import { informationFor, formatPublicPrice, platformTopicSummary, platformTermsGroup, restaurantInformationFor } from '../src/platformInformation.js';
 import { restaurantTop15Terms, RESTAURANT_TOP15_TERMS_VERSION } from './restaurants/terms.js';
@@ -120,12 +120,13 @@ export function seoRouter(templatePath: string) {
       const top15Label = (profile ? profile.isTop15 : selected.some(c => c.isTop15)) ? ' — TOP 15' : '';
       const sewerDirectory = !profile && (isCategory || isProfession) && req.params.profession === 'prof-sewer-cleaning';
       const sewerCity = isCategory ? selected[0].cityName : undefined;
-      const sewerHeading = {
+      const tbilisiSewer = sewerDirectory && req.params.city === 'city-tbilisi' ? tbilisiSewerSeo[lang] : undefined;
+      const sewerHeading = tbilisiSewer?.heading ?? {
         ka: sewerCity ? `კანალიზაციის გაწმენდა: ${sewerCity}` : 'კანალიზაციის გაწმენდა საქართველოში',
         ru: sewerCity ? `Прочистка канализации: ${sewerCity}` : 'Прочистка канализации в Грузии',
         en: sewerCity ? `Drain and sewer cleaning: ${sewerCity}` : 'Drain and sewer cleaning in Georgia',
       }[lang];
-      const sewerIntro = sewerDirectory ? sewerCleaningIntro[lang] : undefined;
+      const sewerIntro = sewerDirectory ? (tbilisiSewer?.intro ?? sewerCleaningIntro[lang]) : undefined;
       const sewerDescription = `${sewerHeading}. ${sewerIntro ?? ''}`;
       const tbilisiPainting = isCategory && req.params.city === 'city-tbilisi' && req.params.profession === 'prof-painting';
       const paintingCopy = {

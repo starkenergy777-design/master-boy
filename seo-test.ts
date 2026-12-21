@@ -269,6 +269,19 @@ try {
         assert.match(visibleIntro, standalone, path);
         assert.match(metaDescription, standalone, path);
       }
+      if (suffix.startsWith('/xelosnebi/city-tbilisi/')) {
+        const localizedPhrases = {
+          ka: ['კანალიზაციის გაწმენდა თბილისში', 'გაჭედილი კანალიზაცია', 'კანალიზაციის ხელოსანი', 'მილების გაწმენდა'],
+          ru: ['Прочистка канализации в Тбилиси', 'Засорилась канализация', 'прочистка труб'],
+          en: ['Drain and sewer cleaning in Tbilisi', 'Blocked drain', 'sewer cleaning specialists'],
+        }[lang];
+        assert.ok(page.includes(`<h1>${localizedPhrases[0]}</h1>`), path);
+        assert.ok(page.includes(`<title>${localizedPhrases[0]}`), path);
+        for (const term of localizedPhrases.slice(1)) {
+          assert.ok(visibleIntro.includes(term), path + ': ' + term);
+          assert.ok(metaDescription.includes(term), path + ': ' + term);
+        }
+      }
       assert.ok(page.includes(`<link rel="canonical" href="https://master-boy.onrender.com${path}"`));
       for (const alternate of craftSeoLanguages) {
         assert.ok(page.includes(`hreflang="${alternate}" href="https://master-boy.onrender.com${localizedCraftPath(path, alternate)}"`));

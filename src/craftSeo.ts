@@ -13,6 +13,22 @@ export const sewerCleaningIntro: Record<Language, string> = {
   en: 'If a drain backs up, find drain and sewer cleaning specialists who clear blocked drains and sewers. Call them using the listed numbers.',
 };
 
+// Keep the Tbilisi category's visible headings and search copy consistent on server and client.
+export const tbilisiSewerSeo: Record<Language, { heading: string; intro: string }> = {
+  ka: {
+    heading: 'კანალიზაციის გაწმენდა თბილისში',
+    intro: 'გაჭედილი კანალიზაცია გაქვთ? მოძებნეთ კანალიზაციის ხელოსანი თბილისში. თუ მილების გაწმენდა გჭირდებათ, შეადარეთ სპეციალისტების პროფილები და დაურეკეთ მათ მითითებულ საჯარო ნომრებზე.',
+  },
+  ru: {
+    heading: 'Прочистка канализации в Тбилиси',
+    intro: 'Засорилась канализация или нужна прочистка труб? Найдите мастера по прочистке канализации в Тбилиси. Сравните профили и звоните специалистам по указанным номерам.',
+  },
+  en: {
+    heading: 'Drain and sewer cleaning in Tbilisi',
+    intro: 'Blocked drain or backed-up sewer? Find sewer cleaning specialists in Tbilisi for blocked drains and sewers. Compare profiles and call specialists using their listed numbers.',
+  },
+};
+
 export const craftSeoCopy = {
   "ka": {
     "citiesTitle": "ხელოსნები ქალაქების მიხედვით",
