@@ -4,9 +4,9 @@ import {api} from '../api.js';
 import type {Language} from '../types.js';
 
 const copy={
- ka:{loading:'რეგისტრაციის სტატუსი მოწმდება…',paused:'ახალი რეგისტრაციები დროებით გამორთულია.',unavailable:'რეგისტრაციის სტატუსი ვერ გადამოწმდა.',retry:'ხელახლა შემოწმება',back:'უკან'},
- ru:{loading:'Проверяем статус регистрации…',paused:'Новая регистрация временно отключена.',unavailable:'Не удалось проверить статус регистрации.',retry:'Проверить снова',back:'Назад'},
- en:{loading:'Checking registration status…',paused:'New registrations are temporarily disabled.',unavailable:'Registration status could not be verified.',retry:'Check again',back:'Back'},
+ ka:{loading:'რეგისტრაციის სტატუსი მოწმდება…',paused:'რეგისტრაცია დროებით შეჩერებულია',unavailable:'რეგისტრაციის სტატუსი ვერ გადამოწმდა.',retry:'ხელახლა შემოწმება',back:'უკან'},
+ ru:{loading:'Проверяем статус регистрации…',paused:'Регистрация временно приостановлена',unavailable:'Не удалось проверить статус регистрации.',retry:'Проверить снова',back:'Назад'},
+ en:{loading:'Checking registration status…',paused:'Registration is temporarily paused',unavailable:'Registration status could not be verified.',retry:'Check again',back:'Back'},
 } as const;
 
 export function RegistrationAvailabilityGate({lang,onBack,children}:{lang:Language;onBack?:()=>void;children:ReactNode}){
