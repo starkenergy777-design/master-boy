@@ -7,9 +7,10 @@ const {db}=await import('../server/db.ts');
 const {storage}=await import('../server/storage.ts');
 const {reconcileBogPayment}=await import('../server/bog-checkout-flow.ts');
 const pg=await PGlite.create();
-const pool={connect:async()=>({query:(q,args)=>pg.query(q,args),release(){}})};
+const pool={query:(q,args)=>pg.query(q,args),connect:async()=>({query:(q,args)=>pg.query(q,args),release(){}})};
 storage.pool=pool;
-await pg.exec(`CREATE TABLE payment_intents(id text primary key, status text, provider text, amount_minor integer, currency text,
+await pg.exec(`CREATE TABLE server_secrets(secret_name text primary key, secret_value jsonb, updated_at timestamptz);
+CREATE TABLE payment_intents(id text primary key, status text, provider text, amount_minor integer, currency text,
   provider_transaction_id text, provider_checkout jsonb, craftsman_id text, updated_at timestamptz);
 CREATE TABLE financial_cases(id text primary key, craftsman_id text,payment_intent_id text,reason text,description text,requested_refund_minor int);
 CREATE TABLE top15_memberships(id text primary key, expires_at timestamptz);
@@ -30,6 +31,8 @@ globalThis.fetch=async url=>{
 const stored=async()=> (await pg.query("SELECT * FROM payment_intents")).rows[0];
 const cases=async()=> (await pg.query("SELECT * FROM financial_cases")).rows;
 try{
+  await storage.operationSwitches.write('registration',true,null,'fixture-super-admin');
+  await storage.operationSwitches.write('purchase',true,null,'fixture-super-admin');
   assert.equal((await reconcileBogPayment(intent.id)).status,'SUCCEEDED');
   assert.equal(calls,0,'ordinary status reads use already-settled local result');
   assert.equal((await reconcileBogPayment(intent.id,intent.bankPaymentId)).status,'SUCCEEDED');

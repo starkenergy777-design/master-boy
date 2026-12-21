@@ -70,6 +70,7 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
   lang:Language;listingId:string;status:string;cities:ReadonlyArray<City>;
 }) {
   const t=ownerCopy[lang],c=copy[lang],endpoint='/events/owner/commerce/'+encodeURIComponent(listingId);
+  const [gateNotice,setGateNotice]=useState('');
   const [quote,setQuote]=useState<EventCommerceQuote|null>(null);
   const [cityId,setCityId]=useState('');
   const [error,setError]=useState<'quoteFailed'|'quoteChanged'|'failed'|'paymentUnknown'|null>(null);
@@ -136,6 +137,7 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
   }
   async function create(event:FormEvent){
     event.preventDefault();
+    setGateNotice('');
     if(!confirm||!quote||activeRequest.current||(confirm.amount>0&&!accepted))return;
     activeRequest.current=true;setPending(true);setError(null);
     try{
@@ -150,7 +152,9 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
       if(result.state==='PENDING'&&result.redirectUrl)bankRedirect(result);
     } catch(e){
       const code=(e as {code?:string;status?:number})?.code;
-      if(code?.includes('QUOTE')||(e as {status?:number})?.status===409){setError('quoteChanged');setConfirm(null);setRecheck(value=>value+1);}
+      if(code==='GLOBAL_REGISTRATION_PAUSED'||code==='GLOBAL_PURCHASE_PAUSED'||code==='OPERATION_STATUS_UNAVAILABLE'){
+        setGateNotice((e as Error).message);
+      }else if(code?.includes('QUOTE')||(e as {status?:number})?.status===409){setError('quoteChanged');setConfirm(null);setRecheck(value=>value+1);}
       else setError('paymentUnknown');
     }finally{activeRequest.current=false;setPending(false);}
   }
@@ -207,6 +211,7 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
         {!selected.top15ExpiresAt&&<p>{c.colorNeedsTop}</p>}
       </>}
     </>}
+    {gateNotice&&<p role="alert" className="text-rose-300">{gateNotice}</p>}
     {confirm&&quote&&<form onSubmit={create} className={surface}>
       <p>{c[confirm.product]} · {money(confirm.amount)}</p>
       <ServicePolicyLinks lang={lang} topics={[quote.kind === 'hall' ? 'event-halls' : 'event-organizers']} />

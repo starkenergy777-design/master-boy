@@ -1,3 +1,4 @@
+import {createOperationSwitchStore} from './operation-switches.js';
 import {assertNicknameAvailable,isCraftsmanNickname} from './craftsman-nicknames.js';
 import {assertRegistrationTariff} from './registration-tariffs.js';
 import {bindRegistrationReferral} from './referrals.js';
@@ -94,6 +95,8 @@ const date = (value: any): string => value instanceof Date ? value.toISOString()
 const local = (row: any) => ({ ka: row.name_ka, ru: row.name_ru, en: row.name_en });
 
 export class StorageService {
+  readonly operationSwitches = createOperationSwitchStore(() =>
+    this.pool || (process.env.NODE_ENV === 'production' ? this.db() : null));
   private readonly deploymentWriter = new DeploymentWriter();
   private guardedPool: Pool | null = null;
   private pool: Pool | null = null;

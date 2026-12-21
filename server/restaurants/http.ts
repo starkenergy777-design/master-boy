@@ -67,7 +67,7 @@ export function restaurantOwnerRouter(auth:RequestHandler,staffAdmin:RequestHand
       const result=await storage.withRuntimeWriteLock(async()=>{
         if(!db.cities.some(city=>city.id===input.cityId&&city.isActive))throw new RestaurantOwnerError(400,'INVALID_RESTAURANT_CITY');
         const result=await prepareRestaurantRegistration(pool,{venue:input,phone,password,passwordHash:hashPassword(password),
-          expectedAmountMinor:req.body?.expectedAmountMinor,termsVersion:req.body?.acceptedTermsVersion,bank,requireSms:async()=>{
+          expectedAmountMinor:req.body?.expectedAmountMinor,termsVersion:req.body?.acceptedTermsVersion,bank,purchasesPaused:res.locals.operationSwitches?.purchase.paused,requireSms:async()=>{
             try{await requireSmsProof?.(phone,req.body?.registrationSmsProof);}
             catch(error){if(error instanceof RegistrationSmsError)throw new RestaurantOwnerError(error.status,error.code);throw error;}
             if(canonicalRestaurantPhone(db.bootstrap.phone)===phone||Array.from(db.users.values()).some(u=>canonicalRestaurantPhone(u.phone)===phone))

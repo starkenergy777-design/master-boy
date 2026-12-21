@@ -1,3 +1,4 @@
+import {OperationSwitchPanel} from '../components/OperationSwitchPanel.js';
 import {GrowthAnalyticsPanel,growthTitle} from '../components/GrowthAnalyticsPanel.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
@@ -834,6 +835,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         <ShieldAlert className="h-7 w-7 text-cyan-200" />
         <div className="min-w-0"><h2 className="text-xl font-bold text-white">{t.superAdminCabinet}</h2><p className="mt-1 text-sm text-slate-400">{panelCopy.hint}</p></div>
       </header>
+      {!openPanel&&<OperationSwitchPanel lang={lang} />}
       <div hidden={administratorsExpanded||adviserExpanded} className="min-w-0 space-y-2">
         {eventsAvailable&&<button id="superadmin-events-toggle" type="button" aria-expanded={eventsOpen} aria-controls="superadmin-events-panel"
           data-cabinet-tab="true" aria-pressed={eventsOpen} onClick={()=>togglePanel('events')} style={{minHeight:'5rem'}}

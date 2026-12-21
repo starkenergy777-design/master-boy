@@ -205,6 +205,16 @@ try{
   const withoutProof=await request('/auth/craftsman/guided/result',{token:reviewed.token});assert.equal(withoutProof.payment,undefined);
   const recovered=await request('/auth/craftsman/guided/result',{token:reviewed.token,checkoutProof:reviewedData.checkoutProof});assert.equal(recovered.payment.id,pending.id);assert.equal(recovered.registered,false);
   assert.ok(!JSON.stringify(recovered).includes(reviewedData.phone));assert.ok(!JSON.stringify(recovered).includes(reviewedData.bankAccount));assert.ok(!JSON.stringify(recovered).includes(reviewedData.password));
+  const switches='/admin/operation-switches';
+  const switchState=await request(switches,undefined,{session:'fixture-admin-session'});
+  const toggle=(kind,paused,expectedRevision)=>request(switches+'/'+kind,{paused,expectedRevision},{session:'fixture-admin-session',method:'PUT'});
+  const purchasesPause=await toggle('purchase',true,switchState.purchase.revision);
+  // Valid paid requests are rejected without consuming a bank payment.
+  const deniedWhilePaused=await request('/auth/craftsman/register',{...guidedPaidFields(),phone:fields().phone},{expected:503});
+  assert.equal(deniedWhilePaused.code,'GLOBAL_PURCHASE_PAUSED');
+  const registrationsPause=await toggle('registration',true,switchState.registration.revision);
+  assert.equal((await request('/auth/craftsman/guided/prepare',cat,{expected:503})).code,'GLOBAL_REGISTRATION_PAUSED');
+  assert.equal(orders.size,bankCount+1);
   states.set(intent.bankPaymentId,'completed');
   const confirmed=await request('/payments/bog/'+intent.id+'/status',{checkoutProof:reviewedData.checkoutProof});assert.equal(confirmed.status,'SUCCEEDED');
   assert.equal(db.users.size,beforePaid+1);assert.equal((await pool.query("SELECT count(*)::int n FROM craftsmen WHERE id=$1",[intent.providerCheckout.registration.craftsman.id])).rows[0].n,1);
@@ -212,6 +222,9 @@ try{
   assert.equal((await request('/payments/bog/'+intent.id+'/status',{checkoutProof:reviewedData.checkoutProof})).status,'SUCCEEDED');assert.equal(db.users.size,beforePaid+1);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM top15_memberships')).rows[0].n,0);
   await fetch(base+'/admin/registration-sms',{method:'PUT',headers:adminHeaders,body:JSON.stringify({enabled:false})});
+  await toggle('registration',false,registrationsPause.revision);
+  await toggle('purchase',false,purchasesPause.revision);
+  pass('pre-pause bank payment, settlement and duplicate status recover while both emergency switches are paused; new requests do not reach bank');
   const rejectedTicket=await prepare(),rejectedData={...guidedPaidFields(),checkoutProof:'q'.repeat(64)};
   const rejectedOrder=await register(rejectedTicket,rejectedData,{expected:202});states.set(db.paymentIntents.get(rejectedOrder.id).bankPaymentId,'rejected');
   assert.equal((await request('/payments/bog/'+rejectedOrder.id+'/status',{checkoutProof:rejectedData.checkoutProof})).status,'FAILED');assert.equal(db.users.size,beforePaid+1);

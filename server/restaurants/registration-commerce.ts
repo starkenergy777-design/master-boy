@@ -56,17 +56,19 @@ export async function saveRestaurantRegistrationTariff(pool:Pool,userId:string,s
  });
 }
 
-export async function prepareRestaurantRegistration(pool:Pool,input:{venue:RestaurantInput;phone:string;password:string;passwordHash:string;expectedAmountMinor?:unknown;termsVersion?:unknown;bank?:ExistingRestaurantBogGateway; requireSms:()=>Promise<void>}){
+export async function prepareRestaurantRegistration(pool:Pool,input:{venue:RestaurantInput;phone:string;password:string;passwordHash:string;expectedAmountMinor?:unknown;termsVersion?:unknown;bank?:ExistingRestaurantBogGateway; purchasesPaused?:boolean; requireSms:()=>Promise<void>}){
  // The SMS service uses the same pool and consumes an in-memory, one-use proof.
  // Resolve it before reserving a transaction connection; recheck the live tariff below.
  const ready=await restaurantRegistrationTableReady(pool);
  const previous=ready?(await pool.query<Order>(`SELECT * FROM ${orders} WHERE account_phone=$1 AND state='PENDING'
   AND (bank_id IS NOT NULL OR created_at>=clock_timestamp()-interval '30 minutes')`,[input.phone])).rows[0]:undefined;
  if(previous){
+  if(input.purchasesPaused)return fail(503,'GLOBAL_PURCHASE_PAUSED');
   if(!verifyPassword(input.password,previous.password_hash??undefined)||previous.city_id!==input.venue.cityId)return fail(409,'RESTAURANT_REGISTRATION_PENDING');
   return {order:previous};
  }
  const preview=await restaurantRegistrationFee(pool,input.venue.cityId);
+ if(preview>0&&input.purchasesPaused)return fail(503,'GLOBAL_PURCHASE_PAUSED');
  if((input.expectedAmountMinor!==undefined||preview>0)&&input.expectedAmountMinor!==preview)return fail(409,'RESTAURANT_REGISTRATION_PRICE_CHANGED');
  if(preview>0&&(!input.bank?.isAvailable()||input.termsVersion!==input.bank.activeFinancialTermsVersion))return fail(409,'RESTAURANT_REGISTRATION_PAYMENT_UNAVAILABLE_OR_TERMS_REQUIRED');
  await input.requireSms();
@@ -80,11 +82,13 @@ export async function prepareRestaurantRegistration(pool:Pool,input:{venue:Resta
     WHERE account_phone=$1 AND state='PENDING' AND bank_id IS NULL AND created_at<clock_timestamp()-interval '30 minutes'`,[input.phone]);
    const previous=(await c.query<Order>(`SELECT * FROM ${orders} WHERE account_phone=$1 AND state='PENDING'`,[input.phone])).rows[0];
    if(previous){
+    if(input.purchasesPaused)return fail(503,'GLOBAL_PURCHASE_PAUSED');
     if(!verifyPassword(input.password,previous.password_hash??undefined)||previous.city_id!==input.venue.cityId)fail(409,'RESTAURANT_REGISTRATION_PENDING');
     return {order:previous};
    }
   }
   const amount=await restaurantRegistrationFee(c,input.venue.cityId);
+  if(amount>0&&input.purchasesPaused)return fail(503,'GLOBAL_PURCHASE_PAUSED');
   if((input.expectedAmountMinor!==undefined&&input.expectedAmountMinor!==amount)||(amount>0&&input.expectedAmountMinor!==amount))fail(409,'RESTAURANT_REGISTRATION_PRICE_CHANGED');
   if(amount>0&&(!input.bank?.isAvailable()||input.termsVersion!==input.bank.activeFinancialTermsVersion))fail(409,'RESTAURANT_REGISTRATION_PAYMENT_UNAVAILABLE_OR_TERMS_REQUIRED');
   if(amount===0){
