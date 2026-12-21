@@ -71,6 +71,8 @@ try{
   await click(group+':last-child');assert.equal(requests.length,start);
   await click(trigger);await click(group+':first-of-type');await wait('document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[0]?.textContent!==document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[1]?.textContent');
   assert.equal(state.registration.paused,true);assert.equal(state.purchase.paused,false);
+  const label={ka:'რეგისტრაციები გამორთულია',ru:'Регистрации отключены',en:'Registrations disabled'}[lang];
+  assert.deepEqual(await evalJs('[...document.querySelectorAll("[data-operation-paused]")].map(e=>[e.textContent,getComputedStyle(e).color])'),[[label,'rgb(185, 28, 28)']]);
   await click(trigger);await click(group+':first-of-type');await wait('document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[0]?.textContent===document.querySelectorAll('+JSON.stringify(panel+' p[role=status]')+')[1]?.textContent');
   assert.equal(state.registration.paused,false);
  }
@@ -93,6 +95,7 @@ try{
  await click(trigger);await click(group+':first-of-type');
  await wait('document.querySelector('+JSON.stringify(trigger)+')?.textContent.includes("Resume registrations")');
  assert.equal(state.registration.paused,true);assert.equal(state.purchase.paused,true);
+ assert.deepEqual(await evalJs('[...document.querySelectorAll("[data-operation-paused]")].map(e=>[e.textContent,getComputedStyle(e).color])'),[['Registrations disabled','rgb(185, 28, 28)'],['Payments disabled','rgb(185, 28, 28)']]);
  console.log('AUDIT 3 PASS: mobile/desktop controls in all three languages; cancel sends nothing, durable status, independent pause/resume, failure never shows a false success.');
 }finally{
  ws?.close();browser.kill();await new Promise(resolve=>browser.exitCode!==null||browser.signalCode!==null?resolve():browser.once('exit',resolve));await server.close();await rm(profile,{recursive:true,force:true,maxRetries:3});
