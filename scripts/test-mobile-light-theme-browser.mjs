@@ -22,7 +22,7 @@ if(p==='/craftsmen/nicknames')return reply({names:['master123a','master548h','ma
 if(p==='/public/home-top15'){const offset=(window.__featuredCalls++)*6;return reply({cards:qs.has('featured')?Array.from({length:6},(_,i)=>({...craft,id:'featured-'+(offset+i),name:'Master '+(offset+i),cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true})):[],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+(qs.has('rotate')?1100:3600000)).toISOString()});}
 if(p==='/public/registration-status')return reply({paused:false});
 if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
-if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'}]);
+if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'},...(qs.has('presentation')?Array.from({length:30},(_,i)=>({id:'fixture-extra-'+i,name:'პროფესია '+(i+3),icon:'Briefcase'})):[])]);
 if(p==='/search')return reply({content:[craft],totalPages:1,totalElements:1});
 if(p==='/platform-information')return reply({merchant:{legalName:'Synthetic merchant',identificationCode:'000000000',address:'Synthetic address',phone:'+995555123123',email:'fixture@example.invalid'},listing:{amountMinor:0,currency:'GEL'},top15:[{city:'თბილისი',profession:'ელექტრიკოსი',amountMinor:1000,currency:'GEL'}]});
 if(p==='/merchant-disclosure')return reply({legalName:'Synthetic merchant',identificationCode:'000000000',address:'Synthetic address',phone:'+995555123123',email:'fixture@example.invalid',configured:true});
@@ -130,6 +130,37 @@ try{
       }
       console.log('Presentation isolation:',JSON.stringify({installed,touch,layout}));
       await screenshot('presentation-'+mode+'-'+width+'-'+physicalWidth+'-'+installed);
+      if(mode==='mobile'){
+        // The city picker was already correct on the reported physical phone.
+        // Professions must use the same full-width modal, even at raw 980px.
+        await tap('.mb-home-controls button[aria-haspopup=dialog]');
+        await wait("document.querySelector('.mb-city-dialog')");
+        const city=await evaluate("(()=>{const r=document.querySelector('.mb-city-dialog').getBoundingClientRect();return {x:r.x,width:r.width,height:r.height};})()");
+        await tap('.mb-city-dialog button[aria-label]');
+        await wait("!document.querySelector('.mb-city-dialog')");
+        await tap('.mb-home-controls button[aria-haspopup=listbox]');
+        await wait("document.querySelector('.mb-profession-dialog [role=option]')");
+        const profession=await evaluate(`(()=>{const el=document.querySelector('.mb-profession-dialog'),r=el.getBoundingClientRect(),header=el.firstElementChild,list=el.querySelector('[role=listbox]'),row=[...list.querySelectorAll('[role=option]')].find(b=>b.textContent.includes('ელექტრიკოსი')),label=row.querySelector('span:not([aria-hidden])'),range=document.createRange();range.selectNodeContents(label);return {x:r.x,width:r.width,height:r.height,modal:el.getAttribute('aria-modal'),header:getComputedStyle(header).display,position:getComputedStyle(el).position,listWidth:list.clientWidth,labelWidth:label.clientWidth,lines:range.getClientRects().length,overflow:el.scrollWidth-el.clientWidth};})()`);
+        assert.equal(profession.modal,'true','Profession picker must expose an actual mobile modal: '+JSON.stringify(profession));
+        assert.equal(profession.position,'fixed');assert.notEqual(profession.header,'none');
+        assert.ok(Math.abs(profession.width-city.width)<=2&&Math.abs(profession.x-city.x)<=2&&profession.height>=city.height*0.95&&profession.height<=city.height*1.05,JSON.stringify({city,profession}));
+        assert.ok(profession.labelWidth>=100&&profession.lines===1&&profession.overflow<=1,'ordinary profession stays legible: '+JSON.stringify(profession));
+        await screenshot('presentation-profession-'+width+'-'+physicalWidth+'-'+installed);
+        const scroll=await evaluate(`(()=>{const list=document.querySelector('.mb-profession-dialog [role=listbox]'),last=list.lastElementChild;list.scrollTop=list.scrollHeight;const a=list.getBoundingClientRect(),b=last.getBoundingClientRect();return {count:list.querySelectorAll('[role=option]').length,scroll:list.scrollTop,visible:b.top>=a.top-1&&b.bottom<=a.bottom+2};})()`);
+        assert.equal(scroll.count,33);assert.ok(scroll.scroll>0&&scroll.visible,'32 professions and all-professions option scroll correctly: '+JSON.stringify(scroll));
+        await fill('.mb-profession-dialog input[type=search]','ელექტრიკოსი');
+        await wait("document.querySelectorAll('.mb-profession-dialog [role=option]').length===2");
+        await tap('.mb-profession-dialog button[aria-label]');
+        await wait("!document.querySelector('.mb-profession-dialog')");
+        console.log('PASS: city and profession mobile modal parity, full-width, search and close',physicalWidth,width);
+      }else{
+        await tap('.mb-home-controls button[aria-haspopup=listbox]');
+        await wait("document.querySelector('.mb-profession-dialog [role=option]')");
+        const desktopPicker=await evaluate("(()=>{const p=document.querySelector('.mb-profession-dialog');return {modal:p.getAttribute('aria-modal'),cols:getComputedStyle(p.querySelector('[role=listbox]')).gridTemplateColumns.split(' ').length};})()");
+        assert.equal(desktopPicker.modal,null);assert.equal(desktopPicker.cols,3);
+        await tap('.mb-profession-dialog button[aria-label]');
+        await wait("!document.querySelector('.mb-profession-dialog')");
+      }
       if(installed&&mode==='mobile'){
         await tap('.mb-mobile-menu-button');
         assert.equal(await evaluate("document.querySelector('.mb-home').dataset.mobileHomeView"),'menu');
@@ -139,6 +170,24 @@ try{
         assert.equal(await evaluate("document.documentElement.dataset.mbPresentation"),'mobile');
         assert.ok(await evaluate("(()=>{const frame=document.querySelector('.mb-site-frame');return frame.scrollWidth<=frame.clientWidth+2;})()"),'registration fits installed canvas');
         await screenshot('presentation-registration-'+width+'-'+physicalWidth);
+        if(width===980&&physicalWidth===390){
+          await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&lang=ka&eventbuttons&presentation'});
+          await wait("document.querySelector('.mb-home-controls button[aria-haspopup=listbox]')");
+          await tap('.mb-home-controls button[aria-haspopup=dialog]');
+          await wait("document.querySelectorAll('.mb-city-options button').length>1");
+          await tap('.mb-city-options button:nth-child(2)');
+          await tap('.mb-home-controls button[aria-haspopup=listbox]');
+          await wait("document.querySelectorAll('.mb-profession-dialog [role=option]').length>1");
+          await tap('.mb-profession-dialog [role=option]:nth-child(2)');
+          await wait("document.querySelector('[data-screen=results]')");
+          await wait("window.__requests.some(r=>r.p==='/search')");
+          await tap('[data-screen=results] button[aria-haspopup=listbox]');
+          await wait("document.querySelector('.mb-profession-dialog[aria-modal=true]')");
+          assert.ok(await evaluate("Math.abs(document.querySelector('.mb-profession-dialog').getBoundingClientRect().width-innerWidth)<=2"),'results filtering keeps a fullscreen picker');
+          await tap('.mb-profession-dialog button[aria-label]');
+          await wait("!document.querySelector('.mb-profession-dialog')");
+          console.log('PASS: actual city/profession selection opens search results; results filter also fullscreen');
+        }
       }
     } finally{await cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier});}
   };

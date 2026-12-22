@@ -1,4 +1,4 @@
-import { usePhoneView } from '../mobileBack.js';
+import { usePhoneBackEnabled, usePhoneView } from '../mobileBack.js';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AirVent,
@@ -186,7 +186,12 @@ export const ProfessionPicker: React.FC<ProfessionPickerProps> = ({
   const pickerId = useId().replace(/:/g, '');
   const [open, setOpen] = usePhoneView(`profession-picker-${pickerId}`, false, {closeAtInitial: true, transient: true});
   const [query, setQuery] = useState('');
-  const [isMobile, setIsMobile] = useState(false);
+  // The installed Android app can retain Chrome's 980px layout viewport even
+  // while using the current mobile presentation at the real phone width.
+  // Use the same phone mode as the city picker, not raw Tailwind breakpoints.
+  const phonePresentation = usePhoneBackEnabled();
+  const [narrowViewport, setNarrowViewport] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches);
+  const isMobile = phonePresentation || narrowViewport;
   const triggerId = `profession-trigger-${pickerId}`;
   const optionsId = `profession-options-${pickerId}`;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -205,7 +210,7 @@ export const ProfessionPicker: React.FC<ProfessionPickerProps> = ({
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(max-width: 639px)');
-    const updateIsMobile = () => setIsMobile(mediaQuery.matches);
+    const updateIsMobile = () => setNarrowViewport(mediaQuery.matches);
     updateIsMobile();
     mediaQuery.addEventListener('change', updateIsMobile);
     return () => mediaQuery.removeEventListener('change', updateIsMobile);
@@ -291,9 +296,11 @@ export const ProfessionPicker: React.FC<ProfessionPickerProps> = ({
           role="dialog"
           aria-modal={isMobile ? true : undefined}
           aria-label={label || ariaLabel}
-          className="mb-profession-dialog fixed inset-0 z-[100] mx-auto flex min-h-0 w-full max-w-lg flex-col overflow-hidden bg-slate-950 p-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),0.75rem)] sm:static sm:z-auto sm:mt-2 sm:block sm:w-auto sm:max-w-none sm:rounded-xl sm:border sm:border-slate-700 sm:p-0 sm:shadow-xl sm:shadow-black/40"
+          className={`mb-profession-dialog mx-auto min-h-0 overflow-hidden bg-slate-950 ${isMobile
+            ? 'fixed inset-0 z-[100] flex w-full max-w-none flex-col p-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),0.75rem)]'
+            : 'static z-auto mt-2 block w-auto max-w-none rounded-xl border border-slate-700 p-0 shadow-xl shadow-black/40'}`}
         >
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 px-1 pb-3 sm:hidden">
+          <div className={`${isMobile ? "flex" : "hidden"} shrink-0 items-center justify-between gap-3 border-b border-slate-800 px-1 pb-3`}>
             <h2 className="text-lg font-bold text-white">{label || ariaLabel}</h2>
             <button
               ref={closeButtonRef}
@@ -321,7 +328,7 @@ export const ProfessionPicker: React.FC<ProfessionPickerProps> = ({
               />
             </div>
           </div>
-          <div id={optionsId} role="listbox" aria-label={ariaLabel} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 sm:max-h-[60vh] sm:flex-none">
+          <div id={optionsId} role="listbox" aria-label={ariaLabel} className={`min-h-0 overflow-y-auto overscroll-contain p-2 ${isMobile ? "flex-1" : "max-h-[60vh] flex-none"}`}>
             {allowClear && (
               <button
                 type="button"
