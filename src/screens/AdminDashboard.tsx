@@ -976,7 +976,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {activeTab === 'analytics' && <GrowthAnalyticsPanel lang={lang}/>}
       {activeTab === 'analytics' && analytics && (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-5">
+          <div data-sa-stat-grid className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-5">
             <div className="admin-console-panel rounded-2xl p-4 sm:p-5 space-y-2">
               <span className="text-[10px] text-slate-400 uppercase font-bold">Revenue (Top 15)</span>
               <p className="text-xl font-black text-amber-400 font-mono">
@@ -1208,7 +1208,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {lang === 'ka' ? 'განახლება' : lang === 'ru' ? 'Обновить' : 'Refresh'}
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div data-sa-stat-grid className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-slate-700/60 bg-slate-950/40 p-3">
                 <p className="text-[11px] text-slate-400">{lang === 'ka' ? 'ხელოსნები სულ (დაბლოკილების გარეშე)' : lang === 'ru' ? 'Всего мастеров (без заблокированных)' : 'Total craftsmen (excluding blocked)'}</p>
                 <p className="mt-1 text-lg font-bold text-white">{analytics?.unblockedCraftsmen ?? 0}</p>
@@ -1230,7 +1230,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 : 'AI reports below reflect data from when they were created; each report shows its timestamp.'}
             </p>
           </section>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div data-sa-action-grid className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               onClick={() => handleTriggerAiReport('ACCOUNTING')}
               disabled={reportGenerating}
