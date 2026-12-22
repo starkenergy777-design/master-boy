@@ -938,7 +938,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {lang === 'ka' ? 'აქტიური Top 15 წევრობა არ მოიძებნა.' : lang === 'ru' ? 'Активных членств Top 15 не найдено.' : 'No active Top 15 memberships found.'}
               </p>
             ) : (
-              <div className="space-y-2">
+              <div data-sa-record-grid="top15" className="space-y-2">
                 {top15Members.map((member) => (
                   <article key={member.id} data-top15-color={activeCardColor(coloredCraftsmen.get(member.craftsmanId),colorNow)?'on':undefined} className={`admin-console-panel rounded-xl p-4${isSuperAdmin ? ' flex items-center justify-between' : ''}`}>
                     <div className={isSuperAdmin ? 'min-w-0 flex-1 pr-2' : undefined}>
@@ -1065,7 +1065,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {strictAccessBlocks&&ipWarningsUnavailable&&<p role="status" className="text-xs text-amber-200">
             {lang==='ka'?'IP-ის დამთხვევები დროებით ვერ გადამოწმდა.':lang==='ru'?'Не удалось проверить совпадения IP.':'IP matches could not be checked.'}
           </p>}
-          <div className="space-y-2">
+          <div data-sa-record-grid="crm" className="space-y-2">
             {craftsmen
               .filter((c) => {
                 const q = crmSearch.toLowerCase().trim();
@@ -1249,7 +1249,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </button>
           </div>
 
-          <div className="space-y-2.5">
+          <div data-sa-record-grid="reports" className="space-y-2.5">
             {reports.map((r) => (
               <div
                 key={r.id}
