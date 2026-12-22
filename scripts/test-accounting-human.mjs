@@ -53,38 +53,54 @@ try{
  const formExpr=label=>'Array.from(document.querySelectorAll("main form, #masterboy-sign-in")).find(f=>[...f.querySelectorAll("button")].some(b=>b.textContent.trim()==='+J(label)+'))';
  const assign=async(selector,value)=>js('(()=>{const e=document.querySelector('+J(selector)+');if(!e)throw Error("missing "+'+J(selector)+');const s=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value").set;s.call(e,'+J(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));return e.value})()');
  const submitForm=async(label,fields={})=>{
-  const f=formExpr(label);await need(f);
+  const f=formExpr(label);await need(f);await js('(()=>{let d=('+f+').closest("details");if(d)d.open=true;return true})()');
   await js('(()=>{const f='+f+';for(const [k,v] of Object.entries('+J(fields)+')){const e=f.elements.namedItem(k);if(!e)throw Error("missing field "+k);if(e.type==="checkbox"){e.checked=Boolean(v);e.dispatchEvent(new Event("change",{bubbles:true}));continue;}const s=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value").set;s.call(e,String(v));e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));}return f.checkValidity()})()');
   const valid=await js(f+'.checkValidity()');if(!valid){note('native_form_invalid_'+label,await js('Array.from(('+f+').elements).filter(e=>e.validity&&!e.validity.valid).map(e=>[e.name,e.validationMessage])'));return null}
   const start=requests.length;await js('('+f+').requestSubmit()');for(let i=0;i<80&&requests.length===start;i++)await delay(60);
   await delay(450);return requests.slice(start).filter(x=>x.method!=='GET');
  };
- const section=async label=>{await button(label,'document.querySelector("main")');await need('document.querySelector("main h2")?.textContent==='+J(label));await need('document.querySelector("main input[type=month]")');if(await js('document.querySelector("main input[type=month]").value')!=='2026-12')await assign('main input[type=month]','2026-12');await delay(550);};
+ const tabs={'ფინანსური მიმოხილვა':['workbench','overview'],'შემოსავლები':['operations','receipts'],'ხარჯები':['operations','expenses'],'საბანკო ამონაწერი':['bank','statement'],'საბანკო ანგარიშები':['bank','accounts'],'ხელფასები და ანაზღაურებები':['staff','payroll'],'გადასახადები და სახელმწიფო ხაზინა':['taxes','tax'],'საშემოსავლო სამსახური':['taxes','rs'],'ინვოისები და დოკუმენტები':['records','documents'],'ფინანსური ანგარიშგება':['records','reports'],'ჯარვისი — AI ბუღალტერი':['assistant','jarvis'],'ფინანსური მართვა':['settings','settings']};
+ const section=async label=>{const [group,id]=tabs[label];if(group==='workbench'){await button(label,'document.querySelector("main")');}else{const selector='[data-accounting-group='+group+']';await need('document.querySelector('+J(selector)+')');await js('document.querySelector('+J(selector)+').click()');await delay(100);if(await js('document.querySelector("main h2")?.textContent')!==label){const sub='[data-accounting-tab='+id+']';await need('document.querySelector('+J(sub)+')');await js('document.querySelector('+J(sub)+').click()');}}await need('document.querySelector("main h2")?.textContent==='+J(label));assert.equal(await js('document.querySelectorAll(".acct-back").length'),1);await need('document.querySelector("main input[type=month]")');if(await js('document.querySelector("main input[type=month]").value')!=='2026-12')await assign('main input[type=month]','2026-12');await need('!document.querySelector(".acct-loading")');await delay(180);};
  const back=async()=>{await button('უკან','document.querySelector("main")');await need('document.querySelector("main h2")===null')};
  const ui=()=>js('document.querySelector("main")?.innerText||document.body.innerText');
+ const screenshot=async(name)=>{if(!process.env.MB_ACCOUNTING_SCREENSHOTS)return;const r=await cdp('Page.captureScreenshot',{format:'png'});await writeFile('/tmp/mb-acct-'+(process.env.MB_HUMAN_WIDTH||1440)+'-'+name+'.png',Buffer.from(r.data,'base64'));};
  await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*']});
  await cdp('Emulation.setDeviceMetricsOverride',{width:Number(process.env.MB_HUMAN_WIDTH||1440),height:950,deviceScaleFactor:1,mobile:Number(process.env.MB_HUMAN_WIDTH||1440)<500});
  await cdp('Page.navigate',{url:origin});await need('document.querySelector(".mb-topbar")');
  note('homepage_login_buttons',await js('[...document.querySelectorAll("button")].filter('+visible+').map(b=>b.textContent.trim()).filter(x=>x.includes("შესვლა"))'));
  const login=async(phone)=>{await button('ხელოსნის შესვლა');await need('document.querySelector("#masterboy-sign-in")');await assign('#masterboy-sign-in-phone',phone);await assign('#masterboy-sign-in-password','synthetic-password-1');await js('document.querySelector("#masterboy-sign-in").requestSubmit()');};
  await login('+995555010612');await need('document.querySelector("main h1")?.textContent==="ბუღალტრის კაბინეტი"');
- note('real_ui_accountant_login',await ui());
+ await need('!document.querySelector(".acct-loading")');await screenshot('dashboard');note('real_ui_accountant_login',await ui());assert.equal(await js('document.querySelectorAll("[data-accounting-group]").length'),7);assert.ok(await js('!document.querySelector(".mb-topbar")'));if(Number(process.env.MB_HUMAN_WIDTH||1440)>1000)assert.ok(await js('document.querySelector(".mb-site-frame").clientWidth>1000'));
  await section('ფინანსური მიმოხილვა');note('initial_overview',await ui());await back();
  // File input is populated through real browser file chooser simulation, not direct API writes.
  await section('ინვოისები და დოკუმენტები');await cdp('DOM.enable');const dom=await cdp('DOM.getDocument');const node=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'main input[type=file]'});await cdp('DOM.setFileInputFiles',{nodeId:node.nodeId,files:[evidence]});note('upload_post',await submitForm('დოკუმენტის ატვირთვა'));await need('document.querySelector("main").innerText.includes("test-invoice.csv")');note('document_evidence_uploaded',true);await back();
- await section('საბანკო ამონაწერი');await submitForm('ამონაწერის მიღება');await back();
- await section('ხარჯები');const docId=await js('document.querySelector("main select[name=documentId]").options[1]?.value');assert.ok(docId);
- const nowPeriod=await js('document.querySelector("main input[type=month]").value');assert.equal(nowPeriod,'2026-12');
+ await section('საბანკო ამონაწერი');await submitForm('ამონაწერის მიღება');await need('document.querySelector(".acct-table tbody tr button")');await screenshot('statement');
+ // Actual incoming bank row opens income and pre-fills immutable reference; user still confirms.
+ await js('document.querySelector(".acct-table tbody tr button").click()');await need('document.querySelector("main h2")?.innerText==="შემოსავლები"');await need('!document.querySelector(".acct-loading")');
+ assert.equal(await js('document.querySelector("input[name=sourceKey]").value'),'bank:1001');
+ assert.equal(await js('document.querySelector("input[name=amount]").value'),'1000.00');await screenshot('income');
+ const docId=await js('document.querySelector("main select[name=documentId]").options[1]?.value');assert.ok(docId);
  const entryBase={date:'2026-12-01',type:'REVENUE_PAID',category:'REGISTRATION',amount:'1000',description:'Synthetic receipt',sourceKey:'bank:1001',documentId:docId};
- note('record_receipt_manual',await submitForm('ჩანაწერის დამატება',entryBase));note('record_expense_manual',await submitForm('ჩანაწერის დამატება',{...entryBase,date:'2026-12-02',type:'EXPENSE_PAID',category:'RENDER',amount:'100',description:'Synthetic Render invoice',sourceKey:'bank:1002'}));
- assert.equal((await submitForm('ჩანაწერის დამატება',entryBase))[0].status,409);
- assert.equal((await submitForm('ჩანაწერის დამატება',{...entryBase,sourceKey:'bank:9999'}))[0].status,409);note('journal_ui',await ui());await back();
+ note('record_receipt_manual',await submitForm('შემოსავლის დამატება',entryBase));
+ assert.equal((await submitForm('შემოსავლის დამატება',entryBase))[0].status,409);
+ await need('document.querySelector("form .acct-feedback.is-error")');
+ // Exercise real pointer input at mobile/desktop instead of only requestSubmit.
+ const dupButton=formExpr('შემოსავლის დამატება')+'.querySelector("button")';
+ await js(dupButton+'.scrollIntoView({block:"center",behavior:"instant"})');await delay(150);
+ const hit=await js('(()=>{const el='+dupButton+',r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,hit:el.contains(document.elementFromPoint(x,y))}})()');
+ assert.ok(hit.hit,'submit is not occluded');const reqStart=requests.length;
+ await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:hit.x,y:hit.y,button:'left',clickCount:1});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:hit.x,y:hit.y,button:'left',clickCount:1});
+ await need('document.querySelector("form .acct-feedback.is-error")');await delay(250);
+ assert.ok(requests.slice(reqStart).some(x=>x.path==='/entries'&&x.status===409));assert.ok(await js('(()=>{let r=document.querySelector("form .acct-feedback.is-error").getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})()'),'error appears beside actual action in viewport');note('duplicate_feedback_in_view',true);
+ assert.equal(await js('document.querySelector("form .acct-feedback.is-error").closest("form").querySelector("button[type=submit],button").innerText'),'შემოსავლის დამატება');
+ assert.equal((await submitForm('შემოსავლის დამატება',{...entryBase,sourceKey:'bank:9999'}))[0].status,409);await back();
+ await section('ხარჯები');await screenshot('expense');note('record_expense_manual',await submitForm('ჩანაწერის დამატება',{...entryBase,date:'2026-12-02',type:'EXPENSE_PAID',category:'RENDER',amount:'100',description:'Synthetic Render invoice',sourceKey:'bank:1002'}));note('journal_ui',await ui());await back();
  await section('ფინანსური მიმოხილვა');note('profit_after_journal',await ui());await back();
  await section('საბანკო ამონაწერი');await submitForm('შეჯერების შემოწმება');await need('document.body.innerText.includes("ამონაწერი სრულად შეჯერებულია")');note('statement_ui',await ui());await back();
  await section('საბანკო ანგარიშები');await button('ჩემი საბანკო ანგარიში','document.querySelector("main")');await need('document.querySelector("main input[name=iban]")');note('own_iban_save',await submitForm('შენახვა',{owner:'Synthetic Accountant',bank:'Synthetic Bank',iban:iban(),password:'synthetic-password-1'}));await need('Array.from(document.querySelectorAll("main article")).some(a=>a.innerText.includes("0001"))');note('account_ui',await ui());await back();
  await section('საშემოსავლო სამსახური');note('rs_link',await js('document.querySelector("main a[href*=eservices]").getAttribute("href")'));note('save_rs_secret',await submitForm('პაროლის დაცულად შენახვა',{rsPassword:'fixture-secret-only',password:'synthetic-password-1'}));note('rs_password_reveal',await submitForm('პაროლის ჩვენება',{password:'synthetic-password-1'}));note('rs_visible_secret',await js('document.querySelector("main").innerText.includes("fixture-secret-only")'));await button('დამალვა','document.querySelector("main")');
  note('tax_proposal',await submitForm('საგადასახადო მონაცემების წარდგენა',{regime:'SMALL_BUSINESS',taxpayer:'123456789',treasury:'101001000',rule:'Synthetic verification',effective:'2026-01-01',password:'synthetic-password-1'}));await back();
- await section('ხელფასები და ანაზღაურებები');note('payroll_ui',await ui());note('premature_payroll_batch',await submitForm('გადარიცხვის პაკეტის მომზადება'));await back();
+ await section('ხელფასები და ანაზღაურებები');note('payroll_ui',await ui());await screenshot('payroll');assert.equal(await js(formExpr('გადარიცხვის პაკეტის მომზადება')+'.querySelector("button").disabled'),true);assert.ok(await js(formExpr('გადარიცხვის პაკეტის მომზადება')+'.innerText.includes("პერიოდი ჯერ დახურული არ არის")'));note('premature_payroll_button_disabled',true);await back();
  await section('ჯარვისი — AI ბუღალტერი');note('jarvis_call',await submitForm('ჯარვისს კითხვა',{message:'რამდენი ლარია ჩვენი მოგება და ჩემი ხელფასი?'}));await need('document.body.innerText.includes("AI დროებით მიუწვდომელია")');note('jarvis_screen',await ui());await back();
  await section('ფინანსური ანგარიშგება');note('ledger_report_ui',await ui());note('daily_report',await submitForm('პერიოდული ანგარიშგება',{year:'2026',group:'day'}));note('timeline_ui',await ui());
  await cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:profile});
@@ -103,8 +119,8 @@ try{
  for(const [kind,basis,rate] of [['BUSINESS_INCOME','1000','1'],['PAYROLL_WITHHOLDING','0','0'],['VAT','0','0'],['OTHER','0','0']])assert.equal((await submitForm('გადასახადის დათვლა',{kind,basis,rate,rule:'Fixture only',effective:'2026-01-01',due:'2027-01-15'}))[0].status,200);
  await back();
  await section('ხელფასები და ანაზღაურებები');
- assert.equal((await submitForm('ანაზღაურების შენახვა',{id:'admin',kind:'SALARY',gross:'50',tax:'0',pension:'0',rule:'Synthetic fixture only'}))[0].status,200);
- assert.equal((await submitForm('ანაზღაურების შენახვა',{id:'book',kind:'SALARY',gross:'168',tax:'0',pension:'0',rule:'Synthetic fixture only'}))[0].status,200);await back();
+ assert.equal((await submitForm('ანაზღაურების შენახვა',{id:'admin',kind:'SALARY',gross:'50',tax:'0',rule:'Synthetic fixture only'}))[0].status,200);
+ assert.equal((await submitForm('ანაზღაურების შენახვა',{id:'book',kind:'SALARY',gross:'168',tax:'0',rule:'Synthetic fixture only'}))[0].status,200);await back();
  await button('გასვლა','document.querySelector("main")');await need('!document.querySelector("main h1")');await login('+995555010611');await need('Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="ბუღალტერია")');await button('ბუღალტერია');
  await section('ხელფასები და ანაზღაურებები');
  for(let i=0;i<2;i++)assert.equal((await submitForm('ანაზღაურების დამტკიცება',{password:'synthetic-password-1'}))[0].status,200);
@@ -139,5 +155,5 @@ try{
  assert.equal(external,0);note('external_requests_blocked',external);
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));note('audit_totals',await pg.query('SELECT count(*) AS entries FROM masterboy_accounting.entries').then(v=>v.rows));
 } catch(e){console.log('HUMAN_SIMULATION_BLOCKER',e.stack);process.exitCode=1;} finally{
- await writeFile(join(tmpdir(),'mb-accounting-human-fixed-results.json'),JSON.stringify({results,requests,external},null,2));ws?.close();browser?.kill();if(server)await new Promise(r=>server.close(r));await pg.close();await rm(profile,{recursive:true,force:true});
+ await writeFile(join(tmpdir(),'mb-accounting-human-fixed-results-'+(process.env.MB_HUMAN_WIDTH||1440)+'.json'),JSON.stringify({results,requests,external},null,2));ws?.close();browser?.kill();if(server)await new Promise(r=>server.close(r));await pg.close();await rm(profile,{recursive:true,force:true});
 }

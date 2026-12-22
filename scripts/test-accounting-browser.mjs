@@ -45,15 +45,27 @@ try{
   await cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});
   await cdp('Page.navigate',{url:origin+'/__accounting?lang='+lang+'&role='+role});await wait('document.querySelector("h1")?.textContent==='+JSON.stringify(header));
   assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
-  assert.equal(await js('Array.from(document.querySelectorAll("main div.grid button")).length'),role==='SUPER_ADMIN'?14:13);
+  assert.equal(await js('document.querySelectorAll("[data-accounting-group]").length'),role==='SUPER_ADMIN'?8:7);
+  await wait('document.body.textContent.includes("1000.00")');assert.equal(await js('document.querySelectorAll("main .acct-metric").length'),4);
+  const controls=await js('[...document.querySelectorAll(".acct-nav-button")].map(x=>{let c=getComputedStyle(x),r=x.getBoundingClientRect();return {bg:c.backgroundColor,fg:c.color,height:r.height}})');
+  const rgb=value=>[...value.matchAll(/\d+/g)].slice(0,3).map(x=>Number(x[0])/255);
+  const lum=value=>rgb(value).map(n=>n<=0.04045?n/12.92:((n+0.055)/1.055)**2.4).reduce((a,b,i)=>a+b*[.2126,.7152,.0722][i],0);
+  for(const c of controls){assert.ok(c.height>=44);assert.ok((Math.max(lum(c.bg),lum(c.fg))+.05)/(Math.min(lum(c.bg),lum(c.fg))+.05)>=4.5,'Readable navigation control');}
+
   await btn(overview);await wait('document.querySelector("h2")?.textContent==='+JSON.stringify(overview));await wait('document.body.textContent.includes("1000.00")');
   assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
-  await btn(back);await wait('Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==='+JSON.stringify(rs)+')');
-  await btn(rs);await wait('document.querySelector("a[href*=eservices]")');
+  await btn(back);await wait('document.querySelector("main h2")===null');
+  await js('document.querySelector("[data-accounting-group=taxes]").click()');await wait('document.querySelector("[data-accounting-tab=rs]")');
+  await js('document.querySelector("[data-accounting-tab=rs]").click()');await wait('document.querySelector("a[href*=eservices]")');
   assert.equal(await js('document.querySelector("a[href*=eservices]").getAttribute("href")'),'https://eservices.rs.ge/Login.aspx?redirect_url=http://eservices.rs.ge/Login.aspx');
   assert.ok(await js('document.querySelector("input[name=rsPassword]").type==="password"'));
   assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
   assert.ok(await js('!Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==='+JSON.stringify(overview)+')'));
+  assert.equal(await js('document.querySelectorAll("main .acct-back").length'),1);
+  if(role==='ACCOUNTANT')assert.ok(await js('!document.querySelector("[data-accounting-group=settings]")'));
+  await btn(back);await js('document.querySelector("[data-accounting-group=operations]").click()');await wait('document.querySelector("main input[name=sourceKey]")');assert.ok(await js('document.querySelector("main select[name=type]").value==="REVENUE_PAID"'));
+  assert.ok(await js('Boolean(document.querySelector(".acct-empty"))'));
+  if(width<500)assert.equal(await js('getComputedStyle(document.querySelector(".acct-nav")).display'),'none');
  }
  assert.equal(writes,0);console.log('PASS accounting browser: 320/390/430/1440, Georgian/Russian/English navigation, isolated panels, RS link, masked password inputs, no external requests or writes.');
 }finally{ws?.close();browser.kill();await server.close();await rm(profile,{recursive:true,force:true});}

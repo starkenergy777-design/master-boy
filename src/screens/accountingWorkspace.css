@@ -1,0 +1,211 @@
+/* Scoped finance workspace. Night-metal surfaces and tactile depth deliberately
+   don't change the shared Master Boy mobile/desktop palette. */
+#root .mb-site-frame:has(.mb-screen-viewport[data-screen="accounting"]) {max-width: none; width:100%; border:0; background:#071222; color:#edf5ff;}
+#root .mb-screen-viewport[data-screen="accounting"] {background:#071222; color:#edf5ff; overscroll-behavior:contain;}
+#root .acct-workspace, .acct-workspace {
+ --acct-base:#081426; --acct-panel:#11253b; --acct-line:#304b65; --acct-text:#eef5ff; --acct-muted:#a9bfd5; --acct-cyan:#69d8f3; --acct-gold:#f0cb8a; --acct-green:#81e0b1; --acct-red:#ffb0ad;
+ width:100%; max-width:1680px; min-width:0; min-height:100%; margin:0 auto; padding:22px clamp(14px,2.4vw,40px) 48px; color:var(--acct-text); font-size:15px; line-height:1.5; color-scheme:dark;
+ background:radial-gradient(ellipse at 90% 0%,#173c54 0%,transparent 35%),radial-gradient(ellipse at 0% 60%,#102b45 0%,transparent 46%),linear-gradient(150deg,#0c1d30,#071222 70%); isolation:isolate;
+}
+#root .acct-workspace * {box-sizing:border-box;min-width:0;}
+#root .acct-workspace :where(h1,h2,h3,p) {margin:0;}
+#root .acct-workspace :where(h1,h2,h3) {color:var(--acct-text);font-weight:750;}
+#root .acct-workspace h1 {font-size:clamp(20px,2.4vw,30px);letter-spacing:-.025em;line-height:1.24;}
+#root .acct-workspace h2 {font-size:clamp(19px,2vw,25px);line-height:1.3;}
+#root .acct-workspace h3 {font-size:17px;line-height:1.4;}
+#root .acct-workspace small {color:var(--acct-muted); display:block;line-height:1.55;}
+#root .acct-workspace a {color:var(--acct-cyan);text-underline-offset:4px;}
+#root .acct-workspace .acct-eyebrow {display:block;color:var(--acct-cyan);font-weight:800;font-size:11px;letter-spacing:.15em;margin-bottom:5px;}
+#root .acct-workspace .acct-header {display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:18px 22px;border:1px solid #38536d;border-top-color:#60809a;border-radius:22px;background:linear-gradient(145deg,#203b53,#112438 58%,#0c1a2a);box-shadow:0 9px 19px #0004,inset 0 1px 0 #9cc8ec24;}
+#root .acct-workspace .acct-brand {display:flex;gap:14px;align-items:center;}
+#root .acct-workspace .acct-brandmark {color:#0c2434;display:grid;place-items:center;width:55px;height:55px;flex:none;border-radius:15px;background:linear-gradient(150deg,#fff2bc,#c99345 62%,#865721);border:1px solid #ffdf9b;box-shadow:0 5px 0 #63431e,0 8px 18px #0006,inset 0 1px 0 #fff7d6;}
+#root .acct-workspace .acct-header-controls {display:flex;gap:10px;align-items:end;flex-wrap:wrap;}
+#root .acct-workspace .acct-period {display:grid;gap:3px;color:var(--acct-muted);font-size:12px;}
+#root .acct-workspace .acct-period input {min-height:44px;padding:8px 13px;width:180px;}
+#root .acct-workspace .acct-statusbar {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:14px 0 20px;padding:10px 15px;border:1px solid #754a53;border-radius:12px;background:linear-gradient(110deg,#37242f,#172436);color:#ffc0bf;font-size:13px;}
+#root .acct-workspace .acct-status-dot {width:9px;height:9px;flex:none;border-radius:50%;background:#ff9695;box-shadow:0 0 10px #f78387a6;}
+#root .acct-workspace .acct-share {display:flex;align-items:center;gap:6px;margin-left:auto;color:var(--acct-gold);font-weight:650;}
+#root .acct-workspace .acct-layout {display:grid;grid-template-columns:minmax(220px,255px) minmax(0,1fr);gap:22px;align-items:start;}
+#root .acct-workspace .acct-nav {position:sticky;top:16px;display:grid;gap:7px;padding:13px;border:1px solid #304b65;border-radius:19px;background:linear-gradient(140deg,#142942,#0d1d31);box-shadow:0 10px 24px #0005,inset 0 1px 0 #6f96ac25;}
+#root .acct-workspace .acct-nav-caption {display:block;padding:4px 7px 8px;color:var(--acct-muted);text-transform:uppercase;font-size:11px;letter-spacing:.09em;font-weight:800;}
+#root .acct-workspace button, #root .acct-workspace a.acct-action {font:inherit;color:var(--acct-text);cursor:pointer;-webkit-tap-highlight-color:transparent;}
+#root .acct-workspace button:focus-visible,#root .acct-workspace a:focus-visible,#root .acct-workspace input:focus-visible,#root .acct-workspace select:focus-visible,#root .acct-workspace textarea:focus-visible,#root .acct-workspace summary:focus-visible {outline:3px solid #8ae5fc;outline-offset:3px;}
+#root .acct-workspace button:disabled {opacity:.58;cursor:not-allowed;transform:none;}
+#root .acct-workspace :is(.acct-nav-button,.acct-iconbutton,.acct-back,.acct-shortcut,.acct-subnav button) {display:flex;align-items:center;gap:9px;min-height:46px;justify-content:flex-start;text-align:left;color:var(--acct-text);border:1px solid #36536e;border-top-color:#58718a;border-radius:12px;padding:11px 13px;background:linear-gradient(160deg,#203b54,#14283f 74%);box-shadow:0 3px 0 #071522,0 5px 8px #0004,inset 0 1px 0 #7b9fba25;font-weight:650;}
+#root .acct-workspace :is(.acct-nav-button,.acct-iconbutton,.acct-back,.acct-shortcut,.acct-subnav button):hover:not(:disabled) {border-color:#72c4db;background:linear-gradient(160deg,#294c66,#17334a);}
+#root .acct-workspace :is(.acct-nav-button,.acct-iconbutton,.acct-back,.acct-shortcut,.acct-subnav button,.acct-action):active:not(:disabled) {transform:translateY(2px);box-shadow:0 1px 0 #071522;}
+#root .acct-workspace .acct-nav-button {width:100%;line-height:1.35;font-size:14px;}
+#root .acct-workspace .acct-nav-icon {display:grid;place-items:center;color:#8edcf1;flex:none;width:32px;height:32px;border-radius:9px;background:#0e2136;border:1px solid #3c6179;box-shadow:inset 0 1px 4px #0004;}
+#root .acct-workspace .acct-nav-chevron {margin-left:auto;flex:none;color:#9db4c9;}
+#root .acct-workspace :is(.acct-nav-button,.acct-subnav button).is-active {color:#fff8db;background:linear-gradient(150deg,#514127,#253647);border-color:#ae8c4f;border-top-color:#ebc77e;box-shadow:0 3px 0 #332b20,inset 0 1px 0 #edce8a33;}
+#root .acct-workspace .acct-nav-button.is-active .acct-nav-icon {color:#f8d18a;border-color:#a4895b;background:#302e2c;}
+#root .acct-workspace .acct-iconbutton {font-size:13px;white-space:normal;padding:10px 12px;justify-content:center;}
+#root .acct-workspace .acct-logout {color:#ffc1bf;border-color:#80565b;}
+#root .acct-workspace .acct-content {min-width:0;color:var(--acct-text);background:transparent;}
+#root .acct-workspace .acct-dashboard,#root .acct-workspace .acct-section {display:grid;gap:16px;min-width:0;}
+#root .acct-workspace .acct-welcome {display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:19px 23px 21px;border:1px solid #3a5b77;border-top-color:#7a9cb0;border-radius:18px;background:radial-gradient(ellipse at right top,#174f63,transparent 65%),linear-gradient(150deg,#1a354e,#10263b);box-shadow:0 8px 20px #0004,inset 0 1px 0 #acc2df20;}
+#root .acct-workspace .acct-welcome-title {font-size:clamp(24px,3vw,35px);font-weight:800;color:#f4f8ff;line-height:1.25;margin:5px 0 6px;}
+#root .acct-workspace .acct-muted,#root .acct-workspace .acct-welcome p {color:var(--acct-muted);font-size:13px;line-height:1.65;}
+#root .acct-workspace .acct-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;}
+#root .acct-workspace .acct-metric {min-height:138px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;padding:14px 15px 17px;border:1px solid #42637d;border-top-color:#7398a8;border-radius:16px;background:linear-gradient(148deg,#23435a,#132b43 58%,#0a1d33);box-shadow:0 7px 0 #071522,0 11px 19px #0004,inset 0 1px 0 #8ba5c426;}
+#root .acct-workspace .acct-metric-icon {display:grid;place-items:center;width:40px;height:40px;border:1px solid currentColor;border-radius:11px;background:#0d2536;box-shadow:inset 0 1px 5px #0005;color:var(--acct-cyan);flex:none;}
+#root .acct-workspace .acct-metric-label {font-size:13px;font-weight:650;color:#d4e3f1;line-height:1.4;}
+#root .acct-workspace .acct-metric strong {font-size:clamp(20px,2.2vw,30px);font-variant-numeric:tabular-nums;font-weight:800;line-height:1.1;overflow-wrap:anywhere;color:var(--acct-cyan);margin-top:auto;}
+#root .acct-workspace .acct-metric.positive :is(.acct-metric-icon,strong) {color:var(--acct-green);}
+#root .acct-workspace .acct-metric.negative :is(.acct-metric-icon,strong) {color:var(--acct-red);}
+#root .acct-workspace .acct-metric.gold :is(.acct-metric-icon,strong) {color:var(--acct-gold);}
+#root .acct-workspace .acct-dashboard-grid {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:15px;margin-top:8px;align-items:start;}
+#root .acct-workspace :is(.acct-panel,.acct-form,.acct-helper,.acct-summary-card,.acct-content article,.acct-content .rounded-2xl,.acct-content .rounded-xl) {min-width:0;border:1px solid #39546d;border-top-color:#546c82;border-radius:16px;padding:17px;background:linear-gradient(150deg,#172f46,#0f2135);box-shadow:0 5px 12px #0004,inset 0 1px 0 #79a1c020;color:var(--acct-text);}
+#root .acct-workspace .acct-panel {display:grid;gap:13px;}
+#root .acct-workspace .acct-panel summary {cursor:pointer;font-weight:750;min-height:30px;}
+#root .acct-workspace .acct-panel[open]>summary {margin-bottom:15px;}
+#root .acct-workspace .acct-steps {display:grid;gap:9px;}
+#root .acct-workspace .acct-step {display:flex;min-height:62px;gap:11px;align-items:center;text-align:left;padding:10px 12px;border:1px solid #426179;border-radius:12px;background:linear-gradient(145deg,#1f3b50,#10263b);box-shadow:0 3px 0 #091a2b;color:var(--acct-text);}
+#root .acct-workspace .acct-step>span:nth-child(2) {flex:1;display:grid;gap:2px;}
+#root .acct-workspace .acct-step strong {font-size:14px;}
+#root .acct-workspace .acct-step small {font-size:12px;}
+#root .acct-workspace .acct-step>svg {color:var(--acct-cyan);flex:none;}
+#root .acct-workspace .acct-step-num {width:34px;height:34px;flex:none;display:grid;place-items:center;color:var(--acct-gold);background:#302d2c;border:1px solid #a88752;border-radius:10px;font-weight:800;}
+#root .acct-workspace .acct-step-num.done {color:var(--acct-green);border-color:#539780;background:#123b36;}
+#root .acct-workspace .acct-quick {display:grid;gap:10px;}
+#root .acct-workspace .acct-shortcut {align-items:center;justify-content:flex-start;color:#e4f4ff;font-size:14px;}
+#root .acct-workspace .acct-shortcut>svg:first-child {color:var(--acct-cyan);flex:none;}
+#root .acct-workspace .acct-shortcut>svg:last-child {margin-left:auto;flex:none;color:var(--acct-muted);}
+#root .acct-workspace .acct-section-head {display:flex;align-items:center;gap:13px;flex-wrap:wrap;padding:13px 16px;border:1px solid #37566e;border-radius:15px;background:linear-gradient(140deg,#1e3b53,#11283c);box-shadow:inset 0 1px #6b94b123;}
+#root .acct-workspace .acct-back {font-size:14px;white-space:nowrap;min-height:44px;}
+#root .acct-workspace .acct-subnav {display:flex;gap:9px;flex-wrap:wrap;}
+#root .acct-workspace .acct-subnav button {flex:1;justify-content:center;text-align:center;font-size:14px;}
+#root .acct-workspace .acct-helper {display:grid;gap:11px;border-left:3px solid #65bad4;}
+#root .acct-workspace .acct-helper p {color:#c7d8e6;font-size:14px;}
+#root .acct-workspace .acct-links {display:flex;gap:10px;flex-wrap:wrap;}
+#root .acct-workspace .acct-links>* {flex:1 1 160px;}
+#root .acct-workspace .acct-summary-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+#root .acct-workspace .acct-summary-card {display:flex;flex-direction:column;gap:8px;min-height:95px;}
+#root .acct-workspace .acct-summary-card p {color:var(--acct-muted);font-size:13px;}
+#root .acct-workspace .acct-summary-card strong {font-size:22px;color:var(--acct-green);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin-top:auto;}
+#root .acct-workspace .acct-payroll-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}
+#root .acct-workspace .acct-form {display:grid;gap:15px;}
+#root .acct-workspace .acct-form-title {display:flex;gap:10px;align-items:center;color:#eff6ff;font-weight:750;font-size:17px;padding-bottom:9px;border-bottom:1px solid #36536d;}
+#root .acct-workspace .acct-form-dot {background:#73d6ef;border-radius:50%;width:9px;height:9px;flex:none;box-shadow:0 0 9px #73d6ef66;}
+#root .acct-workspace .acct-form-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;}
+#root .acct-workspace .acct-form-fields :is(p,small,textarea,label:has(textarea),label:has(input[type=file]),label:has(input[type=checkbox])) {grid-column:1/-1;}
+#root .acct-workspace :is(input:not([type=checkbox]),select,textarea) {width:100%;min-width:0;min-height:46px;border:1px solid #53708b;border-top-color:#233c53;border-radius:11px;background:#0b1d30;color:#f1f7ff;box-shadow:inset 0 3px 7px #0004;padding:10px 13px;font:inherit;}
+#root .acct-workspace input[type=checkbox] {accent-color:#87d7ec;}
+#root .acct-workspace input::file-selector-button {padding:8px 12px;background:#213e55;border:1px solid #5a8194;border-radius:8px;color:#f1f7ff;margin-right:8px;}
+#root .acct-workspace option {background:#122a3d;color:#f0f5fb;}
+#root .acct-workspace :is(.acct-action,button.bg-cyan-700,a.bg-cyan-700) {min-height:46px;justify-self:start;color:#071e2d;background:linear-gradient(155deg,#9beff7,#51b9da 70%,#358fb7);border:1px solid #a5e8f3;border-top-color:#d1f8ff;border-radius:11px;padding:12px 17px;font-weight:800;box-shadow:0 4px 0 #236382,0 7px 11px #0005,inset 0 1px 0 #fff7;line-height:1.35;}
+#root .acct-workspace :is(.acct-action,button.bg-cyan-700,a.bg-cyan-700):hover:not(:disabled) {background:linear-gradient(150deg,#d1f8ff,#7bd2e7);}
+#root .acct-workspace .acct-feedback {display:flex;align-items:flex-start;gap:8px;padding:12px 14px;border:1px solid;border-radius:11px;line-height:1.5;font-size:14px;font-weight:650;scroll-margin:20px;}
+#root .acct-workspace .acct-feedback svg {flex:none;margin-top:2px;}
+#root .acct-workspace .acct-feedback.is-ok {color:#adf7cb;background:#123b32;border-color:#478774;}
+#root .acct-workspace .acct-feedback.is-error {color:#ffd2cf;background:#422a35;border-color:#b87075;}
+#root .acct-workspace .acct-loading {padding:10px;color:var(--acct-muted);}
+#root .acct-workspace .acct-empty {display:grid;justify-items:center;gap:7px;padding:24px;border:1px dashed #55778d;border-radius:14px;background:#10283c;color:var(--acct-muted);text-align:center;}
+#root .acct-workspace .acct-empty svg {color:var(--acct-cyan);}
+#root .acct-workspace .acct-empty strong {color:#e0edf6;}
+#root .acct-workspace .acct-table-wrap {border:1px solid #42617a;border-radius:12px;overflow:hidden;background:#0f2439;box-shadow:0 5px 10px #0003;}
+#root .acct-workspace .acct-table {width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;color:#e9f1fa;}
+#root .acct-workspace .acct-table th {padding:12px 9px;background:linear-gradient(#284760,#1d374e);color:#c1dfef;text-align:left;font-weight:750;overflow-wrap:anywhere;}
+#root .acct-workspace .acct-table td {padding:12px 9px;overflow-wrap:anywhere;border-top:1px solid #2d475d;background:#10263a;}
+#root .acct-workspace .acct-table tr:nth-child(even) td {background:#152c41;}
+#root .acct-workspace .acct-content :is(.text-rose-300,.text-rose-400) {color:var(--acct-red);}
+#root .acct-workspace .acct-content :is(.text-emerald-200,.text-emerald-300) {color:var(--acct-green);}
+#root .acct-workspace .acct-content .text-amber-300 {color:var(--acct-gold);}
+#root .acct-workspace .acct-content .text-cyan-200 {color:var(--acct-cyan);}
+#root .acct-workspace .acct-content pre {white-space:pre-wrap;overflow-wrap:anywhere;}
+@media(max-width:1100px) {
+ #root .acct-workspace .acct-layout {grid-template-columns:215px minmax(0,1fr);gap:15px;}
+ #root .acct-workspace .acct-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}
+ #root .acct-workspace .acct-dashboard-grid {grid-template-columns:1fr;}
+}
+@media(max-width:780px) {
+ #root .acct-workspace {padding:12px 11px 28px;font-size:15px;}
+ #root .acct-workspace .acct-header {padding:14px;gap:14px;border-radius:15px;}
+ #root .acct-workspace .acct-brandmark {width:45px;height:45px;border-radius:12px;}
+ #root .acct-workspace .acct-header-controls {width:100%;align-items:stretch;gap:8px;}
+ #root .acct-workspace .acct-period {flex:1 1 100%;}
+ #root .acct-workspace .acct-period input {width:100%;}
+ #root .acct-workspace .acct-header-controls button {flex:1 1 100px;}
+ #root .acct-workspace .acct-statusbar {font-size:12px;padding:10px;gap:7px;margin:11px 0 15px;}
+ #root .acct-workspace .acct-share {margin-left:0;flex:1 1 100%;}
+ #root .acct-workspace .acct-layout {grid-template-columns:1fr;gap:16px;}
+ #root .acct-workspace .acct-nav {position:static;grid-template-columns:repeat(2,minmax(0,1fr));padding:9px;gap:8px;}
+ #root .acct-workspace .acct-nav-caption {grid-column:1/-1;}
+ #root .acct-workspace .acct-nav-button {font-size:13px;padding:9px 7px;min-height:67px;gap:6px;overflow-wrap:anywhere;}
+ #root .acct-workspace .acct-nav-icon {width:29px;height:29px;}
+ #root .acct-workspace .acct-nav-chevron {display:none;}
+ #root .acct-workspace .acct-welcome {padding:15px;flex-wrap:wrap;}
+ #root .acct-workspace .acct-metrics {gap:9px;}
+ #root .acct-workspace .acct-metric {min-height:118px;padding:11px;gap:5px;}
+ #root .acct-workspace .acct-metric-icon {width:33px;height:33px;}
+ #root .acct-workspace .acct-metric-label {font-size:12px;}
+ #root .acct-workspace .acct-metric strong {font-size:21px;}
+ #root .acct-workspace .acct-dashboard-grid {grid-template-columns:1fr;}
+ #root .acct-workspace .acct-section-head {padding:10px;gap:9px;}
+ #root .acct-workspace .acct-summary-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
+ #root .acct-workspace .acct-summary-card {padding:11px;min-height:85px;}
+ #root .acct-workspace .acct-summary-card strong {font-size:19px;}
+ #root .acct-workspace .acct-form-fields {grid-template-columns:1fr;}
+ #root .acct-workspace .acct-form {padding:14px;}
+ #root .acct-workspace .acct-action {width:100%;}
+ #root .acct-workspace .acct-table-wrap {border:0;background:transparent;box-shadow:none;}
+ #root .acct-workspace .acct-table,#root .acct-workspace .acct-table tbody {display:grid;width:100%;gap:10px;}
+ #root .acct-workspace .acct-table thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+ #root .acct-workspace .acct-table tr {display:grid;border:1px solid #446079;border-radius:12px;padding:10px;background:#122a40;box-shadow:0 3px 8px #0004;}
+ #root .acct-workspace .acct-table tr td {display:grid;grid-template-columns:minmax(95px,42%) minmax(0,1fr);gap:8px;padding:8px 0;background:transparent;border-top:1px solid #2e4b62;overflow-wrap:anywhere;}
+ #root .acct-workspace .acct-table tr td:first-child {border:0;}
+ #root .acct-workspace .acct-table td::before {content:attr(data-label);color:var(--acct-muted);font-weight:650;}
+}
+@media(max-width:350px) {#root .acct-workspace .acct-nav-button {font-size:12px;}#root .acct-workspace .acct-nav-icon{display:none;}#root .acct-workspace .acct-metric strong {font-size:18px;}}
+@media(prefers-reduced-motion:reduce) {#root .acct-workspace * {scroll-behavior:auto!important;transition:none!important;animation:none!important;}}
+@media print {#root .acct-workspace{background:white;color:black}#root .acct-workspace :is(.acct-nav,.acct-header-controls,.acct-back,.acct-statusbar,.acct-form,.acct-subnav,.acct-links,button){display:none!important}#root .acct-workspace .acct-layout{display:block}#root .acct-workspace :is(.acct-table td,.acct-table th,.acct-panel,.acct-summary-card){background:white!important;color:black!important;box-shadow:none!important}}
+@media(max-width:780px) {
+ #root .acct-workspace[data-section]:not([data-section="home"]) .acct-nav {display:none;}
+ #root .acct-workspace[data-section="home"] .acct-layout {display:flex;flex-direction:column;gap:16px;}
+ #root .acct-workspace[data-section="home"] .acct-content,
+ #root .acct-workspace[data-section="home"] .acct-dashboard {display:contents;}
+ #root .acct-workspace[data-section="home"] .acct-welcome {order:0;width:100%;}
+ #root .acct-workspace[data-section="home"] .acct-metrics {order:1;width:100%;}
+ #root .acct-workspace[data-section="home"] .acct-nav {order:2;width:100%;}
+ #root .acct-workspace[data-section="home"] .acct-dashboard-grid {order:3;width:100%;}
+ #root .acct-workspace[data-section="home"] .acct-feedback,
+ #root .acct-workspace[data-section="home"] .acct-loading {order:0;width:100%;}
+}
+#root .acct-workspace .acct-language {display:grid;gap:3px;color:var(--acct-muted);font-size:12px;}
+#root .acct-workspace .acct-language select {min-height:44px;min-width:110px;width:auto;padding:8px 10px;font-size:13px;}
+@media(max-width:780px){#root .acct-workspace .acct-language {flex:1 1 110px;}#root .acct-workspace .acct-language select{width:100%;}}
+/* The shared mobile theme gives every site button a light !important finish.
+   Keep that rule intact everywhere else; the accounting workspace uses its
+   own coherent dark-metal color scheme in both layouts. */
+@media(max-width:979px) {
+ #root .mb-application .acct-workspace,
+ #root .mb-application .acct-workspace :is(.acct-layout,.acct-content,.acct-dashboard,.acct-section) {background-color:transparent!important; color:var(--acct-text)!important;}
+ #root .mb-application .acct-workspace {background:radial-gradient(ellipse at 90% 0%,#173c54 0%,transparent 35%),linear-gradient(150deg,#0c1d30,#071222 70%)!important;}
+ #root .mb-application .acct-workspace :is(.acct-nav-button,.acct-iconbutton,.acct-back,.acct-shortcut,.acct-subnav button,.acct-step) {
+  background-color:#14283f!important;background-image:linear-gradient(160deg,#24435b,#14283f 74%)!important;border-color:#42617d!important;box-shadow:0 3px 0 #071522,0 5px 8px #0004,inset 0 1px 0 #7b9fba25!important;color:#eef5ff!important;
+ }
+ #root .mb-application .acct-workspace :is(.acct-nav-button,.acct-subnav button).is-active {
+  background-color:#3b362d!important;background-image:linear-gradient(150deg,#514127,#253647)!important;border-color:#d0a65c!important;box-shadow:0 3px 0 #332b20,inset 0 1px 0 #edce8a33!important;color:#fff8db!important;
+ }
+ #root .mb-application .acct-workspace :is(.acct-action,button.bg-cyan-700,a.bg-cyan-700) {background-color:#74d3e9!important;background-image:linear-gradient(155deg,#9beff7,#51b9da 70%,#358fb7)!important;border-color:#a5e8f3!important;color:#071e2d!important;box-shadow:0 4px 0 #236382,0 7px 11px #0005,inset 0 1px 0 #fff7!important;}
+ #root .mb-application .acct-workspace :is(.acct-header,.acct-nav,.acct-panel,.acct-form,.acct-helper,.acct-summary-card,.acct-metric,.acct-content article,.acct-content .acct-section-head,.acct-content .acct-table-wrap) {border-color:#42617d!important;}
+ #root .mb-application .acct-workspace :is(input:not([type=checkbox]),select,textarea) {background:#0b1d30!important;color:#f1f7ff!important;border-color:#53708b!important;box-shadow:inset 0 3px 7px #0004!important;}
+ #root .mb-application .acct-workspace :is(.acct-logout,.acct-statusbar){border-color:#80565b!important;}
+}
+#root .acct-workspace .acct-phone-quick {display:none;}
+@media(max-width:780px){
+ #root .acct-workspace .acct-header-controls {display:grid;grid-template-columns:1fr 1fr;align-items:end;}
+ #root .acct-workspace .acct-period input,#root .acct-workspace .acct-language select {width:100%;}
+ #root .acct-workspace .acct-header-controls .acct-iconbutton {min-height:44px;}
+ #root .acct-workspace[data-section="home"] .acct-phone-quick {display:grid;grid-template-columns:1fr 1fr;gap:9px;order:2;width:100%;}
+ #root .acct-workspace[data-section="home"] .acct-nav {order:3;}
+ #root .acct-workspace[data-section="home"] .acct-dashboard-grid {order:4;}
+ #root .acct-workspace .acct-welcome {padding:13px;}
+ #root .acct-workspace .acct-welcome-title {font-size:24px;}
+}
+@media print {#root .mb-application:has([data-accounting-workspace]),#root .mb-site-frame:has([data-accounting-workspace]),#root .mb-app-layout:has([data-accounting-workspace]),#root .mb-screen-viewport[data-screen="accounting"] {height:auto!important;max-height:none!important;overflow:visible!important;background:white!important;display:block!important;}#root .acct-workspace .acct-content{display:block!important;}#root .acct-workspace .acct-table-wrap{box-shadow:none!important;}#root .acct-workspace :is(h1,h2,h3,p,strong,span){color:black!important;}}
+@media(max-width:780px){
+ #root .acct-workspace .acct-section-head {position:sticky;top:0;z-index:12;box-shadow:0 6px 14px #0007;}
+ #root .acct-workspace .acct-feedback {scroll-margin-top:95px;}
+ #root .acct-workspace [data-acct-correction] {scroll-margin-top:100px;}
+}

@@ -679,7 +679,7 @@ export default function App() {
     <AndroidFrame onAndroidBack={goBack} onAndroidHome={goHome}>
       <div className="mb-app-layout flex-1 flex flex-col justify-between overflow-hidden relative">
         {/* Universal Sticky Top App Bar with Back Button (§User Request) */}
-        <TopAppBar
+        {activeScreen!=='accounting'&&<TopAppBar
           inert={activeScreen === 'dashboard' && top15Focus}
           registrationOpen={activeScreen === 'wizard'}
           currentScreen={eventAdminFocus ? 'event-admin-focus' : isHomeSurface ? 'main' : activeScreen}
@@ -711,7 +711,7 @@ export default function App() {
               pushScreen('dashboard', 'craftsman');
             }
           }}
-        />
+        />}
 
         {refreshNotice && <div role="status" className="pointer-events-none absolute inset-x-0 top-16 z-[115] flex justify-center">
           <span className="rounded-full border border-slate-700 bg-slate-950 px-3 py-1 text-xs font-semibold text-slate-100 shadow-md">
@@ -832,7 +832,7 @@ export default function App() {
           )}
 
           {activeScreen === 'accounting' && currentUser && (currentUser.roles.includes('ACCOUNTANT')||currentUser.roles.includes('SUPER_ADMIN')) && (
-            <Suspense fallback={cabinetLoading}><AccountingScreen key={currentUser.id} lang={lang} currentUser={currentUser} onLogout={handleLogout}/></Suspense>
+            <Suspense fallback={cabinetLoading}><AccountingScreen key={currentUser.id} lang={lang} currentUser={currentUser} onLogout={handleLogout} onExit={currentUser.roles.includes('SUPER_ADMIN')?goBack:goHome} onLanguageChange={handleLanguageChange}/></Suspense>
           )}
           {activeScreen === 'admin' && currentUser && (currentUser.roles.includes('ADMIN')||currentUser.roles.includes('SUPER_ADMIN')) && (
             <CabinetPreviewGate key={currentUser.id+"-admin"} user={currentUser} lang={lang}>
@@ -884,7 +884,7 @@ export default function App() {
         </div>
 
         {/* Global Bottom Navigation Bar */}
-        {!isHomeSurface && !eventAdminFocus && <Navbar
+        {!isHomeSurface && !eventAdminFocus && activeScreen!=='accounting' && <Navbar
           inert={activeScreen === 'dashboard' && top15Focus}
           currentTab={currentTab}
           onTabChange={handleTabChange}
