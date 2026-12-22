@@ -16,13 +16,18 @@ function frameHtml(role:Exclude<View,'menu'>,lang:Language){
  // forms, other scripts, frames, and external media. The frame receives only role and language.
  return `<!doctype html><html lang="${lang}" data-role="${role}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${origin}; style-src ${origin} 'unsafe-inline'; img-src ${origin} data:; font-src ${origin} data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"><link rel="stylesheet" href="${asset('cabinet-preview.css')}"><link rel="stylesheet" href="${origin}/desktop-business.css"></head><body style="margin:0;overflow-x:hidden;overflow-y:auto"><div id="root"></div><script defer src="${asset('cabinet-preview.js')}"></script></body></html>`;
 }
-export function CabinetPreviewGate({user,lang,children}:{user:User;lang:Language;children:React.ReactNode}){
+export function CabinetPreviewGate({user,lang,children,placeTriggerInside=false}:{user:User;lang:Language;children:React.ReactNode|((previewAction?:React.ReactNode)=>React.ReactNode);placeTriggerInside?:boolean}){
  const superAdmin=user.roles.includes('SUPER_ADMIN'),staff=superAdmin||user.roles.includes('ADMIN');
  const [view,setView]=usePhoneView<View|null>('staff-cabinet-preview',null,{closeAtInitial:true,dismissValue:'menu'});
  const t=copy[lang];
- if(!staff)return <>{children}</>;
+ const content=(trigger?:React.ReactNode)=>typeof children==='function'?children(trigger):children;
+ if(!staff)return <>{content()}</>;
  const choices:Exclude<View,'menu'>[]=superAdmin?['admin','craftsman','restaurant']:['craftsman','restaurant'];
- if(!view||view!=='menu'&&!choices.includes(view))return <><button type="button" className={button+' mx-4 mt-3'} data-cabinet-preview-trigger onClick={()=>setView('menu')}>{t.open}</button>{children}</>;
+ if(!view||view!=='menu'&&!choices.includes(view)){
+  const inside=superAdmin&&placeTriggerInside&&typeof children==='function';
+  const trigger=<button type="button" className={inside?button:button+' mx-4 mt-3'} data-cabinet-preview-trigger data-sa-home-action={inside?'preview':undefined} onClick={()=>setView('menu')}>{t.open}</button>;
+  return <>{inside?null:trigger}{content(inside?trigger:undefined)}</>;
+ }
  return <section className="min-w-0 space-y-3 py-3" data-cabinet-preview={view==='menu'?'menu':'viewer'}>
   <p role="status" className="rounded-xl border border-amber-500 bg-amber-950 p-3 text-sm text-amber-100">{t.notice}</p>
   <button type="button" className={button+' w-full'} onClick={()=>setView(null)}>{t.close}</button>
