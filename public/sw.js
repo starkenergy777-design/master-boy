@@ -1,5 +1,5 @@
-// MASTER_BOY Service Worker v2.2.0
-const CACHE_NAME = 'master-boy-v6';
+// MASTER_BOY Service Worker v2.3.0
+const CACHE_NAME = 'master-boy-v7';
 
 // Only explicitly public, non-personal installation assets are precached.
 // Never retain app HTML (it may contain stale release references), API data,

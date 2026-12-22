@@ -73,7 +73,9 @@ if(view){
  createRoot(document.getElementById('root')).render(<AndroidFrame><div className="mb-app-layout flex min-h-0 flex-1 flex-col"><Component {...common} {...(view==='detail'?{craftsman:{...craft,phoneVisible:true,cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true,primaryPhotoUrl:'/icons/icon-192.jpg',photos:[]},onCall:noop}:{})} initialProfessionId={qs.has('secondary')?'fixture-long-prof':undefined}/></div></AndroidFrame>);
 }else{const {default:App}=await import('/src/App.tsx');createRoot(document.getElementById('root')).render(<App/>);}`;
 await fs.mkdir('.audit-guided',{recursive:true});await fs.writeFile('.audit-guided/mobile-theme-ui.tsx',entry);
-const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'guided-registration-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{if(!['','/','/__theme-ui'].includes((req.url||'').split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__theme-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script id="mb-public-page" type="application/json">{"screen":"wizard"}</script><div id="root"></div><script type="module" src="/.audit-guided/mobile-theme-ui.tsx"></script></body></html>'.replace('{"screen":"wizard"}',JSON.stringify({screen:new URL(req.url,'http://localhost').searchParams.get('screen')||'main'}))));});}}]});
+const presentationHead=(await fs.readFile(new URL('../index.html',import.meta.url),'utf8')).match(/<meta name="viewport"[^>]+>\s*<link id="mb-desktop-styles"[^>]+>\s*<script src="\/desktop-mode\.js[^"]*"><\/script>/)?.[0];
+assert.ok(presentationHead,'Production presentation entry point');
+const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'guided-registration-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{if(!['','/','/__theme-ui'].includes((req.url||'').split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__theme-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script id="mb-public-page" type="application/json">{"screen":"wizard"}</script><div id="root"></div><script type="module" src="/.audit-guided/mobile-theme-ui.tsx"></script></body></html>'.replace('<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css">',new URL(req.url,'http://localhost').searchParams.has('presentation')?presentationHead:'<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css">').replace('{"screen":"wizard"}',JSON.stringify({screen:new URL(req.url,'http://localhost').searchParams.get('screen')||'main'}))));});}}]});
 await preview.listen();const origin='http://127.0.0.1:'+preview.httpServer.address().port;
 const profile=await fs.mkdtemp(path.join(os.tmpdir(),'master-boy-guided-ui-'));
 const chrome=spawn(process.env.CHROME_BIN||'/usr/bin/google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-extensions','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
@@ -99,6 +101,56 @@ try{
   const screenshot=async(name)=>{await evaluate('document.fonts.ready');await delay(200);await fs.writeFile(out+'/'+phase+'-'+name+'.png',Buffer.from((await cdp('Page.captureScreenshot',{format:'png'})).data,'base64'));};
   const probe=()=>evaluate("(()=>{const sels=['.mb-application','.mb-topbar','.mb-home-hero','.mb-home-selector','.mb-home-account-trigger','.mb-registration-fields input'];return sels.map(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect(),c=getComputedStyle(e);return {s,x:r.x,y:r.y,w:r.width,h:r.height,color:c.color,bg:c.backgroundColor,border:c.borderColor,font:c.fontSize,display:c.display};});})()");
   const results=[];
+  // Reproduce the user's Chrome desktop-site -> installed Android PWA sequence
+  // with the production HTML helper, actual React homepage and isolated API data.
+  const desktopUA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36';
+  const mobileUA='Mozilla/5.0 (Linux; Android 12; K) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36';
+  const checkPresentation=async({width,physicalWidth=width,ua=desktopUA,touch,installed,mode})=>{
+    const height=Math.round(844*width/physicalWidth);
+    await cdp('Emulation.setDeviceMetricsOverride',{width,height,screenWidth:physicalWidth,screenHeight:844,deviceScaleFactor:1,mobile:touch});
+    await cdp('Emulation.setTouchEmulationEnabled',{enabled:touch});
+    await cdp('Emulation.setUserAgentOverride',{userAgent:ua});
+    const {identifier}=await cdp('Page.addScriptToEvaluateOnNewDocument',{source:
+      `(()=>{const native=window.matchMedia.bind(window);window.matchMedia=(q)=>q==='(display-mode: standalone)'&&${installed}?{matches:true,addEventListener(){},removeEventListener(){}}:native(q);})()`});
+    try {
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&lang=ka&eventbuttons&presentation'});
+      await wait("document.querySelector('.mb-home-selector')&&document.documentElement.dataset.mbPresentation");
+      await delay(250);
+      const layout=await evaluate(`(()=>{const root=document.documentElement,app=document.querySelector('.mb-application'),frame=document.querySelector('.mb-site-frame'),css=getComputedStyle(frame),r=frame.getBoundingClientRect();return {mode:root.dataset.mbPresentation,innerWidth,screenWidth:screen.width,viewport:document.querySelector('meta[name=viewport]').content,media:document.getElementById('mb-desktop-styles').media,bg:css.backgroundColor,art:css.backgroundImage,frameWidth:r.width,rootZoom:Number(getComputedStyle(root).zoom),frameScrollWidth:frame.scrollWidth,frameClientWidth:frame.clientWidth,appBg:getComputedStyle(app).backgroundColor};})()`);
+      assert.equal(layout.mode,mode,JSON.stringify(layout));
+      if(mode==='desktop'){
+        assert.equal(layout.media,'(min-width: 980px)');assert.ok(['rgb(244, 247, 245)','rgb(255, 255, 255)'].includes(layout.bg),JSON.stringify(layout));assert.equal(layout.appBg,'rgb(244, 247, 245)');assert.ok(layout.frameWidth>=980);
+      }else{
+        assert.equal(layout.media,'not all');assert.equal(layout.appBg,'rgb(28, 62, 96)');assert.match(layout.art,/mobile-blue-gold\.svg/);
+        if(physicalWidth<980){
+          assert.ok(Math.abs(layout.innerWidth/layout.rootZoom-physicalWidth)<=2,'effective mobile viewport equals physical device: '+JSON.stringify(layout));
+          assert.ok(Math.abs(layout.frameWidth-layout.innerWidth)<=2,JSON.stringify(layout));
+          assert.ok(layout.frameScrollWidth<=layout.frameClientWidth+2,'no horizontal overflow: '+JSON.stringify(layout));
+        }
+      }
+      console.log('Presentation isolation:',JSON.stringify({installed,touch,layout}));
+      await screenshot('presentation-'+mode+'-'+width+'-'+physicalWidth+'-'+installed);
+      if(installed&&mode==='mobile'){
+        await tap('.mb-mobile-menu-button');
+        assert.equal(await evaluate("document.querySelector('.mb-home').dataset.mobileHomeView"),'menu');
+        await tap('.mb-mobile-menu-button');
+        await tap('.mb-home-register-trigger');
+        await wait("document.querySelector('.mb-registration-fields input')");
+        assert.equal(await evaluate("document.documentElement.dataset.mbPresentation"),'mobile');
+        assert.ok(await evaluate("(()=>{const frame=document.querySelector('.mb-site-frame');return frame.scrollWidth<=frame.clientWidth+2;})()"),'registration fits installed canvas');
+        await screenshot('presentation-registration-'+width+'-'+physicalWidth);
+      }
+    } finally{await cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier});}
+  };
+  await checkPresentation({width:390,ua:mobileUA,touch:true,installed:false,mode:'mobile'});
+  await checkPresentation({width:390,ua:desktopUA,touch:true,installed:false,mode:'desktop'});
+  await checkPresentation({width:390,ua:desktopUA,touch:true,installed:true,mode:'mobile'});
+  for(const physicalWidth of [320,390,430])await checkPresentation({width:980,physicalWidth,ua:desktopUA,touch:true,installed:true,mode:'mobile'});
+  await checkPresentation({width:980,touch:false,installed:false,mode:'desktop'});
+  await checkPresentation({width:1440,touch:false,installed:false,mode:'desktop'});
+  await cdp('Emulation.setUserAgentOverride',{userAgent:desktopUA});
+
+  if(!process.env.MB_THEME_PRESENTATION_ONLY){
   const paint=async(selector,bg,fg)=>{await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});await wait('document.querySelector('+JSON.stringify(selector)+')');const c=await evaluate('(()=>{const s=getComputedStyle(document.querySelector('+JSON.stringify(selector)+'));return {bg:s.backgroundColor,fg:s.color,shadow:s.boxShadow};})()');assert.equal(c.bg,bg,selector+' background');assert.equal(c.fg,fg,selector+' text');return c;};
   if(!process.env.MB_THEME_VIEWS_ONLY)for(const [width,height] of [[390,844],[1366,768]]){
     await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
@@ -278,6 +330,7 @@ try{
     console.log('PASS: three-language mobile search/menu/pickers, public Jarvis portal and every role cabinet retain readable contrast');
   }
   await fs.writeFile(out+'/'+phase+'-metrics.json',JSON.stringify(results,null,2));console.log('PASS: '+phase+' mobile previews and desktop reference captured'+(phase==='after'?'; same-row selectors, main registration entry, menu behavior and desktop control geometry verified':''));
+  }
 }finally{
   ws?.close();chrome.kill();await preview.close();await new Promise(r=>chrome.exitCode!==null||chrome.signalCode!==null?r():chrome.once('exit',r));
   const resolved=path.resolve(profile),root=path.resolve(os.tmpdir())+path.sep;if(!resolved.startsWith(root))throw Error('Unexpected profile cleanup path');

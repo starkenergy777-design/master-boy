@@ -1,11 +1,17 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type SetStateAction } from 'react';
 
 const phoneQuery = '(max-width: 979px) and (hover: none) and (pointer: coarse)';
-const currentlyPhone = () => window.matchMedia(phoneQuery).matches;
+const touchQuery = '(hover: none) and (pointer: coarse)';
+const currentlyPhone = () => window.matchMedia(phoneQuery).matches ||
+  (document.documentElement.dataset.mbPresentation === 'mobile' && window.matchMedia(touchQuery).matches);
 function subscribePhone(notify: () => void) {
   const query = window.matchMedia(phoneQuery);
   query.addEventListener('change', notify);
-  return () => query.removeEventListener('change', notify);
+  const touch = window.matchMedia(touchQuery);
+  touch.addEventListener('change', notify);
+  window.addEventListener('resize', notify);
+  window.addEventListener('mb-presentation-change', notify);
+  return () => { query.removeEventListener('change', notify); touch.removeEventListener('change', notify); window.removeEventListener('resize', notify); window.removeEventListener('mb-presentation-change', notify); };
 }
 export const usePhoneBackEnabled = () => useSyncExternalStore(subscribePhone, currentlyPhone, () => false);
 

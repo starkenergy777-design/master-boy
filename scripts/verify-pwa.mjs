@@ -39,7 +39,7 @@ const deleted=[];
 const cacheWrites=[];
 runInNewContext(worker, {
   self: { addEventListener: (type, fn) => workerHandlers.set(type, fn), skipWaiting() {}, location:{origin:'https://master-boy.example'}, clients:{async claim(){}} },
-  caches: { async keys(){return ['master-boy-v5','master-boy-v6','unrelated-cache'];}, async delete(key){deleted.push(key);}, async open() { return { async addAll(paths) { precached = [...paths];cacheWrites.push(...paths); }, async match(){return undefined;} }; } },
+  caches: { async keys(){return ['master-boy-v5','master-boy-v6','master-boy-v7','unrelated-cache'];}, async delete(key){deleted.push(key);}, async open() { return { async addAll(paths) { precached = [...paths];cacheWrites.push(...paths); }, async match(){return undefined;} }; } },
   URL, Response, fetch:async request=>{if(networkFailure)throw Error('offline');return new Response('live');}, console,
 }, { timeout: 2000 });
 workerHandlers.get('install')({ waitUntil(work) { installation = work; } });
@@ -53,7 +53,7 @@ assert.ok(iconBytes <= 500_000, 'Precached manifest icons must stay under 500 kB
 const activation=workerHandlers.get('activate');
 let activated;activation({waitUntil(p){activated=p;}});
 await activated;
-assert.deepEqual(deleted,['master-boy-v5']);
+assert.deepEqual(deleted,['master-boy-v5','master-boy-v6']);
 const send=(path,mode='cors',method='GET')=>{
   let result;
   workerHandlers.get('fetch')({request:{url:new URL(path,'https://master-boy.example').href,mode,method},respondWith(p){result=p;}});
