@@ -123,16 +123,25 @@ try{
    await wait('document.querySelector("#restaurant-admin-heading")');
    const root='document.querySelector("#restaurant-admin-heading").parentElement';
    if(role==='super'){
+     const openSection=async label=>{
+       const selected=await evaluate("document.querySelector('[data-sa-restaurant-management] > nav > button[aria-pressed=true]')?.textContent.trim()");
+       if(selected&&selected!==label){
+         assert.equal(await evaluate("[...document.querySelectorAll('[data-sa-restaurant-management] > nav > button')].filter(b=>b.getClientRects().length).length"),1);
+         await clickText(selected,'[data-sa-restaurant-management] > nav > button');
+       }
+       assert.ok(await evaluate(`[...document.querySelectorAll('[data-sa-restaurant-management] > nav > button')].some(b=>b.textContent.trim()===${JSON.stringify(label)}&&b.getClientRects().length>0)`));
+       await clickText(label,'[data-sa-restaurant-management] > nav > button');
+     };
      await wait(root+'.innerText.includes("რესტორნების სია და მართვა")');
      assert.equal(await evaluate(root+'.querySelectorAll("[data-restaurant-admin-section]").length'),0,'initial menu only');
-     await clickText('რესტორნების სია და მართვა');
+     await openSection('რესტორნების სია და მართვა');
      await wait(root+'.innerText.includes("Our Restaurant")');
      assert.ok(await evaluate(root+'.innerText.includes("დაბლოკილი:")'));
-     await clickText('TOP 15 ტარიფები');
+     await openSection('TOP 15 ტარიფები');
      await wait(root+'.innerText.includes("ფასები ქალაქების მიხედვით")');
      assert.equal(await evaluate(root+'.querySelectorAll("[data-restaurant-admin-section]").length'),1);
      assert.equal(await evaluate(root+'.innerText.includes("Our Restaurant")'),false);
-     await clickText('TOP 15 უფასო აქციები');
+     await openSection('TOP 15 უფასო აქციები');
      await wait(root+'.querySelector("[data-restaurant-admin-section=campaigns]")');
      // Use isolated fixture settings to prove each separate form preserves
      // the other form's configuration, not just that the fields are hidden.
@@ -152,13 +161,13 @@ try{
      assert.match(await evaluate('window.lastConfirm'),/გამოირთვება TOP 15-ის უფასო აქცია: ფოთი/);
      assert.deepEqual((await readCity()).campaign,campaignSaved.campaign);
 
-     await clickText('TOP 15 ტარიფები');
+     await openSection('TOP 15 ტარიფები');
      await wait(root+'.querySelector("input[name=amount]")');
      assert.equal(await evaluate(root+'.querySelector("input[name=limit]")===null'),true);
      await evaluate('(()=>{const f='+root+'.querySelector("[data-restaurant-admin-section=prices] form");f.elements.amount.value="31.25";f.requestSubmit();})()');
      await wait(root+'.innerText.includes("შენახულია")');
      const priceSaved=await readCity();assert.equal(priceSaved.amountMinor,3125);assert.deepEqual(priceSaved.campaign,campaignSaved.campaign);
-     await clickText('ფასები და ტარიფები');
+     await openSection('ფასები და ტარიფები');
      const tariffs=root+'.querySelector("[data-restaurant-admin-section=tariffs]")';
      await wait(tariffs+'.querySelector("select option[value=city1]")');
      await evaluate(`(()=>{const p=${tariffs};for(const c of p.querySelectorAll('input[type=checkbox]'))c.click();})()`);
@@ -174,11 +183,11 @@ try{
      const combined=await evaluate(`fetch('/api/v1/admin/restaurants/tariffs',{headers:{'X-Master-Boy-Browser':'session-v1'}}).then(r=>r.json()).then(x=>x.cities.find(c=>c.cityId==='city1'))`);
      assert.deepEqual(combined,{cityId:'city1',registration:425,top15:3125,color:350,registrationOverride:false,colorOverride:false});
      assert.deepEqual((await readCity()).campaign,campaignSaved.campaign);
-     await clickText('TOP 15 სტატისტიკა და შემოსავლები');
+     await openSection('TOP 15 სტატისტიკა და შემოსავლები');
      await wait(root+'.querySelector("[data-restaurant-admin-section=stats]")');
-     await clickText('ბარათის ფერის ტარიფი');
+     await openSection('ბარათის ფერის ტარიფი');
      await wait(root+'.querySelector("[data-restaurant-admin-section=color]")');
-     await clickText('რესტორნების SMS ვერიფიკაცია');
+     await openSection('რესტორნების SMS ვერიფიკაცია');
      await wait(root+'.querySelector("[data-restaurant-admin-section=sms] [role=switch]")');
      assert.equal(await evaluate(root+'.querySelectorAll("[data-restaurant-admin-section]").length'),1);
      assert.equal(await evaluate(root+'.querySelector("[data-restaurant-admin-section=sms] input[type=password]")===null'),true,'shared API key has no duplicate input');
@@ -189,12 +198,12 @@ try{
      assert.deepEqual(state,[false,true]);
      await evaluate(root+'.querySelector("[role=switch]").click()');
      await wait(root+'.querySelector("[role=switch]").getAttribute("aria-checked")==="false"');
-     await clickText('რესტორნების SMS ვერიფიკაცია');
+     await openSection('რესტორნების SMS ვერიფიკაცია');
      await wait(root+'.querySelectorAll("[data-restaurant-admin-section]").length===0');
      await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
      await wait(root+'.clientWidth>0');
      const menuLayout=await evaluate('(()=>{const e='+root+';return [e.clientWidth,e.scrollWidth]})()');assert.ok(menuLayout[1]<=menuLayout[0]+1);
-     await clickText('რესტორნების SMS ვერიფიკაცია');
+     await openSection('რესტორნების SMS ვერიფიკაცია');
      await wait(root+'.querySelector("[data-restaurant-admin-section=sms] [role=switch]")');
      const smsLayout=await evaluate('(()=>{const e='+root+';return [e.clientWidth,e.scrollWidth]})()');assert.ok(smsLayout[1]<=smsLayout[0]+1);
    }else{

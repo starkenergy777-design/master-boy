@@ -37,7 +37,7 @@ import { Language, User, Advertisement } from '../types.js';
 import { api } from '../api.js';
 
 const CabinetPanel: React.FC<{id:string;lang:Language;title:string;icon:React.ReactNode;open:boolean;onToggle:()=>void;children:React.ReactNode}> = ({id,lang,title,icon,open,onToggle,children}) => (
-  <section className={open ? 'min-w-0 space-y-3 @min-[640px]/superadmin:col-span-2' : 'min-w-0'}>
+  <section data-sa-panel={id} data-sa-open={open?'true':undefined} className={open ? 'min-w-0 space-y-3 @min-[640px]/superadmin:col-span-2' : 'min-w-0'}>
     <button type="button" id={`superadmin-${id}-toggle`} aria-expanded={open} aria-controls={`superadmin-${id}-panel`} data-cabinet-tab="true" aria-pressed={open} data-cabinet-section={open ? (['administrators', 'adviser', 'restaurants', 'events'].includes(id) ? 'parent' : 'open') : undefined} onClick={onToggle}
       style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300">
       {icon}<span className="min-w-0 flex-1 break-words">{title}</span><ChevronDown aria-hidden="true" className={`h-5 w-5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
@@ -826,7 +826,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   };
 
   return localizeTree(lang, (
-    <div className="superadmin-dashboard @container/superadmin min-w-0 relative isolate mx-auto flex w-full max-w-[1480px] flex-1 flex-col gap-5 px-4 pb-24 pt-5 text-slate-100 animate-fade-in">
+    <div data-sa-view={openPanel??'home'} className="superadmin-dashboard @container/superadmin min-w-0 relative isolate mx-auto flex w-full max-w-[1480px] flex-1 flex-col gap-5 px-4 pb-24 pt-5 text-slate-100 animate-fade-in">
       {eventsAvailable&&<section id="superadmin-events-panel" aria-labelledby="superadmin-events-title"
         hidden={!eventsOpen} className="min-w-0 space-y-3">
         <header className="flex min-w-0 flex-wrap items-center gap-3 rounded-3xl border border-cyan-400/20 bg-slate-900/80 p-4">
@@ -838,25 +838,25 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         {eventPanelForAdmins?eventPanelForAdmins(managedAdmins.filter(a=>a.roles.includes('ADMIN')&&!a.roles.includes('SUPER_ADMIN')&&a.status!=='BLOCKED'&&a.status!=='DELETED').map(a=>({id:a.id,name:a.phone||a.id}))):eventPanel}
       </section>}
       <div hidden={eventsOpen} style={{display:eventsOpen?'none':'contents'}}>
-      <header className="flex min-w-0 items-center gap-3 rounded-3xl border border-cyan-400/20 bg-slate-900/80 p-5">
+      <header data-sa-header className="flex min-w-0 items-center gap-3 rounded-3xl border border-cyan-400/20 bg-slate-900/80 p-5">
         <ShieldAlert className="h-7 w-7 text-cyan-200" />
         <div className="min-w-0"><h2 className="text-xl font-bold text-white">{t.superAdminCabinet}</h2><p className="mt-1 text-sm text-slate-400">{panelCopy.hint}</p></div>
       </header>
       {!openPanel&&<OperationSwitchPanel lang={lang} />}
-      {!openPanel&&onOpenAccounting&&<button className="min-h-14 rounded-2xl bg-cyan-800 p-4 font-bold" type="button" onClick={onOpenAccounting}>{lang==='ka'?'ბუღალტერია':lang==='ru'?'Бухгалтерия':'Accounting'}</button>}
-      {!openPanel&&onOpenAccounting&&<AccountingAccountField lang={lang}/>}
-      <div hidden={administratorsExpanded||adviserExpanded} className="min-w-0 space-y-2">
-        {eventsAvailable&&<button id="superadmin-events-toggle" type="button" aria-expanded={eventsOpen} aria-controls="superadmin-events-panel"
+      {!openPanel&&onOpenAccounting&&<button data-sa-home-action="accounting" className="min-h-14 rounded-2xl bg-cyan-800 p-4 font-bold" type="button" onClick={onOpenAccounting}>{lang==='ka'?'ბუღალტერია':lang==='ru'?'Бухгалтерия':'Accounting'}</button>}
+      {!openPanel&&onOpenAccounting&&<div data-sa-personal-account style={{display:'contents'}}><AccountingAccountField lang={lang}/></div>}
+      <div data-sa-menu-group hidden={administratorsExpanded||adviserExpanded} className="min-w-0 space-y-2">
+        {eventsAvailable&&<button data-sa-home-action="events" id="superadmin-events-toggle" type="button" aria-expanded={eventsOpen} aria-controls="superadmin-events-panel"
           data-cabinet-tab="true" aria-pressed={eventsOpen} onClick={()=>togglePanel('events')} style={{minHeight:'5rem'}}
           className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300">
           <Building2 aria-hidden="true" className="h-5 w-5"/><span className="min-w-0 flex-1 break-words">{eventsTitle}</span><ChevronDown aria-hidden="true" className="h-5 w-5"/>
         </button>}
         {restaurantPanel&&<CabinetPanel lang={lang} id="restaurants" title={lang==='ka'?'რესტორნები':lang==='ru'?'Рестораны':'Restaurants'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='restaurants'} onToggle={()=>togglePanel('restaurants')}>{restaurantPanel}</CabinetPanel>}
-      <button type="button" onClick={onOpenAdminTools} style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold">
+      <button data-sa-home-action="craftsmen" type="button" onClick={onOpenAdminTools} style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold">
         <Settings2 className="h-5 w-5" /><span className="min-w-0 flex-1 break-words">{aiCopy.adminTools}</span>
       </button>
       </div>
-      <div hidden={administratorsExpanded || adviserExpanded} style={{display:administratorsExpanded || adviserExpanded ? 'none' : 'contents'}}>
+      <div data-sa-sessions hidden={administratorsExpanded || adviserExpanded} style={{display:administratorsExpanded || adviserExpanded ? 'none' : 'contents'}}>
         <SuperAdminLiveSessions lang={lang} />
       </div>
       {!administratorsExpanded&&!adviserExpanded&&<CabinetPanel lang={lang} id="growth-analytics" title={growthTitle[lang]} icon={<CheckCircle className="h-5 w-5"/>} open={openPanel==='growth-analytics'} onToggle={()=>setOpenPanel(openPanel==='growth-analytics'?null:'growth-analytics')}>{openPanel==='growth-analytics'&&<GrowthAnalyticsPanel lang={lang}/>}</CabinetPanel>}
@@ -991,7 +991,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       <div hidden={administratorsExpanded} style={{display:administratorsExpanded ? 'none' : 'contents'}}>
       {/* Superadmin accountant/adviser: analysis preferences and chat */}
       <CabinetPanel lang={lang} id="adviser" title={lang==='ka'?'ჯარვის AI ასისტენტი':agentPanelTitles[lang].chat} icon={<Cpu className="h-5 w-5" />} open={adviserExpanded} onToggle={()=>setOpenPanel(adviserExpanded ? null : 'adviser')}>
-      <section className="superadmin-panel superadmin-panel-featured rounded-3xl p-3 @min-[640px]/superadmin:p-6 space-y-5" aria-labelledby="superadmin-agent-title">
+      <section data-sa-adviser-chat className="superadmin-panel superadmin-panel-featured rounded-3xl p-3 @min-[640px]/superadmin:p-6 space-y-5" aria-labelledby="superadmin-agent-title">
         <div className="space-y-2">
           <div className="max-h-72 min-w-0 space-y-2 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-3" aria-live="polite">
             {agentConfig.messages.length === 0 && <p className="text-xs text-slate-500">{superAdminAgentCopy[lang].noMessages}</p>}
@@ -1161,14 +1161,14 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       <div hidden={adviserExpanded} style={{display:adviserExpanded ? 'none' : 'contents'}}>
 
       {errorMsg && (
-        <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 text-xs text-rose-300 flex items-center gap-2">
+        <div data-sa-feedback className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 text-xs text-rose-300 flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-xs text-emerald-300 flex items-center gap-2">
+        <div data-sa-feedback className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-xs text-emerald-300 flex items-center gap-2">
           <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
           <span>{successMsg}</span>
         </div>
@@ -1176,7 +1176,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
 
 
 
-      <div className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
+      <div data-sa-menu-group className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
       {/* 1. Configuration Lock (§3.5 & §3.6) */}
       <CabinetPanel lang={lang} id="lock" title={t.lockStatus} icon={<Lock className="h-5 w-5" />} open={openPanel==='lock'} onToggle={()=>togglePanel('lock')}>
       <div className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
@@ -1232,7 +1232,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
 
 
 
-      <div className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
+      <div data-sa-menu-group className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
       {/* 3. Recipient Account (§3.5) */}
       <CabinetPanel lang={lang} id="recipient" title={panelCopy.recipient} icon={<Building2 className="h-5 w-5" />} open={openPanel==='recipient'} onToggle={()=>togglePanel('recipient')}>
       <div className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
@@ -1362,7 +1362,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       )}
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
+      <div data-sa-menu-group className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
       {/* 5. Payment Providers Configuration (BOG, TBC Bank, Stripe) */}
       <CabinetPanel lang={lang} id="payments" title={panelCopy.payments} icon={<CreditCard className="h-5 w-5" />} open={openPanel==='payments'} onToggle={()=>togglePanel('payments')}>
       <div className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-4">
@@ -1528,7 +1528,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       </CabinetPanel>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
+      <div data-sa-menu-group className="grid grid-cols-1 items-start gap-4 @min-[640px]/superadmin:grid-cols-2">
       {/* 7. Signed Backend URL */}
       {backendConfig && (
         <CabinetPanel lang={lang} id="backend" title={panelCopy.backend} icon={<Link className="h-5 w-5" />} open={openPanel==='backend'} onToggle={()=>togglePanel('backend')}>

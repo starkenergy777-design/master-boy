@@ -185,7 +185,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
     },false);
 
   }
-  return <section className="w-full min-w-0 space-y-4 p-3 text-base text-slate-100" aria-labelledby="restaurant-admin-heading">
+  return <section data-sa-restaurant-management={canManageFinances?'true':undefined} className="w-full min-w-0 space-y-4 p-3 text-base text-slate-100" aria-labelledby="restaurant-admin-heading">
     <h2 id="restaurant-admin-heading" className="text-xl font-bold">{t.admin}</h2>
     {error&&<p role="alert" className="text-rose-300">{error}</p>}
     {success&&<p role="status" className="text-emerald-300">{success}</p>}

@@ -584,7 +584,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   return localizeTree(lang, (
-    <div className="admin-console relative isolate mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-4 pb-24 pt-5 text-slate-100 animate-fade-in sm:gap-6 lg:px-6">
+    <div data-sa-tools={isSuperAdmin?activeTab:undefined} className="admin-console relative isolate mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-4 pb-24 pt-5 text-slate-100 animate-fade-in sm:gap-6 lg:px-6">
       {eventPanel&&(eventsOpen||openedEventDirectory)&&<section id="events-admin-tab" aria-labelledby="events-admin-title"
         hidden={!eventsOpen} className="min-w-0 space-y-3">
         <header className="flex min-w-0 flex-wrap items-center gap-3 rounded-3xl border border-cyan-400/20 bg-slate-900/80 p-4">
@@ -886,12 +886,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </section>
       </div>}
       {isSuperAdmin && tariffsOpen && (
-        <section className="space-y-3">
+        <section data-sa-pricing className="space-y-3">
           <div id="craftsmen-pricing-panel">
             {(activeTab==='tariffs'||activePricingSection)&&<SuperAdminCraftsmanPricing key={activeTab} lang={lang} section={activeTab}
               onTop15Saved={saved=>{const keys=new Set(saved.map(price=>`${price.cityId}:${price.professionId}`));setPrices(previous=>[...previous.filter(row=>!keys.has(`${row.cityId}:${row.professionId}`)),...saved]);}}/>}
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div data-sa-pricing-menu className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {craftsmanPricingSections.map(section => (
               <button key={section} id={`craftsmen-tools-${section}`} type="button"
                 data-cabinet-tab="true" aria-pressed={activeTab===section} aria-expanded={activeTab===section}
