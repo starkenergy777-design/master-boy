@@ -235,6 +235,13 @@ try {
  await wait("!document.querySelector('#top15-rate-saved')&&!document.querySelector('#top15-rate-save')");
  await evaluate("[...document.querySelectorAll('#top15-standard-rate button')].find(b=>b.textContent.trim()==='ფასის შეცვლა').click()");
  await wait("document.querySelector('#top15-standard-rate input[type=number]')?.value==='12.35'");
+ await evaluate("(()=>{const input=document.querySelector('#top15-standard-rate input[type=number]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'0');input.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ assert.equal(await evaluate('document.querySelector("#top15-standard-rate input[type=number]").checkValidity()'),true);
+ await tap('#top15-standard-rate input[type=checkbox]',true);
+ await tap('#top15-rate-save',true);
+ await wait('document.querySelector("#top15-current-price")?.textContent.includes("0.00 GEL")');
+ assert.equal(await evaluate('window.__bulk.amountMinor'),0);
+ console.log('PASS: super-admin zero price accepts native form validation and persists exact 0.00 GEL');
  console.log('PASS: active TOP 15 prices, all scopes, atomic request, green confirmation and automatic dismissal');
 
 } finally {

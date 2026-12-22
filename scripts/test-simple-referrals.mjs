@@ -78,7 +78,16 @@ try{
  const bulkPath='/admin/top15/prices/bulk';
  const bulk=(cityId,professionId,amountMinor,expectedCategories,opts={})=>request(bulkPath,{cityId,professionId,amountMinor,expectedCategories,confirmed:true},{user:admin,method:'PUT',...opts});
  await bulk(null,null,1750,4,{user:ordinaryAdmin,expected:403});
- await bulk(null,null,0,4,{expected:422});
+ await bulk(null,null,-1,4,{expected:422});
+ await request('/admin/prices',{cityId:city,professionId:profession,amountMinor:0},{user:ordinaryAdmin,method:'PUT',expected:403});
+ await request('/admin/prices',{cityId:city,professionId:profession,amountMinor:0},{user:admin,method:'PUT'});
+ assert.equal((await pricing.quoteTop15(city,profession)).amountMinor,0);
+ assert.equal((await pricing.quoteTop15(city,otherProfession)).amountMinor,500);
+ await bulk(city,null,0,2);
+ assert.equal((await pricing.quoteTop15(city,otherProfession)).amountMinor,0);
+ await bulk(null,null,0,4);
+ assert.equal((await pool.query('SELECT count(*)::integer AS n FROM top15_prices WHERE amount_minor=0')).rows[0].n,4);
+ pass('zero price is accepted for single and bulk super-admin scopes and stays exactly zero');
  await request(bulkPath,{cityId:null,professionId:null,amountMinor:1750,expectedCategories:4},{user:admin,method:'PUT',expected:422});
  await pool.query("UPDATE system_config SET config_locked=true,lock_expires_at=now()+interval '1 hour' WHERE id='global_config'");
  await bulk(null,null,1750,4,{expected:423});
