@@ -66,7 +66,15 @@ export function GrowthAnalyticsPanel({lang}:{lang:Language}){
  const percent=(a:number,b:number)=>b ? (100*a/b).toFixed(1)+'%' : '—';
  const box='min-w-0 rounded-xl border border-slate-700 bg-slate-900/70 p-3';
  const metric=(title:string,value:number|string)=> <div key={title} className={box}><p className="text-sm text-slate-300 break-words">{title}</p><p className="text-xl font-black text-cyan-200 tabular-nums">{value}</p></div>;
- return <section className="min-w-0 space-y-4 rounded-2xl border border-slate-700 p-3 text-slate-100" aria-label={growthTitle[lang]} data-growth-analytics>
+ return <section className="min-w-0 space-y-4 rounded-2xl border border-slate-700 p-3 text-slate-100" aria-label={growthTitle[lang]} data-growth-analytics onClick={event=>{
+   const root=event.currentTarget;
+   const summary=(event.target as Element).closest('summary');
+   const details=summary?.parentElement;
+   if(!details || details.parentElement!==root || !(details instanceof HTMLDetailsElement) || details.open ||
+      !root.closest('.superadmin-dashboard, .admin-console[data-sa-tools]') ||
+      !window.matchMedia('(min-width: 1024px) and (pointer: fine), (min-width: 1024px) and (pointer: none)').matches)return;
+   for(const item of Array.from(root.querySelectorAll<HTMLDetailsElement>(':scope > details[open]')))if(item!==details)item.open=false;
+  }}>
   <h3 className="text-lg font-bold">{growthTitle[lang]}</h3>
   <div className="flex flex-wrap gap-2">{[1,7,30].map(d=><button key={d} type="button" aria-pressed={days===d} onClick={()=>setDays(d)} className={'min-h-11 rounded-lg border px-3 py-2 '+(days===d?'border-emerald-400 bg-emerald-800':'border-slate-600')}>{d===1?t('დღეს','Сегодня','Today'):t(d+' დღე',d+' дней',d+' days')}</button>)}
   <button type="button" onClick={()=>setReload(x=>x+1)} className="min-h-11 rounded-lg border border-slate-600 px-3">{t('განახლება','Обновить','Refresh')}</button></div>

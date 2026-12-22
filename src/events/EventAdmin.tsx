@@ -195,7 +195,7 @@ export function EventAdmin({lang,kind}: {lang: Language;kind?:EventListingKind})
         {item.status!=='BLOCKED'&&<button type="button" className={buttonClass+' border-rose-500'} disabled={commandsLocked} onClick={()=>void status(item,'BLOCKED')}>{t[19]}</button>}
       </div>
     </article>)}
-    {!loading&&!loadFailed&&(pageTrail.length>0||nextCursor)&&<div className="flex flex-wrap gap-2">
+    {!loading&&!loadFailed&&(pageTrail.length>0||nextCursor)&&<div data-sa-event-pagination className="flex flex-wrap gap-2">
       {pageTrail.length>0&&<button type="button" className={buttonClass} disabled={commandsLocked} onClick={()=>setPageTrail(pages=>pages.slice(0,-1))}>{t[33]}</button>}
       {nextCursor&&<button type="button" className={buttonClass} disabled={commandsLocked} onClick={()=>setPageTrail(pages=>pages.includes(nextCursor)?pages:[...pages,nextCursor])}>{t[34]}</button>}
     </div>}

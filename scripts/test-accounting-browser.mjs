@@ -53,6 +53,11 @@ try{
   for(const c of controls){assert.ok(c.height>=44);assert.ok((Math.max(lum(c.bg),lum(c.fg))+.05)/(Math.min(lum(c.bg),lum(c.fg))+.05)>=4.5,'Readable navigation control');}
 
   await btn(overview);await wait('document.querySelector("h2")?.textContent==='+JSON.stringify(overview));await wait('document.body.textContent.includes("1000.00")');
+  if(role==='SUPER_ADMIN'){
+    assert.equal(await js('getComputedStyle(document.querySelector(".acct-nav")).display'),'none','Only the selected accounting section is shown');
+    assert.equal(await js('document.querySelector(".acct-content").getBoundingClientRect().width>1000'),true);
+  }
+
   assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
   await btn(back);await wait('document.querySelector("main h2")===null');
   await js('document.querySelector("[data-accounting-group=taxes]").click()');await wait('document.querySelector("[data-accounting-tab=rs]")');
@@ -66,6 +71,25 @@ try{
   await btn(back);await js('document.querySelector("[data-accounting-group=operations]").click()');await wait('document.querySelector("main input[name=sourceKey]")');assert.ok(await js('document.querySelector("main select[name=type]").value==="REVENUE_PAID"'));
   assert.ok(await js('Boolean(document.querySelector(".acct-empty"))'));
   if(width<500)assert.equal(await js('getComputedStyle(document.querySelector(".acct-nav")).display'),'none');
+  if(role==='SUPER_ADMIN'){
+    await btn(back);await wait('document.querySelector("main").dataset.section==="home"');
+    for(const group of ['workbench','operations','bank','staff','taxes','records','assistant','settings']){
+      await js('document.querySelector("[data-accounting-group='+group+']").click()');
+      if(group==='workbench'){assert.equal(await js('document.querySelector("main").dataset.section'),'home');await btn(overview);}
+      await wait('document.querySelector("main").dataset.section!=="home"');
+      assert.equal(await js('getComputedStyle(document.querySelector(".acct-nav")).display'),'none');
+      const tabs=await js('[...document.querySelectorAll("[data-accounting-tab]")].map(e=>e.dataset.accountingTab)');
+      for(const id of tabs){
+        await js('document.querySelector("[data-accounting-tab='+id+']").click()');
+        await wait('document.querySelector("main").dataset.section==='+JSON.stringify(id));
+        assert.ok(await js('document.documentElement.scrollWidth<=innerWidth+1'),id);
+      }
+      assert.ok(await js('document.documentElement.scrollWidth<=innerWidth+1'),group);
+      await btn(back);await wait('document.querySelector("main").dataset.section==="home"');
+    }
+    console.log('PASS every accounting group and subsection remains reachable in compact desktop layout');
+  }
+
  }
  assert.equal(writes,0);console.log('PASS accounting browser: 320/390/430/1440, Georgian/Russian/English navigation, isolated panels, RS link, masked password inputs, no external requests or writes.');
 }finally{ws?.close();if(browser.exitCode===null&&browser.signalCode===null){const exited=new Promise(r=>browser.once('exit',r));browser.kill();await Promise.race([exited,delay(3000)]);}await server.close();await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
