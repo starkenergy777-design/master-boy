@@ -99,7 +99,7 @@ try{
   const q=await quote(p);assert.ok(q.amountMinor>0);assert.equal(q.specialOffer,null);
   await reserve(p,{amountMinor:0,specialOffer:primaryQuote.specialOffer},secondary,409);
   const normal=db.top15Prices.get(city+':'+secondary),oldPrice=normal.amountMinor;normal.amountMinor=0;
-  await request(`/top15/availability?cityId=${city}&professionId=${secondary}`,{person:p,expected:404});normal.amountMinor=oldPrice;
+  const zeroBase=await quote(p);assert.equal(zeroBase.amountMinor,0);assert.equal(zeroBase.specialOffer,null);normal.amountMinor=oldPrice;
   await membershipFixture(p,primary);const candidate=await reserve(p,q);const topOrder=await buyTop(p,candidate);receipt(topOrder);assert.equal((await bog.reconcileBogPayment(topOrder.id)).status,'SUCCEEDED');
   assert.equal(db.getActiveTop15Memberships(city,primary).filter(m=>m.craftsmanId===p.c.id).length,1);assert.equal(db.getActiveTop15Memberships(city,secondary).filter(m=>m.craftsmanId===p.c.id).length,1);
   for(const lang of ['ka','ru','en'])for(const professionId of [primary,secondary]){
@@ -107,7 +107,7 @@ try{
     assert.ok(publicProfiles(lang).some(c=>c.id===p.c.id&&c.professionId===professionId));
   }
   assert.equal(await offerModule.assertTop15Capacity(pool,city,secondary),1);
-  pass('additional TOP 15 excludes promotions and zero tariffs, uses existing paid arbitration, and shows the same card in both professions in three languages');
+  pass('additional TOP 15 excludes promotions, supports explicit zero base rates, uses existing paid arbitration, and shows the same card in both professions in three languages');
   const renewed=await pay(p);receipt(renewed);await bog.reconcileBogPayment(renewed.id);const renewedListing=db.additionalProfessionListings.get(p.c.id+':'+secondary);
   assert.equal(Date.parse(renewedListing.expiresAt)-Date.parse(expiry),180*DAY);assert.equal(JSON.stringify(p.listing),original);
   p.listing.status='EXPIRED';p.listing.expiresAt=new Date(Date.now()-40*DAY).toISOString();p.listing.graceEndsAt=new Date(Date.now()-10*DAY).toISOString();p.c.status='EXPIRED';

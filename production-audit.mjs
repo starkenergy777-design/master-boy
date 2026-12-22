@@ -151,10 +151,12 @@ check('craftsman registration uses the enabled payment provider without hardcodi
   assert.match(wizard, /isFreeRegistration \? \[\] : await api\.getPaymentProviders\(\)/);
   assert.match(wizard, /!paymentAvailable \|\| !financialTermsAccepted/);
 });
-check('Paid Top15 requires a provider; free offers activate atomically before the bank path', () => {
+check('Paid Top15 requires a provider; free offers and zero base tariffs activate atomically before the bank path', () => {
   const reserve=routes.slice(routes.indexOf("apiRouter.post('/top15/reserve'"),routes.indexOf('// GET /top15/providers'));
   assert.ok(reserve.indexOf('activateFreeOffer') >= 0);
-  assert.match(reserve,/req\.body\.specialOffer\?\.amountMinor!==0 && !requireTop15PaidProvider\(res\)/);
+  assert.match(reserve,/req\.body\.specialOffer\?\.amountMinor!==0 && req\.body\.expectedAmountMinor!==0 && !requireTop15PaidProvider\(res\)/);
+  assert.match(reserve,/if \(quote\.amountMinor===0 && !quote\.specialOffer\) \{[\s\S]*?storage\.commitTop15Offer\(sql=>activateFreeBaseTop15[\s\S]*?freeActivation:true[\s\S]*?\}\s*if \(!requireTop15PaidProvider\(res\)\) return;/);
+  assert.ok(reserve.indexOf('activateFreeBaseTop15') < reserve.indexOf('saveTop15Candidate'));
   assert.ok(reserve.indexOf('saveTop15Candidate') > reserve.indexOf('requireTop15PaidProvider'));
   assert.match(routes,/function requireTop15PaidProvider[\s\S]{0,200}requireRealPaymentIntegration/);
   assert.match(reserve,/storage\.commitTop15Offer/);

@@ -163,3 +163,42 @@ export async function activateFreeOffer(sql: Sql, userId: string, craftsmanId: s
   await completeOfferUse(sql,offer.id,userId,membership);
   return membership;
 }
+
+// Ordinary zero-price TOP 15 is not a campaign. It requires no payment intent,
+// bank details or campaign quota, but obeys the same durable category lock,
+// membership capacity and service entitlement rules as paid TOP 15.
+export async function activateFreeBaseTop15(sql: Sql, userId: string, craftsmanId: string, cityId: string, professionId: string): Promise<Top15Membership> {
+  const price=(await sql.query('SELECT amount_minor,currency FROM public.top15_prices WHERE city_id=$1 AND profession_id=$2 FOR UPDATE',[cityId,professionId])).rows[0];
+  if (!price || Number(price.amount_minor)!==0 || price.currency!=='GEL') return offerError('TOP15_PRICE_CHANGED');
+  const c=(await sql.query(`SELECT c.city_id,c.profession_id,c.status,u.status AS user_status
+    FROM public.users u JOIN public.craftsmen c ON c.user_id=u.id
+    WHERE u.id=$1 AND c.id=$2 AND 'CRAFTSMAN'=ANY(u.roles)
+    AND EXISTS(SELECT 1 FROM public.cities WHERE id=$3 AND is_active)
+    AND EXISTS(SELECT 1 FROM public.professions WHERE id=$4 AND is_active)
+    FOR UPDATE OF u,c`,[userId,craftsmanId,cityId,professionId])).rows[0];
+  if (!c || !['ACTIVE','EXPIRED'].includes(c.status) || c.user_status!=='ACTIVE') return offerError('NOT_A_CRAFTSMAN',403);
+  if (c.city_id!==cityId) return offerError('CATEGORY_MISMATCH',403);
+  const primary=c.profession_id===professionId;
+  if (primary && c.status!=='ACTIVE') return offerError('LISTING_ACTIVE_REQUIRED',403);
+  const start=Date.now(),end=top15ServiceEnd(start);
+  const listing=(await sql.query(primary
+    ? 'SELECT status,expires_at FROM public.craftsman_listings WHERE craftsman_id=$1 AND city_id=$2 AND profession_id=$3 FOR UPDATE'
+    : 'SELECT status,expires_at FROM public.craftsman_additional_professions WHERE craftsman_id=$1 AND city_id=$2 AND profession_id=$3 FOR UPDATE',
+    [craftsmanId,cityId,professionId])).rows[0];
+  if (!listing || listing.status!=='ACTIVE' || !listing.expires_at) return offerError('LISTING_ACTIVE_REQUIRED',403);
+  const expires=Date.parse(listing.expires_at);
+  if (!Number.isFinite(expires) || expires<end) return offerError('LISTING_TERM_TOO_SHORT',403);
+  if ((await sql.query("SELECT 1 FROM public.payment_intents WHERE craftsman_id=$1 AND product_type='TOP15' AND status='PENDING'",[craftsmanId])).rows.length ||
+      (await sql.query(`SELECT 1 FROM public.top15_reservations r WHERE r.craftsman_id=$1 AND ${liveClaim}`,[craftsmanId])).rows.length) return offerError('BOG_CHECKOUT_PENDING');
+  const existing=(await sql.query("SELECT * FROM public.top15_memberships WHERE craftsman_id=$1 AND city_id=$2 AND profession_id=$3 AND status='ACTIVE' AND expires_at>now()",[craftsmanId,cityId,professionId])).rows[0];
+  if (existing) {
+    // A replay of the same base activation must not restart its validity.
+    if (existing.payment_id || existing.special_offer) return offerError('ALREADY_ACTIVE');
+    return {id:existing.id,craftsmanId,cityId,professionId,cityName:'',professionName:'',status:'ACTIVE',startsAt:new Date(existing.starts_at).toISOString(),expiresAt:new Date(existing.expires_at).toISOString()};
+  }
+  if (await assertTop15Capacity(sql,cityId,professionId)>=15) return offerError('TOP15_FULL');
+  const membership:Top15Membership={id:randomUUID(),craftsmanId,cityId,professionId,cityName:'',professionName:'',status:'ACTIVE',startsAt:new Date(start).toISOString(),expiresAt:new Date(end).toISOString()};
+  await sql.query("INSERT INTO public.top15_memberships(id,craftsman_id,city_id,profession_id,status,starts_at,expires_at,created_at) VALUES($1,$2,$3,$4,'ACTIVE',$5,$6,$5)",[membership.id,craftsmanId,cityId,professionId,membership.startsAt,membership.expiresAt]);
+  await sql.query("INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,metadata,created_at) VALUES($1,'USER',$2,'TOP15_FREE_BASE_ACTIVATED','TOP15_MEMBERSHIP',$3,$4::jsonb,now())",[randomUUID(),userId,membership.id,JSON.stringify({cityId,professionId,amountMinor:0})]);
+  return membership;
+}

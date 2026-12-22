@@ -52,7 +52,7 @@ import {publicChatPolicy} from './public-chat-policy.js';
 import {createPublicJarvisHandler,createPublicJarvisSessionHandler} from './public-jarvis.js';
 import { isIP } from 'node:net';
 import { db, verifyPassword, hashPassword } from './db.js';
-import { activateFreeOffer, activeTop15Offer, changeTop15OfferStatus, listTop15Offers, offerSnapshot, sameOffer, saveTop15Offer, top15ServiceEnd, Top15OfferError, validateOfferInput } from './top15-offers.js';
+import { activateFreeBaseTop15, activateFreeOffer, activeTop15Offer, changeTop15OfferStatus, listTop15Offers, offerSnapshot, sameOffer, saveTop15Offer, top15ServiceEnd, Top15OfferError, validateOfferInput } from './top15-offers.js';
 import { quoteTop15 } from './top15-pricing.js';
 import {simpleReferralInviters} from './simple-referrals.js';
 import { ADDITIONAL_PROFESSION_PRICE_MINOR, ADDITIONAL_PROFESSION_DAYS, hasAdditionalProfessionTable } from './additional-professions.js';
@@ -2690,7 +2690,7 @@ apiRouter.get('/top15/availability', requireCraftsman, async (req: AuthRequest, 
 apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res) => {
   res.locals.runtimeSnapshotHandled = true;
   if (!requireFinancialTerms(req, res)) return;
-  if (req.body.specialOffer?.amountMinor!==0 && !requireTop15PaidProvider(res)) return;
+  if (req.body.specialOffer?.amountMinor!==0 && req.body.expectedAmountMinor!==0 && !requireTop15PaidProvider(res)) return;
   const c = getMyCraftsman(req.user!.id);
   if (!c) {
     return res.status(403).json({ code: 'NOT_A_CRAFTSMAN', message: 'Only registered craftsmen can reserve Top 15 slots' });
@@ -2713,6 +2713,15 @@ apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res)
     quote=await quoteTop15(c.cityId,category.professionId,req.user!.id);
     if (!quote) return res.status(404).json({code:'PRICE_NOT_SET'});
     if (!sameOffer(quote.specialOffer,req.body.specialOffer) || req.body.expectedAmountMinor!==undefined && req.body.expectedAmountMinor!==quote.amountMinor) return res.status(409).json({code:'TOP15_PRICE_CHANGED',quote});
+    if (quote.amountMinor===0 && !quote.specialOffer) {
+      const membership=await storage.commitTop15Offer(sql=>activateFreeBaseTop15(sql,req.user!.id,c.id,c.cityId,category.professionId), membership=>{
+        membership.cityName=db.cities.find(city=>city.id===membership.cityId)?.name.ka || '';
+        membership.professionName=db.professions.find(prof=>prof.id===membership.professionId)?.name.ka || '';
+        db.top15Memberships.set(membership.id,membership);
+      });
+      return res.json({status:'SUCCEEDED',freeActivation:true,membership});
+    }
+    if (!requireTop15PaidProvider(res)) return;
   } catch(error) { return top15OfferFailure(res,error); }
   if (findPendingBogOrder(c.id, 'TOP15')) return res.status(409).json({ code: 'BOG_CHECKOUT_PENDING' });
 
@@ -3818,10 +3827,11 @@ apiRouter.get('/admin/top15/members', requireAdmin, async (req: AuthRequest, res
 apiRouter.put(['/admin/top15/prices', '/admin/prices'], requireAdmin, checkConfigLock, async (req: AuthRequest, res) => {
   res.locals.runtimeSnapshotHandled=true;
   const { cityId, professionId, amountMinor } = req.body;
-  if (!db.cities.some(c=>c.id===cityId&&c.isActive) || !db.professions.some(p=>p.id===professionId) || !Number.isSafeInteger(amountMinor) || amountMinor <= 0 || amountMinor>2147483647) {
-    return res.status(400).json({ code: 'INVALID_PRICE', message: 'Valid cityId, professionId and amountMinor > 0 required' });
+  if (!db.cities.some(c=>c.id===cityId&&c.isActive) || !db.professions.some(p=>p.id===professionId) || !Number.isSafeInteger(amountMinor) || amountMinor < 0 || amountMinor>2147483647) {
+    return res.status(400).json({ code: 'INVALID_PRICE', message: 'Valid cityId, professionId and amountMinor >= 0 required' });
   }
 
+  if(amountMinor===0 && !req.user!.roles.includes('SUPER_ADMIN')) return res.status(403).json({code:'FORBIDDEN'});
   const key = `${cityId}:${professionId}`;
   const updated = {
     cityId,
@@ -3859,7 +3869,7 @@ apiRouter.put(['/admin/top15/prices', '/admin/prices'], requireAdmin, checkConfi
 apiRouter.put('/admin/top15/prices/bulk', (_req,res,next)=>{res.locals.runtimeSnapshotHandled=true;next();}, requireSuperAdmin, checkConfigLock, async (req:AuthRequest,res)=>{
   const {cityId,professionId,amountMinor,expectedCategories,confirmed}=req.body||{};
   if ((cityId!==null&&!validRegistrationCity(cityId)) || (professionId!==null&&!validRegistrationProfession(professionId)) ||
-      !Number.isSafeInteger(amountMinor)||amountMinor<=0||amountMinor>2147483647 ||
+      !Number.isSafeInteger(amountMinor)||amountMinor<0||amountMinor>2147483647 ||
       !Number.isSafeInteger(expectedCategories)||expectedCategories<1||confirmed!==true|| (cityId!==null&&professionId!==null)) {
     return res.status(422).json({code:'INVALID_PRICE_SCOPE'});
   }
