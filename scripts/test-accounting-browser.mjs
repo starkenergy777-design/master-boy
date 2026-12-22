@@ -68,4 +68,4 @@ try{
   if(width<500)assert.equal(await js('getComputedStyle(document.querySelector(".acct-nav")).display'),'none');
  }
  assert.equal(writes,0);console.log('PASS accounting browser: 320/390/430/1440, Georgian/Russian/English navigation, isolated panels, RS link, masked password inputs, no external requests or writes.');
-}finally{ws?.close();browser.kill();await server.close();await rm(profile,{recursive:true,force:true});}
+}finally{ws?.close();if(browser.exitCode===null&&browser.signalCode===null){const exited=new Promise(r=>browser.once('exit',r));browser.kill();await Promise.race([exited,delay(3000)]);}await server.close();await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});}

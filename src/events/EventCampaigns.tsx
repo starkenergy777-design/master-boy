@@ -29,7 +29,7 @@ export function EventCampaigns({lang,kind}:{lang:Language;kind:EventListingKind}
  const [catalog,setCatalog]=useState<{cities:City[];campaigns:Campaign[]}|null>(null);
  const [city,setCity]=useState(''),[draft,setDraft]=useState<Draft>(initial());
  const [approved,setApproved]=useState(false),[replaced,setReplaced]=useState(false);
- const [notice,setNotice]=useState<'error'|'conflict'|'invalid'|'saved'|'zero'|null>(null),[saving,setSaving]=useState(false),[reload,setReload]=useState(0);
+ const [notice,setNotice]=useState<'error'|'conflict'|'invalid'|'saved'|'zero'|null>(null),[saving,setSaving]=useState(false),[reload,setReload]=useState(0),[editing,setEditing]=useState(true);
  useEffect(()=>{
   const ctl=new AbortController();
   setNotice(null);setCatalog(null);setApproved(false);setReplaced(false);
@@ -58,7 +58,7 @@ export function EventCampaigns({lang,kind}:{lang:Language;kind:EventListingKind}
    const {campaign:updated}=await api.request<{campaign:Campaign}>(path+'/'+encodeURIComponent(city),{method:'PUT',body:JSON.stringify({revision:campaign?.revision??0,enabled:draft.enabled,limit,startsAt,endsAt,replace:draft.replace,confirmReplaceId:draft.replace&&approved?campaign?.id:undefined})});
    if(!updated||updated.kind!==kind||updated.cityId!==city)throw new Error('Invalid campaign response');
    setCatalog({...catalog,campaigns:[...catalog.campaigns.filter(x=>x.cityId!==city),updated]});
-   setDraft(initial(updated));setReplaced(draft.replace&&!!campaign);setApproved(false);setNotice('saved');
+   setDraft(initial(updated));setReplaced(draft.replace&&!!campaign);setApproved(false);setNotice('saved');setEditing(false);
   }catch(e){const detail=e as {status?:number;code?:string};setNotice(detail.code==='EVENT_CAMPAIGN_FREE_TARIFF_CONFLICT'?'zero':detail.status===409?'conflict':'error');}
   finally{setSaving(false);}
  }
@@ -69,10 +69,11 @@ export function EventCampaigns({lang,kind}:{lang:Language;kind:EventListingKind}
    {(notice==='conflict'||notice==='error'&&!catalog)&&<button type="button" className={button} onClick={()=>setReload(n=>n+1)}>{t.retry}</button>}
    {catalog&&<form className="space-y-3" onSubmit={e=>void save(e)}>
     <fieldset disabled={saving||notice==='conflict'} className="grid min-w-0 gap-3 sm:grid-cols-2">
-     <label className="grid min-w-0 gap-1">{t.city}<select value={city} disabled={changed} className={input} onChange={e=>{const id=e.target.value;setCity(id);setDraft(initial(catalog.campaigns.find(c=>c.cityId===id)));setApproved(false);setReplaced(false);setNotice(null);}}>
+     <label className="grid min-w-0 gap-1">{t.city}<select value={city} disabled={changed} className={input} onChange={e=>{const id=e.target.value;setCity(id);setEditing(true);setDraft(initial(catalog.campaigns.find(c=>c.cityId===id)));setApproved(false);setReplaced(false);setNotice(null);}}>
       <option value="">{t.pick}</option>{catalog.cities.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
      </select></label>
-     {city&&<>
+     {city&&!editing&&campaign&&<div><p>{t.enabled}: {campaign.enabled?'✓':'—'} · {t.used}: {campaign.used}/{campaign.limit}</p><p>{toTbilisi(campaign.startsAt).replace('T',' ')} – {toTbilisi(campaign.endsAt).replace('T',' ')}</p></div>}
+     {city&&editing&&<>
       <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/>{t.enabled}</label>
       <label className="grid min-w-0 gap-1">{t.limit}<input className={input} type="number" step={1} min={1} max={100000} required value={draft.limit} onChange={e=>setDraft({...draft,limit:e.target.value})}/></label>
       {campaign&&<p className="self-end">{t.used}: {campaign.used} / {campaign.limit}</p>}
@@ -85,7 +86,7 @@ export function EventCampaigns({lang,kind}:{lang:Language;kind:EventListingKind}
       </div>}
      </>}
     </fieldset>
-    {city&&<div className="flex flex-wrap gap-2">
+    {city&&!editing&&<button className={button} type="button" disabled={saving} onClick={()=>setEditing(true)}>{lang==='ka'?'შეცვლა':lang==='ru'?'Изменить':'Edit'}</button>}{city&&editing&&<div className="flex flex-wrap gap-2">
      <button className={primary} type="submit" disabled={!changed||saving||notice==='conflict'||draft.replace&&!approved}>{saving?t.load:t.save}</button>
      {changed&&<button className={button} type="button" disabled={saving} onClick={()=>{setDraft(initial(campaign));setApproved(false);if(notice!=='conflict')setNotice(null);}}>{t.cancel}</button>}
     </div>}

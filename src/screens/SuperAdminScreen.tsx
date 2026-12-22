@@ -334,6 +334,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   const [aiModelInput, setAiModelInput] = useState('');
   const [selectedAIProvider, setSelectedAIProvider] = useState<'gemini' | 'openai' | ''>('');
   const [geminiStatus, setGeminiStatus] = useState<any>(null);
+  const [aiEditing,setAiEditing]=useState(true);
 
   const [agentConfig, setAgentConfig] = useState<{ enabled: boolean; rules: string; messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: string }> }>({
     enabled: false,
@@ -347,6 +348,8 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
 
   // Recipient Account State (§3.5)
   const [recipient, setRecipient] = useState<any>({ iban: '', bankName: '', beneficiary: '', taxNumber: '', merchantAddress: '', merchantPhone: '', merchantEmail: '' });
+  const [savedRecipient,setSavedRecipient]=useState<any>(null);
+  const [recipientEditing,setRecipientEditing]=useState(true);
 
   // Config Lock State (§3.5)
   const [configLock, setConfigLock] = useState<any>({ locked: false, lockedUntil: null });
@@ -430,7 +433,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         setSelectedAIProvider(aiStat.selectedProvider === 'openai' || aiStat.selectedProvider === 'gemini' ? aiStat.selectedProvider : '');
         setAiModelInput(aiStat.selectedProvider === 'gemini' ? (aiStat.geminiModel || '') : (aiStat.openaiModel || ''));
       }
-      setRecipient(recStat);
+      setRecipient(recStat);setSavedRecipient(recStat);
       setConfigLock(lockStat);
       setBootstrapStatus(bootStat);
       setBackendConfig(backStat);
@@ -505,7 +508,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       setLoading(true);
       const res = await api.updateAiProvider(selectedAIProvider, aiKeyInput.trim() || undefined, aiModelInput.trim());
       setGeminiStatus(res);
-      setAiKeyInput('');
+      setAiKeyInput('');setAiEditing(false);
       if (res.providerVerified) {
         setSelectedAIProvider(res.selectedProvider || selectedAIProvider);
         setSuccessMsg(aiCopy.saved);
@@ -591,7 +594,8 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
     setSuccessMsg('');
     try {
       setLoading(true);
-      await api.updateRecipientAccount(recipient);
+      const result=await api.updateRecipientAccount(recipient);
+      setRecipient(result);setSavedRecipient(result);setRecipientEditing(false);
       setSuccessMsg('Recipient company account updated.');
     } catch (err: any) {
       if (err.status === 423) {
@@ -1098,7 +1102,11 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           </div>
         </div>
 
-        <form onSubmit={handleSaveAiProvider} className="space-y-2.5 pt-1">
+        <div className="rounded-xl border border-slate-700 p-3 text-xs space-y-2">
+          <p>{lang==='ka'?'მოქმედი მოდელი':lang==='ru'?'Текущая модель':'Current model'}: {geminiStatus?.selectedProvider==='openai'?geminiStatus?.openaiModel:geminiStatus?.selectedProvider==='gemini'?geminiStatus?.geminiModel:'—'}</p>
+          {!aiEditing&&<button type="button" disabled={loading||configLock.locked} onClick={()=>{setAiEditing(true);handleAiProviderChange(geminiStatus?.selectedProvider||'');}} className="min-h-11 rounded-xl bg-indigo-700 px-4 py-2 font-bold">{lang==='ka'?'შეცვლა':lang==='ru'?'Изменить':'Edit'}</button>}
+        </div>
+        {aiEditing&&<form onSubmit={handleSaveAiProvider} className="space-y-2.5 pt-1">
           <div className="space-y-1">
             <label className="text-[10px] text-slate-400">{aiCopy.provider}</label>
             <select
@@ -1145,7 +1153,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           >
             {aiCopy.save}
           </button>
-        </form>
+        </form>}
       </div>
       </CabinetPanel>
         </div>
@@ -1238,7 +1246,12 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           </div>
         </div>
 
-        <form onSubmit={handleUpdateRecipient} className="space-y-2 text-xs">
+        <div className="rounded-xl border border-slate-700 p-3 text-xs space-y-2 break-words">
+          <p className="font-bold">{lang==='ka'?'შენახული რეკვიზიტები':lang==='ru'?'Сохранённые реквизиты':'Saved details'}</p>
+          {savedRecipient&&<><p>{savedRecipient.beneficiary||'—'} · {savedRecipient.bankName||'—'}</p><p>IBAN {savedRecipient.iban?'•••• '+String(savedRecipient.iban).slice(-4):'—'}</p></>}
+          {!recipientEditing&&<button type="button" disabled={loading||configLock.locked} onClick={()=>{setRecipient({...savedRecipient});setRecipientEditing(true);}} className="min-h-11 rounded-xl bg-cyan-700 px-4 py-2 font-bold">{lang==='ka'?'შეცვლა':lang==='ru'?'Изменить':'Edit'}</button>}
+        </div>
+        {recipientEditing&&<form onSubmit={handleUpdateRecipient} className="space-y-2 text-xs">
           <div className="space-y-1">
             <label className="text-[10px] text-slate-400">Company IBAN</label>
             <input
@@ -1283,7 +1296,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           >
             Update Recipient Details
           </button>
-        </form>
+        </form>}
       </div>
       </CabinetPanel>
 

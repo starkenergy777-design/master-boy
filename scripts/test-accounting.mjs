@@ -43,6 +43,15 @@ try{
  const people=await q(a+'/employees',book);assert.equal(people.length,4);assert.equal(people.find(x=>x.id==='book').sharePercent,20);
  const own=await q(a+'/own-account',book,'PUT',{owner:'Test Accountant',bank:'Test Bank',iban:iban(),password:pw});assert.equal(own.last4,'0001');
  await q(a+'/employees/book/account-review','admin','POST',{password:pw},403);
+ const ownView=await q(a+'/own-account',book);assert.equal(ownView.last4,'0001');assert.equal(ownView.owner,'Test Accountant');assert.equal(ownView.bank,'Test Bank');assert.equal(JSON.stringify(ownView).includes(iban()),false);
+ const replacement=await q(a+'/own-account',book,'PUT',{owner:'Replacement',bank:'Test Bank',iban:iban('BG','0000000000000002'),password:pw,expectedVersion:ownView.version});
+ assert.equal(replacement.last4,'0002');assert.equal(replacement.verified,false);
+ await q(a+'/own-account/delete',book,'POST',{version:ownView.version,password:pw},409);
+ await q(a+'/own-account/delete','craft','POST',{version:replacement.version,password:pw},403);
+ await q(a+'/own-account/delete',book,'POST',{version:replacement.version,password:'wrong'},403);
+ await q(a+'/own-account/delete',book,'POST',{version:replacement.version,password:pw});
+ assert.equal((await q(a+'/own-account',book)).last4,null);
+ await q(a+'/own-account',book,'PUT',{owner:'Test Accountant',bank:'Test Bank',iban:iban(),password:pw,expectedVersion:null});
  const reviewed=await q(a+'/employees/book/account-review','super','POST',{password:pw});
  await q(a+'/employees/book/verify-account',book,'POST',{version:reviewed.version,password:pw},403);
  await q(a+'/employees/book/verify-account','super','POST',{version:reviewed.version,password:pw});
@@ -51,6 +60,14 @@ try{
  assert.equal((await q(a+'/rs-secret/reveal',book,'POST',{password:pw})).password,'fake-rs-credential');
  await q(a+'/rs-secret/reveal','admin','POST',{password:pw},403);
  assert.equal(JSON.stringify(await q(a+'/settings',book)).includes('fake-rs-credential'),false);
+ await q(a+'/rs-secret/delete','admin','POST',{password:pw},403);
+ await q(a+'/rs-secret/delete',book,'POST',{password:pw,version:'stale'},409);
+ await q(a+'/rs-secret/delete',book,'POST',{password:pw,version:(await q(a+'/settings',book)).rsVersion});
+ assert.equal((await q(a+'/settings',book)).rsPasswordSaved,false);
+ await q(a+'/rs-secret/reveal',book,'POST',{password:pw},404);
+ await q(a+'/rs-secret',book,'PUT',{password:pw,rsPassword:'replacement-rs-credential'});
+ assert.equal((await q(a+'/rs-secret/reveal',book,'POST',{password:pw})).password,'replacement-rs-credential');
+
  const doc=await q(a+'/documents',book,'POST',{period,filename:'fixture.pdf',mime:'application/pdf',data:Buffer.from('%PDF-1.4 fixture').toString('base64')});
  const originalFetch=globalThis.fetch;
  Object.assign(process.env,{BOG_ACCOUNTING_READ_ENABLED:'true',BOG_ACCOUNTING_CLIENT_ID:'fixture',BOG_ACCOUNTING_CLIENT_SECRET:'fixture',BOG_ACCOUNTING_IBAN:iban()});
@@ -65,6 +82,11 @@ try{
  assert.equal((await q(a+'/reconciliation?period='+period,book)).reconciled,true);
  await q(a+'/tax-settings','super','PUT',{password:pw,taxRegime:'SMALL_BUSINESS',taxpayerCode:'123456789',treasuryCode:'101001000',ruleReference:'Synthetic verification',ruleEffective:'2026-01-01'});
  await q(a+'/tax-drafts',book,'PUT',{period,kind:'BUSINESS_INCOME',basisMinor:100000,rateBps:100,ruleReference:'Fixture only',effectiveDate:'2026-01-01',dueDate:'2027-01-15'});
+ const savedTax=(await q(a+'/tax-drafts?period='+period,book))[0];
+ await q(a+'/tax-drafts/remove',book,'POST',{period,kind:savedTax.kind,digest:'bad',password:pw},409);
+ await q(a+'/tax-drafts/remove',book,'POST',{period,kind:savedTax.kind,digest:savedTax.editDigest,password:pw});
+ assert.equal((await q(a+'/tax-drafts?period='+period,book)).length,0);
+ await q(a+'/tax-drafts',book,'PUT',{period,kind:'BUSINESS_INCOME',basisMinor:100000,rateBps:100,ruleReference:'Fixture only',effectiveDate:'2026-01-01',dueDate:'2027-01-15'});
  await q(a+'/close-period','super','POST',{password:pw,period,basisMinor:89000,evidence:'Synthetic reconciliation',complete:true},409);
  for(const kind of ['PAYROLL_WITHHOLDING','VAT','OTHER'])await q(a+'/tax-drafts',book,'PUT',{period,kind,basisMinor:0,rateBps:0,ruleReference:'Fixture zero obligation',effectiveDate:'2026-01-01',dueDate:'2027-01-15'});
  await q(a+'/payroll/admin',book,'PUT',{period,kind:'SALARY',grossMinor:5000,taxMinor:0,pensionMinor:0,ruleReference:'Fixture'});
@@ -72,6 +94,9 @@ try{
  await q(a+'/payroll/book',book,'PUT',{period,kind:'SALARY',grossMinor:18000,taxMinor:0,pensionMinor:0,ruleReference:'Wrong share'},409);
  await q(a+'/payroll/book',book,'PUT',{period,kind:'SALARY',grossMinor:16600,taxMinor:0,pensionMinor:0,ruleReference:'Fixture'});
  const unused=await q(a+'/documents',book,'POST',{period,filename:'support.csv',mime:'text/csv',data:Buffer.from('test,0').toString('base64')});
+ const removePay=(await q(a+'/report?period='+period,book)).payroll.find(x=>x.userId==='helper');
+ await q(a+'/payroll/helper/remove',book,'POST',{period,digest:removePay.approvalDigest,password:pw});
+ await q(a+'/payroll/helper',book,'PUT',{period,kind:'SALARY',grossMinor:1000,taxMinor:0,pensionMinor:0,ruleReference:'Fixture'});
  const summary=await q(a+'/report?period='+period,book);assert.equal(summary.provisionalProfitMinor,83000);
  for(const pay of summary.payroll){await q(a+'/payroll/'+pay.userId+'/approve','super','POST',{period,password:pw,digest:pay.approvalDigest});}
  await q(a+'/close-period','super','POST',{password:pw,period,basisMinor:83000,evidence:'Synthetic reconciliation',complete:true},409);
@@ -79,6 +104,8 @@ try{
  await q(a+'/close-period','super','POST',{password:pw,period,basisMinor:83000,evidence:'Synthetic reconciliation',complete:true});
  assert.equal((await q(a+'/report?period='+period,book)).accountantShareMinor,16600);
  await q(a+'/entries',book,'POST',{...entry,sourceKey:'bank:103'},409);
+ await q(a+'/payroll/helper/remove',book,'POST',{period,digest:removePay.approvalDigest,password:pw},409);
+ await q(a+'/tax-drafts/remove',book,'POST',{period,kind:savedTax.kind,digest:savedTax.editDigest,password:pw},409);
  const bankEntry=(await q(a+'/entries?period='+period,book)).find(x=>x.source_key==='bank:101');
  await q(a+'/corrections',book,'POST',{period:'2027-01',originalId:bankEntry.id,replacementAccount:'DEFERRED_REVENUE',documentId:doc.id,reason:'Synthetic correction'});
  const corr=(await q(a+'/corrections?period=2027-01',book))[0];await q(a+'/corrections/'+corr.id+'/approve',book,'POST',{password:pw},403);

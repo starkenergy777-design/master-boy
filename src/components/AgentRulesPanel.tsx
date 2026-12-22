@@ -17,6 +17,7 @@ export const AgentRulesPanel:React.FC<{lang:Language;open:boolean}>=({lang,open}
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [editing,setEditing]=useState(true);
   useEffect(()=>{
     if(!open||saved)return;
     let current=true;
@@ -27,13 +28,14 @@ export const AgentRulesPanel:React.FC<{lang:Language;open:boolean}>=({lang,open}
   },[open,saved,t.error]);
   const save=async(value:string)=>{
     setBusy(true);setError('');setNotice('');
-    try{const result=await api.saveAgentRoleRule(role,value);setSaved(result.rules);setDraft(result.rules);setNotice(t.saved);}
+    try{const result=await api.saveAgentRoleRule(role,value);setSaved(result.rules);setDraft(result.rules);setNotice(t.saved);setEditing(false);}
     catch{setError(t.error);}finally{setBusy(false);}
   };
   return <section className="superadmin-panel rounded-3xl p-5 space-y-4" data-agent-rules="true">
     <div className="flex flex-wrap gap-2">{roles.map((value,index)=><button key={value} type="button" aria-pressed={role===value} disabled={busy} onClick={()=>{setRole(value);setNotice('');}} className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-200">{t.roles[index]}</button>)}</div>
     <p className="text-xs text-slate-400">{role==='PUBLIC'?t.publicHint:t.hint}</p>
-    {draft&&<form onSubmit={event=>{event.preventDefault();void save(draft[role]);}} className="space-y-3">
+    {saved&&!editing&&<div className="space-y-2"><p className="whitespace-pre-wrap break-words rounded-xl border border-slate-700 p-3 text-xs">{saved[role]||'—'}</p><button type="button" disabled={busy} className="min-h-11 rounded-xl bg-indigo-600 px-4 py-2" onClick={()=>{setDraft(saved);setEditing(true);}}>{lang==='ka'?'შეცვლა':lang==='ru'?'Изменить':'Edit'}</button> <button type="button" disabled={busy||!saved[role]} className="min-h-11 rounded-xl border border-rose-800 px-4 py-2 text-rose-300" onClick={()=>{if(window.confirm(t.confirm))void save('');}}>{t.clear}</button></div>}
+    {draft&&editing&&<form onSubmit={event=>{event.preventDefault();void save(draft[role]);}} className="space-y-3">
       <label htmlFor="agent-role-rules" className="block text-sm font-bold text-slate-100">{t.roles[roles.indexOf(role)]}</label>
       <textarea id="agent-role-rules" data-agent-role={role} value={draft[role]} onChange={event=>setDraft({...draft,[role]:event.target.value})} maxLength={6000} rows={10} disabled={busy} className="w-full resize-y rounded-xl border border-slate-700 bg-slate-950 p-3 text-xs leading-relaxed text-slate-100" />
       <div className="flex flex-wrap gap-2">

@@ -18,7 +18,7 @@ export function CraftsmanRegistrationTariffs({lang,locked,reload}:{
   const [catalog,setCatalog]=useState<{cities:City[];professions:Profession[]}|null>(null);
   const [city,setCity]=useState('');
   const [profession,setProfession]=useState('');
-  const [amount,setAmount]=useState('');
+  const [amount,setAmount]=useState(''),[editing,setEditing]=useState(true);
   const [replaceAll,setReplaceAll]=useState(false);
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
@@ -59,7 +59,7 @@ export function CraftsmanRegistrationTariffs({lang,locked,reload}:{
         ...(saved.amountMinor===null?[]:[{...saved,amountMinor:saved.amountMinor}]),
       ]}));
       setReplaceAll(false);
-      setNotice(c.saved);
+      setNotice(c.saved);setEditing(false);
     }catch(err:any){
       if(err.code==='REGISTRATION_TARIFF_REPLACEMENT_CONFIRMATION'){
         await api.getRegistrationTariffs().then(setData).catch(()=>{});
@@ -79,18 +79,19 @@ export function CraftsmanRegistrationTariffs({lang,locked,reload}:{
     </div>
     <form id="craftsman-subscription-rate" className="space-y-3 text-xs" onSubmit={e=>{e.preventDefault();void save(false);}}>
         <label className="block space-y-1"><span className="text-slate-400">{c.city}</span><select className={field} value={city} disabled={loading||busy||!catalog}
-          onChange={e=>{setCity(e.target.value);setNotice('');setError('');}}>
+          onChange={e=>{setCity(e.target.value);setEditing(true);setNotice('');setError('');}}>
           <option value="">{c.allCities}</option>
           {catalog?.cities.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}
         </select></label>
         <label className="block space-y-1"><span className="text-slate-400">{c.profession}</span><select className={field} value={profession} disabled={loading||busy||!catalog}
-          onChange={e=>{setProfession(e.target.value);setNotice('');setError('');}}>
+          onChange={e=>{setProfession(e.target.value);setEditing(true);setNotice('');setError('');}}>
           <option value="">{c.allProfessions}</option>
           {catalog?.professions.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}
         </select></label>
       {!scoped&&<p>{c.universalNote}</p>}
         {data&&effective!==undefined&&<p className="text-amber-300">{exact===undefined?c.inherited:c.effective}: {(effective/100).toFixed(2)} GEL</p>}
-        <label className="block space-y-1"><span className="text-slate-400">{c.amount}</span><input className={field} type="number" min="0" max="21474836.47" step="0.01"
+        {!editing&&<button type="button" disabled={disabled} className="min-h-11 rounded-xl bg-amber-400 p-2 font-bold text-slate-950" onClick={()=>setEditing(true)}>{lang==='ka'?'ფასის შეცვლა':lang==='ru'?'Изменить цену':'Edit price'}</button>}
+        {editing&&<><label className="block space-y-1"><span className="text-slate-400">{c.amount}</span><input className={field} type="number" min="0" max="21474836.47" step="0.01"
           required value={amount} onChange={e=>setAmount(e.target.value)} disabled={disabled}/></label>
         {!scoped&&!!data?.overrides.length&&<label className="flex items-start gap-2">
           <input type="checkbox" checked={replaceAll} onChange={e=>setReplaceAll(e.target.checked)} disabled={disabled}/>
@@ -100,7 +101,7 @@ export function CraftsmanRegistrationTariffs({lang,locked,reload}:{
           <button type="submit" disabled={disabled||(!scoped&&!!data?.overrides.length&&!replaceAll)} className="min-h-11 rounded-xl bg-amber-400 p-2 font-bold text-slate-950 disabled:opacity-50">{c.save}</button>
           {scoped&&exact!==undefined&&<button type="button" disabled={disabled} onClick={()=>void save(true)}
             className="min-h-11 rounded-xl border border-slate-600 p-2 disabled:opacity-50">{c.remove}</button>}
-        </div>
+        </div></>}
       {notice&&<p role="status" className="text-emerald-300">{notice}</p>}
       {error&&<p role="alert" className="text-rose-300">{error==='load'?c.loadError:error==='invalid'?c.invalid:c.error}</p>}
     </form>
