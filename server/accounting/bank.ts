@@ -1,4 +1,4 @@
-import {AccountingError,maskedIban,periodBounds} from './model.js';
+import {AccountingError,maskedIban,periodBounds,digest} from './model.js';
 const BASE='https://api.businessonline.ge/api';
 const TOKEN='https://account.bog.ge/auth/realms/bog/protocol/openid-connect/token';
 export type BankConfig={clientId:string;clientSecret:string;iban:string};
@@ -8,7 +8,9 @@ export function bankReadConfig():BankConfig|null{
 }
 export function gelMinor(value:unknown){const v=String(value);if(!/^-?\d{1,12}(\.\d{1,2})?$/.test(v))throw new AccountingError('INVALID_BANK_AMOUNT',503);const neg=v.startsWith('-'),[whole,frac='']=v.replace(/^-/,'').split('.');const result=Number(BigInt(whole)*100n+BigInt(frac.padEnd(2,'0')))*(neg?-1:1);if(!Number.isSafeInteger(result))throw new AccountingError('INVALID_BANK_AMOUNT',503);return result;}
 export async function readBank(c:BankConfig,period:string,fetcher:typeof fetch=fetch){
- const {from,to}=periodBounds(period),end=new Date(Date.parse(to+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+ const {from,to}=periodBounds(period),scheduledEnd=new Date(Date.parse(to+'T00:00:00Z')-86400000).toISOString().slice(0,10),today=new Date(Date.now()+4*3600_000).toISOString().slice(0,10);
+ if(process.env.NODE_ENV==='production'&&from>today)throw new AccountingError('PERIOD_NOT_STARTED',409);
+ const end=process.env.NODE_ENV==='production'&&scheduledEnd>today?today:scheduledEnd;
  const call=async(url:string,options:RequestInit={})=>{const r=await fetcher(url,{...options,redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw new AccountingError('BANK_READ_UNAVAILABLE',503);return r.json();};
  const token=await call(TOKEN,{method:'POST',headers:{Authorization:'Basic '+Buffer.from(c.clientId+':'+c.clientSecret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'client_credentials',client_id:c.clientId,client_secret:c.clientSecret})});
  if(typeof token.access_token!=='string')throw new AccountingError('BANK_AUTH_UNAVAILABLE',503);
@@ -28,8 +30,20 @@ export async function readBank(c:BankConfig,period:string,fetcher:typeof fetch=f
   }
  }
  const rows=aggregate.map((x:any)=>({entryId:String(x.entryId??x.EntryId??''),entryDate:String(x.entryDate??x.EntryDate??'').slice(0,10),debitMinor:gelMinor(x.entryAmountDebit??x.EntryAmountDebit??0),creditMinor:gelMinor(x.entryAmountCredit??x.EntryAmountCredit??0)}));
- const ids=new Set(rows.map(x=>x.entryId));if(ids.size!==rows.length||ids.has(''))throw new AccountingError('INVALID_BANK_STATEMENT',503);
- return {availableMinor:gelMinor(balance.AvailableBalance??balance.availableBalance),currentMinor:gelMinor(balance.CurrentBalance??balance.currentBalance),totalCount:total,rows,complete:rows.length===total,asOf:new Date().toISOString(),realTransfersEnabled:false};
+ const ids=new Set(rows.map(x=>x.entryId));if(ids.size!==rows.length||rows.some(x=>!/^\d{1,30}$/.test(x.entryId)||x.entryDate<from||x.entryDate>end||x.creditMinor<0||x.debitMinor<0||(x.creditMinor>0)===(x.debitMinor>0)))throw new AccountingError('INVALID_BANK_STATEMENT',503);
+ const prior=new Date(Date.parse(from+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+ const summary=await call(BASE+'/v2/statement/summary/'+iban+'/GEL/'+prior+'/'+end,{headers});
+ const daily=summary.dailySummaries??summary.DailySummaries;
+ const global=summary.globalSummary??summary.GlobalSummary;
+ const recordsMatch=Array.isArray(daily)&&String(global?.currency??global?.Currency)==='GEL'&&String(global?.accountNumber??global?.AccountNumber).replace(/GEL$/,'')===iban&&String(global?.periodStartDate??global?.PeriodStartDate).slice(0,10)===prior&&String(global?.periodEndDate??global?.PeriodEndDate).slice(0,10)===end;
+ const dailyMap=new Map<string,any>(recordsMatch?daily.map((d:any)=>[String(d.date??d.Date).slice(0,10),d]):[]);
+ const start=dailyMap.get(prior),finish=dailyMap.get(end);
+ const openingMinor=start?gelMinor(start.balance??start.Balance):null,closingMinor=finish?gelMinor(finish.balance??finish.Balance):null;
+ const sumIn=rows.reduce((a,x)=>a+x.creditMinor,0),sumOut=rows.reduce((a,x)=>a+x.debitMinor,0);
+ let balancesVerified=recordsMatch&&dailyMap.size===daily.length&&openingMinor!==null&&closingMinor!==null&&openingMinor+sumIn-sumOut===closingMinor;
+ for(const [date,d] of dailyMap){if(date<from||date>=to)continue;const lines=rows.filter(x=>x.entryDate===date);if(lines.length!==Number(d.entryCount??d.EntryCount)||lines.reduce((a,x)=>a+x.creditMinor,0)!==gelMinor(d.creditSum??d.CreditSum)||lines.reduce((a,x)=>a+x.debitMinor,0)!==gelMinor(d.debitSum??d.DebitSum))balancesVerified=false;}
+ if(rows.some(x=>!dailyMap.has(x.entryDate)))balancesVerified=false;
+ return {currency:'GEL',from,to:end,periodComplete:scheduledEnd===end,accountFingerprint:digest(iban),openingMinor,closingMinor,balancesVerified,availableMinor:gelMinor(balance.AvailableBalance??balance.availableBalance),currentMinor:gelMinor(balance.CurrentBalance??balance.currentBalance),totalCount:total,rows,complete:rows.length===total,asOf:new Date().toISOString(),realTransfersEnabled:false};
 }
 
 // A bank document is prepared locally only. A separately approved, Bank-issued

@@ -19,7 +19,7 @@ CREATE TABLE masterboy_accounting.accounts (
 );
 CREATE TABLE masterboy_accounting.documents (
  id uuid PRIMARY KEY, filename varchar(150) NOT NULL, mime varchar(100) NOT NULL,
- encrypted text NOT NULL, sha256 char(64) NOT NULL, actor varchar(64) NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+ encrypted text NOT NULL, sha256 char(64) NOT NULL, period char(7) NOT NULL, review_note varchar(500), reviewed_by varchar(64), actor varchar(64) NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE masterboy_accounting.periods (
  period char(7) PRIMARY KEY, state text NOT NULL CHECK(state IN ('OPEN','CLOSED')),
@@ -34,6 +34,13 @@ CREATE TABLE masterboy_accounting.entries (
  document_id uuid REFERENCES masterboy_accounting.documents(id), actor varchar(64) NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now(), CHECK(debit<>credit)
 );
+CREATE TABLE masterboy_accounting.corrections (
+ id uuid PRIMARY KEY, original_id uuid NOT NULL REFERENCES masterboy_accounting.entries(id),
+ period char(7) NOT NULL REFERENCES masterboy_accounting.periods(period),
+ replacement_account varchar(40) NOT NULL, document_id uuid NOT NULL REFERENCES masterboy_accounting.documents(id),
+ reason varchar(500) NOT NULL, actor varchar(64) NOT NULL, approved_by varchar(64), created_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(original_id,period)
+);
 CREATE TABLE masterboy_accounting.payroll (
  period char(7) NOT NULL REFERENCES masterboy_accounting.periods(period),
  -- Retain the immutable historical ID after staff account deletion.
@@ -43,6 +50,7 @@ CREATE TABLE masterboy_accounting.payroll (
  withholding_minor bigint NOT NULL CHECK(withholding_minor>=0),
  pension_minor bigint NOT NULL CHECK(pension_minor>=0),
  rule_reference varchar(500) NOT NULL,
+ proposed_by varchar(64) NOT NULL, approved_by varchar(64),
  PRIMARY KEY(period,user_id), CHECK(withholding_minor+pension_minor<=gross_minor)
 );
 CREATE TABLE masterboy_accounting.tax_drafts (
@@ -56,12 +64,14 @@ CREATE TABLE masterboy_accounting.tax_drafts (
 CREATE TABLE masterboy_accounting.batches (
  id uuid PRIMARY KEY, request_key uuid UNIQUE NOT NULL, period char(7) NOT NULL REFERENCES masterboy_accounting.periods(period),
  kind text NOT NULL CHECK(kind IN ('PAYROLL','TREASURY')),
- state text NOT NULL CHECK(state IN ('DRAFT','APPROVED','SIMULATED','CANCELLED')),
+ state text NOT NULL CHECK(state IN ('DRAFT','APPROVED','SIMULATED','SIMULATION_FAILED','SIMULATION_REVIEW','CANCELLED')),
  payload jsonb NOT NULL, digest char(64) NOT NULL,
  total_minor bigint NOT NULL CHECK(total_minor>0), actor varchar(64) NOT NULL,
  approved_by varchar(64), approved_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX one_active_accounting_batch ON masterboy_accounting.batches(period,kind) WHERE state IN ('DRAFT','APPROVED','SIMULATED');
+CREATE UNIQUE INDEX one_active_accounting_batch ON masterboy_accounting.batches(period,kind) WHERE state IN ('DRAFT','APPROVED','SIMULATION_REVIEW');
+CREATE UNIQUE INDEX one_treasury_batch ON masterboy_accounting.batches(period,kind) WHERE kind='TREASURY' AND state='SIMULATED';
+CREATE TABLE masterboy_accounting.bank_snapshots (period char(7) PRIMARY KEY REFERENCES masterboy_accounting.periods(period), payload jsonb NOT NULL, digest char(64) NOT NULL, fetched_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE masterboy_accounting.simulation_balance (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
  available_minor bigint NOT NULL CHECK(available_minor>=0)
@@ -69,7 +79,7 @@ CREATE TABLE masterboy_accounting.simulation_balance (
 CREATE TABLE masterboy_accounting.simulated_receipts (
  batch_id uuid PRIMARY KEY REFERENCES masterboy_accounting.batches(id),
  amount_minor bigint NOT NULL CHECK(amount_minor>0), fee_minor bigint NOT NULL CHECK(fee_minor>=0),
- remaining_minor bigint NOT NULL CHECK(remaining_minor>=0), created_at timestamptz NOT NULL DEFAULT now()
+ remaining_minor bigint NOT NULL CHECK(remaining_minor>=0), completed_user_ids jsonb NOT NULL DEFAULT '[]'::jsonb, outcome text NOT NULL DEFAULT 'SUCCESS' CHECK(outcome IN ('SUCCESS','PARTIAL')), created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE masterboy_accounting.audit (
  id uuid PRIMARY KEY, actor varchar(64) NOT NULL, action varchar(64) NOT NULL, target varchar(100) NOT NULL,
@@ -79,12 +89,12 @@ CREATE TABLE masterboy_accounting.rs_secret (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), encrypted text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
 );
 DO $$ DECLARE t text; BEGIN
- FOR t IN SELECT unnest(ARRAY['settings','accounts','documents','periods','entries','payroll','tax_drafts','batches','simulation_balance','simulated_receipts','audit','rs_secret']) LOOP
+ FOR t IN SELECT unnest(ARRAY['settings','accounts','documents','periods','entries','corrections','payroll','tax_drafts','batches','simulation_balance','bank_snapshots','simulated_receipts','audit','rs_secret']) LOOP
   EXECUTE format('ALTER TABLE masterboy_accounting.%I ENABLE ROW LEVEL SECURITY',t);
   EXECUTE format('REVOKE ALL ON masterboy_accounting.%I FROM PUBLIC,anon,authenticated',t);
   EXECUTE format('CREATE POLICY backend_only ON masterboy_accounting.%I TO masterboy_app USING(true) WITH CHECK(true)',t);
   EXECUTE format('GRANT SELECT,INSERT ON masterboy_accounting.%I TO masterboy_app',t);
-  IF t IN ('settings','accounts','periods','payroll','tax_drafts','batches','simulation_balance','rs_secret') THEN
+  IF t IN ('settings','accounts','documents','periods','corrections','payroll','tax_drafts','batches','simulation_balance','bank_snapshots','rs_secret') THEN
    EXECUTE format('GRANT UPDATE ON masterboy_accounting.%I TO masterboy_app',t);
   END IF;
   IF to_regprocedure('masterboy_deploy.require_current_writer()') IS NOT NULL THEN
