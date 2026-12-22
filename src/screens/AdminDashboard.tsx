@@ -1,3 +1,4 @@
+import {AccountingAccountField} from '../components/AccountingAccountField.js';
 import { SuperAdminCraftsmanPricing, craftsmanPricingTitles, craftsmanPricingSections } from '../components/SuperAdminCraftsmanPricing.js';
 import {RegistrationSmsAdmin} from '../components/RegistrationSms.js';
 import {GrowthAnalyticsPanel} from '../components/GrowthAnalyticsPanel.js';
@@ -634,6 +635,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       </header>
 
+      {isStaffAdmin && <AccountingAccountField lang={lang}/>}
       {!isSuperAdmin && <StaffGroupChat lang={lang} onOpen={()=>{if(eventsOpen)setStaffChatRequested(true);}} />}
       {isStaffAdmin && <AdministratorAssistant lang={lang} />}
       {!isSuperAdmin && <FinancialCasesAdmin lang={lang} />}

@@ -1,3 +1,6 @@
+import {createAccountingRouter} from './accounting/http.js';
+import {AccountingError,isAccountant} from './accounting/model.js';
+import {audit as accountingAudit} from './accounting/repository.js';
 import {isOperation,operationGate} from './operation-switches.js';
 import { RegistrationTariffError, MAX_TARIFF_MINOR, listRegistrationTariffs, readRegistrationTariffs, registrationTariffAmount, writeRegistrationTariff } from './registration-tariffs.js';
 import {superFunnel,superInstructions,superMetricsQuestion,superPeriod} from './super-jarvis.js';
@@ -302,6 +305,8 @@ interface AuthRequest extends Request {
   sessionToken?: string;
 }
 
+const accountingConversionInProgress=new Set<string>();
+const authenticatedInFlight=new Map<string,number>();
 function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
   res.set('Cache-Control', 'no-store');
   const token = sessionCredential(req);
@@ -327,8 +332,17 @@ function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
     return res.status(403).json({ code: 'USER_BLOCKED', message: 'Account blocked by administrator' });
   }
   if(linkedCraftsmanBlocked(user))return denyBlockedAccess(res);
+  if(accountingConversionInProgress.has(user.id))return res.status(409).json({code:'ACCOUNT_CONVERSION_IN_PROGRESS'});
+  // Dedicated accountant sessions cannot access general administrator or craftsman tools.
+  if (isAccountant(user.roles) && !req.baseUrl.endsWith('/accounting') &&
+      !['/auth/me','/auth/logout'].includes(req.path)) {
+    return res.status(403).json({code:'ACCOUNTANT_SCOPE_REQUIRED'});
+  }
   req.user = user;
   req.sessionToken = token;
+  authenticatedInFlight.set(user.id,(authenticatedInFlight.get(user.id)||0)+1);
+  let removed=false;const release=()=>{if(removed)return;removed=true;const count=(authenticatedInFlight.get(user.id)||1)-1;if(count>0)authenticatedInFlight.set(user.id,count);else authenticatedInFlight.delete(user.id);};
+  res.once('finish',release);res.once('close',release);
   if(accessBlocksEnabled()&&accessBlockIndex.hasCases()&&user.roles.includes('CRAFTSMAN')&&
     !user.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN')&&isWatchedCraftsmanConnection(req)) {
     void Promise.resolve().then(()=>observeWatchedCraftsmanAccess(storage.extensionDatabase(),req,res,user.id))
@@ -839,7 +853,7 @@ function canManageAccount(req: AuthRequest, res: Response, target: User, action:
     res.status(403).json({code:'USE_RESTAURANT_MODERATION'});
     return false;
   }
-  const isStaff = target.roles.some(role => role === 'ADMIN' || role === 'SUPER_ADMIN');
+  const isStaff = target.roles.some(role => role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'ACCOUNTANT');
   const isSuperAdmin = req.user?.roles.includes('SUPER_ADMIN') === true;
   if (isStaff && !isSuperAdmin) {
     res.status(403).json({ code: 'STAFF_ACCOUNT_REQUIRES_SUPER_ADMIN', message: 'Only a super administrator can manage administrator accounts.' });
@@ -1000,6 +1014,36 @@ const registrationSms = createRegistrationSms({
     (purpose !== 'restaurant' || process.env.RESTAURANTS_ENABLED === 'true'),
 });
 apiRouter.use(registrationSmsRouter(registrationSms,requireSuperAdmin,getClientIp, (req,res,next) => req.body?.enabled===false && req.body?.apiKey===undefined ? next() : checkConfigLock(req,res,next),rateLimit));
+// Finance routes use the same fenced persistence, isolated from merchant checkout and staff AI.
+apiRouter.use('/accounting', createAccountingRouter({
+  requireAuth, pool:()=>storage.extensionDatabase(), verify:verifyPassword, rateLimit,
+  convert:async(actor,phone)=>{
+    if(db.configLock.locked&&db.configLock.lockedUntil&&Date.now()<Date.parse(db.configLock.lockedUntil))throw new AccountingError('CONFIG_LOCKED',423);
+    const normalize=(p:string)=>{const d=p.replace(/\D/g,'');return d.length===9?'995'+d:d;};
+    const configured=process.env.ACCOUNTANT_TARGET_PHONE;
+    if(!configured||normalize(configured)!==normalize(phone))throw new AccountingError('ACCOUNTANT_TARGET_NOT_CONFIGURED',409);
+    const matches=[...db.users.values()].filter(u=>normalize(u.phone)===normalize(phone));
+    if(matches.length!==1||matches[0].roles.length!==1||matches[0].roles[0]!=='ADMIN'||matches[0].status!=='ACTIVE')throw new AccountingError('ACCOUNTANT_TARGET_INVALID',409);
+    const target=matches[0];
+    if(accountingConversionInProgress.has(target.id)||authenticatedInFlight.has(target.id))throw new AccountingError('ACCOUNTANT_TARGET_BUSY',409);
+    accountingConversionInProgress.add(target.id);
+    try{await storage.commitTop15Offer(async client=>{
+      const owner=(await client.query('SELECT status,roles::text[] roles FROM public.users WHERE id=$1 FOR SHARE',[actor.id])).rows[0];
+      if(!owner||owner.status!=='ACTIVE'||!owner.roles.includes('SUPER_ADMIN'))throw new AccountingError('FORBIDDEN',403);
+      const current=(await client.query('SELECT status,roles::text[] roles,phone FROM public.users WHERE id=$1 FOR UPDATE',[target.id])).rows[0];
+      if(!current||normalize(current.phone)!==normalize(phone)||current.status!=='ACTIVE'||current.roles.length!==1||current.roles[0]!=='ADMIN')throw new AccountingError('ACCOUNTANT_TARGET_CHANGED',409);
+      const prior=(await client.query("SELECT 1 FROM public.users WHERE 'ACCOUNTANT'=ANY(roles::text[]) AND status='ACTIVE' LIMIT 1")).rowCount;
+      if(prior)throw new AccountingError('ACCOUNTANT_ALREADY_EXISTS',409);
+      await client.query("UPDATE public.users SET roles=ARRAY['ACCOUNTANT']::public.user_role[],updated_at=now() WHERE id=$1",[target.id]);
+      await accountingAudit(client,actor.id,'ADMIN_CONVERTED_TO_ACCOUNTANT',target.id);
+    },()=>{
+      target.roles=['ACCOUNTANT'];
+      for(const [token,session] of db.sessions)if(session.userId===target.id)db.sessions.delete(token);
+    });}finally{accountingConversionInProgress.delete(target.id);}
+  },
+  ai:async(message,summary,lang)=>generateAIText(JSON.stringify({message,summary}),
+    'You are the Master Boy accounting adviser. Answer in '+(lang.startsWith('ru')?'Russian':lang.startsWith('en')?'English':'Georgian')+'. All amounts are integer tetri. Use only supplied verified totals; distinguish observed receipts from recognized ledger entries; never infer tax status, legal rates, identities or missing values. Never claim any payment or declaration was sent. No write tools. Explain that actual payments are disabled; ask for human approval and documentary evidence where needed.',false,{reliableChat:true}),
+}));
 apiRouter.use(createEventOwnerRouter({requireAuth,rateLimit,clientIp:getClientIp,
   sms:registrationSms,enabled:eventRolloutReady,registrationFee:async (kind,cityId)=>(await resolveEventFees(eventPool(),kind,cityId)).registrationFeeTetri}));
 mountReferralRoutes(apiRouter,{requireSuperAdmin,requireCraftsman,checkConfigLock,rateLimit,clientIp:getClientIp,smsEnabled:async()=>(await registrationSms.getStatus()).enabled});
@@ -1514,7 +1558,7 @@ apiRouter.post(['/auth/password/login', '/auth/login', '/auth/phone/login'], asy
         hasCraftsmanProfile: !!craftsman,
         craftsmanId: craftsman?.id || null,
         isAdPartner: foundUser.roles.includes('AD_PARTNER'),
-        isNewUser: !craftsman && !foundUser.roles.some(r => r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'AD_PARTNER' || r === 'RESTAURANT_OWNER' || r === 'EVENT_OWNER'),
+        isNewUser: !craftsman && !foundUser.roles.some(r => r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'AD_PARTNER' || r === 'RESTAURANT_OWNER' || r === 'EVENT_OWNER' || r === 'ACCOUNTANT'),
       });
   }
 });
@@ -3438,7 +3482,7 @@ apiRouter.get('/admin/users', requireAdmin, (req, res) => {
   const page = parseInt(req.query.page as string) || 1;
   const size = Math.min(parseInt(req.query.size as string) || 20, 50);
 
-  let list = Array.from(db.users.values()).filter(u=>(req as AuthRequest).user?.roles.includes('SUPER_ADMIN')||!u.roles.includes('EVENT_OWNER'));
+  let list = Array.from(db.users.values()).filter(u=>(req as AuthRequest).user?.roles.includes('SUPER_ADMIN')||(!u.roles.includes('EVENT_OWNER')&&!u.roles.includes('ACCOUNTANT')));
   if (query) {
     list = list.filter(u => u.phone.includes(query));
   }

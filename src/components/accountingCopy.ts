@@ -1,0 +1,41 @@
+import type {Language} from '../types.js';
+const ka:Record<string,string>={
+ DOCUMENT_REVIEW_REQUIRED:'არის აღურიცხავი ან დაუდასტურებელი დოკუმენტები.',PERIOD_NOT_STARTED:'არჩეული პერიოდი ჯერ არ დაწყებულა.',BANK_READ_RATE_LIMIT:'ბანკის ახალი ამონაწერის მიღება წუთში ერთხელ შეიძლება. გამოიყენეთ შენახული შეჯერება.',PARTIAL_SIMULATION_REQUIRES_MULTIPLE:'ნაწილობრივი შედეგისთვის საჭიროა რამდენიმე მიმღები.',STATUTORY_CLASSIFICATION_REQUIRED:'ამ ვალდებულებას სჭირდება ცალკე დადასტურებული აღრიცხვა. პერიოდი არ დაიხურება.',CORRECTION_PENDING:'ჯერ დაადასტურეთ შესწორების მოთხოვნა.',PERIOD_ORDER_REQUIRED:'ჯერ დახურეთ ადრინდელი ღია პერიოდი.',BANK_ACCOUNT_CHANGED:'საბანკო ანგარიში შეიცვალა; საჭიროა დამოუკიდებელი შეჯერება.',BANK_REFERENCE_REQUIRED:'საბანკო ოპერაციას სჭირდება bank: ნომერი ამონაწერიდან.',BANK_REFERENCE_MISMATCH:'ამონაწერში ნომერი, თარიღი ან თანხა არ ემთხვევა.',RECONCILIATION_REQUIRED:'ჯერ სრულად შეაჯერეთ საბანკო ამონაწერი და ჟურნალი.',PERIOD_NOT_FINISHED:'მიმდინარე თვე ჯერ არ დასრულებულა.',OBLIGATIONS_REQUIRE_REVIEW:'უკვე აღრიცხული გადასახადი ან ხელფასი საჭიროებს ცალკე შეჯერებას, რათა ორჯერ არ დაითვალოს.',WITHHOLDING_MISMATCH:'ხელფასის დაქვითვები არ ემთხვევა საგადასახადო დარიცხვას.',NO_UNPAID_OBLIGATIONS:'დარჩენილი გადასარიცხი ვალდებულება არ არის.',SIMULATED_INSUFFICIENT_BALANCE:'სიმულაციაში თანხა საკომისიოს ჩათვლით არასაკმარისია.',ACCOUNTING_RATE_LIMIT:'მოთხოვნების ლიმიტი. ცოტა ხანში სცადეთ.',
+ ACCOUNTING_STORAGE_UNAVAILABLE:'ბუღალტრული მონაცემები დროებით მიუწვდომელია.',
+ ACCOUNTANT_TARGET_NOT_CONFIGURED:'დამფუძნებლის მიერ დასამტკიცებელი ანგარიში ჯერ არ არის კონფიგურირებული.',
+ ACCOUNTANT_TARGET_BUSY:'ადმინისტრატორი ახლა ოპერაციას ასრულებს. სცადეთ მოგვიანებით.',
+ ACCOUNTANT_TARGET_INVALID:'მითითებული ანგარიში არ აკმაყოფილებს გარდაქმნის პირობებს.',
+ ACCOUNTANT_ALREADY_EXISTS:'ბუღალტრის ანგარიში უკვე არსებობს.',
+ INVALID_IBAN:'ანგარიშის IBAN არასწორია.',
+ VAULT_NOT_CONFIGURED:'დაცული საცავი ჯერ არ არის გააქტიურებული.',
+ REAUTH_REQUIRED:'მიმდინარე პაროლი არასწორია.',
+ TOO_MANY_ATTEMPTS:'დროებითი შეზღუდვა. მოგვიანებით სცადეთ.',
+ RECIPIENT_CHANGED:'მიმღების ანგარიში შეიცვალა. ხელახლა გადაამოწმეთ.',
+ RECIPIENT_UNVERIFIED:'მიმღების ანგარიში არ არის დადასტურებული.',
+ INDEPENDENT_APPROVAL_REQUIRED:'საჭიროა სხვა უფლებამოსილი პირის დადასტურება.',
+ SUPER_APPROVAL_REQUIRED:'საჭიროა სუპერ ადმინისტრატორის დადასტურება.',
+ BANK_API_NOT_CONFIGURED:'ბიზნეს ინტერნეტბანკის API ჯერ არ არის დაკავშირებული.',
+ BANK_READ_UNAVAILABLE:'ბანკის მონაცემები დროებით მიუწვდომელია.',
+ PAYOUTS_PAUSED:'გადარიცხვების მომზადება გათიშულია.',
+ PAYOUT_LIMIT:'თანხა აღემატება დასაშვებ ლიმიტს.',
+ PERIOD_NOT_CLOSED:'ჯერ დახურეთ შემოწმებული საანგარიშო პერიოდი.',
+ PERIOD_CLOSED:'დახურული პერიოდის შეცვლა დაუშვებელია.',
+ TAX_REGIME_UNVERIFIED:'ჯერ დაადასტურეთ საგადასახადო რეჟიმი.',
+ TAX_RATE_REQUIRES_REVIEW:'მოცემული განაკვეთი გადასამოწმებელია.',
+ TAX_DRAFT_REQUIRED:'ჯერ გამოთვალეთ გადასახადის ვალდებულება.',
+ BASIS_MISMATCH:'მოგების თანხა არ ემთხვევა აღრიცხულ გამოთვლას.',
+ ACCOUNTANT_SHARE_MISMATCH:'ბუღალტრის ანაზღაურება არ ემთხვევა მოგების 20%-ს.',
+ DUPLICATE_SOURCE:'ეს წყარო უკვე აღრიცხულია.',
+ DUPLICATE_BATCH:'ამ პერიოდის მსგავსი გადარიცხვის პაკეტი უკვე არსებობს.',
+ EVIDENCE_REQUIRED:'აუცილებელია დამადასტურებელი დოკუმენტი.',
+ BATCH_CHANGED:'პაკეტი შეიცვალა ან უკვე დამუშავებულია.',
+ REAL_TRANSFERS_DISABLED:'რეალური გადარიცხვები გათიშულია.',
+ INVALID_AMOUNT:'თანხა არასწორადაა მითითებული.',
+ INVALID_DOCUMENT:'ფაილის ფორმატი ან ზომა დაუშვებელია.',
+ FORBIDDEN:'მოთხოვნა სცდება თქვენს დაშვების დონეს.',
+ CONFIG_LOCKED:'კონფიგურაცია ჩაკეტილია.',
+};
+export function accountingError(lang:Language,e:any){const code=String(e?.code||e?.message||'ACCOUNTING_STORAGE_UNAVAILABLE');return lang==='ka'?ka[code]||'ოპერაცია ვერ შესრულდა. კოდი: '+code:code;}
+export const georgianValues:Record<string,string>={RENDER:'Render',SUPABASE:'Supabase',GEMINI:'Gemini',SMS:'SMS',BANK_FEES:'ბანკის საკომისიო',ADVERTISING:'რეკლამა',PAYROLL:'ანაზღაურებები',TAX:'გადასახადები',OTHER:'სხვა',REGISTRATION:'რეგისტრაცია',TOP15:'TOP 15',COLOR:'ფერით გამოყოფა',REVENUE:'შემოსავალი',EXPENSE:'ხარჯი',BANK:'ბანკი',PAYABLE:'გადასახდელი',RECEIVABLE:'მისაღები',EQUITY:'კაპიტალი',DEFERRED_REVENUE:'მომავალი პერიოდის შემოსავალი',EXPENSE_PAID:'გადახდილი ხარჯი',EXPENSE_ACCRUED:'დარიცხული ხარჯი',PAYABLE_SETTLED:'ვალდებულების დაფარვა',REVENUE_PAID:'მიღებული შემოსავალი',REVENUE_ACCRUED:'დარიცხული შემოსავალი',RECEIVABLE_SETTLED:'დებიტორის გადახდა',REFUND:'თანხის დაბრუნება',EXPENSE_REVERSAL:'ხარჯის დაბრუნება',OWNER_DRAW:'მფლობელის გატანა',OWNER_CONTRIBUTION:'მფლობელის შენატანი',DEFERRED_RECEIPT:'წინასწარ მიღებული თანხა',REVENUE_RECOGNITION:'შემოსავლის აღიარება',SALARY:'ხელფასი',CONTRACTOR:'მომსახურების ანაზღაურება',ACCOUNTANT:'ბუღალტერი',ADMIN:'ადმინისტრატორი',SUPER_ADMIN:'სუპერ ადმინი',DRAFT:'მომზადებული',APPROVED:'დამტკიცებული',SIMULATED:'სიმულაცია',CANCELLED:'გაუქმებული',TREASURY:'სახაზინო',BUSINESS_INCOME:'ბიზნესის საშემოსავლო',PAYROLL_WITHHOLDING:'ხელფასის საშემოსავლო',VAT:'დღგ',UNVERIFIED:'დაუდასტურებელი',SMALL_BUSINESS:'მცირე ბიზნესი',GENERAL:'საერთო რეჟიმი',MATCHED:'შეჯერებულია',DIFFERENCE:'სხვაობაა',UNMATCHED:'შესაჯერებელია',craftsman:'ხელოსნები',restaurant:'რესტორნები',hall:'დარბაზები',organizer:'ორგანიზატორები',registration:'რეგისტრაცია',top15:'TOP 15',color:'ფერით გამოყოფა'};
+
+Object.assign(georgianValues,{SIMULATION_REVIEW:'სიმულაცია: გადამოწმება აუცილებელია',SIMULATION_FAILED:'სიმულაცია: უარყოფილია',SUCCESS:'წარმატებულია',PARTIAL:'ნაწილობრივ შესრულდა',day:'დღე',month:'თვე',quarter:'კვარტალი',year:'წელი',ACCOUNTANT_COMPENSATION:'ბუღალტრის ანაზღაურება','Account':'ანგარიში','Debit':'დებეტი','Credit':'კრედიტი','Balance':'ნაშთი','Period':'პერიოდი','Revenue':'შემოსავალი','Expenses':'ხარჯები','Expense':'ხარჯი','Profit':'მოგება','Approved basis':'დამტკიცებული მოგება','Distributable profit':'გასანაწილებელი მოგება','Cash in':'შემოსვლა','Cash out':'გასვლა','Date':'თარიღი','Category':'კატეგორია','Product':'პროდუქტი','Orders':'შეკვეთები','Gross':'მთლიანი','Refund':'დაბრუნება','Entry':'ოპერაცია','Reconciliation':'შეჯერება','Amount':'თანხა','Nickname':'ნიკნეიმი','Role':'როლი','Tax':'გადასახადი','Pension':'პენსია','Net':'ხელზე ასაღები','Basis':'ბაზა','Rate ×100':'განაკვეთი ×100','Due':'ვადა','Action':'მოქმედება','Reference':'მითითება','Reason':'მიზეზი','Type':'ტიპი','Gross ₾':'მთლიანი თანხა ₾','Tax ₾':'გადასახადი ₾','Pension ₾':'პენსია ₾','Taxable basis ₾':'დასაბეგრი ბაზა ₾','Rate %':'განაკვეთი %','Effective date':'ძალაში შესვლის თარიღი','Due date':'გადახდის ვადა','Regime':'რეჟიმი','Verified rule':'დადასტურებული წესი','Limit ₾':'ლიმიტი ₾','RECIPIENT_UNVERIFIED':'ანგარიში დაუდასტურებელია'});

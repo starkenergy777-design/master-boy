@@ -51,6 +51,7 @@ const RestaurantAdminPanel=lazy(()=>import('./restaurants/RestaurantAdminPanel.j
 const CraftsmanDashboard = lazy(() => import('./screens/CraftsmanDashboard.js').then(module => ({default: module.CraftsmanDashboard})));
 const AdminDashboard = lazy(() => import('./screens/AdminDashboard.js').then(module => ({default: module.AdminDashboard})));
 const SuperAdminScreen = lazy(() => import('./screens/SuperAdminScreen.js').then(module => ({default: module.SuperAdminScreen})));
+const AccountingScreen = lazy(() => import('./screens/AccountingScreen.js').then(module=>({default:module.AccountingScreen})));
 const PublicToolsScreen = lazy(() => import('./screens/PublicToolsScreen.js'));
 
 type ScreenName =
@@ -72,6 +73,7 @@ type ScreenName =
   | 'chat'
   | 'admin'
   | 'superadmin'
+  | 'accounting'
   | 'adpartner'
   | 'financial-terms'
   | 'platform-info'
@@ -570,6 +572,8 @@ export default function App() {
         pushScreen('superadmin', 'craftsman');
       } else if (currentUser.roles.includes('ADMIN')) {
         pushScreen('admin', 'craftsman');
+      } else if (currentUser.roles.includes('ACCOUNTANT')) {
+        pushScreen('accounting','craftsman');
       } else if (currentUser.roles.includes('EVENT_OWNER')) {
         pushScreen(eventOwnersEnabled?'event-owner-cabinet':'events','craftsman');
       } else if (currentUser.roles.includes('RESTAURANT_OWNER')) {
@@ -624,6 +628,8 @@ export default function App() {
       pushScreen('superadmin', 'craftsman', undefined, user);
     } else if (user.roles.includes('ADMIN')) {
       pushScreen('admin', 'craftsman', undefined, user);
+    } else if (user.roles.includes('ACCOUNTANT')) {
+      pushScreen('accounting','craftsman',undefined,user);
     } else if (user.roles.includes('EVENT_OWNER')) {
       pushScreen(eventOwnersEnabled?'event-owner-cabinet':'events','craftsman',undefined,user);
     } else if (user.roles.includes('RESTAURANT_OWNER')) {
@@ -673,7 +679,7 @@ export default function App() {
     <AndroidFrame onAndroidBack={goBack} onAndroidHome={goHome}>
       <div className="mb-app-layout flex-1 flex flex-col justify-between overflow-hidden relative">
         {/* Universal Sticky Top App Bar with Back Button (§User Request) */}
-        <TopAppBar
+        {activeScreen!=='accounting'&&<TopAppBar
           inert={activeScreen === 'dashboard' && top15Focus}
           registrationOpen={activeScreen === 'wizard'}
           currentScreen={eventAdminFocus ? 'event-admin-focus' : isHomeSurface ? 'main' : activeScreen}
@@ -693,6 +699,8 @@ export default function App() {
               pushScreen('superadmin', 'craftsman');
             } else if (currentUser.roles.includes('ADMIN')) {
               pushScreen('admin', 'craftsman');
+            } else if (currentUser.roles.includes('ACCOUNTANT')) {
+              pushScreen('accounting','craftsman');
             } else if (currentUser.roles.includes('EVENT_OWNER')) {
               pushScreen(eventOwnersEnabled?'event-owner-cabinet':'events','craftsman');
             } else if (currentUser.roles.includes('RESTAURANT_OWNER')) {
@@ -703,7 +711,7 @@ export default function App() {
               pushScreen('dashboard', 'craftsman');
             }
           }}
-        />
+        />}
 
         {refreshNotice && <div role="status" className="pointer-events-none absolute inset-x-0 top-16 z-[115] flex justify-center">
           <span className="rounded-full border border-slate-700 bg-slate-950 px-3 py-1 text-xs font-semibold text-slate-100 shadow-md">
@@ -790,7 +798,7 @@ export default function App() {
             />
           )}
 
-          {activeScreen === 'dashboard' && currentUser && (
+          {activeScreen === 'dashboard' && currentUser && !currentUser.roles.includes('ACCOUNTANT') && (
             <Suspense fallback={cabinetLoading}>
               <CraftsmanDashboard
                 key={currentUser.id}
@@ -823,7 +831,10 @@ export default function App() {
             />
           )}
 
-          {activeScreen === 'admin' && currentUser && (
+          {activeScreen === 'accounting' && currentUser && (currentUser.roles.includes('ACCOUNTANT')||currentUser.roles.includes('SUPER_ADMIN')) && (
+            <Suspense fallback={cabinetLoading}><AccountingScreen key={currentUser.id} lang={lang} currentUser={currentUser} onLogout={handleLogout} onExit={currentUser.roles.includes('SUPER_ADMIN')?goBack:goHome} onLanguageChange={handleLanguageChange}/></Suspense>
+          )}
+          {activeScreen === 'admin' && currentUser && (currentUser.roles.includes('ADMIN')||currentUser.roles.includes('SUPER_ADMIN')) && (
             <CabinetPreviewGate key={currentUser.id+"-admin"} user={currentUser} lang={lang}>
             <Suspense fallback={cabinetLoading}>
               <AdminDashboard
@@ -840,7 +851,7 @@ export default function App() {
             </CabinetPreviewGate>
           )}
 
-          {activeScreen === 'superadmin' && currentUser && (
+          {activeScreen === 'superadmin' && currentUser && currentUser.roles.includes('SUPER_ADMIN') && (
             <CabinetPreviewGate key={currentUser.id+"-superadmin"} user={currentUser} lang={lang}>
             <Suspense fallback={cabinetLoading}>
               <SuperAdminScreen
@@ -848,6 +859,7 @@ export default function App() {
                 currentUser={currentUser}
                 onBack={goBack}
                 onOpenAdminTools={() => pushScreen('admin', 'craftsman')}
+                onOpenAccounting={() => pushScreen('accounting','craftsman')}
                 onEventsFocus={reportEventsFocus}
                 eventPanel={eventsEnabled&&currentUser.roles.includes('SUPER_ADMIN')&&!eventOwnersEnabled?<Suspense fallback={cabinetLoading}><EventAdmin lang={lang}/></Suspense>:undefined}
                 eventPanelForAdmins={eventsEnabled&&eventOwnersEnabled&&currentUser.roles.includes('SUPER_ADMIN')?(eligibleAdmins)=><Suspense fallback={cabinetLoading}><EventManagementHome lang={lang} superAdmin eligibleAdmins={eligibleAdmins}/></Suspense>:undefined}
@@ -872,7 +884,7 @@ export default function App() {
         </div>
 
         {/* Global Bottom Navigation Bar */}
-        {!isHomeSurface && !eventAdminFocus && <Navbar
+        {!isHomeSurface && !eventAdminFocus && activeScreen!=='accounting' && <Navbar
           inert={activeScreen === 'dashboard' && top15Focus}
           currentTab={currentTab}
           onTabChange={handleTabChange}
