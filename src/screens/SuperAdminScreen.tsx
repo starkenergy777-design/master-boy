@@ -1,3 +1,4 @@
+import {AccountingAccountField} from '../components/AccountingAccountField.js';
 import {OperationSwitchPanel} from '../components/OperationSwitchPanel.js';
 import {GrowthAnalyticsPanel,growthTitle} from '../components/GrowthAnalyticsPanel.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
@@ -173,6 +174,7 @@ interface SuperAdminScreenProps {
   currentUser: User;
   onBack: () => void;
   onOpenAdminTools: () => void;
+  onOpenAccounting?: () => void;
 }
 
 export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
@@ -184,6 +186,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   currentUser,
   onBack,
   onOpenAdminTools,
+  onOpenAccounting,
 }) => {
   const t = translations[lang] || translations.ka;
   const panelCopy = cabinetPanelCopy[lang];
@@ -836,6 +839,8 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         <div className="min-w-0"><h2 className="text-xl font-bold text-white">{t.superAdminCabinet}</h2><p className="mt-1 text-sm text-slate-400">{panelCopy.hint}</p></div>
       </header>
       {!openPanel&&<OperationSwitchPanel lang={lang} />}
+      {!openPanel&&onOpenAccounting&&<button className="min-h-14 rounded-2xl bg-cyan-800 p-4 font-bold" type="button" onClick={onOpenAccounting}>{lang==='ka'?'ბუღალტერია':lang==='ru'?'Бухгалтерия':'Accounting'}</button>}
+      {!openPanel&&onOpenAccounting&&<AccountingAccountField lang={lang}/>}
       <div hidden={administratorsExpanded||adviserExpanded} className="min-w-0 space-y-2">
         {eventsAvailable&&<button id="superadmin-events-toggle" type="button" aria-expanded={eventsOpen} aria-controls="superadmin-events-panel"
           data-cabinet-tab="true" aria-pressed={eventsOpen} onClick={()=>togglePanel('events')} style={{minHeight:'5rem'}}

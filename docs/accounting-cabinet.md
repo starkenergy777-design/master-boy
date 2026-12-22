@@ -1,0 +1,38 @@
+# Accounting cabinet — isolated review branch
+
+This is a review build, not an enabled banking or tax-filing product. Do not merge, migrate production, convert any account, set secrets, or deploy without the owner's subsequent approval.
+
+## Installation after approval
+- Apply 20261222000100_accountant_role.sql, commit the enum change, then apply 20261222000200_accounting_cabinet.sql separately (the existing production migration runner is unchanged).
+- Use the existing restricted and deployment-fenced database pool. New schema has no browser-role access. Validate encryption key and take an isolated backup/restore before production rollout.
+- Provision ACCOUNTING_VAULT_KEY (32 random bytes as 64 hex characters, separately controlled, never GitHub/database) and ACCOUNTANT_TARGET_PHONE (the exact owner-approved target, never committed). In Super Admin > Accounting > Financial administration, reauthenticate and confirm that target; only an active single-role administrator can be converted. Existing sessions are invalidated. Conversion does not execute on migration or startup.
+- Accountant is a dedicated server role; all other existing administrator roles, prices, commerce switches and merchant payment flows are unchanged.
+- New accounts automatically appear from active staff records. Removed staff retain only payroll history; account credentials are removed with their account. Employee bank accounts are encrypted and require independent review to qualify for any batch.
+- Bank statement access is opt-in via BOG_ACCOUNTING_READ_ENABLED=true, BOG_ACCOUNTING_CLIENT_ID, BOG_ACCOUNTING_CLIENT_SECRET, BOG_ACCOUNTING_IBAN (separate Business Online read-only credential and authorized business account). Do not reuse merchant checkout keys. Confirm bank's account number formatting and statement pagination in its test environment.
+- The financial switch defaults to paused/zero cap. Real payouts are hard-disabled, and no production payout or RS declaration submission endpoint is included. No automation bypasses human signing. The simulation path is local/test-only (MB_ACCOUNTING_SIMULATION=true; set synthetic MB_ACCOUNTING_SIMULATED_BALANCE_MINOR and MB_ACCOUNTING_SIMULATED_FEE_MINOR). It creates no external bank operation.
+- RS: exact owner-provided official link opens separately. AES-256-GCM vault; no passwords to Jarvis, no automatic login or filing. Review vault key recovery/rotation before production.
+
+## Accounting semantics
+- Observed receipt totals read the five existing order stores, limited to verified live receipts. They group by order creation month, refunds are cumulative, and they are not accounting-recognized revenue or settled-period cash flows. Historical payment/refund dates and bank fee records are not reliably present in the existing merchant schema. To close a month, authorized staff must enter supported double-entry journal records, reconcile bank statement entries by stable bank transaction ID, review expenses and taxes, and attest completeness. Missing source tables fail closure.
+- Journal entries are append-only, evidence-linked and unique by source. Closed periods are immutable. The dashboard provides daily/monthly/quarterly/yearly recognized journal aggregation, trial balance and cash-flow data, provisional profit, approved profit and accountant 20% using integer tetri.
+- Tax calculation applies a verified user-entered taxable base/rate and effective/due dates. It does not infer eligibility or status from the web. The accountant may propose tax identifiers/settings for independent approval. For small-business income 1%/3% are supported after confirming eligibility, threshold and applicable law. Payroll deductions and statutory exceptions remain human-verified; no legal advice or self-filing. Owner draw is not automatically payroll.
+- Render/Supabase/Gemini/SMS/advertising costs can be recorded with invoices. Their automatic billing API integrations are not included because separate authoritative usage/invoice credentials and settlement rules must be obtained. Missing expenses remain explicitly provisional, rather than silently assumed zero.
+- Jarvis sees bounded aggregate data only and has no database mutation, transfer, credential or filing tools. The user can prepare a payroll batch from the chat panel only by an explicit button, using the same deterministic server-side calculations and approval controls.
+- Supported reports are CSV (Excel-compatible) and browser print/save PDF, not a separately generated native XLSX or audited statutory financial statement.
+- Draft payment packages require closed period, positive approved cap, verified account versions, a distinct Super Admin approval and matching canonical digest. Changes in recipients invalidate the approval. Simulator checks mock balance and fee, records synthetic receipt, and refuses duplicates/insufficient balance.
+- Future actual BOG document preparation needs bank-confirmed sandbox testing and beneficiary RTGS/BIC + beneficiary identification as required by the bank, and official treasury details. A pure domestic request builder is included; it makes no network write. It must be wired to a restricted unsigned-document-only credential with status verification, reserved immutable IDs, unknown/timeout handling, limits and bank signing outside the AI before actual funds can move.
+
+## Official technical references
+- https://api.bog.ge/docs/bonline/introduction
+- https://api.bog.ge/docs/bonline/auth/token-authentication
+- https://api.bog.ge/docs/bonline/accounts
+- https://api.bog.ge/docs/bonline/statement/statementV2
+- https://api.bog.ge/docs/bonline/statement/pagingV2
+- https://api.bog.ge/docs/bonline/documents/domestic
+- https://api.bog.ge/docs/bonline/documents/bulk-domestic
+- https://www.rs.ge/TreasuryCodes
+- https://matsne.gov.ge/ka/document/view/1043717
+
+## Verification
+Run npm run typecheck, npm run build, node --import tsx scripts/test-accounting.mjs and node scripts/test-accounting-browser.mjs (CHROME_BIN can select an installed Chrome). Accounting integration uses synthetic accounts, PGlite and a mock bank; no live banking or AI request.
+Browser checks 320/390/430/1440px, all three section-navigation languages, the RS link and masked inputs. The existing required CI workflow runs both new regression checks.

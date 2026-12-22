@@ -114,6 +114,8 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
           title: lang === 'ka' ? 'ადმინისტრაცია' : lang === 'ru' ? 'Администрация' : 'Administration',
           subtitle: t.managerPortal,
         };
+      case 'accounting':
+        return {title:lang==='ka'?'ბუღალტრის კაბინეტი':lang==='ru'?'Кабинет бухгалтера':'Accounting cabinet'};
       case 'superadmin':
         return {
           title: lang === 'ka' ? 'სუპერ ადმინი' : 'Super Admin',
