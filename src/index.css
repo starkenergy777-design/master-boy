@@ -8,19 +8,21 @@
 .mb-name-choices::backdrop { background: #0f172a88; }
 .mb-name-choices p { margin-bottom: 12px; }
 .mb-name-choices button { margin-top: 8px; padding: 8px 10px; border: 1px solid #8ba4b9; border-radius: 10px; }
-@media (max-width: 979px) {
-  #root .mb-application .mb-name-choice-trigger { font-size: var(--mb-registration-label, 12px); background: transparent !important; border: 0; box-shadow: none; }
-  #root .mb-home[data-mobile-home-view="search"] .mb-mobile-home-login { display: flex; justify-content: center; align-items: center; min-height: 44px; padding: 8px 12px; font-size: 16px; font-weight: 700; order: 0; }
-  #root .mb-home:not(.mb-home-account-open) .mb-home-account-actions > .mb-home-login-trigger { display: none; }
-  #root .mb-home[data-mobile-home-view="menu"] .mb-home-account:has(.mb-home-login-trigger) { display: none; }
-  .mb-mobile-home-top15 { flex: 1 0 auto; margin-top: 6px; min-width: 0; }
-  .mb-mobile-home-top15 h2 { font-size: 12px; color: #111827; background: #f7fbff; border-radius: 8px; padding: 3px 8px; width: fit-content; margin-bottom: 5px; }
-  .mb-home-featured-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
-  .mb-home-featured-card { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px; border-radius: 12px; text-align: left; }
-  .mb-home-featured-card img, .mb-home-featured-avatar { flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; object-fit: cover; }
-  .mb-home-featured-avatar { display: grid; place-items: center; background: #c7ddeb; color: #17324a; font-weight: 700; }
-  .mb-home-featured-card strong, .mb-home-featured-card > span > span { display: block; overflow-wrap: anywhere; font-size: 11px; line-height: 1.3; }
-  @media (max-height: 640px) { .mb-mobile-home-top15 h2 { display: none; } }
+@media (max-width: 979px), (any-pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-application .mb-name-choice-trigger { font-size: var(--mb-registration-label, 12px); background: transparent !important; border: 0; box-shadow: none; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-mobile-home-login { display: flex; justify-content: center; align-items: center; min-height: 44px; padding: 8px 12px; font-size: 16px; font-weight: 700; order: 0; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home:not(.mb-home-account-open) .mb-home-account-actions > .mb-home-login-trigger { display: none; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="menu"] .mb-home-account:has(.mb-home-login-trigger) { display: none; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-mobile-home-top15 { flex: 1 0 auto; margin-top: 6px; min-width: 0; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-mobile-home-top15 h2 { font-size: 12px; color: #111827; background: #f7fbff; border-radius: 8px; padding: 3px 8px; width: fit-content; margin-bottom: 5px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-featured-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-featured-card { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px; border-radius: 12px; text-align: left; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-featured-card img,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-featured-avatar { flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; object-fit: cover; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-featured-avatar { display: grid; place-items: center; background: #c7ddeb; color: #17324a; font-weight: 700; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-featured-card strong,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-featured-card > span > span { display: block; overflow-wrap: anywhere; font-size: 11px; line-height: 1.3; }
+  @media (max-height: 640px) { :where(html:not([data-mb-presentation="desktop"])) .mb-mobile-home-top15 h2 { display: none; } }
 }
 
 /* Public Jarvis: compact launchers, with an independent accessible chat window. */
@@ -57,113 +59,114 @@
 .mb-public-jarvis-dialog button:disabled { cursor: default; opacity: .45; }
 .mb-public-jarvis-dialog :is(button,textarea):focus-visible, .mb-jarvis-launcher:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
 
-@media (max-width: 979px) and (min-height: 741px) {
-  .mb-home:not(.mb-home-account-open) .mb-home-information { flex-wrap: wrap; }
-  .mb-home:not(.mb-home-account-open) .mb-home-information > .mb-jarvis-mobile-launcher { order: 3; flex: 1 0 100%; font-size: 13px; min-height: 44px; }
+@media (max-width: 979px) and (min-height: 741px), (any-pointer: coarse) and (min-height: 741px) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information { flex-wrap: wrap; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information > .mb-jarvis-mobile-launcher { order: 3; flex: 1 0 100%; font-size: 13px; min-height: 44px; }
 }
-@media (max-width: 979px) and (max-height: 740px) {
-  .mb-home:not(.mb-home-account-open) .mb-home-information > .mb-jarvis-mobile-launcher { flex: 0 0 76px; padding-inline: 4px; }
-  .mb-home-information > .mb-jarvis-mobile-launcher :is(img,svg) { display: none; }
+@media (max-width: 979px) and (max-height: 740px), (any-pointer: coarse) and (max-height: 740px) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information > .mb-jarvis-mobile-launcher { flex: 0 0 76px; padding-inline: 4px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-information > .mb-jarvis-mobile-launcher :is(img,svg) { display: none; }
 }
-@media (max-width: 979px) and (max-height: 600px) {
-  .mb-home:not(.mb-home-account-open):has(.mb-jarvis-mobile-launcher) { gap: 1px; padding-block: 0; }
+@media (max-width: 979px) and (max-height: 600px), (any-pointer: coarse) and (max-height: 600px) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open):has(.mb-jarvis-mobile-launcher) { gap: 1px; padding-block: 0; }
 }
 
 /* Mobile: reserve the OS status/home-indicator areas inside the existing frame.
    Desktop (including a phone's requested desktop canvas) keeps its own layout. */
-@media (max-width: 979px) {
-  .mb-site-frame {
+@media (max-width: 979px), (any-pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-site-frame {
     box-sizing: border-box;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-  .mb-site-frame .mb-app-layout, .mb-site-frame .mb-screen-viewport { min-height: 0; }
-  .mb-site-frame .mb-city-dialog {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-site-frame .mb-app-layout,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-site-frame .mb-screen-viewport { min-height: 0; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-site-frame .mb-city-dialog {
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   /* Compact the resting home only. Forms, result lists and expanded directories
      retain their existing scrolling; no content is clipped to make it fit. */
-  .mb-home:not(.mb-home-account-open) { padding: 8px 8px 4px; gap: 6px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-search { display: flex; flex-direction: column; gap: 6px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-search > *,
-  .mb-home:not(.mb-home-account-open) .mb-home-hero > *,
-  .mb-home:not(.mb-home-account-open) .mb-home-controls > * { margin-block: 0; }
-  .mb-home:not(.mb-home-account-open) .mb-home-hero { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-intro h1 { font-size: 22px; line-height: 1.2; }
-  .mb-home:not(.mb-home-account-open) .mb-home-share { margin-top: 6px; gap: 6px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-share button { min-height: 36px; padding: 6px; font-size: 11px; line-height: 14px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-controls { display: flex; flex-direction: column; gap: 6px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-controls label { font-size: 12px; line-height: 16px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-controls label,
-  .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div + div { margin-top: 0; margin-bottom: 4px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div { margin-block: 0; }
-  .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child { margin-bottom: 4px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child label { margin: 0; }
-  .mb-home:not(.mb-home-account-open) .mb-home-selector { min-height: 48px; height: auto; padding: 6px 32px 6px 10px; gap: 8px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-selector > span { font-size: 16px; line-height: 1.2; }
-  .mb-home:not(.mb-home-account-open) .mb-home-selector > span.invisible { display: none; }
-  .mb-home:not(.mb-home-account-open) .mb-home-selector > span:first-child:has(svg) { width: 30px; height: 30px; border-radius: 8px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-selector svg { width: 20px; height: 20px; }
-  .mb-home:not(.mb-home-account-open) .mb-bank-banner { height: 38px; }
-  .mb-home:not(.mb-home-account-open) .mb-bank-banner > div:first-child { height: 28px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-search > p { margin: 0; padding: 0 4px; font-size: 10px; line-height: 13px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-search > details { padding: 0 4px; font-size: 11px; line-height: 16px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-account { padding: 8px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-account-trigger { min-height: 36px; padding: 6px; font-size: 11px; line-height: 14px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-details-container { margin-top: 0; }
-  .mb-home:not(.mb-home-account-open) .mb-home-details { gap: 6px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-details > div { padding: 8px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-details h3 { font-size: 10px; line-height: 14px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-about ul { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-about li { margin: 0; font-size: 10.5px; line-height: 14px; gap: 6px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-contact { gap: 4px 8px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-contact > a,
-  .mb-home:not(.mb-home-account-open) .mb-home-contact > div { font-size: 10.5px; line-height: 14px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-information { margin: 0; padding: 0; gap: 6px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-information > a,
-  .mb-home:not(.mb-home-account-open) .mb-home-information > button { flex: 1 1 0; min-width: 0; min-height: 36px; padding: 6px; font-size: 10px; line-height: 13px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) { padding: 8px 8px 4px; gap: 6px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-search { display: flex; flex-direction: column; gap: 6px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-search > *,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-hero > *,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls > * { margin-block: 0; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-hero { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-intro h1 { font-size: 22px; line-height: 1.2; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-share { margin-top: 6px; gap: 6px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-share button { min-height: 36px; padding: 6px; font-size: 11px; line-height: 14px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls { display: flex; flex-direction: column; gap: 6px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls label { font-size: 12px; line-height: 16px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls label,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div + div { margin-top: 0; margin-bottom: 4px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div { margin-block: 0; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child { margin-bottom: 4px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child label { margin: 0; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-selector { min-height: 48px; height: auto; padding: 6px 32px 6px 10px; gap: 8px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-selector > span { font-size: 16px; line-height: 1.2; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-selector > span.invisible { display: none; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-selector > span:first-child:has(svg) { width: 30px; height: 30px; border-radius: 8px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-selector svg { width: 20px; height: 20px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-bank-banner { height: 38px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-bank-banner > div:first-child { height: 28px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-search > p { margin: 0; padding: 0 4px; font-size: 10px; line-height: 13px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-search > details { padding: 0 4px; font-size: 11px; line-height: 16px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-account { padding: 8px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-account-trigger { min-height: 36px; padding: 6px; font-size: 11px; line-height: 14px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-details-container { margin-top: 0; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-details { gap: 6px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-details > div { padding: 8px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-details h3 { font-size: 10px; line-height: 14px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-about ul { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-about li { margin: 0; font-size: 10.5px; line-height: 14px; gap: 6px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-contact { gap: 4px 8px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-contact > a,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-contact > div { font-size: 10.5px; line-height: 14px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information { margin: 0; padding: 0; gap: 6px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information > a,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information > button { flex: 1 1 0; min-width: 0; min-height: 36px; padding: 6px; font-size: 10px; line-height: 13px; }
 
   @media (max-height: 740px) {
-    .mb-home:not(.mb-home-account-open) { padding: 6px 6px 4px; gap: 4px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-search { gap: 4px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-hero { padding: 8px; gap: 6px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 6px 8px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-controls > div:last-child { grid-column: 1 / -1; }
-    .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child > span { display: none; }
-    .mb-home:not(.mb-home-account-open) .mb-home-controls label { min-height: 28px; font-size: 11px; line-height: 14px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-selector { min-height: 44px; padding: 5px 28px 5px 8px; gap: 4px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-selector > span { font-size: 13px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-selector > span:first-child:has(svg) { width: 20px; height: 20px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-selector > svg { right: 8px; width: 16px; height: 16px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-details > div { padding: 6px 8px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) { padding: 6px 6px 4px; gap: 4px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-search { gap: 4px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-hero { padding: 8px; gap: 6px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 6px 8px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls > div:last-child { grid-column: 1 / -1; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child > span { display: none; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls label { min-height: 28px; font-size: 11px; line-height: 14px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-selector { min-height: 44px; padding: 5px 28px 5px 8px; gap: 4px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-selector > span { font-size: 13px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-selector > span:first-child:has(svg) { width: 20px; height: 20px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-selector > svg { right: 8px; width: 16px; height: 16px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-details > div { padding: 6px 8px; }
   }
   @media (max-height: 600px) {
-    .mb-home:not(.mb-home-account-open) { padding: 4px; gap: 3px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-search { gap: 3px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-hero { padding: 6px; gap: 4px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-intro h1 { font-size: 20px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-share button { min-height: 32px; padding: 4px; gap: 4px; font-size: 10px; line-height: 12px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-controls { row-gap: 4px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-controls label { min-height: 12px; font-size: 10px; line-height: 12px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-controls > div:last-child { padding-top: 0; }
-    .mb-home:not(.mb-home-account-open) .mb-bank-banner { height: 34px; }
-    .mb-home:not(.mb-home-account-open) .mb-bank-banner > div:first-child { height: 26px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-account { padding: 6px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-account-trigger { min-height: 34px; padding-block: 5px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-details > div { padding-block: 4px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-details h3 { line-height: 12px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-about ul { gap: 2px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-about li { font-size: 10px; line-height: 12px; }
-    .mb-home:not(.mb-home-account-open) .mb-home-information > a,
-    .mb-home:not(.mb-home-account-open) .mb-home-information > button { min-height: 34px; padding: 5px; font-size: 9.5px; line-height: 12px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) { padding: 4px; gap: 3px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-search { gap: 3px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-hero { padding: 6px; gap: 4px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-intro h1 { font-size: 20px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-share button { min-height: 32px; padding: 4px; gap: 4px; font-size: 10px; line-height: 12px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls { row-gap: 4px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls label { min-height: 12px; font-size: 10px; line-height: 12px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls > div:last-child { padding-top: 0; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-bank-banner { height: 34px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-bank-banner > div:first-child { height: 26px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-account { padding: 6px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-account-trigger { min-height: 34px; padding-block: 5px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-details > div { padding-block: 4px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-details h3 { line-height: 12px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-about ul { gap: 2px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-about li { font-size: 10px; line-height: 12px; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information > a,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information > button { min-height: 34px; padding: 5px; font-size: 9.5px; line-height: 12px; }
   }
 }
 
 /* Reserve the hero's actual height so wrapped headings never cover the footer. */
 @media (min-width: 980px) {
-  .mb-site-frame .mb-home-search:not([hidden]) {
+  :where(html:not([data-mb-presentation="mobile"])) .mb-site-frame .mb-home-search:not([hidden]) {
     flex-shrink: 0;
     min-height: min-content;
     grid-template-rows: minmax(max-content, 1fr) var(--promo-h) var(--tiles-h) var(--directory-h);
@@ -228,54 +231,56 @@
 .mb-registration-actions > button, .mb-registration-actions > div > button { min-height: 40px; padding-block: 8px; }
 .mb-registration-actions > div:last-child { padding-top: 4px; }
 .mb-registration-actions > div:last-child > button { min-height: 28px; padding-block: 4px; }
-@media (max-width: 979px) and (max-height: 650px) {
-  .mb-standard-registration-switch { min-height: 38px; margin-bottom: 6px; padding-block: 4px; font-size: 11px; line-height: 14px; }
-  .mb-standard-registration .mb-registration-step { margin-bottom: 4px; }
-  .mb-standard-registration .mb-registration-progress { margin-bottom: 6px; }
-  .mb-registration-fields { gap: 4px; }
-  .mb-registration-fields textarea { height: 40px; padding-block: 3px; }
-  .mb-registration-subscription, .mb-registration-summary { gap: 4px; }
-  .mb-registration-notice, .mb-registration-summary { padding: 6px; }
-  .mb-standard-registration[data-step="1"] .mb-registration-actions { display: grid; grid-template-columns: 1fr 1.7fr; align-items: center; gap: 8px; }
-  .mb-standard-registration[data-step="1"] .mb-registration-actions > * { margin: 0; }
-  .mb-standard-registration[data-step="1"] .mb-registration-actions > div:last-child { padding: 0; border: 0; }
-  .mb-standard-registration[data-step="1"] .mb-registration-actions > div:last-child > button { min-height: 40px; }
+@media (max-width: 979px) and (max-height: 650px), (any-pointer: coarse) and (max-height: 650px) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration-switch { min-height: 38px; margin-bottom: 6px; padding-block: 4px; font-size: 11px; line-height: 14px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-step { margin-bottom: 4px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-progress { margin-bottom: 6px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-registration-fields { gap: 4px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-registration-fields textarea { height: 40px; padding-block: 3px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-registration-subscription,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-registration-summary { gap: 4px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-registration-notice,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-registration-summary { padding: 6px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration[data-step="1"] .mb-registration-actions { display: grid; grid-template-columns: 1fr 1.7fr; align-items: center; gap: 8px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration[data-step="1"] .mb-registration-actions > * { margin: 0; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration[data-step="1"] .mb-registration-actions > div:last-child { padding: 0; border: 0; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration[data-step="1"] .mb-registration-actions > div:last-child > button { min-height: 40px; }
 }
 /* Ordinary mobile registration uses its available panel height, including the
    existing safe-area/keyboard allowance. Desktop and guided forms are unchanged. */
-@media (max-width: 979px) {
-  .mb-home-account-register:has(.mb-standard-registration-layout) { container-type: size; }
-  .mb-standard-registration-layout {
+@media (max-width: 979px), (any-pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-account-register:has(.mb-standard-registration-layout) { container-type: size; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration-layout {
     --mb-registration-label: clamp(11px, calc(1.82cqh + 2.3px), 17px);
     --mb-registration-text: clamp(14px, calc(.73cqh + 10.5px), 18px);
     --mb-registration-control: clamp(38px, calc(5.8cqh + 10.3px), 60px);
     --mb-registration-gap: clamp(4px, calc(2.9cqh - 9.9px), 16px);
     display: flex; flex-direction: column; height: 100%; min-height: min-content;
   }
-  .mb-standard-registration-layout > .mb-standard-registration-switch {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration-layout > .mb-standard-registration-switch {
     flex-shrink: 0; min-height: var(--mb-registration-control);
     font-size: var(--mb-registration-label); line-height: 1.25;
     margin-bottom: var(--mb-registration-gap);
   }
-  .mb-standard-registration-layout > .mb-standard-registration { flex: 1; min-height: min-content; gap: var(--mb-registration-gap); }
-  .mb-standard-registration[data-step="1"] > div:first-child { display: flex; flex: 1; flex-direction: column; }
-  .mb-standard-registration[data-step="1"] .mb-registration-fields { flex: 1; grid-template-rows: auto auto auto minmax(min-content, 1fr) auto; gap: var(--mb-registration-gap); }
-  .mb-standard-registration .mb-registration-fields label { font-size: var(--mb-registration-label); line-height: 1.25; }
-  .mb-standard-registration .mb-registration-fields :is(input,select,textarea) { font-size: var(--mb-registration-text); line-height: 1.3; }
-  .mb-standard-registration .mb-registration-fields :is(input,select) { height: var(--mb-registration-control); }
-  .mb-standard-registration .mb-registration-fields > .grid:not(.mb-registration-identity) > div { display: flex; flex-direction: column; }
-  .mb-standard-registration .mb-registration-fields > .grid:not(.mb-registration-identity) > div > .relative { margin-top: auto; }
-  .mb-standard-registration .mb-registration-fields > div:has(> textarea) { display: flex; min-height: 0; flex-direction: column; }
-  .mb-standard-registration .mb-registration-fields textarea { flex: 1 1 0; height: 36px; min-height: 36px; }
-  .mb-standard-registration .mb-registration-profession button[aria-haspopup="listbox"] { min-height: var(--mb-registration-control); }
-  .mb-standard-registration .mb-registration-profession button[aria-haspopup="listbox"] > span:not([aria-hidden]) { font-size: clamp(12px, calc(1.45cqh + 5.07px), 18px); line-height: 1.3; }
-  .mb-standard-registration[data-step="1"] .mb-registration-step :is(span,button) { font-size: clamp(12px, calc(1.1cqh + 6.7px), 16px); line-height: 1.3; }
-  .mb-standard-registration .mb-registration-photo label > span:last-child { font-size: inherit; }
-  .mb-standard-registration .mb-registration-photo > div { width: var(--mb-registration-control); height: var(--mb-registration-control); }
-  .mb-standard-registration .mb-registration-photo:has(img) input { padding-right: calc(var(--mb-registration-control) + 6px); }
-  .mb-standard-registration .mb-registration-actions > button,
-  .mb-standard-registration .mb-registration-actions > div > button { min-height: var(--mb-registration-control); font-size: var(--mb-registration-text); line-height: 1.3; }
-  .mb-standard-registration .mb-registration-actions > div:last-child > button { font-size: clamp(12px, calc(1.45cqh + 5.07px), 18px); }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration-layout > .mb-standard-registration { flex: 1; min-height: min-content; gap: var(--mb-registration-gap); }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration[data-step="1"] > div:first-child { display: flex; flex: 1; flex-direction: column; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration[data-step="1"] .mb-registration-fields { flex: 1; grid-template-rows: auto auto auto minmax(min-content, 1fr) auto; gap: var(--mb-registration-gap); }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-fields label { font-size: var(--mb-registration-label); line-height: 1.25; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-fields :is(input,select,textarea) { font-size: var(--mb-registration-text); line-height: 1.3; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-fields :is(input,select) { height: var(--mb-registration-control); }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-fields > .grid:not(.mb-registration-identity) > div { display: flex; flex-direction: column; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-fields > .grid:not(.mb-registration-identity) > div > .relative { margin-top: auto; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-fields > div:has(> textarea) { display: flex; min-height: 0; flex-direction: column; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-fields textarea { flex: 1 1 0; height: 36px; min-height: 36px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-profession button[aria-haspopup="listbox"] { min-height: var(--mb-registration-control); }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-profession button[aria-haspopup="listbox"] > span:not([aria-hidden]) { font-size: clamp(12px, calc(1.45cqh + 5.07px), 18px); line-height: 1.3; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration[data-step="1"] .mb-registration-step :is(span,button) { font-size: clamp(12px, calc(1.1cqh + 6.7px), 16px); line-height: 1.3; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-photo label > span:last-child { font-size: inherit; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-photo > div { width: var(--mb-registration-control); height: var(--mb-registration-control); }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-photo:has(img) input { padding-right: calc(var(--mb-registration-control) + 6px); }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-actions > button,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-actions > div > button { min-height: var(--mb-registration-control); font-size: var(--mb-registration-text); line-height: 1.3; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-standard-registration .mb-registration-actions > div:last-child > button { font-size: clamp(12px, calc(1.45cqh + 5.07px), 18px); }
 }
 .mb-home-information { flex-shrink: 0; }
 .mb-home-details-container { flex-shrink: 0; margin-top: 8px; }
@@ -305,20 +310,20 @@
 /* Only the mobile login/register pair: enlarge the labels visually while
    preserving their original layout metrics and the buttons' existing geometry. */
 .mb-mobile-account-label { display: contents; }
-@media (max-width: 979px) {
-  .mb-home-account-actions > .mb-home-account-trigger[aria-expanded]:first-child {
+@media (max-width: 979px), (any-pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-account-actions > .mb-home-account-trigger[aria-expanded]:first-child {
     background-color: #164e63; border-color: #22d3ee; color: #ecfeff;
   }
-  .mb-home-account-actions > .mb-home-account-trigger[aria-expanded]:nth-child(2) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-account-actions > .mb-home-account-trigger[aria-expanded]:nth-child(2) {
     background-color: #fbbf24; border-color: #fcd34d; color: #111827;
   }
-  .mb-home-account-actions > .mb-home-account-trigger[aria-expanded="true"]:first-child {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-account-actions > .mb-home-account-trigger[aria-expanded="true"]:first-child {
     background-color: #0e7490; border-color: #67e8f9;
   }
-  .mb-home-account-actions > .mb-home-account-trigger[aria-expanded="true"]:nth-child(2) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-account-actions > .mb-home-account-trigger[aria-expanded="true"]:nth-child(2) {
     background-color: #f59e0b; border-color: #fde68a;
   }
-  .mb-home-account-actions > .mb-home-account-trigger[aria-expanded] > .mb-mobile-account-label {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home-account-actions > .mb-home-account-trigger[aria-expanded] > .mb-mobile-account-label {
     display: inline-block; transform: scale(1.06); transform-origin: center;
   }
 }
@@ -707,30 +712,30 @@
 
 /* Readable type on the resting mobile home only. Let taller controls flow
    within the existing scroll area rather than compressing the text to fit. */
-@media (max-width: 979px) {
-  .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) {
+@media (max-width: 979px), (any-pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 6px;
     flex-shrink: 0;
   }
-  .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) > div {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) > div {
     min-width: 0;
   }
-  .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) .mb-brand-name {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) .mb-brand-name {
     font-size: 16px;
     line-height: 1.25;
   }
-  .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) .mb-brand-logo,
-  .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) svg {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) .mb-brand-logo,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) svg {
     flex-shrink: 0;
   }
-  .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) .mb-language-menu {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) .mb-language-menu {
     position: relative;
     left: auto;
     translate: none;
   }
-  .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) button {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) button {
     height: auto;
     min-height: 44px;
     font-size: 15px;
@@ -738,27 +743,27 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) > div:last-child {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) > div:last-child {
     justify-content: flex-end;
   }
-  .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) > div:last-child button {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) > div:last-child button {
     max-width: 100%;
     padding-inline: 8px;
     text-align: left;
   }
-  .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) #home-language-options {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) #home-language-options {
     width: max-content;
     max-width: calc(100vw - 24px);
   }
-  .mb-home:not(.mb-home-account-open) .mb-home-intro { display: flex; flex-direction: column; }
-  .mb-home:not(.mb-home-account-open) .mb-home-intro > .mb-home-share { order: -1; margin-block: 0 10px; }
-  .mb-home:not(.mb-home-account-open) .mb-home-intro h1 { font-size: 27px; line-height: 1.2; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-intro { display: flex; flex-direction: column; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-intro > .mb-home-share { order: -1; margin-block: 0 10px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-intro h1 { font-size: 27px; line-height: 1.2; }
 
-  .mb-home:not(.mb-home-account-open) :is(.mb-home-share, .mb-home-account-actions) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) :is(.mb-home-share, .mb-home-account-actions) {
     align-items: stretch;
   }
-  .mb-home:not(.mb-home-account-open) .mb-home-share button:not(.mb-share-close),
-  .mb-home:not(.mb-home-account-open) .mb-home-account-actions > button {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-share button:not(.mb-share-close),
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-account-actions > button {
     height: auto;
     min-height: 46px;
     padding: 7px;
@@ -767,75 +772,75 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .mb-home:not(.mb-home-account-open) .mb-home-share button svg { flex-shrink: 0; }
-  .mb-home:not(.mb-home-account-open) .mb-home-account-trigger[aria-expanded] > .mb-mobile-account-label {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-share button svg { flex-shrink: 0; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-account-trigger[aria-expanded] > .mb-mobile-account-label {
     min-width: 0;
     transform: none;
   }
-  .mb-home:not(.mb-home-account-open) .mb-home-share :is(input, [role="status"]) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-share :is(input, [role="status"]) {
     font-size: 15px;
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
-  .mb-home:not(.mb-home-account-open) .mb-home-controls label,
-  .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child > span {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls label,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls > div:first-child > div:first-child > span {
     font-size: 16px;
     line-height: 1.35;
   }
-  .mb-home:not(.mb-home-account-open) .mb-home-selector {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-selector {
     min-height: 50px;
     padding-block: 8px;
   }
-  .mb-home:not(.mb-home-account-open) .mb-home-selector > span {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-selector > span {
     font-size: 20px;
     line-height: 1.25;
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .mb-home:not(.mb-home-account-open) .mb-bank-banner { height: auto; min-height: 48px; padding-block: 5px; }
-  .mb-home:not(.mb-home-account-open) .mb-bank-banner p { font-size: 13px; line-height: 1.25; }
-  .mb-home:not(.mb-home-account-open) .mb-home-search > :is(p, details),
-  .mb-home:not(.mb-home-account-open) .mb-home-search > [role="alert"] {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-bank-banner { height: auto; min-height: 48px; padding-block: 5px; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-bank-banner p { font-size: 13px; line-height: 1.25; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-search > :is(p, details),
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-search > [role="alert"] {
     font-size: 16px;
     line-height: 1.4;
   }
-  .mb-home:not(.mb-home-account-open) .mb-home-details h3,
-  .mb-home:not(.mb-home-account-open) .mb-home-contact > :is(a, div) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-details h3,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-contact > :is(a, div) {
     font-size: 16px;
     line-height: 1.35;
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .mb-home:not(.mb-home-account-open) .mb-home-information {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .mb-home:not(.mb-home-account-open) .mb-home-information > :is(a, button) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information > :is(a, button) {
     min-height: 46px;
     padding: 8px;
     font-size: 15px;
     line-height: 1.35;
     overflow-wrap: anywhere;
   }
-  .mb-home:not(.mb-home-account-open) .mb-home-information > .mb-jarvis-mobile-launcher {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information > .mb-jarvis-mobile-launcher {
     grid-column: 1 / -1;
     order: 1;
     font-size: 17px;
   }
 
   @media (max-width: 430px) {
-    .mb-home:not(.mb-home-account-open) .mb-home-controls { display: flex; }
-    .mb-home:not(.mb-home-account-open) .mb-home-information { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .mb-home:not(.mb-home-account-open) .mb-home-information > .mb-home-terms { grid-column: 1 / -1; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-controls { display: flex; }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :where(html:not([data-mb-presentation="desktop"])) .mb-home:not(.mb-home-account-open) .mb-home-information > .mb-home-terms { grid-column: 1 / -1; }
   }
   @media (max-width: 370px) {
-    .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) {
+    :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) {
       grid-template-columns: minmax(0, 1fr) auto;
     }
-    .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) > div:last-child {
+    :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) > div:last-child {
       grid-column: 1 / -1;
     }
-    .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) #home-language-options {
+    :where(html:not([data-mb-presentation="desktop"])) .mb-topbar:has(+ .mb-screen-viewport[data-screen="main"]:not([data-home-account])) #home-language-options {
       left: auto;
       right: 0;
       translate: none;
@@ -847,33 +852,33 @@
    continue to use their original layout. */
 .mb-mobile-menu-button { display: none; }
 
-@media (max-width: 979px) and (hover: none) and (pointer: coarse) {
-  .mb-topbar[data-mobile-home-menu]:has(+ .mb-screen-viewport[data-screen="main"]) {
+@media (max-width: 979px) and (hover: none) and (pointer: coarse), (any-pointer: coarse) and (hover: none) and (pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar[data-mobile-home-menu]:has(+ .mb-screen-viewport[data-screen="main"]) {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   }
-  .mb-topbar[data-mobile-home-menu]:has(+ .mb-screen-viewport[data-screen="main"]) > div:last-child { grid-column: auto; }
-  .mb-topbar[data-mobile-home-menu] .mb-home-portal-shortcut { display: none; }
-  .mb-topbar[data-mobile-home-menu] .mb-mobile-menu-button { display: flex; }
-  .mb-mobile-menu-button[aria-expanded="true"] { background: #422006; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar[data-mobile-home-menu]:has(+ .mb-screen-viewport[data-screen="main"]) > div:last-child { grid-column: auto; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar[data-mobile-home-menu] .mb-home-portal-shortcut { display: none; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-topbar[data-mobile-home-menu] .mb-mobile-menu-button { display: flex; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-mobile-menu-button[aria-expanded="true"] { background: #422006; }
 
-  .mb-home[data-mobile-home-view="search"] :is(.mb-home-share, .mb-home-intro > p, .mb-home-payment-disclosure,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="search"] :is(.mb-home-share, .mb-home-intro > p, .mb-home-payment-disclosure,
       .mb-home-account, .mb-home-details-container, .mb-home-search > :is(p, details),
       .mb-home-information > :is(a, .mb-home-terms), .mb-restaurant-tools-group > .mb-tools-link) {
     display: none;
   }
-  .mb-home[data-mobile-home-view="search"] .mb-home-information {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="search"] .mb-home-information {
     display: flex;
     flex-direction: column;
     gap: 8px;
     margin: 0;
     padding: 0;
   }
-  .mb-home[data-mobile-home-view="search"] .mb-home-information > .mb-jarvis-mobile-launcher {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="search"] .mb-home-information > .mb-jarvis-mobile-launcher {
     order: 0;
     flex: none;
   }
-  .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group { flex: none; }
-  #root .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group > .mb-restaurant-link {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group { flex: none; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group > .mb-restaurant-link {
     min-height: 70px;
     padding: 12px;
     background-color: #e6bf8a !important;
@@ -886,7 +891,7 @@
     font-weight: 800;
     line-height: 1.25;
   }
-  #root .mb-home[data-mobile-home-view="search"] .mb-home-information > [data-testid="home-events"] {
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-information > [data-testid="home-events"] {
     min-height: 70px;
     min-width: 0;
     margin-inline: 0;
@@ -905,36 +910,36 @@
     box-shadow: inset 0 1px 0 #efdba060, inset 0 -3px 0 #0a1324, 0 4px 10px rgb(8 33 57 / 20%);
   }
 
-  .mb-home[data-mobile-home-view="menu"] .mb-home-account { order: -1; }
-  .mb-home[data-mobile-home-view="menu"] .mb-home-hero {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-account { order: -1; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-hero {
     border: 0;
     border-radius: 0;
     padding: 0;
     background: transparent;
     box-shadow: none;
   }
-  .mb-home[data-mobile-home-view="menu"] .mb-home-intro > :not(.mb-home-share),
-  .mb-home[data-mobile-home-view="menu"] .mb-home-controls > :not(.mb-home-payment-disclosure),
-  .mb-home[data-mobile-home-view="menu"] .mb-home-information .mb-restaurant-link,
-  .mb-home[data-mobile-home-view="menu"] .mb-home-information > .mb-jarvis-mobile-launcher {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-intro > :not(.mb-home-share),
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-controls > :not(.mb-home-payment-disclosure),
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-information .mb-restaurant-link,
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-information > .mb-jarvis-mobile-launcher {
     display: none;
   }
-  .mb-home[data-mobile-home-view="menu"] .mb-home-intro > .mb-home-share { margin: 0; }
-  .mb-home[data-mobile-home-view="menu"] .mb-home-controls { display: block; }
-  .mb-home[data-mobile-home-view="menu"] .mb-home-information {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-intro > .mb-home-share { margin: 0; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-controls { display: block; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-information {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     margin: 0;
     padding: 0;
   }
-  .mb-home[data-mobile-home-view="menu"] .mb-home-information > .mb-restaurant-tools-group > .mb-tools-link {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-information > .mb-restaurant-tools-group > .mb-tools-link {
     min-height: 46px;
     padding: 8px;
     font-size: 15px;
     line-height: 1.35;
   }
-  .mb-home[data-mobile-home-view="menu"] .mb-home-account-actions { flex-wrap: wrap; }
-  .mb-home[data-mobile-home-view="menu"] .mb-home-account-trigger { flex-basis: 100%; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-account-actions { flex-wrap: wrap; }
+  :where(html:not([data-mb-presentation="desktop"])) .mb-home[data-mobile-home-view="menu"] .mb-home-account-trigger { flex-basis: 100%; }
 }
 
 /* The app refreshes the current view on phones instead of letting the
@@ -1039,13 +1044,13 @@
   height: 72dvh;
   min-height: 320px;
 }
-@media (max-width: 979px) {
-  .mb-screen-viewport > [data-cabinet-preview="viewer"] {
+@media (max-width: 979px), (any-pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-screen-viewport > [data-cabinet-preview="viewer"] {
     flex: 1 0 auto;
     height: 100%;
     min-height: 0;
   }
-  .mb-screen-viewport > [data-cabinet-preview="viewer"] > .mb-cabinet-preview-frame {
+  :where(html:not([data-mb-presentation="desktop"])) .mb-screen-viewport > [data-cabinet-preview="viewer"] > .mb-cabinet-preview-frame {
     flex: 1 1 0;
     height: 0;
     min-height: 140px;
@@ -1086,13 +1091,13 @@
 
 /* Desktop homepage only: the restaurant and event entry buttons share a size. */
 @media (min-width: 980px) {
-  #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information {
+  :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information {
     --mb-desktop-entry-width: clamp(174px, 17vw, 220px);
   }
-  #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information > .mb-restaurant-tools-group {
+  :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information > .mb-restaurant-tools-group {
     flex: 1 1 calc(var(--mb-desktop-entry-width) + 96px);
   }
-  #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information :is(
+  :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information :is(
     .mb-restaurant-tools-group > .mb-restaurant-link, [data-testid="home-events"]
   ) {
     display: flex;
@@ -1111,7 +1116,7 @@
     text-align: center;
     line-height: 1.25;
   }
-  #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information .mb-restaurant-tools-group > .mb-restaurant-link {
+  :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information .mb-restaurant-tools-group > .mb-restaurant-link {
     background-color: #e6bf8a;
     background-image: url("/images/home-restaurant-place-setting.svg?v=2"), url("/images/home-restaurant-wood.svg");
     color: #111827;
@@ -1119,7 +1124,7 @@
     font-weight: 800;
     box-shadow: inset 0 1px 0 #fff, inset 0 -2px 0 #b6cbdc, 0 2px 5px #182c4522;
   }
-  #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information > [data-testid="home-events"] {
+  :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information > [data-testid="home-events"] {
     background-color: #112339;
     background-image: url("/images/home-events-celebration.svg"), linear-gradient(180deg, #1d3551, #101e32 72%, #0c1729);
     color: #ffdc85;
@@ -1191,4 +1196,9 @@
   font-weight: 700;
   color: #b91c1c !important;
   background: #fff1f2 !important;
+}
+/* Only when Android actually refuses to return the PWA to device width.
+   The installed app uses the same current mobile layout at its physical scale. */
+html[data-mb-presentation="mobile"][data-mb-forced-canvas="true"] {
+  zoom: var(--mb-app-canvas-scale, 1);
 }
