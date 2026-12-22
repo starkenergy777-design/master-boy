@@ -19,6 +19,7 @@ interface TopAppBarProps {
   inert?: boolean;
   registrationOpen?: boolean;
   backOnly?: boolean;
+  desktopNavigation?: React.ReactNode;
 }
 
 export const TopAppBar: React.FC<TopAppBarProps> = ({
@@ -35,6 +36,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   inert,
   registrationOpen = false,
   backOnly = false,
+  desktopNavigation,
 }) => {
   const t = translations[lang] || translations.ka;
   const isRoot = currentScreen === 'main';
@@ -134,7 +136,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   const { title, subtitle } = getScreenTitle();
 
   return localizeTree(lang, (
-    <div inert={inert} data-mobile-home-menu={onToggleHomeMenu ? true : undefined} className="mb-topbar sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-3 py-2 flex items-center justify-between text-slate-100 shadow-md transition-all select-none min-h-[52px]">
+    <div inert={inert} data-sa-topbar={desktopNavigation?true:undefined} data-mobile-home-menu={onToggleHomeMenu ? true : undefined} className="mb-topbar sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-3 py-2 flex items-center justify-between text-slate-100 shadow-md transition-all select-none min-h-[52px]">
       {/* Left side: Back Button or Brand Logo */}
       <div className="flex items-center gap-2">
         {!isRoot ? (
@@ -207,6 +209,8 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
           )}
         </div>
       )}
+
+      {desktopNavigation}
 
       {/* Right side: Quick Action Buttons */}
       <div className="flex items-center gap-1.5">

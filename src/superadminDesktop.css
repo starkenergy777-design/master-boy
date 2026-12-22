@@ -380,3 +380,24 @@
 
   #root .mb-application .superadmin-dashboard[data-sa-view="home"]:has([data-sa-personal-account] > section > button[aria-expanded="true"]) [data-sa-personal-account] > section { grid-column:1/-1; }
 }
+
+/* Desktop Super Admin only: reuse the original navigation inside the existing
+   sticky white top bar instead of painting a second horizontal strip. */
+@media screen and (min-width: 1024px) and (pointer: fine), screen and (min-width: 1024px) and (pointer: none) {
+  #root .mb-application .mb-topbar[data-sa-topbar] {
+    min-height:64px; padding-block:8px; gap:16px;
+  }
+  #root .mb-application .mb-topbar[data-sa-topbar] > .mb-navbar {
+    position:static; top:auto; order:0; flex:1 1 auto; min-width:0;
+    min-height:0; padding:0; gap:8px; justify-content:flex-start;
+    background:transparent; border:0; box-shadow:none; backdrop-filter:none;
+  }
+  #root .mb-application .mb-topbar[data-sa-topbar] > .mb-navbar > button {
+    flex-direction:row; min-height:40px; padding:6px 12px; gap:7px; white-space:nowrap;
+  }
+  #root .mb-application .mb-topbar[data-sa-topbar] > div:first-child { flex:0 0 auto; }
+  #root .mb-application .mb-topbar[data-sa-topbar] > div:last-child { flex:0 0 auto; }
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] [data-sa-home-action="preview"] {
+    margin:0; border-radius:12px; text-align:left;
+  }
+}

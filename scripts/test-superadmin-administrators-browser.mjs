@@ -134,6 +134,13 @@ try {
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:mobile});
   await cdp('Page.navigate',{url:origin+'/__superadmin-ui'});
   await wait("document.getElementById('superadmin-administrators-toggle')");
+  const shell=await evaluate(`(()=>{const top=document.querySelector('.mb-topbar'),nav=document.querySelector('.mb-navbar'),preview=document.querySelector('[data-cabinet-preview-trigger]'),root=document.querySelector('.superadmin-dashboard'),r=top.getBoundingClientRect();return {singleNav:document.querySelectorAll('.mb-navbar').length,inside:top.contains(nav),inRoot:root.contains(preview),heading:!!root.querySelector('[data-sa-header]'),navButtons:nav.querySelectorAll('button').length,aligned:[...nav.querySelectorAll('button')].every(b=>{const q=b.getBoundingClientRect();return q.top>=r.top&&q.bottom<=r.bottom})}})()`);
+  assert.equal(shell.singleNav,1);
+  assert.equal(shell.navButtons,2);
+  assert.equal(shell.inside,!mobile);
+  assert.equal(shell.inRoot,!mobile);
+  assert.equal(shell.heading,mobile);
+  if(!mobile)assert.equal(shell.aligned,true,'Both nav controls are in the same top-bar row as Back');
   if(!mobile){
     assert.equal(await evaluate('matchMedia("(min-width:1024px) and (pointer:fine), (min-width:1024px) and (pointer:none)").matches'),true);
     const menu=await evaluate(`(()=>{const els=[...document.querySelectorAll('.superadmin-dashboard [data-sa-home-action], .superadmin-dashboard [data-sa-panel]>button')].filter(e=>e.getClientRects().length);const rects=els.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height,e.textContent.trim()]});return {rects,maximum:Math.max(...rects.map(r=>r[1]+r[3])),screen:innerHeight,scroll:document.documentElement.scrollWidth}})()`);
@@ -240,6 +247,12 @@ try {
  if(process.env.MB_COMPACT_SCREENSHOT){const r=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await fs.writeFile(process.env.MB_COMPACT_SCREENSHOT,Buffer.from(r.data,'base64'));}
  assert.ok(fullLayout.items.length>=15&&fullLayout.items.every(r=>r.top>=0&&r.bottom<=fullLayout.height),'Fully populated desktop fits laptop: '+JSON.stringify(fullLayout));
  assert.ok(fullLayout.width<=1367);
+ const ordering=await evaluate(`(()=>{const root=document.querySelector('.superadmin-dashboard'),buttons=[...root.querySelectorAll('[data-sa-home-action],[data-sa-panel]>button')].filter(b=>b.getClientRects().length),storage=document.querySelector('#superadmin-storage-toggle'),demo=document.querySelector('[data-cabinet-preview-trigger]'),a=storage.getBoundingClientRect(),b=demo.getBoundingClientRect();return {last:buttons.at(-1)===demo,after:!!(storage.compareDocumentPosition(demo)&Node.DOCUMENT_POSITION_FOLLOWING),visual:b.top>a.top||Math.abs(b.top-a.top)<1&&b.left>a.left}})()`);
+ assert.deepEqual(ordering,{last:true,after:true,visual:true},'Demo card follows persistent storage as the final menu card');
+ await tap('[data-cabinet-preview-trigger]',false);
+ await wait("document.querySelector('[data-cabinet-preview=menu]')");
+ await tap('[data-cabinet-preview=menu] > button',false);
+ await wait("document.querySelector('#superadmin-storage-toggle') && document.querySelector('[data-cabinet-preview-trigger]')");
  await tap('[data-sa-personal-account] > section > button',false);
  assert.equal(await evaluate("[...document.querySelectorAll('[data-sa-home-action],[data-sa-panel]>button')].filter(b=>b.getClientRects().length).length"),0,'Separate personal bank editor');
  assert.ok(await evaluate("document.querySelector('[data-sa-personal-account] form').getBoundingClientRect().bottom<=innerHeight"));
@@ -257,7 +270,7 @@ try {
   if(key==='growth-analytics'){
     await wait("document.querySelectorAll('[data-growth-analytics] details').length===5");
     assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-sa-sessions]')).display"),'none','Unrelated sessions stats cannot occupy full desktop width in an open cabinet');
-    assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-sa-header]')).display"),'none');
+    assert.equal(await evaluate("document.querySelector('[data-sa-header]')===null"),true);
 
     const measured=await evaluate(`(()=>{const r=document.querySelector('[data-growth-analytics]');const cards=[...r.querySelectorAll(':scope > .grid > [data-sa-metric]')];return cards.map(x=>{let y=x.getBoundingClientRect();return {width:y.width,height:y.height,top:y.top,text:x.innerText,overflow:x.scrollWidth>x.clientWidth+1}})})()`);
     assert.equal(measured.length,8);
@@ -281,6 +294,14 @@ try {
   await wait("document.querySelector('.superadmin-dashboard').dataset.saView==='home'");
  }
  console.log('PASS: every available desktop root section opens separately, compact toggle, no horizontal overflow');
+ await tap('.mb-topbar .mb-navbar > button:first-child',false);
+ await wait("document.querySelector('.mb-screen-viewport[data-screen=main]')");
+ assert.equal(await evaluate("localStorage.getItem('mb_browser_session')"),'1','Moved search action preserves session');
+ await evaluate("history.back()");
+ await wait("document.querySelector('.mb-topbar .mb-navbar') && document.querySelector('#superadmin-storage-toggle')");
+ assert.equal(await evaluate("document.querySelectorAll('.mb-navbar').length"),1);
+ console.log('PASS: desktop inline search action navigates normally; Back restores one compact cabinet navigation');
+
 
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});

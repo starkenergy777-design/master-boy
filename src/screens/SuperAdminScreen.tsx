@@ -166,6 +166,8 @@ const superAdminAgentCopy = {
 } as const;
 
 interface SuperAdminScreenProps {
+  desktopLayout?: boolean;
+  previewAction?: React.ReactNode;
   restaurantPanel?: React.ReactNode;
   onEventsFocus?: (focused:boolean,close?:()=>void)=>void;
   eventPanel?: React.ReactNode;
@@ -178,6 +180,8 @@ interface SuperAdminScreenProps {
 }
 
 export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
+  desktopLayout = false,
+  previewAction,
   restaurantPanel,
   onEventsFocus,
   eventPanel,
@@ -838,10 +842,10 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         {eventPanelForAdmins?eventPanelForAdmins(managedAdmins.filter(a=>a.roles.includes('ADMIN')&&!a.roles.includes('SUPER_ADMIN')&&a.status!=='BLOCKED'&&a.status!=='DELETED').map(a=>({id:a.id,name:a.phone||a.id}))):eventPanel}
       </section>}
       <div hidden={eventsOpen} style={{display:eventsOpen?'none':'contents'}}>
-      <header data-sa-header className="flex min-w-0 items-center gap-3 rounded-3xl border border-cyan-400/20 bg-slate-900/80 p-5">
+      {!desktopLayout&&<header data-sa-header className="flex min-w-0 items-center gap-3 rounded-3xl border border-cyan-400/20 bg-slate-900/80 p-5">
         <ShieldAlert className="h-7 w-7 text-cyan-200" />
         <div className="min-w-0"><h2 className="text-xl font-bold text-white">{t.superAdminCabinet}</h2><p className="mt-1 text-sm text-slate-400">{panelCopy.hint}</p></div>
-      </header>
+      </header>}
       {!openPanel&&<OperationSwitchPanel lang={lang} />}
       {!openPanel&&onOpenAccounting&&<button data-sa-home-action="accounting" className="min-h-14 rounded-2xl bg-cyan-800 p-4 font-bold" type="button" onClick={onOpenAccounting}>{lang==='ka'?'ბუღალტერია':lang==='ru'?'Бухгалтерия':'Accounting'}</button>}
       {!openPanel&&onOpenAccounting&&<div data-sa-personal-account style={{display:'contents'}}><AccountingAccountField lang={lang}/></div>}
@@ -1569,6 +1573,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         </div>
       </CabinetPanel>
       )}
+      {!openPanel&&previewAction}
       </div>
 
       {/* Lock Confirmation Modal (Replaces window.confirm) */}

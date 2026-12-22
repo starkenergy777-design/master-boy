@@ -127,6 +127,14 @@ export default function App() {
   const [activeScreen, setActiveScreen] = useState<ScreenName>(()=>restaurantRegistrationReturn?'restaurant-registration':window.history.state?.screen==='wizard'&&window.history.state?.mbGuidedRegistration===true?'wizard':publicPage.screen || 'main');
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
   const phoneBackEnabled = usePhoneBackEnabled();
+  const desktopCabinetMedia = '(min-width: 1024px) and (pointer: fine), (min-width: 1024px) and (pointer: none)';
+  const [wideDesktop,setWideDesktop]=useState(()=>window.matchMedia(desktopCabinetMedia).matches);
+  useEffect(()=>{
+    const media=window.matchMedia(desktopCabinetMedia);
+    const update=()=>setWideDesktop(media.matches);
+    update();media.addEventListener('change',update);
+    return()=>media.removeEventListener('change',update);
+  },[desktopCabinetMedia]);
   const [localViews, setLocalViews] = useState<Record<string, unknown>>({});
   const [eventsFocused,setEventsFocused]=useState(false);
   const eventsDesktopClose=useRef<(()=>void)|null>(null);
@@ -671,6 +679,8 @@ export default function App() {
   };
 
   const eventAdminFocus=eventsFocused&&(activeScreen==='admin'||activeScreen==='superadmin');
+  const desktopSuperAdmin=wideDesktop&&activeScreen==='superadmin'&&!!currentUser?.roles.includes('SUPER_ADMIN');
+  const inlineCabinetNav=desktopSuperAdmin&&!eventAdminFocus&&!isHomeSurface;
   const cabinetLoading = <p role="status" className="p-4">{lang === 'ka' ? 'იტვირთება…' : lang === 'ru' ? 'Загрузка…' : 'Loading…'}</p>;
 
   return (
@@ -684,6 +694,7 @@ export default function App() {
           registrationOpen={activeScreen === 'wizard'}
           currentScreen={eventAdminFocus ? 'event-admin-focus' : isHomeSurface ? 'main' : activeScreen}
           backOnly={eventAdminFocus}
+          desktopNavigation={inlineCabinetNav?<Navbar currentTab={currentTab} onTabChange={handleTabChange} lang={lang} currentUser={currentUser}/>:undefined}
           homeMenuOpen={homeMenuOpen}
           onToggleHomeMenu={activeScreen === 'main' ? toggleHomeMenu : undefined}
           lang={lang}
@@ -852,9 +863,11 @@ export default function App() {
           )}
 
           {activeScreen === 'superadmin' && currentUser && currentUser.roles.includes('SUPER_ADMIN') && (
-            <CabinetPreviewGate key={currentUser.id+"-superadmin"} user={currentUser} lang={lang}>
-            <Suspense fallback={cabinetLoading}>
+            <CabinetPreviewGate key={currentUser.id+"-superadmin"} user={currentUser} lang={lang} placeTriggerInside={desktopSuperAdmin}>
+            {previewAction=><Suspense fallback={cabinetLoading}>
               <SuperAdminScreen
+                desktopLayout={desktopSuperAdmin}
+                previewAction={previewAction}
                 lang={lang}
                 currentUser={currentUser}
                 onBack={goBack}
@@ -865,7 +878,7 @@ export default function App() {
                 eventPanelForAdmins={eventsEnabled&&eventOwnersEnabled&&currentUser.roles.includes('SUPER_ADMIN')?(eligibleAdmins)=><Suspense fallback={cabinetLoading}><EventManagementHome lang={lang} superAdmin eligibleAdmins={eligibleAdmins}/></Suspense>:undefined}
                 restaurantPanel={restaurantsEnabled?<Suspense fallback={<p role="status">Loading…</p>}><RestaurantAdminPanel lang={lang} cities={restaurantCities}/></Suspense>:undefined}
               />
-            </Suspense>
+            </Suspense>}
             </CabinetPreviewGate>
           )}
 
@@ -884,7 +897,7 @@ export default function App() {
         </div>
 
         {/* Global Bottom Navigation Bar */}
-        {!isHomeSurface && !eventAdminFocus && activeScreen!=='accounting' && <Navbar
+        {!isHomeSurface && !eventAdminFocus && !inlineCabinetNav && activeScreen!=='accounting' && <Navbar
           inert={activeScreen === 'dashboard' && top15Focus}
           currentTab={currentTab}
           onTabChange={handleTabChange}
