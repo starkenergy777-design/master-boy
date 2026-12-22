@@ -89,7 +89,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
   const [listFailed,setListFailed]=useState(false),[statsFailed,setStatsFailed]=useState(false),[retry,setRetry]=useState(0);
   const [city,setCity]=useState(''),[version,setVersion]=useState(0);
   useEffect(()=>{if(activeSection==='campaigns'&&city==='*')setCity('');},[activeSection,city]);
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState('');
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState(''),[registrationEditing,setRegistrationEditing]=useState(true),[cityEditing,setCityEditing]=useState(true);
   const pending=useRef(false);
   useEffect(()=>{
     const controller=new AbortController();
@@ -135,7 +135,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
     void action(async()=>{
       try{await api.request('/admin/restaurants/registration-tariffs',{method:'PUT',body:JSON.stringify({scope:registrationScope,amountMinor,replaceAll,expected:replaceAll?expected:undefined})});}
       catch(e){if((e as {code?:string})?.code==='RESTAURANT_TARIFFS_CHANGED'){setRegistrationVersion(n=>n+1);setError(tariffConflict.changed);return;}throw e;}
-      setRegistrationVersion(n=>n+1);setSuccess(t.saved);
+      setRegistrationVersion(n=>n+1);setSuccess(t.saved);setRegistrationEditing(false);
     },false);
   }
   const occupied=stats.reduce((total,item)=>total+item.occupied,0);
@@ -155,7 +155,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
       void action(async()=>{
         try{await api.request('/admin/restaurants/top15-tariffs',{method:'PUT',body:JSON.stringify({cityId:city,amountMinor,expected})});}
         catch(e){if((e as {code?:string})?.code==='RESTAURANT_TARIFFS_CHANGED'){setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(n=>n+1);setError(tariffConflict.changed);return;}throw e;}
-        setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);setSuccess(t.saved);
+        setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);setSuccess(t.saved);setCityEditing(false);
       },false);
       return;
     }
@@ -181,7 +181,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
         }
         throw error;
       }
-      setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);setSuccess(t.saved);
+      setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);setSuccess(t.saved);setCityEditing(false);
     },false);
 
   }
@@ -191,7 +191,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
     {success&&<p role="status" className="text-emerald-300">{success}</p>}
     {canManageFinances&&<nav aria-label={t.admin} className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2">
       {(Object.keys(sections) as AdminSection[]).map(key=><button key={key} type="button" aria-pressed={activeSection===key} data-cabinet-section={activeSection===key ? 'open' : undefined}
-        className={activeSection===key?primaryClass:buttonClass} disabled={busy} onClick={()=>{setError('');setSuccess('');setSection(activeSection===key?null:key);}}>{sections[key]}</button>)}
+        className={activeSection===key?primaryClass:buttonClass} disabled={busy} onClick={()=>{setError('');setSuccess('');setSection(activeSection===key?null:key);setCityEditing(true);setRegistrationEditing(true);}}>{sections[key]}</button>)}
     </nav>}
     {(activeSection==='stats'||activeSection==='prices'||activeSection==='campaigns')&&loading?<p role="status">{t.loading}</p>:<>
       {((activeSection==='venues'&&listFailed)||((activeSection==='stats'||activeSection==='prices'||activeSection==='campaigns')&&statsFailed))&&<div className={panelClass}><p role="alert">{t.genericError}</p><button type="button" className={buttonClass} onClick={()=>setRetry(n=>n+1)}>{t.reload}</button></div>}
@@ -251,12 +251,12 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
         <h3 className="text-lg font-bold">{sections.registration}</h3>
         {registrationFailed?<div><p role="alert">{pricing.unable}</p><button type="button" className={buttonClass} onClick={()=>setRegistrationVersion(n=>n+1)}>{t.reload}</button></div>:
           !registrationRates?<p role="status">{t.loading}</p>:<>
-            <label className="block">{t.cityPrices}<select className={inputClass} value={registrationScope} disabled={busy} onChange={e=>setRegistrationScope(e.target.value)}>
+            <label className="block">{t.cityPrices}<select className={inputClass} value={registrationScope} disabled={busy} onChange={e=>{setRegistrationScope(e.target.value);setRegistrationEditing(true);}}>
               <option value="*">{pricing.all} ({pricing.default})</option>
               {activeCities.map(item=><option key={item.id} value={item.id}>{cityLabel(item,lang)}</option>)}
             </select></label>
             <p>{registrationScope==='*'?pricing.default:pricing.effective}: {gelAmount(effectiveRegistration)} ₾</p>
-            <form key={registrationScope+':'+registrationVersion} className="space-y-3" onSubmit={event=>{
+            {!registrationEditing&&<button type="button" className={buttonClass} disabled={busy} onClick={()=>setRegistrationEditing(true)}>{lang==='ka'?'ფასის შეცვლა':lang==='ru'?'Изменить цену':'Edit price'}</button>}{registrationEditing&&<form key={registrationScope+':'+registrationVersion} className="space-y-3" onSubmit={event=>{
               event.preventDefault();
               const form=new FormData(event.currentTarget),value=parseTetri(String(form.get('amount')??''));
               if(value===null||value<0||value>10000000){setError(t.invalidTariff);return;}
@@ -267,7 +267,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
               <div className="flex flex-wrap gap-2"><button type="submit" className={primaryClass} disabled={busy}>{t.save}</button>
                 {registrationScope!=='*'&&registrationOverride!==undefined&&<button type="button" className={buttonClass} disabled={busy} onClick={()=>saveRegistration(null)}>{pricing.inherit}</button>}
               </div>
-            </form>
+            </form>}
           </>}
       </section>}
       {canManageFinances&&activeSection==='color'&&<section className={panelClass} data-restaurant-admin-section="color">
@@ -287,13 +287,14 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
       </section>}
       {canManageFinances&&(activeSection==='prices'||activeSection==='campaigns')&&!statsFailed&&<section className={panelClass} data-restaurant-admin-section={activeSection}>
         <h3 className="text-lg font-bold">{sections[activeSection]}</h3>
-        <label className="block">{t.cityPrices}<select className={inputClass} value={city} onChange={event=>setCity(event.target.value)} disabled={busy}>
+        <label className="block">{t.cityPrices}<select className={inputClass} value={city} onChange={event=>{setCity(event.target.value);setCityEditing(true);}} disabled={busy}>
           <option value="">{t.selectCity}</option>
           {activeSection==='prices'&&<option value="*">{pricing.all}</option>}
           {activeCities.map(c=><option key={c.id} value={c.id}>{cityLabel(c,lang)}</option>)}
         </select></label>
         {city&&activeSection==='campaigns'&&!config&&<p>{t.invalidTariff}</p>}
-        {city&&(activeSection!=='campaigns'||config)&&<form key={activeSection+':'+city+':'+version} className="space-y-3" onSubmit={saveCity}>
+        {city&&(activeSection!=='campaigns'||config)&&!cityEditing&&<div className="space-y-2"><p>{activeSection==='prices'?pricing.effective:t.campaignLimit}: {activeSection==='prices'?(city==='*'?(commonTop===undefined?pricing.mixed:gelAmount(commonTop)+' ₾'):(config?gelAmount(config.amountMinor)+' ₾':pricing.noTariff)):(config?.campaign?String(config.campaign.limit):'—')}</p>{activeSection==='campaigns'&&config?.campaign&&<p>{tbilisiInputValue(config.campaign.startsAt)} – {tbilisiInputValue(config.campaign.endsAt)}</p>}<button type="button" className={buttonClass} disabled={busy} onClick={()=>setCityEditing(true)}>{lang==='ka'?'შეცვლა':lang==='ru'?'Изменить':'Edit'}</button></div>}
+        {city&&cityEditing&&(activeSection!=='campaigns'||config)&&<form key={activeSection+':'+city+':'+version} className="space-y-3" onSubmit={saveCity}>
           {city==='*'?<p>{pricing.effective}: {commonTop!==undefined?gelAmount(commonTop)+' ₾':allCityTopValues.size>1?pricing.mixed:pricing.noTariff}</p>:
             <p>{t.occupied}: {config?.occupied??0} · {t.vacant}: {config?.freeSlots??15} · {t.revenue}: {gelAmount(config?.netMinor??'0')} GEL</p>}
           <fieldset className="space-y-3 min-w-0" disabled={busy}>

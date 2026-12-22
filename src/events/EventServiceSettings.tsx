@@ -130,7 +130,7 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
   const [paused,setPaused]=useState<Preview|null>(null);
   const [adminId,setAdminId]=useState('');
   const [enabled,setEnabled]=useState(false);
-  const [busy,setBusy]=useState(true);
+  const [busy,setBusy]=useState(true),[editing,setEditing]=useState(true);
   const [notice,setNotice]=useState<Notice|null>(null);
   const [reload,setReload]=useState(0);
   const operation=useRef<symbol|null>(null);
@@ -214,7 +214,7 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
       const confirmOverrides=confirm&&isBulk?conflicts?.overrides:undefined;
       const result=await api.request<Snapshot>(path,{method:'PUT',body:JSON.stringify({...fields,revision,confirmPause,confirmOverrides})});
       if(operation.current!==token)return;
-      apply(checkSnapshot(result,kind),cityId,adminId);if(confirm&&conflicts)setPaused(conflicts);setNotice('saved');
+      apply(checkSnapshot(result,kind),cityId,adminId);if(confirm&&conflicts)setPaused(conflicts);setNotice('saved');setEditing(false);
     }catch(error){
       if(operation.current!==token)return;
       const detail=error as {status?:number;code?:string;data?:{campaigns?:unknown[];overrides?:unknown[]}};
@@ -247,10 +247,10 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
     </div>}
     {snapshot&&<form onSubmit={e=>void save(e)} className="space-y-3">
       <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2" disabled={blocked||!!conflicts}>
-        {section==='sms'&&<label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={core.sms} onChange={e=>setCore({...core,sms:e.target.checked})}/>{t.sms}</label>}
+        {section==='sms'&&!editing&&<p>{t.sms}: {core.sms?'✓':'—'}</p>}{section==='sms'&&editing&&<label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={core.sms} onChange={e=>setCore({...core,sms:e.target.checked})}/>{t.sms}</label>}
         {editingTariffs.length>0&&<>
           <label className="grid min-w-0 gap-1 text-sm">{t.city}
-            <select className={input} value={cityId} disabled={draftChanged} onChange={e=>{const id=e.target.value;setCityId(id);setCity(cityDraft(snapshot,id));setNotice(null);}}>
+            <select className={input} value={cityId} disabled={draftChanged} onChange={e=>{const id=e.target.value;setCityId(id);setCity(cityDraft(snapshot,id));setEditing(true);setNotice(null);}}>
               <option value="">{t.defaults}</option>
               <option value={allCities}>{t.bulk}</option>
               {cities.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
@@ -260,23 +260,23 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
             const defaultPrice=snapshot.settings[defaultFields[key]];
             const current=(isLocal?snapshot.cityFees.find(c=>c.cityId===cityId)?.[cityFields[key]]:null)??defaultPrice;
             return <div key={key} className="grid min-w-0 gap-1">
-              {moneyField(t[key],isLocal?city[key]:core[key],value=>isLocal?setCity(draft=>({...draft,[key]:value})):setCore(draft=>({...draft,[key]:value})),!isLocal,isLocal?displayMoney(defaultPrice):undefined)}
+              {editing&&moneyField(t[key],isLocal?city[key]:core[key],value=>isLocal?setCity(draft=>({...draft,[key]:value})):setCore(draft=>({...draft,[key]:value})),!isLocal,isLocal?displayMoney(defaultPrice):undefined)}
               <p className="text-xs">{t.current}: {displayMoney(current)} ₾</p>
             </div>;
           })}
           {isLocal&&<p className="text-xs">{t.defaultHint}</p>}
-          {isBulk&&<label className="grid min-w-0 gap-1 text-sm sm:col-span-2"><span>{t.bulkHint}</span><span className="flex items-center gap-2 min-h-11">
+          {isBulk&&editing&&<label className="grid min-w-0 gap-1 text-sm sm:col-span-2"><span>{t.bulkHint}</span><span className="flex items-center gap-2 min-h-11">
             <input type="checkbox" checked={confirmBulk} onChange={e=>setConfirmBulk(e.target.checked)}/>{t.approveBulk}</span>
           </label>}
         </>}
         {section==='staff'&&(eligibleAdmins.length===0?<p>{t.noStaff}</p>:<>
           <label className="grid min-w-0 gap-1 text-sm">{t.admin}
-            <select className={input} value={adminId} disabled={draftChanged} onChange={e=>{const id=e.target.value;setAdminId(id);setEnabled(snapshot.staffUserIds.includes(id));}}>
+            <select className={input} value={adminId} disabled={draftChanged} onChange={e=>{const id=e.target.value;setAdminId(id);setEnabled(snapshot.staffUserIds.includes(id));setEditing(true);}}>
               <option value="">{t.chooseAdmin}</option>
               {eligibleAdmins.map(admin=><option key={admin.id} value={admin.id}>{admin.name}</option>)}
             </select>
           </label>
-          {adminId&&eligibleAdmins.some(admin=>admin.id===adminId)&&<label className="flex min-h-11 items-center gap-2 self-end text-sm">
+          {adminId&&!editing&&<p>{t.allowed}: {enabled?'✓':'—'}</p>}{adminId&&editing&&eligibleAdmins.some(admin=>admin.id===adminId)&&<label className="flex min-h-11 items-center gap-2 self-end text-sm">
             <input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/>{t.allowed}
           </label>}
         </>)}
@@ -291,7 +291,7 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
         </div>
       </div>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className={button+' border-emerald-500'} disabled={blocked||!!conflicts||!draftChanged||(isBulk&&!confirmBulk)}>{t.save}</button>
+        {!editing&&<button type="button" className={button} disabled={blocked} onClick={()=>setEditing(true)}>{lang==='ka'?'შეცვლა':lang==='ru'?'Изменить':'Edit'}</button>}{editing&&<button type="submit" className={button+' border-emerald-500'} disabled={blocked||!!conflicts||!draftChanged||(isBulk&&!confirmBulk)}>{t.save}</button>}
         {draftChanged&&!conflicts&&<button type="button" className={button} disabled={busy} onClick={discard}>{t.cancel}</button>}
       </div>
     </form>}

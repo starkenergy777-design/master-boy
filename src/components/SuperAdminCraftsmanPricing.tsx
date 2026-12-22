@@ -41,7 +41,7 @@ export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
   const [top15PriceGEL, setTop15PriceGEL] = useState('');
   const [top15Busy, setTop15Busy] = useState(false);
   const [top15Error, setTop15Error] = useState('');
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(false),[editing,setEditing]=useState(true);
   const [bulkConfirmed, setBulkConfirmed] = useState(false);
   const [top15Ready, setTop15Ready] = useState(false);
   const copy=top15Copy[lang];
@@ -79,7 +79,7 @@ export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
   }, [top15CityId,top15ProfessionId,uniform]);
   useEffect(()=>{
     if(!saved)return;
-    const hide=window.setTimeout(()=>setSaved(false),1800);
+    const hide=window.setTimeout(()=>{setSaved(false);setEditing(false);},1800);
     return ()=>window.clearTimeout(hide);
   },[saved]);
 
@@ -133,14 +133,14 @@ export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
         <form id="top15-standard-rate" onSubmit={handleUpdateTop15Price} className="space-y-3 text-xs">
           <label className="block space-y-1">
             <span className="text-slate-400">{copy.city}</span>
-            <select value={top15CityId} disabled={top15Busy||!top15Ready} onChange={e=>{setSaved(false);setTop15Error('');setTop15CityId(e.target.value);}} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+            <select value={top15CityId} disabled={top15Busy||!top15Ready} onChange={e=>{setSaved(false);setTop15Error('');setEditing(true);setTop15CityId(e.target.value);}} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
               <option value="">{copy.allCities}</option>
               {top15Cities.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}
             </select>
           </label>
           <label className="block space-y-1">
             <span className="text-slate-400">{copy.profession}</span>
-            <select value={top15ProfessionId} disabled={top15Busy||!top15Ready} onChange={e=>{setSaved(false);setTop15Error('');setTop15ProfessionId(e.target.value);}} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+            <select value={top15ProfessionId} disabled={top15Busy||!top15Ready} onChange={e=>{setSaved(false);setTop15Error('');setEditing(true);setTop15ProfessionId(e.target.value);}} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
               <option value="">{copy.allProfessions}</option>
               {top15Professions.map(prof => <option key={prof.id} value={prof.id}>{prof.name}</option>)}
             </select>
@@ -155,7 +155,8 @@ export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
               </div>)}
             </dl>
           </details>}
-          <label className="block space-y-1">
+          {!editing&&<button type="button" disabled={top15Busy||configLock?.locked!==false} className="w-full min-h-11 rounded-xl bg-amber-500 text-slate-950 font-bold" onClick={()=>setEditing(true)}>{lang==="ka"?"ფასის შეცვლა":lang==="ru"?"Изменить цену":"Edit price"}</button>}
+          {editing&&<><label className="block space-y-1">
             <span className="text-slate-400">{copy.amount}</span>
             <input type="number" required min="0.01" max="21474836.47" step="0.01" value={top15PriceGEL} disabled={top15Busy||!top15Ready} onChange={e=>{setSaved(false);setTop15PriceGEL(e.target.value);}} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono" />
           </label>
@@ -169,7 +170,7 @@ export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
             className="w-full min-h-11 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2 rounded-xl text-xs disabled:opacity-50">
             {top15Busy?copy.saving:copy.save}
           </button>
-          {saved&&<p id="top15-rate-saved" role="status" className="text-emerald-700 dark:text-emerald-400">{copy.saved}</p>}
+          {saved&&<p id="top15-rate-saved" role="status" className="text-emerald-700 dark:text-emerald-400">{copy.saved}</p>}</>}
         </form>
         </div>
       </section>}

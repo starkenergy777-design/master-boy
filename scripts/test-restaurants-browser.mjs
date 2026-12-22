@@ -144,6 +144,9 @@ try{
      await evaluate('(()=>{const f='+root+'.querySelector("[data-restaurant-admin-section=campaigns] form");f.elements.limit.value="100000";f.elements.startsAt.value="2035-01-01T09:00";f.elements.endsAt.value="2035-02-01T09:00";f.requestSubmit();})()');
      await wait(root+'.innerText.includes("შენახულია")');
      const campaignSaved=await readCity();assert.equal(campaignSaved.amountMinor,original.amountMinor);assert.equal(campaignSaved.campaign.limit,100000);
+     assert.equal(await evaluate(root+'.querySelector("[data-restaurant-admin-section=campaigns] form")===null'),true,'saved campaign editor collapses');
+     await clickText('შეცვლა','[data-restaurant-admin-section=campaigns] button');
+     await wait(root+'.querySelector("input[name=limit]")?.value==="100000"');
      await evaluate('window.confirm=(msg)=>{window.lastConfirm=msg;return false}');
      await clickText('არსებული აქციის ჩანაცვლება','[data-restaurant-admin-section=campaigns] button');
      assert.match(await evaluate('window.lastConfirm'),/გამოირთვება TOP 15-ის უფასო აქცია: ფოთი/);

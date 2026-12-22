@@ -160,7 +160,7 @@ export function RegistrationSmsAdmin({lang,purpose='craftsman'}: {lang:Language;
     en:'Only for restaurant and bakery registration. Uses the existing GoSMS key and shared balance protection. Craftsman SMS and password recovery are unchanged.'
   }[lang];
   const c=copy[lang], [status,setStatus]=useState<AdminStatus>(), [key,setKey]=useState('');
-  const [busy,setBusy]=useState(false), [saved,setSaved]=useState(false), [error,setError]=useState('');
+  const [busy,setBusy]=useState(false), [saved,setSaved]=useState(false), [error,setError]=useState(''),[keyEditing,setKeyEditing]=useState(true);
   const lock=useRef(false);
   function load() {
     return api.request<AdminStatus>(path).then(setStatus).catch(e=>setError(registrationSmsError(lang,e)??c.unavailable));
@@ -172,7 +172,7 @@ export function RegistrationSmsAdmin({lang,purpose='craftsman'}: {lang:Language;
     lock.current=true;setBusy(true);setError('');setSaved(false);
     try {
       const r=await sendJson<AdminStatus>(path,{enabled,...(apiKey?{apiKey}:{})},'PUT');
-      setStatus(r);if(apiKey)setKey('');setSaved(true);
+      setStatus(r);if(apiKey){setKey('');setKeyEditing(false);}setSaved(true);
     } catch (e) {
       if ((e as {code?:string})?.code==='REGISTRATION_SMS_SETTINGS_CHANGED') void load();
       setError(registrationSmsError(lang,e)??(e as Error)?.message??c.unavailable);}
@@ -182,7 +182,7 @@ export function RegistrationSmsAdmin({lang,purpose='craftsman'}: {lang:Language;
     <p>{recovery?recoveryDescription:restaurant?restaurantDescription:c.description}</p>
     {status&&<>
       {!recovery&&<p>{status.keyConfigured?c.keySet:c.noKey}</p>}
-      {!restaurant&&!recovery&&<><label className="block">{c.key}<input className={input} type="password" value={key} autoComplete="new-password"
+      {!restaurant&&!recovery&&!keyEditing&&<button type="button" className={button} disabled={busy} onClick={()=>setKeyEditing(true)}>{lang==='ka'?'გასაღების შეცვლა':lang==='ru'?'Изменить ключ':'Change key'}</button>}{!restaurant&&!recovery&&keyEditing&&<><label className="block">{c.key}<input className={input} type="password" value={key} autoComplete="new-password"
         maxLength={256} spellCheck={false} disabled={busy} onChange={e=>setKey(e.target.value)} /></label>
       <button type="button" className={button} disabled={busy||!key.trim()} onClick={()=>void update(undefined,key.trim())}>{c.save}</button></>}
       <button type="button" role="switch" aria-label={recovery?recoveryLabel:undefined} aria-checked={status.enabled} className={button+' block'} disabled={busy||(!recovery&&!status.enabled&&!status.keyConfigured)}

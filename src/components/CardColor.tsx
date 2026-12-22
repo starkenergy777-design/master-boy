@@ -85,22 +85,24 @@ export function CardColorPrice({lang,kind,locked=false,cities}:{lang:Language;ki
 }
 function GlobalCardColorPrice({lang,kind,locked}:{lang:Language;kind:Kind;locked:boolean}){
  const t=copy[lang],refresh=usePageRefresh();
- const [value,setValue]=useState(''),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[reviews,setReviews]=useState<Review[]>([]);
+ const [value,setValue]=useState(''),[stored,setStored]=useState<number|null>(null),[editing,setEditing]=useState(true),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[reviews,setReviews]=useState<Review[]>([]);
  const path='/admin/card-colors/prices/'+kind;
  useEffect(()=>{const a=new AbortController();setReady(false);setNotice('');
-  Promise.all([api.request<Price[]>('/admin/card-colors/prices',{signal:a.signal}),api.request<Review[]>('/admin/card-colors/reviews/'+kind,{signal:a.signal})]).then(([prices,r])=>{if(a.signal.aborted)return;const p=prices.find(x=>x.kind===kind)?.amountMinor;setValue(p==null?'':(p/100).toFixed(2));setReady(true);setReviews(r);}).catch(()=>{});
+  Promise.all([api.request<Price[]>('/admin/card-colors/prices',{signal:a.signal}),api.request<Review[]>('/admin/card-colors/reviews/'+kind,{signal:a.signal})]).then(([prices,r])=>{if(a.signal.aborted)return;const p=prices.find(x=>x.kind===kind)?.amountMinor;setValue(p==null?'':(p/100).toFixed(2));setStored(p??null);setReady(true);setReviews(r);}).catch(()=>{});
   return()=>a.abort();
  },[kind,refresh]);
  async function save(disable=false){if(busy||locked)return;
   const amount=disable?null:Math.round(Number(value)*100);
   if(!disable&&(!/^\d+(?:\.\d{1,2})?$/.test(value)||amount!<1||amount!>10000000)){setNotice(t.error);return;}
-  setBusy(true);try{await api.request(path,{method:'PUT',body:JSON.stringify({amountMinor:amount})});if(disable)setValue('');setNotice(t.saved);}catch{setNotice(t.error);}finally{setBusy(false);}
+  setBusy(true);try{await api.request(path,{method:'PUT',body:JSON.stringify({amountMinor:amount})});setStored(amount);if(disable)setValue('');setEditing(false);setNotice(t.saved);}catch{setNotice(t.error);}finally{setBusy(false);}
  }
  if(!ready)return null;
  return <section className="min-w-0 space-y-2 rounded-xl border border-violet-500/70 p-3" aria-label={t[kind==='craftsman'?'craft':'restaurant']}>
   <h4 className="font-bold">{kind==='craftsman'?t.craft:t.restaurant}</h4>
-  <label className="block">{t.price} (GEL)<input type="number" min="0.01" max="100000" step="0.01" value={value} onChange={e=>setValue(e.target.value)} disabled={locked||busy} className="block w-full min-w-0 rounded-lg border border-slate-600 bg-slate-950 p-2"/></label>
-  <div className="flex flex-wrap gap-2"><button type="button" disabled={locked||busy} className={btn} onClick={()=>void save()}>{t.save}</button><button type="button" disabled={locked||busy} className={btn} onClick={()=>void save(true)}>{t.disable}</button></div>
+  <p>{lang==='ka'?'მოქმედი ფასი':lang==='ru'?'Текущая цена':'Current price'}: {stored===null?t.disabled:gel(stored)}</p>
+  {!editing&&<button type="button" disabled={locked||busy} className={btn} onClick={()=>setEditing(true)}>{lang==='ka'?'ფასის შეცვლა':lang==='ru'?'Изменить цену':'Edit price'}</button>}
+  {editing&&<><label className="block">{t.price} (GEL)<input type="number" min="0.01" max="100000" step="0.01" value={value} onChange={e=>setValue(e.target.value)} disabled={locked||busy} className="block w-full min-w-0 rounded-lg border border-slate-600 bg-slate-950 p-2"/></label>
+  <div className="flex flex-wrap gap-2"><button type="button" disabled={locked||busy} className={btn} onClick={()=>void save()}>{t.save}</button><button type="button" disabled={locked||busy} className={btn} onClick={()=>void save(true)}>{t.disable}</button></div></>}
   {notice&&<p role="status">{notice}</p>}
   {reviews.length>0&&<div className="space-y-1 break-all"><strong>{t.reviews}: {reviews.length}</strong>{reviews.map(r=><p key={r.id} className="text-xs">{r.id} · {gel(r.amountMinor)} · {r.reason}</p>)}</div>}
  </section>;
@@ -115,7 +117,7 @@ function RestaurantColorCityPrice({lang,cities,locked}:{lang:Language;cities:Cat
  const t=copy[lang],u=cityColorCopy[lang],refresh=usePageRefresh(),path='/admin/card-colors/prices/restaurant/cities';
  const [scope,setScope]=useState('all'),[prices,setPrices]=useState<CityColorPrices|null>(null),[value,setValue]=useState(''),
  [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState<'set'|'disable'|null>(null),
- [reviews,setReviews]=useState<Review[]>([]);
+ [reviews,setReviews]=useState<Review[]>([]),[editing,setEditing]=useState(true);
  const row=prices?.cities.find(c=>c.cityId===scope),amount=scope==='all'?prices?.defaultAmountMinor:row?.amountMinor;
  const display=(v:number|null|undefined)=>v==null?t.disabled:gel(v);
  const different=scope==='all'&&!!prices?.cities.some(c=>c.amountMinor!==amount);
@@ -133,7 +135,7 @@ function RestaurantColorCityPrice({lang,cities,locked}:{lang:Language;cities:Cat
   if(scope==='all'&&!confirmed){if(mode!=='inherit')setConfirm(mode);return;}
   setBusy(true);setNotice('');setConfirm(null);
   const expected=scope==='all'?{defaultAmountMinor:prices.defaultAmountMinor,overrides:prices.cities.filter(c=>c.overridden).map(({cityId,amountMinor})=>({cityId,amountMinor}))}:undefined;
-  try{setPrices(await api.request<CityColorPrices>(path,{method:'PUT',body:JSON.stringify({scope,amountMinor:minor,inherit:mode==='inherit',expected})}));setNotice(t.saved);}
+  try{setPrices(await api.request<CityColorPrices>(path,{method:'PUT',body:JSON.stringify({scope,amountMinor:minor,inherit:mode==='inherit',expected})}));setNotice(t.saved);setEditing(false);}
   catch(error){
    if((error as {code?:string})?.code==='COLOR_TARIFF_CONFLICT'){
     try{setPrices(await api.request<CityColorPrices>(path));setNotice(u.changed);}catch{setNotice(t.error);}
@@ -143,18 +145,19 @@ function RestaurantColorCityPrice({lang,cities,locked}:{lang:Language;cities:Cat
  return <section className="min-w-0 space-y-2 rounded-xl border border-violet-500/70 p-3" aria-label={t.restaurant}>
   <h4 className="font-bold">{t.restaurant}</h4>
   <label className="block">{u.city}<select className="block w-full min-w-0 rounded-lg border border-slate-600 bg-slate-950 p-2" value={scope}
-   disabled={busy||!prices} onChange={e=>{setScope(e.target.value);setConfirm(null);setNotice('');}}>
+   disabled={busy||!prices} onChange={e=>{setScope(e.target.value);setEditing(true);setConfirm(null);setNotice('');}}>
    <option value="all">{u.all}</option>{cities.filter(c=>c.isActive&&prices?.cities.some(p=>p.cityId===c.id)).map(c=><option key={c.id} value={c.id}>{cityLabel(c,lang)}</option>)}
   </select></label>
   {prices&&<p>{u.current}: {different?u.varies:display(amount)}{row&&!row.overridden&&<> · {u.inherit}</>}</p>}
-  <label className="block">{t.price} (GEL)<input type="number" min="0.01" max="100000" step="0.01" value={value} disabled={locked||busy||!prices}
+  {!editing&&<button type="button" disabled={locked||busy||!prices} className={btn} onClick={()=>setEditing(true)}>{lang==='ka'?'ფასის შეცვლა':lang==='ru'?'Изменить цену':'Edit price'}</button>}
+  {editing&&<><label className="block">{t.price} (GEL)<input type="number" min="0.01" max="100000" step="0.01" value={value} disabled={locked||busy||!prices}
     onChange={e=>{setValue(e.target.value);setConfirm(null);}} className="block w-full min-w-0 rounded-lg border border-slate-600 bg-slate-950 p-2"/></label>
   <div className="flex flex-wrap gap-2">
    <button type="button" disabled={locked||busy||!prices} className={btn} onClick={()=>void save('set')}>{t.save}</button>
    <button type="button" disabled={locked||busy||!prices} className={btn} onClick={()=>void save('disable')}>{t.disable}</button>
    {row?.overridden&&<button type="button" disabled={locked||busy} className={btn} onClick={()=>void save('inherit')}>{u.inherit}</button>}
   </div>
-  {confirm&&<div role="group" className="space-y-2 break-words">
+  </>}{confirm&&<div role="group" className="space-y-2 break-words">
    <p>{u.all}: {display(prices?.defaultAmountMinor)} → {confirm==='disable'?t.disabled:gel(Math.round(Number(value)*100))}</p>
    {prices?.cities.some(c=>c.overridden)&&<><p>{u.replaced}:</p><ul className="list-disc pl-5">{prices.cities.filter(c=>c.overridden).map(c=>{
     const city=cities.find(item=>item.id===c.cityId);

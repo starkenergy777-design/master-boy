@@ -62,7 +62,7 @@ export function RestaurantBulkTariffs({lang,cities}:{lang:Language;cities:Catalo
   </select></label>
   {products.map(p=><div key={p} className="rounded-lg border border-slate-600 p-3">
    <label className="flex items-center gap-2"><input type="checkbox" checked={!!selected[p]} disabled={busy||!rows}
-    onChange={e=>{setSelected(prev=>({...prev,[p]:e.target.checked}));setConfirm(false);}}/>{t[p]}</label>
+    onChange={e=>{const checked=e.target.checked;setSelected(prev=>({...prev,[p]:checked}));if(checked){const values=(rows??[]).filter(row=>scope==='*'||scope===row.cityId).map(row=>row[p]);const value=values.length&&new Set(values).size===1?values[0]:null;setDrafts(prev=>({...prev,[p]:value==null?'':(value/100).toFixed(2)}));if(p==='color')setDisable(false);}setConfirm(false);}}/>{t[p]}</label>
    {rows&&<p className="text-sm">{t.current}: {current(p)}</p>}
    {selected[p]&&<>
     <input className={inputClass} aria-label={t[p]+' (GEL)'} inputMode="decimal" value={drafts[p]} disabled={busy||(p==='color'&&disable)}

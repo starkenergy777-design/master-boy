@@ -25,20 +25,36 @@ export function createAccountingRouter(o:Options){
   failedReauth.delete(u.id);
  }
  async function getSettings(){return (await o.pool().query('SELECT paused,max_minor,tax_regime,taxpayer_code,treasury_code,rule_reference,rule_effective,pending_tax,pending_tax_digest FROM masterboy_accounting.settings WHERE singleton')).rows[0];}
+ async function ownAccountRole(c:any,u:User){
+  const row=(await c.query('SELECT status,roles::text[] roles FROM public.users WHERE id=$1 FOR UPDATE',[u.id])).rows[0];
+  if(!row||row.status!=='ACTIVE'||!row.roles.some((x:string)=>['ADMIN','SUPER_ADMIN','ACCOUNTANT'].includes(x)))throw new AccountingError('FORBIDDEN',403);
+ }
  route('get','/own-account','self',async(q,s,u)=>{
-  const a=(await o.pool().query('SELECT last4,version,verified_version FROM masterboy_accounting.accounts WHERE user_id=$1',[u.id])).rows[0];
-  s.json({last4:a?.last4??null,verified:!!a?.version&&a.version===a.verified_version,vaultReady:/^[a-f0-9]{64}$/i.test(process.env.ACCOUNTING_VAULT_KEY||'')});
+  const a=(await o.pool().query('SELECT encrypted,last4,version,verified_version FROM masterboy_accounting.accounts WHERE user_id=$1',[u.id])).rows[0];
+  const vaultReady=/^[a-f0-9]{64}$/i.test(process.env.ACCOUNTING_VAULT_KEY||'');
+  const details=a&&vaultReady?JSON.parse(decrypt(a.encrypted,'account:'+u.id)):null;
+  s.json({last4:a?.last4??null,owner:details?.name??null,bank:details?.bank??null,version:a?.version??null,verified:!!a?.version&&a.version===a.verified_version,vaultReady});
  });
  route('put','/own-account','self',async(q,s,u)=>{
   reauth(q,u);const iban=maskedIban(q.body.iban),name=textValue(q.body.owner,160),bank=textValue(q.body.bank,100),version=crypto.randomUUID();
   const encrypted=encrypt(JSON.stringify({iban,name,bank}),'account:'+u.id);
   await tx(o.pool(),async c=>{
-   const row=(await c.query('SELECT status,roles::text[] roles FROM public.users WHERE id=$1 FOR SHARE',[u.id])).rows[0];
-   if(!row||row.status!=='ACTIVE'||!row.roles.some((x:string)=>['ADMIN','SUPER_ADMIN','ACCOUNTANT'].includes(x)))throw new AccountingError('FORBIDDEN',403);
+   await ownAccountRole(c,u);
+   const a=(await c.query('SELECT version FROM masterboy_accounting.accounts WHERE user_id=$1 FOR UPDATE',[u.id])).rows[0];
+   if(q.body.expectedVersion!==undefined&&(a?.version??null)!==q.body.expectedVersion)throw new AccountingError('RECIPIENT_CHANGED',409);
    await c.query(`INSERT INTO masterboy_accounting.accounts(user_id,encrypted,last4,version) VALUES($1,$2,$3,$4)
     ON CONFLICT(user_id) DO UPDATE SET encrypted=EXCLUDED.encrypted,last4=EXCLUDED.last4,version=EXCLUDED.version,verified_version=NULL,verified_by=NULL,updated_at=now()`,[u.id,encrypted,iban.slice(-4),version]);
    await audit(c,u.id,'ACCOUNT_CHANGED',u.id);
-  });s.json({last4:iban.slice(-4),verified:false});
+  });s.json({last4:iban.slice(-4),owner:name,bank,version,verified:false,vaultReady:true});
+ });
+ route('post','/own-account/delete','self',async(q,s,u)=>{
+  reauth(q,u);const version=uuid(q.body.version);
+  await tx(o.pool(),async c=>{
+   await ownAccountRole(c,u);
+   const result=await c.query('DELETE FROM masterboy_accounting.accounts WHERE user_id=$1 AND version=$2',[u.id,version]);
+   if(result.rowCount!==1)throw new AccountingError('RECIPIENT_CHANGED',409);
+   await audit(c,u.id,'ACCOUNT_REMOVED',u.id);
+  });s.json({last4:null,owner:null,bank:null,version:null,verified:false,vaultReady:/^[a-f0-9]{64}$/i.test(process.env.ACCOUNTING_VAULT_KEY||'')});
  });
  route('get','/employees','finance',async(_q,s)=>s.json(await employees(o.pool())));
  route('post','/employees/:id/account-review','finance',async(q,s,u)=>{
@@ -62,7 +78,7 @@ export function createAccountingRouter(o:Options){
  route('get','/bank-statement','finance',async(q,s,u)=>{const cfg=bankReadConfig();if(!cfg)throw new AccountingError('BANK_API_NOT_CONFIGURED',503);const p=periodValue(q.query.period);if(!o.rateLimit('accounting-bank:'+digest(cfg.iban),1,60000))throw new AccountingError('BANK_READ_RATE_LIMIT',429);const result=await readBank(cfg,p);
    const rec=await tx(o.pool(),async c=>{await assertCurrentFinanceRole(c,u.id);await openPeriod(c,p);const earlier=(await c.query("SELECT period,payload FROM masterboy_accounting.bank_snapshots ORDER BY period LIMIT 1")).rows[0];if(earlier&&earlier.payload.accountFingerprint!==result.accountFingerprint)throw new AccountingError('BANK_ACCOUNT_CHANGED',409);if((await c.query("SELECT 1 FROM masterboy_accounting.periods WHERE state='CLOSED' AND period>$1",[p])).rows.length)throw new AccountingError('PERIOD_ORDER_REQUIRED',409);await c.query("INSERT INTO masterboy_accounting.bank_snapshots(period,payload,digest) VALUES($1,$2,$3) ON CONFLICT(period) DO UPDATE SET payload=EXCLUDED.payload,digest=EXCLUDED.digest,fetched_at=now()",[p,JSON.stringify(result),digest(result)]);await audit(c,u.id,'BANK_STATEMENT_READ',p);return reconcileBank(c,p,result);});s.json(rec);});
  route('get','/reconciliation','finance',async(q,s)=>s.json(await bankSnapshot(o.pool(),periodValue(q.query.period))));
- route('get','/settings','finance',async(_q,s)=>{const cfg=await getSettings();s.json({...cfg,simulationEnabled:process.env.NODE_ENV!=='production'&&process.env.MB_ACCOUNTING_SIMULATION==='true',realTransfersEnabled:false,rsUrl:RS_URL,rsPasswordSaved:!!(await o.pool().query('SELECT 1 FROM masterboy_accounting.rs_secret WHERE singleton')).rows.length});});
+ route('get','/settings','finance',async(_q,s)=>{const cfg=await getSettings();const rs=(await o.pool().query('SELECT encrypted FROM masterboy_accounting.rs_secret WHERE singleton')).rows[0];s.json({...cfg,simulationEnabled:process.env.NODE_ENV!=='production'&&process.env.MB_ACCOUNTING_SIMULATION==='true',realTransfersEnabled:false,rsUrl:RS_URL,rsPasswordSaved:!!rs,rsVersion:rs?digest(rs.encrypted):null});});
  route('put','/settings','super',async(q,s,u)=>{
   reauth(q,u);const paused=q.body.paused;if(typeof paused!=='boolean')throw new AccountingError('INVALID_SWITCH');
   const cap=minor(q.body.maxMinor,true);
@@ -88,7 +104,11 @@ export function createAccountingRouter(o:Options){
  });
  route('put','/rs-secret','finance',async(q,s,u)=>{
   reauth(q,u);const secret=textValue(q.body.rsPassword,1024);
-  await tx(o.pool(),async c=>{await assertCurrentFinanceRole(c,u.id);await c.query('INSERT INTO masterboy_accounting.rs_secret(singleton,encrypted) VALUES(true,$1) ON CONFLICT(singleton) DO UPDATE SET encrypted=EXCLUDED.encrypted,updated_at=now()',[encrypt(secret,'rs-secret')]);await audit(c,u.id,'RS_SECRET_SAVED','rs')});s.json({saved:true});
+  await tx(o.pool(),async c=>{await assertCurrentFinanceRole(c,u.id);await c.query('SELECT singleton FROM masterboy_accounting.settings WHERE singleton FOR UPDATE');const prior=(await c.query('SELECT encrypted FROM masterboy_accounting.rs_secret WHERE singleton')).rows[0];if(q.body.expectedVersion!==undefined&&(prior?digest(prior.encrypted):null)!==q.body.expectedVersion)throw new AccountingError('RS_SECRET_CHANGED',409);await c.query('INSERT INTO masterboy_accounting.rs_secret(singleton,encrypted) VALUES(true,$1) ON CONFLICT(singleton) DO UPDATE SET encrypted=EXCLUDED.encrypted,updated_at=now()',[encrypt(secret,'rs-secret')]);await audit(c,u.id,'RS_SECRET_SAVED','rs')});s.json({saved:true});
+ });
+ route('post','/rs-secret/delete','finance',async(q,s,u)=>{
+  reauth(q,u);
+  await tx(o.pool(),async c=>{await assertCurrentFinanceRole(c,u.id);await c.query('SELECT singleton FROM masterboy_accounting.settings WHERE singleton FOR UPDATE');const prior=(await c.query('SELECT encrypted FROM masterboy_accounting.rs_secret WHERE singleton')).rows[0];if(!prior||q.body.version!==digest(prior.encrypted))throw new AccountingError('RS_SECRET_CHANGED',409);const removed=await c.query('DELETE FROM masterboy_accounting.rs_secret WHERE singleton');if(removed.rowCount!==1)throw new AccountingError('RS_SECRET_NOT_SAVED',404);await audit(c,u.id,'RS_SECRET_REMOVED','rs')});s.json({saved:false});
  });
  route('post','/rs-secret/reveal','finance',async(q,s,u)=>{reauth(q,u);const row=(await o.pool().query('SELECT encrypted FROM masterboy_accounting.rs_secret WHERE singleton')).rows[0];if(!row)throw new AccountingError('RS_SECRET_NOT_SAVED',404);await audit(o.pool(),u.id,'RS_SECRET_REVEALED','rs');s.json({password:decrypt(row.encrypted,'rs-secret')});});
  route('post','/documents','finance',async(q,s,u)=>{
@@ -139,13 +159,17 @@ export function createAccountingRouter(o:Options){
    await c.query("INSERT INTO masterboy_accounting.entries(id,period,date,category,debit,credit,amount_minor,description,source_key,document_id,actor) VALUES($1,$2,$3,'OTHER',$4,$5,$6,$7,$8,$9,$10)",[crypto.randomUUID(),draft.period,draft.period+'-01',debit,credit,original.amount_minor,draft.reason,'correction:'+original.id,draft.document_id,u.id]);await c.query("UPDATE masterboy_accounting.corrections SET approved_by=$2 WHERE id=$1",[id,u.id]);await audit(c,u.id,'CORRECTION_APPROVED',id);
   });s.json({success:true});
  });
- route('get','/tax-drafts','finance',async(q,s)=>s.json((await o.pool().query('SELECT kind,basis_minor,rate_bps,assessed_minor,rule_reference,effective_date,due_date FROM masterboy_accounting.tax_drafts WHERE period=$1 ORDER BY kind',[periodValue(q.query.period)])).rows));
+ route('get','/tax-drafts','finance',async(q,s)=>s.json((await o.pool().query('SELECT kind,basis_minor,rate_bps,assessed_minor,rule_reference,effective_date,due_date FROM masterboy_accounting.tax_drafts WHERE period=$1 ORDER BY kind',[periodValue(q.query.period)])).rows.map(row=>({...row,editDigest:digest(row)}))));
  route('put','/tax-drafts','finance',async(q,s,u)=>{
   const p=periodValue(q.body.period),kind=q.body.kind,base=minor(q.body.basisMinor,true),rate=q.body.rateBps,amount=percentageMinor(base,rate);
   if(!['BUSINESS_INCOME','PAYROLL_WITHHOLDING','VAT','OTHER'].includes(kind)||!/^\d{4}-\d{2}-\d{2}$/.test(q.body.effectiveDate)||!/^\d{4}-\d{2}-\d{2}$/.test(q.body.dueDate))throw new AccountingError('INVALID_TAX_DRAFT');
   const cfg=await getSettings();if(cfg.tax_regime==='UNVERIFIED'||!cfg.rule_reference)throw new AccountingError('TAX_REGIME_UNVERIFIED',409);
   if(cfg.tax_regime==='SMALL_BUSINESS'&&kind==='BUSINESS_INCOME'&&![100,300].includes(rate))throw new AccountingError('TAX_RATE_REQUIRES_REVIEW',409);
-  await tx(o.pool(),async c=>{await assertCurrentFinanceRole(c,u.id);await openPeriod(c,p);await c.query(`INSERT INTO masterboy_accounting.tax_drafts(period,kind,basis_minor,rate_bps,assessed_minor,rule_reference,effective_date,due_date,actor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(period,kind) DO UPDATE SET basis_minor=EXCLUDED.basis_minor,rate_bps=EXCLUDED.rate_bps,assessed_minor=EXCLUDED.assessed_minor,rule_reference=EXCLUDED.rule_reference,effective_date=EXCLUDED.effective_date,due_date=EXCLUDED.due_date,actor=EXCLUDED.actor`,[p,kind,base,rate,amount,textValue(q.body.ruleReference),q.body.effectiveDate,q.body.dueDate,u.id]);await audit(c,u.id,'TAX_DRAFT',p+':'+kind)});s.json({assessedMinor:amount});
+  await tx(o.pool(),async c=>{await assertCurrentFinanceRole(c,u.id);await openPeriod(c,p);if(q.body.expectedDigest!==undefined){const old=(await c.query('SELECT kind,basis_minor,rate_bps,assessed_minor,rule_reference,effective_date,due_date FROM masterboy_accounting.tax_drafts WHERE period=$1 AND kind=$2',[p,kind])).rows[0];if(!old||digest(old)!==q.body.expectedDigest)throw new AccountingError('DRAFT_CHANGED',409);}await c.query(`INSERT INTO masterboy_accounting.tax_drafts(period,kind,basis_minor,rate_bps,assessed_minor,rule_reference,effective_date,due_date,actor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(period,kind) DO UPDATE SET basis_minor=EXCLUDED.basis_minor,rate_bps=EXCLUDED.rate_bps,assessed_minor=EXCLUDED.assessed_minor,rule_reference=EXCLUDED.rule_reference,effective_date=EXCLUDED.effective_date,due_date=EXCLUDED.due_date,actor=EXCLUDED.actor`,[p,kind,base,rate,amount,textValue(q.body.ruleReference),q.body.effectiveDate,q.body.dueDate,u.id]);await audit(c,u.id,'TAX_DRAFT',p+':'+kind)});s.json({assessedMinor:amount});
+ });
+ route('post','/tax-drafts/remove','finance',async(q,s,u)=>{
+  reauth(q,u);const p=periodValue(q.body.period),kind=q.body.kind;if(!['BUSINESS_INCOME','PAYROLL_WITHHOLDING','VAT','OTHER'].includes(kind))throw new AccountingError('INVALID_TAX_DRAFT');
+  await tx(o.pool(),async c=>{await assertCurrentFinanceRole(c,u.id);await openPeriod(c,p);const existing=(await c.query('SELECT kind,basis_minor,rate_bps,assessed_minor,rule_reference,effective_date,due_date FROM masterboy_accounting.tax_drafts WHERE period=$1 AND kind=$2',[p,kind])).rows[0];if(!existing||digest(existing)!==q.body.digest)throw new AccountingError('DRAFT_CHANGED',409);await c.query('DELETE FROM masterboy_accounting.tax_drafts WHERE period=$1 AND kind=$2',[p,kind]);await audit(c,u.id,'TAX_DRAFT_REMOVED',p+':'+kind)});s.json({success:true});
  });
  route('post','/close-period','super',async(q,s,u)=>{
   reauth(q,u);const p=periodValue(q.body.period);if(q.body.complete!==true)throw new AccountingError('RECONCILIATION_REQUIRED');
@@ -178,9 +202,13 @@ export function createAccountingRouter(o:Options){
  route('put','/payroll/:id','finance',async(q,s,u)=>{
   const p=periodValue(q.body.period),gross=minor(q.body.grossMinor,true),tax=minor(q.body.taxMinor,true),pension=minor(q.body.pensionMinor,true),kind=q.body.kind;
   netPay(gross,tax,pension);if(!['SALARY','OWNER_DRAW','CONTRACTOR'].includes(kind))throw new AccountingError('INVALID_PAYROLL');
-  await tx(o.pool(),async c=>{await assertCurrentFinanceRole(c,u.id);await openPeriod(c,p);const row=(await employees(c)).find(e=>e.id===q.params.id);if(!row)throw new AccountingError('EMPLOYEE_MISSING',404);if(row.role==='ACCOUNTANT'&&gross!==profitShareMinor((await report(c,p)).provisionalProfitMinor))throw new AccountingError('ACCOUNTANT_SHARE_MISMATCH',409);if((kind==='OWNER_DRAW')!==(row.role==='SUPER_ADMIN'))throw new AccountingError('INVALID_PAYROLL_KIND');
+  await tx(o.pool(),async c=>{await assertCurrentFinanceRole(c,u.id);await openPeriod(c,p);const row=(await employees(c)).find(e=>e.id===q.params.id);if(!row)throw new AccountingError('EMPLOYEE_MISSING',404);if(row.role==='ACCOUNTANT'&&gross!==profitShareMinor((await report(c,p)).provisionalProfitMinor))throw new AccountingError('ACCOUNTANT_SHARE_MISMATCH',409);if((kind==='OWNER_DRAW')!==(row.role==='SUPER_ADMIN'))throw new AccountingError('INVALID_PAYROLL_KIND');if(q.body.expectedDigest!==undefined){const old=(await report(c,p)).payroll.find(x=>x.userId===row.id);if(!old||old.approvalDigest!==q.body.expectedDigest)throw new AccountingError('DRAFT_CHANGED',409);}
    await c.query(`INSERT INTO masterboy_accounting.payroll(period,user_id,kind,gross_minor,withholding_minor,pension_minor,rule_reference,proposed_by,approved_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULL) ON CONFLICT(period,user_id) DO UPDATE SET kind=EXCLUDED.kind,gross_minor=EXCLUDED.gross_minor,withholding_minor=EXCLUDED.withholding_minor,pension_minor=EXCLUDED.pension_minor,rule_reference=EXCLUDED.rule_reference,proposed_by=EXCLUDED.proposed_by,approved_by=NULL`,[p,row.id,kind,gross,tax,pension,textValue(q.body.ruleReference),u.id]);await audit(c,u.id,'PAYROLL_DRAFT',row.id);
   });s.json({success:true});
+ });
+ route('post','/payroll/:id/remove','finance',async(q,s,u)=>{
+  reauth(q,u);const p=periodValue(q.body.period);
+  await tx(o.pool(),async c=>{await assertCurrentFinanceRole(c,u.id);await openPeriod(c,p);const pay=(await report(c,p)).payroll.find(x=>x.userId===q.params.id);if(!pay||pay.approvalDigest!==q.body.digest||pay.approvedBy)throw new AccountingError('DRAFT_CHANGED',409);await c.query('DELETE FROM masterboy_accounting.payroll WHERE period=$1 AND user_id=$2 AND approved_by IS NULL',[p,q.params.id]);await audit(c,u.id,'PAYROLL_DRAFT_REMOVED',q.params.id)});s.json({success:true});
  });
  route('post','/payroll/:id/approve','super',async(q,s,u)=>{
   reauth(q,u);const p=periodValue(q.body.period);

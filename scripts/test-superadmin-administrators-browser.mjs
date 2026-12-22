@@ -232,7 +232,9 @@ try {
  await wait("getComputedStyle(document.querySelector('#top15-rate-save')).backgroundColor==='rgb(134, 239, 172)'");
  assert.deepEqual(await evaluate('window.__bulk'),{cityId:null,professionId:null,amountMinor:1235,expectedCategories:4,confirmed:true});
  assert.match(await evaluate('document.querySelector("#top15-current-price").textContent'),/12.35 GEL/);
- await wait("!document.querySelector('#top15-rate-saved')&&!document.querySelector('#top15-rate-save').hasAttribute('data-saved')");
+ await wait("!document.querySelector('#top15-rate-saved')&&!document.querySelector('#top15-rate-save')");
+ await evaluate("[...document.querySelectorAll('#top15-standard-rate button')].find(b=>b.textContent.trim()==='ფასის შეცვლა').click()");
+ await wait("document.querySelector('#top15-standard-rate input[type=number]')?.value==='12.35'");
  console.log('PASS: active TOP 15 prices, all scopes, atomic request, green confirmation and automatic dismissal');
 
 } finally {
