@@ -73,6 +73,15 @@
 #root .acct-workspace .acct-shortcut>svg:last-child {margin-left:auto;flex:none;color:var(--acct-muted);}
 #root .acct-workspace .acct-section-head {display:flex;align-items:center;gap:13px;flex-wrap:wrap;padding:13px 16px;border:1px solid #37566e;border-radius:15px;background:linear-gradient(140deg,#1e3b53,#11283c);box-shadow:inset 0 1px #6b94b123;}
 #root .acct-workspace .acct-back {font-size:14px;white-space:nowrap;min-height:44px;}
+/* An explicit Back button on the accounting home is separate from Sign out.
+   On subpages the existing section Back remains available. */
+#root .acct-workspace .acct-header-back {flex:none;padding:8px 12px;gap:6px;background-color:#14283f;color:#fff1cb;border-color:#d0a65c;}
+#root .acct-workspace .acct-header-back svg {flex:none;color:#ffd47e;stroke-width:2.6;}
+@media(max-width:780px) {
+ #root .acct-workspace .acct-brand:has(.acct-header-back) {flex-wrap:wrap;gap:8px;}
+ #root .acct-workspace .acct-header-back {flex:0 0 auto;}
+}
+
 #root .acct-workspace .acct-subnav {display:flex;gap:9px;flex-wrap:wrap;}
 #root .acct-workspace .acct-subnav button {flex:1;justify-content:center;text-align:center;font-size:14px;}
 #root .acct-workspace .acct-helper {display:grid;gap:11px;border-left:3px solid #65bad4;}

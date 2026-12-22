@@ -301,6 +301,13 @@ try {
  await wait("document.querySelector('.mb-topbar .mb-navbar') && document.querySelector('#superadmin-storage-toggle')");
  assert.equal(await evaluate("document.querySelectorAll('.mb-navbar').length"),1);
  console.log('PASS: desktop inline search action navigates normally; Back restores one compact cabinet navigation');
+ await tap('[data-sa-home-action=accounting]',false);
+ await wait("document.querySelector('[data-screen=accounting] [data-accounting-back=exit]')");
+ await tap('[data-accounting-back=exit]',false);
+ await wait("document.querySelector('.superadmin-dashboard[data-sa-view=home]') && document.querySelector('#superadmin-storage-toggle')");
+ assert.equal(await evaluate("localStorage.getItem('mb_browser_session')"),'1','Accounting Back returns to signed-in Super Admin');
+ console.log('PASS: actual accounting entry and top-left Back return to the Super Admin cabinet');
+
 
 
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});

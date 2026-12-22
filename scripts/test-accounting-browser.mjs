@@ -9,7 +9,7 @@ const entry=`
 import React from 'react';import {createRoot} from 'react-dom/client';import '/src/index.css';
 import {AccountingScreen} from '/src/screens/AccountingScreen.tsx';
 const p=new URLSearchParams(location.search);
-createRoot(document.getElementById('root')).render(<div className="mb-application bg-slate-950"><AccountingScreen lang={p.get('lang')||'ka'} currentUser={{id:'fixture',roles:[p.get('role')||'ACCOUNTANT'],phone:'synthetic'}} onLogout={()=>{}}/></div>);
+createRoot(document.getElementById('root')).render(<div className="mb-application bg-slate-950"><AccountingScreen lang={p.get('lang')||'ka'} currentUser={{id:'fixture',roles:[p.get('role')||'ACCOUNTANT'],phone:'synthetic'}} onLogout={()=>{window.__logout=(window.__logout||0)+1;}} onExit={()=>{window.__exit=(window.__exit||0)+1;}}/></div>);
 `;
 let writes=0;
 const server=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0,hmr:false},plugins:[{
@@ -41,19 +41,30 @@ try{
  ['ka',320,'ACCOUNTANT','უკან','საშემოსავლო სამსახური','ფინანსური მიმოხილვა','ბუღალტრის კაბინეტი'],
  ['ru',390,'ACCOUNTANT','Назад','Служба доходов','Финансовый обзор','Кабинет бухгалтера'],
  ['en',430,'ACCOUNTANT','Back','Revenue Service','Financial overview','Accounting cabinet'],
+ ['ka',390,'SUPER_ADMIN','უკან','საშემოსავლო სამსახური','ფინანსური მიმოხილვა','ბუღალტრის კაბინეტი'],
+ ['ka',1440,'ACCOUNTANT','უკან','საშემოსავლო სამსახური','ფინანსური მიმოხილვა','ბუღალტრის კაბინეტი'],
  ['ka',1440,'SUPER_ADMIN','უკან','საშემოსავლო სამსახური','ფინანსური მიმოხილვა','ბუღალტრის კაბინეტი']]){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});
   await cdp('Page.navigate',{url:origin+'/__accounting?lang='+lang+'&role='+role});await wait('document.querySelector("h1")?.textContent==='+JSON.stringify(header));
   assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
   assert.equal(await js('document.querySelectorAll("[data-accounting-group]").length'),role==='SUPER_ADMIN'?8:7);
+  assert.equal(await js('document.querySelectorAll("[data-accounting-back=exit]").length'),1);
+  assert.equal(await js('document.querySelector("[data-accounting-back=exit]").textContent.trim()'),back);
+  assert.ok(await js('document.querySelector("[data-accounting-back=exit]").getBoundingClientRect().height>=44'));
+  assert.ok(await js('document.querySelector("[data-accounting-back=exit]").getBoundingClientRect().left<document.querySelector(".acct-brandmark").getBoundingClientRect().left'));
+
   await wait('document.body.textContent.includes("1000.00")');assert.equal(await js('document.querySelectorAll("main .acct-metric").length'),4);
   const controls=await js('[...document.querySelectorAll(".acct-nav-button")].map(x=>{let c=getComputedStyle(x),r=x.getBoundingClientRect();return {bg:c.backgroundColor,fg:c.color,height:r.height}})');
   const rgb=value=>[...value.matchAll(/\d+/g)].slice(0,3).map(x=>Number(x[0])/255);
   const lum=value=>rgb(value).map(n=>n<=0.04045?n/12.92:((n+0.055)/1.055)**2.4).reduce((a,b,i)=>a+b*[.2126,.7152,.0722][i],0);
+  const backColors=await js('(()=>{const b=document.querySelector("[data-accounting-back=exit]"),c=getComputedStyle(b),arrow=getComputedStyle(b.querySelector("svg"));return {bg:c.backgroundColor,fg:c.color,arrow:arrow.color,stroke:arrow.stroke,visible:b.getClientRects().length>0}})()');
+  const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+  assert.ok(backColors.visible&&contrast(backColors.bg,backColors.fg)>=4.5&&contrast(backColors.bg,backColors.arrow)>=4.5,'Back text and arrow contrast '+JSON.stringify(backColors));
+
   for(const c of controls){assert.ok(c.height>=44);assert.ok((Math.max(lum(c.bg),lum(c.fg))+.05)/(Math.min(lum(c.bg),lum(c.fg))+.05)>=4.5,'Readable navigation control');}
 
   await btn(overview);await wait('document.querySelector("h2")?.textContent==='+JSON.stringify(overview));await wait('document.body.textContent.includes("1000.00")');
-  if(role==='SUPER_ADMIN'){
+  if(role==='SUPER_ADMIN'&&width>=1024){
     assert.equal(await js('getComputedStyle(document.querySelector(".acct-nav")).display'),'none','Only the selected accounting section is shown');
     assert.equal(await js('document.querySelector(".acct-content").getBoundingClientRect().width>1000'),true);
   }
@@ -71,7 +82,9 @@ try{
   await btn(back);await js('document.querySelector("[data-accounting-group=operations]").click()');await wait('document.querySelector("main input[name=sourceKey]")');assert.ok(await js('document.querySelector("main select[name=type]").value==="REVENUE_PAID"'));
   assert.ok(await js('Boolean(document.querySelector(".acct-empty"))'));
   if(width<500)assert.equal(await js('getComputedStyle(document.querySelector(".acct-nav")).display'),'none');
-  if(role==='SUPER_ADMIN'){
+  assert.equal(await js('!!document.querySelector("[data-accounting-back=exit]")'),false,'Section Back remains a single step');
+
+  if(role==='SUPER_ADMIN'&&width>=1024){
     await btn(back);await wait('document.querySelector("main").dataset.section==="home"');
     for(const group of ['workbench','operations','bank','staff','taxes','records','assistant','settings']){
       await js('document.querySelector("[data-accounting-group='+group+']").click()');
@@ -89,6 +102,11 @@ try{
     }
     console.log('PASS every accounting group and subsection remains reachable in compact desktop layout');
   }
+  if(await js('document.querySelector("main").dataset.section!=="home"')){await btn(back);await wait('document.querySelector("main").dataset.section==="home"');}
+  await js('document.querySelector("[data-accounting-back=exit]").click()');
+  assert.equal(await js('window.__exit'),1,'Home Back invokes the provided destination');
+  assert.equal(await js('window.__logout||0'),0,'Back is not logout');
+
 
  }
  assert.equal(writes,0);console.log('PASS accounting browser: 320/390/430/1440, Georgian/Russian/English navigation, isolated panels, RS link, masked password inputs, no external requests or writes.');
