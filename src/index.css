@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./mobile-theme.css";
+@import "./superadminDesktop.css";
 
 .mb-mobile-home-login { display: none; }
 .mb-name-choice-trigger { display: block; max-width: 100%; padding: 0 4px; font-size: 11px; line-height: 1.25; text-align: left; color: inherit; background: transparent; cursor: pointer; }

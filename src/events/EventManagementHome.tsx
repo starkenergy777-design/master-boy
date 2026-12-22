@@ -37,14 +37,14 @@ export function EventManagementHome({lang,superAdmin,eligibleAdmins=[]}:{
   const panels=superAdmin?allowedPages:allowedPages.slice(0,2);
   const activePage=page&&panels.includes(page)?page:null;
   const style=(on:boolean)=>'min-h-12 rounded-xl px-4 py-2 text-left font-bold text-white '+(on?'bg-amber-950 border-amber-700':'bg-slate-900 border-slate-700')+' border';
-  return <section className="space-y-3 min-w-0">
+  return <section data-sa-event-management={superAdmin?'true':undefined} className="space-y-3 min-w-0">
     {failure?<button type="button" className={style(false)} onClick={()=>{setFailure(false);reload(n=>n+1);}}>{c.retry}</button>:
      available===null?<p role="status">{c.loading}</p>:available.length===0?<p>{c.none}</p>:
-     <div className="grid gap-2 sm:grid-cols-2">{available.map(kind=><button type="button" key={kind}
+     <div data-sa-event-kinds className="grid gap-2 sm:grid-cols-2">{available.map(kind=><button type="button" key={kind}
       className={style(selectedKind===kind)} aria-expanded={selectedKind===kind}
       onClick={()=>choose(selectedKind===kind?null:{kind,page:null})}>{c[kind]}</button>)}</div>}
     {selectedKind&&<div className="space-y-2 min-w-0">
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div data-sa-event-pages className="grid gap-2 sm:grid-cols-2">
         {panels.map(panel=><button type="button" key={panel} className={style(activePage===panel)}
           aria-expanded={activePage===panel} onClick={()=>choose({kind:selectedKind,page:activePage===panel?null:panel})}>
           {panel==='overview'&&superAdmin?c.revenue:c[panel]}

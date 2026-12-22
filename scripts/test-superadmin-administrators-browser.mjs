@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createServer} from 'vite';
-const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');localStorage.setItem('mb_lang','ka');\nconst nativeFetch=window.fetch.bind(window);\nconst pricing=location.search.includes('pricing=1');window.__bulk=null;const cities=[{id:'city1',name:'ქალაქი 1'},{id:'city2',name:'ქალაქი 2'}],professions=[{id:'trade1',name:'ხელობა 1'},{id:'trade2',name:'ხელობა 2'}];let rates=cities.flatMap(c=>professions.map((p,i)=>({cityId:c.id,professionId:p.id,amountMinor:i?900:500,currency:'GEL'})));\nwindow.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(pricing&&url.endsWith('/admin/top15/prices/bulk')){window.__bulk=JSON.parse(init.body);return new Promise(resolve=>setTimeout(()=>{rates=rates.map(row=>({...row,amountMinor:window.__bulk.amountMinor}));resolve(Response.json({prices:rates}));},180));}if(url.endsWith('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:'synthetic-superadmin',roles:['SUPER_ADMIN'],phone:'+995555000000',status:'ACTIVE'}),{headers:{'Content-Type':'application/json'}}));const craftsmen=Array.from({length:51},(_,i)=>({id:'craft-'+i,name:'Synthetic craft '+i,status:i===0?'BLOCKED':i===1?'UNPAID_DRAFT':'ACTIVE'}));const topMember=(id,craftsmanId,duration)=>({id,craftsmanId,craftsmanName:craftsmanId,cityName:{ka:'ქალაქი'},professionName:{ka:'ხელობა'},startsAt:new Date(Date.now()-86400000).toISOString(),expiresAt:new Date(Date.now()+duration).toISOString()});const members=[topMember('m1','craft-2',86400000),topMember('m2','craft-2',86400000),topMember('m3','craft-50',86400000),topMember('expired','craft-3',-1000)];const page=Number(new URL(url,location.origin).searchParams.get('page')??1);const fixture=url.endsWith('/admin/registration-sms')?{enabled:false,keyConfigured:true}:url.endsWith('/admin/registration-sms/recovery')?{enabled:true,keyConfigured:true}:url.includes('/admin/craftsmen?')?{content:craftsmen.slice((page-1)*50,page*50),totalPages:2}:url.endsWith('/admin/top15/members')?members:url.endsWith('/admin/analytics')?{unblockedCraftsmen:50,blockedCraftsmen:1,activeTop15Slots:3,totalRevenueGEL:0,totalDisputes:0}:url.includes('/admin/reports')?{content:[]}:url.endsWith('/admin/config/lock')?{locked:!pricing}:url.endsWith('/admin/listing/price')?{amountMinor:1250,currency:'GEL'}:url.endsWith('/admin/listing/registration-tariffs')?{amountMinor:1250,currency:'GEL',overrides:[]}:url.endsWith('/admin/top15/prices')?(pricing?rates:[]):url.endsWith('/cities')?(pricing?cities:[]):url.endsWith('/professions')?(pricing?professions:[]):undefined;if(fixture!==undefined)return Promise.resolve(new Response(JSON.stringify(fixture),{headers:{'Content-Type':'application/json'}}));return url.includes('/api/')?new Promise(()=>{}):nativeFetch(input,init);};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);";
+const entry = "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport '/src/index.css';\nlocalStorage.setItem('mb_browser_session','1');localStorage.setItem('mb_lang','ka');\nconst nativeFetch=window.fetch.bind(window);\nconst pricing=location.search.includes('pricing=1'),fullMode=location.search.includes('full=1');window.__bulk=null;const cities=[{id:'city1',name:'ქალაქი 1'},{id:'city2',name:'ქალაქი 2'}],professions=[{id:'trade1',name:'ხელობა 1'},{id:'trade2',name:'ხელობა 2'}];let rates=cities.flatMap(c=>professions.map((p,i)=>({cityId:c.id,professionId:p.id,amountMinor:i?900:500,currency:'GEL'})));\nwindow.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(fullMode){const p=new URL(url,location.origin).pathname.replace('/api/v1','');const full={'/events/availability':{enabled:true},'/events/owner/availability':{enabled:true},'/restaurants/availability':{enabled:true},'/admin/providers/ai/status':{configured:true,selectedProvider:'gemini',geminiConfigured:true,geminiModel:'fixture'},'/admin/payment/recipient-account':{iban:'',bankName:'Test Bank',beneficiary:'Example Merchant'},'/admin/config/lock':{locked:false},'/admin/bootstrap/status':{bootstrapEnabled:true},'/config/backend':{baseUrl:'https://example.invalid',signature:'fixture'},'/admin/providers/payment':[],'/admin/advertisements':[],'/admin/persistence/status':{databaseConnected:true,lastCheck:'2026-12-22T00:00:00Z'},'/admin/agent':{enabled:true,rules:'',messages:[]},'/admin/admins':[],'/admin/site-presence':{total:8,mobile:5,desktop:3},'/admin/operation-switches':{registration:{paused:false,revision:'fixture-registration'},purchase:{paused:false,revision:'fixture-purchase'}},'/accounting/own-account':{last4:'1234',owner:'Example Staff',bank:'Example Bank',version:'fixture-account',verified:false,vaultReady:true},'/cities':[]};if(Object.hasOwn(full,p))return Promise.resolve(Response.json(full[p]));}if(pricing&&url.endsWith('/admin/top15/prices/bulk')){window.__bulk=JSON.parse(init.body);return new Promise(resolve=>setTimeout(()=>{rates=rates.map(row=>({...row,amountMinor:window.__bulk.amountMinor}));resolve(Response.json({prices:rates}));},180));}if(url.endsWith('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:'synthetic-superadmin',roles:['SUPER_ADMIN'],phone:'+995555000000',status:'ACTIVE'}),{headers:{'Content-Type':'application/json'}}));const craftsmen=Array.from({length:51},(_,i)=>({id:'craft-'+i,name:'Synthetic craft '+i,status:i===0?'BLOCKED':i===1?'UNPAID_DRAFT':'ACTIVE'}));const topMember=(id,craftsmanId,duration)=>({id,craftsmanId,craftsmanName:craftsmanId,cityName:{ka:'ქალაქი'},professionName:{ka:'ხელობა'},startsAt:new Date(Date.now()-86400000).toISOString(),expiresAt:new Date(Date.now()+duration).toISOString()});const members=[topMember('m1','craft-2',86400000),topMember('m2','craft-2',86400000),topMember('m3','craft-50',86400000),topMember('expired','craft-3',-1000)];const page=Number(new URL(url,location.origin).searchParams.get('page')??1);const fixture=url.endsWith('/admin/registration-sms')?{enabled:false,keyConfigured:true}:url.endsWith('/admin/registration-sms/recovery')?{enabled:true,keyConfigured:true}:url.includes('/admin/craftsmen?')?{content:craftsmen.slice((page-1)*50,page*50),totalPages:2}:url.endsWith('/admin/top15/members')?members:url.endsWith('/admin/analytics')?{unblockedCraftsmen:50,blockedCraftsmen:1,activeTop15Slots:3,totalRevenueGEL:0,totalDisputes:0}:url.includes('/admin/reports')?{content:[]}:url.endsWith('/admin/config/lock')?{locked:!pricing}:url.endsWith('/admin/listing/price')?{amountMinor:1250,currency:'GEL'}:url.endsWith('/admin/listing/registration-tariffs')?{amountMinor:1250,currency:'GEL',overrides:[]}:url.endsWith('/admin/top15/prices')?(pricing?rates:[]):url.endsWith('/cities')?(pricing?cities:[]):url.endsWith('/professions')?(pricing?professions:[]):undefined;if(fixture!==undefined)return Promise.resolve(new Response(JSON.stringify(fixture),{headers:{'Content-Type':'application/json'}}));return url.includes('/api/')?new Promise(()=>{}):nativeFetch(input,init);};\nconst {default:App}=await import('/src/App.tsx');\ncreateRoot(document.getElementById('root')).render(<App/>);";
 const entryId = path.resolve('.superadmin-ui-regression.tsx');
 const preview = await createServer({
   logLevel:'error', server:{host:'127.0.0.1',port:0},
@@ -71,14 +71,17 @@ try {
       chat:!!document.querySelector('#staff-group-chat-panel, button[aria-controls="staff-group-chat-panel"]'),
       finance:!document.getElementById('craftsmen-tools-finance-panel').hidden };
   })()`);
-  assert.equal(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].filter(b=>b.getBoundingClientRect().height>=44 && parseFloat(getComputedStyle(b).fontSize)>=14).length"),7);
+  assert.equal(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].filter(b=>b.getBoundingClientRect().height>="+(mobile?44:40)+" && parseFloat(getComputedStyle(b).fontSize)>=14).length"),7);
+  if(!mobile)assert.ok(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].every(b=>b.getBoundingClientRect().height<=52)"),'Desktop menu buttons must be compact');
   assert.deepEqual(await state(),{active:[],main:0,chat:false,finance:false});
   await wait("document.querySelector('#craftsmen-tools-craftsmen')?.textContent.includes('(50)') && document.querySelector('#craftsmen-tools-top15')?.textContent.includes('(2)')");
   for(const section of ['analytics','craftsmen','top15','reports','finance','registration-sms','tariffs']){
     const finance=section==='finance';
+    if(!mobile){const selected=(await state()).active[0];if(selected)await tap('#'+selected,mobile);}
     await tap('#craftsmen-tools-'+section,mobile);
     const visible=await state();
     assert.deepEqual(visible.active,['craftsmen-tools-'+section]);
+    if(!mobile)assert.equal(await evaluate("[...document.querySelectorAll('.admin-console-tabs > button')].filter(b=>b.getClientRects().length).length"),1,'Desktop shows only the chosen category');
     assert.equal(await color('#craftsmen-tools-'+section),childBrown);
     assert.equal(visible.main>0,!finance);
     assert.equal(visible.chat,false);
@@ -109,6 +112,7 @@ try {
   assert.deepEqual((await state()).active,['craftsmen-tools-tariffs']);
   assert.equal(await evaluate('document.querySelectorAll("button[aria-controls=craftsmen-pricing-panel]").length'),3);
   for (const tab of ['craft-color-price','craft-top15-offers','craft-referral']){
+    if(!mobile){const selected=(await state()).active[1];if(selected)await tap('#'+selected,mobile);}
     await tap('#craftsmen-tools-'+tab,mobile);
     assert.deepEqual((await state()).active,['craftsmen-tools-tariffs','craftsmen-tools-'+tab]);
     assert.equal(await evaluate('!!document.querySelector("#craftsmen-rate-card")'),false);
@@ -125,11 +129,25 @@ try {
  };
  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');
  await cdp('Network.setBlockedURLs',{urls:['https://*','http://master-boy.onrender.com/*']});
- for(const [width,height,mobile] of [[390,844,true],[320,568,true],[1440,900,false]]){
+ for(const [width,height,mobile] of [[390,844,true],[320,568,true],[1366,768,false],[1440,900,false]]){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:mobile});
   await cdp('Page.navigate',{url:origin+'/__superadmin-ui'});
   await wait("document.getElementById('superadmin-administrators-toggle')");
+  if(!mobile){
+    assert.equal(await evaluate('matchMedia("(min-width:1024px) and (pointer:fine), (min-width:1024px) and (pointer:none)").matches'),true);
+    const menu=await evaluate(`(()=>{const els=[...document.querySelectorAll('.superadmin-dashboard [data-sa-home-action], .superadmin-dashboard [data-sa-panel]>button')].filter(e=>e.getClientRects().length);const rects=els.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]});return {rects,maximum:Math.max(...rects.map(r=>r[1]+r[3])),screen:innerHeight,scroll:document.documentElement.scrollWidth}})()`);
+    assert.ok(menu.rects.length>=9 && menu.rects.every(r=>r[3]>=40&&r[3]<=58),'Compact home buttons '+JSON.stringify(menu));
+    assert.ok(menu.maximum<=menu.screen,'Home menu fits the screen '+JSON.stringify(menu));
+    assert.ok(menu.scroll<=width+1,'No horizontal overflow');
+    for(let i=0;i<menu.rects.length;i++)for(let j=i+1;j<menu.rects.length;j++){
+      const a=menu.rects[i],b=menu.rects[j];
+      assert.ok(a[0]+a[2]<=b[0]+1||b[0]+b[2]<=a[0]+1||a[1]+a[3]<=b[1]+1||b[1]+b[3]<=a[1]+1,'Menu cards cannot overlap');
+    }
+    await tap('#superadmin-lock-toggle',mobile);
+    assert.equal(await evaluate("[...document.querySelectorAll('.superadmin-dashboard [data-sa-panel]>button,.superadmin-dashboard [data-sa-home-action]')].filter(b=>b.getClientRects().length).length"),1,'Only opened root section visible');
+    await tap('#superadmin-lock-toggle',mobile);
+  }
   assert.deepEqual(await visibleButtons(),[]);
   assert.equal(await evaluate('!!document.querySelector("#superadmin-listing-toggle,#superadmin-top15-toggle")'),false);
   const closedParentColor=await color('#superadmin-administrators-toggle');
@@ -212,6 +230,22 @@ try {
   }
 
  }
+ // A populated home exercises actual menu slots, both emergency switches,
+ // active sessions and a previously saved personal account at laptop height.
+ await cdp('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+ await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
+ await cdp('Page.navigate',{url:origin+'/__superadmin-ui?full=1'});
+ await wait("document.querySelector('#superadmin-storage-toggle') && document.querySelector('#superadmin-events-toggle') && document.querySelector('#superadmin-restaurants-toggle') && document.querySelector('[data-sa-personal-account]').innerText.includes('1234')");
+ const fullLayout=await evaluate(`(()=>{const root=document.querySelector('.superadmin-dashboard');const items=[...root.querySelectorAll('[data-sa-home-action],[data-sa-panel]>button,[data-operation-switches],[data-sa-personal-account]>section,[data-sa-sessions]>section')].filter(e=>e.getClientRects().length);return {items:items.map(e=>{const r=e.getBoundingClientRect();return {text:e.innerText,top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}}),height:innerHeight,width:document.documentElement.scrollWidth}})()`);
+ if(process.env.MB_COMPACT_SCREENSHOT){const r=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await fs.writeFile(process.env.MB_COMPACT_SCREENSHOT,Buffer.from(r.data,'base64'));}
+ assert.ok(fullLayout.items.length>=15&&fullLayout.items.every(r=>r.top>=0&&r.bottom<=fullLayout.height),'Fully populated desktop fits laptop: '+JSON.stringify(fullLayout));
+ assert.ok(fullLayout.width<=1367);
+ await tap('[data-sa-personal-account] > section > button',false);
+ assert.equal(await evaluate("[...document.querySelectorAll('[data-sa-home-action],[data-sa-panel]>button')].filter(b=>b.getClientRects().length).length"),0,'Separate personal bank editor');
+ assert.ok(await evaluate("document.querySelector('[data-sa-personal-account] form').getBoundingClientRect().bottom<=innerHeight"));
+ await tap('[data-sa-personal-account] > section > button',false);
+ assert.ok(await evaluate("document.querySelector('#superadmin-events-toggle').getClientRects().length>0"));
+ console.log('PASS: populated desktop home fits 1366x768, personal account isolated without losing the menu');
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
  await cdp('Page.navigate',{url:origin+'/__superadmin-ui?pricing=1'});

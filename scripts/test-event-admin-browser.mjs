@@ -84,8 +84,19 @@ try {
   await wait(el('#superadmin-events-panel'));
   assert.equal(await evaluate(button('Restaurants','body')+'?.getClientRects().length ?? 0'),0);
   await click(button('Venues','body'));
+  const choosePage=async name=>{
+   if(width>=1024){
+    const selected=await evaluate("document.querySelector('[data-sa-event-pages] > button[aria-expanded=true]')?.textContent.trim()");
+    if(selected&&selected!==name){
+     assert.equal(await evaluate(button(name,'body')+'.getClientRects().length'),0,'Only the selected desktop page button is visible');
+     await click(button(selected,'body'));
+    }
+    assert.equal(await evaluate(button(name,'body')+'.getClientRects().length>0'),true);
+   }
+   await click(button(name,'body'));
+  };
   for(const name of ['Manage listings','TOP 15 statistics and revenue','Registration fee','TOP 15 tariff','Free promotions','Card highlight tariff','SMS verification','Administrator access']) await wait(button(name,'body'));
-  await click(button('Registration fee','body'));
+  await choosePage('Registration fee');
   await wait(el('[data-testid="event-service-settings-hall"] input[inputmode=decimal]'));
   assert.equal(await evaluate(el(panel)+'===null'),true);
   assert.equal(await evaluate(el('[data-testid="event-service-settings-hall"]')+'.querySelectorAll("input").length'),1);
@@ -95,10 +106,10 @@ try {
    await wait(el('[data-testid="event-service-settings-hall"]')+'===null');
    await wait(button('TOP 15 tariff','body'));
   }
-  await click(button('TOP 15 tariff','body'));
+  await choosePage('TOP 15 tariff');
   await wait(el('[data-testid="event-service-settings-hall"] select'));
   assert.equal(await evaluate(el('[data-testid="event-service-settings-hall"] select')+'.options[0].textContent'),'Default tariff (keep exceptions)');
-  await click(button('All prices and tariffs','body'));
+  await choosePage('All prices and tariffs');
   const tariffPanel='[data-testid="event-service-settings-hall"]';
   await wait(el(tariffPanel+' select'));
   assert.equal(await evaluate(el(tariffPanel)+'.querySelectorAll("input[inputmode=decimal]").length'),3);
@@ -117,7 +128,7 @@ try {
   await wait(el(tariffPanel)+'?.innerText.includes("Settings saved.")');
   assert.deepEqual((await evaluate('window.__bulkTariffWrite')).confirmPause,[{id:'40000000-0000-0000-0000-000000000001',revision:5}]);
   assert.deepEqual((await evaluate('window.__bulkTariffWrite')).confirmOverrides,[{cityId:'batumi',product:'registration',amountMinor:450}]);
-  await click(button('Free promotions','body'));
+  await choosePage('Free promotions');
   const campaign='[data-testid="event-campaigns"]';
   await wait(el(campaign+' select'));
   if(width===1366){
@@ -130,11 +141,15 @@ try {
     await wait(el(campaign)+'?.innerText.includes("Promotion saved.")');
     assert.deepEqual(await evaluate('window.__campaignWrite'),{revision:0,enabled:true,limit:15,startsAt:'2027-01-06T08:00:00.000Z',endsAt:'2027-01-07T08:00:00.000Z',replace:false});
   }
-  await click(button('TOP 15 statistics and revenue','body'));
+  await choosePage('TOP 15 statistics and revenue');
   await wait(el('[data-testid="event-oversight"]')+'?.innerText.includes("Gross")');
+  if(width>=1024){
+   assert.equal(await evaluate(button('Event organizers','body')+'.getClientRects().length'),0);
+   await click(button('Venues','body'));
+  }
   await click(button('Event organizers','body'));
   await wait(el('[data-testid="event-oversight"]')+'===null');
-  await click(button('SMS verification','body'));
+  await choosePage('SMS verification');
   await wait(el('[data-testid="event-service-settings-organizer"] input[type=checkbox]'));
  }
  await cdp('Page.navigate',{url:origin+'/__event-admin-ui?role=regular&ownerMode=1'});
