@@ -34,6 +34,8 @@ const mock={name:'event-owner-fixtures',configureServer(vite){
       if(target===e+'/events/listings')return json({listings:[],hasMore:false,nextCursor:null});
       if(target===e+'/cities')return json(cities);
       if(target===e+'/professions')return json([]);
+      if(target===e+'/public/registration-status')return json({paused:false});
+      if(target===e+'/member-push/status')return json({enabled:false,device:false});
       if(target===e+'/auth/me')return signedIn?json(owner):json({code:'AUTH_REQUIRED'},401);
       if(target===e+'/events/settings'){
         const kind=url.searchParams.get('kind');
@@ -282,6 +284,7 @@ try{
   await set(field('accountPhone'),'555010500');
   await textButton(reg,'Register');
   await wait(scopeText(dashboard,'Fixture Owner Organizer'));
+  await wait('document.querySelector("[data-testid=member-push-panel]")');
   assert.equal(registerBody.listings.length,2);
   assert.match(registerBody.listings[1].photos[0],/^data:image\/webp;base64,/);
   assert.equal(registerBody.listings[0].photos.length,0);

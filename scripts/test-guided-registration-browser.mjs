@@ -32,6 +32,7 @@ if(p==='/auth/registration-sms/verify')return reply({proof:'fixture-proof'});
 if(p==='/auth/craftsman/guided/prepare')return reply({price:{amountMinor:window.__paid?3000:0,currency:'GEL'},token:'a'.repeat(64),offer:window.__paid?null:{amountMinor:0},paymentAvailable:window.__paid,termsVersion:'2026-11-23-unipay-v2',disclosureConfigured:true});
 if(p==='/auth/craftsman/register'){if(window.__paid)return reply({id:'11111111-1111-4111-8111-111111111111',status:'PENDING'});window.__registered=true;if(window.__fail)return Promise.reject(TypeError('Synthetic lost response'));return reply({sessionEstablished:true});}
 if(p==='/auth/craftsman/guided/result')return reply({registered:window.__registered,outcome:{status:'ACTIVATED'}});
+if(p==='/member-push/status')return reply({enabled:false,device:false});
 if(p==='/auth/me')return window.__registered?reply(user):Promise.resolve(Response.json({code:'UNAUTHORIZED'},{status:401}));
 if(p==='/craftsmen/me')return reply({registered:window.__registered,craftsman:window.__registered?craft:null,top15FocusRequired:true});
 if(p==='/craftsmen/me/guided-result')return reply({status:'ACTIVATED',expiresAt:'2027-01-15T00:00:00.000Z'});
@@ -160,6 +161,8 @@ try{
     await wait("document.querySelector('.mb-guided-registration input[type=checkbox]')");await tap('.mb-guided-registration input[type=checkbox]');
     await evaluate(`(()=>{const b=[...document.querySelectorAll('.mb-guided-registration button')].find(b=>b.textContent.trim()===${JSON.stringify(c.finish)});b.click();b.click();})()`);
     await wait("document.querySelector('.craftsman-dashboard')");
+    await wait("document.querySelector('[data-testid=member-push-panel]')");
+    assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/member-push/enable').length"),0);
     assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/auth/craftsman/register').length"),1);
     assert.equal(await evaluate("window.__requests.find(r=>r.p==='/auth/craftsman/register').body.password"),'Synthetic password 123','Silent autofill survives step navigation');
     assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/public/jarvis/chat').length"),1,'Only the explicitly typed question invokes AI; registration never does');

@@ -98,6 +98,7 @@ try{
     await fill({confirmPassword:'browser-fixture-strong'});
     await clickText('რეგისტრაცია');
     await wait('document.querySelector("#restaurant-owner-heading")');
+    await wait('document.querySelector("[data-testid=member-push-panel]")');
     await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="კერძის დამატება")');
     await clickText('კერძები / კერძის ფოტო');
     await clickText('კერძის დამატება');

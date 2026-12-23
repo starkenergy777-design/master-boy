@@ -62,6 +62,7 @@ import { StaffChatAccessError, StaffChatConflictError } from './staff-chat.js';
 import {invokesJarvis,staffJarvis} from './staff-jarvis.js';
 import {consultReferralAgent,mountReferralAgentRoutes} from './referral-agent-chat.js';
 import {simpleReferralDiscount,sameReferralDiscount} from './simple-referrals.js';
+import {memberPushRole,memberPushStatus,enableMemberPush,disableMemberPush,removeMemberPushSession,memberPushSchedule,saveMemberPushSchedule} from './member-push.js';
 import {markStaffRead, notifyStaffChat, parseStaffPushEndpoint, parseStaffPushSubscription, registerStaffPush, staffPushKey, staffUnread} from './staff-push.js';
 import { StaffCabinetPresence } from './staff-chat-presence.js';
 import { recordCraftsmanVisit, readCraftsmanVisits } from './craftsman-presence.js';
@@ -809,6 +810,10 @@ async function buildSuperAdminAgentAuditSnapshot() {
   };
 }
 
+export function memberPushAccountAllowed(id:string) {
+  const user=db.users.get(id);
+  return !!user&&user.status==='ACTIVE'&&memberPushRole(user.roles)&&!linkedCraftsmanBlocked(user);
+}
 function linkedCraftsmanBlocked(user:User):boolean {
   return accessBlocksEnabled() && accessBlockIndex.hasCases() && user.roles.includes('CRAFTSMAN') && !user.roles.some(role=>role==='ADMIN'||role==='SUPER_ADMIN')
     && (accessBlockIndex.matchesPhone(user.phone) || [...db.craftsmen.values()].some(c=>c.userId===user.id
@@ -1915,8 +1920,9 @@ apiRouter.post('/auth/logout', (req, res, next) => {
   res.locals.runtimeSnapshotHandled = true;
   clearBrowserSession(req, res);
   next();
-}, requireAuth, (req: AuthRequest, res) => {
+}, requireAuth, async (req: AuthRequest, res) => {
   if (req.sessionToken) {
+    if(memberPushRole(req.user!.roles))await Promise.resolve().then(()=>removeMemberPushSession(storage.extensionDatabase(),req.user!.id,req.sessionToken!)).catch(()=>{});
     db.sessions.delete(req.sessionToken);
     recordAgentSession(req.user!, 'STAFF_LOGOUT');
   }
@@ -4031,6 +4037,43 @@ apiRouter.post('/admin/staff-chat/presence', (_req, res, next) => {
     catch { console.warn('[MASTER_BOY] Last cabinet activity could not be saved.'); }
   }
   res.json({ ok: true });
+});
+// Optional member marketing is independent of staff chat and all registration/payment gates.
+apiRouter.post('/member-push/:action', (_req,res,next)=>{res.locals.runtimeSnapshotHandled=true;next();}, requireAuth, async (req:AuthRequest,res)=>{
+  res.locals.runtimeSnapshotHandled=true;res.set('Cache-Control','no-store');
+  const {action}=req.params;
+  if(!memberPushRole(req.user!.roles)||req.user!.status!=='ACTIVE')return res.sendStatus(403);
+  if(!['status','key','enable','disable'].includes(action))return res.sendStatus(404);
+  if(!rateLimit(`member-push:${action}:${req.user!.id}`,action==='status'?60:12,60000))return res.sendStatus(429);
+  try{
+    const pool=storage.extensionDatabase(),id=req.user!.id;
+    if(action==='status'){
+      const value=await memberPushStatus(pool,id,parseStaffPushEndpoint(req.body?.endpoint));
+      return value?res.json(value):res.sendStatus(403);
+    }
+    if(action==='key'){
+      if(!await memberPushStatus(pool,id,null))return res.sendStatus(403);
+      return res.json({key:(await staffPushKey(pool)).public_key});
+    }
+    if(action==='enable'){
+      const sub=parseStaffPushSubscription(req.body?.subscription);
+      if(!sub)return res.status(400).json({code:'INVALID_PUSH_SUBSCRIPTION'});
+      if(!await enableMemberPush(pool,id,req.sessionToken!,sub,getLang(req),req.body?.consentVersion))return res.sendStatus(403);
+    }else if(!await disableMemberPush(pool,id,getLang(req)))return res.sendStatus(403);
+    return res.json({ok:true});
+  }catch{return res.status(503).json({code:'MEMBER_PUSH_UNAVAILABLE'});}
+});
+apiRouter.get('/admin/member-push',requireSuperAdmin,async(req:AuthRequest,res)=>{
+  res.set('Cache-Control','no-store');
+  try{const schedule=await memberPushSchedule(storage.extensionDatabase());return schedule?res.json(schedule):res.sendStatus(503);}
+  catch{return res.sendStatus(503);}
+});
+apiRouter.put('/admin/member-push',(_req,res,next)=>{res.locals.runtimeSnapshotHandled=true;next();},requireSuperAdmin,async(req:AuthRequest,res)=>{
+  res.locals.runtimeSnapshotHandled=true;res.set('Cache-Control','no-store');
+  if(!rateLimit(`member-push-admin:${req.user!.id}`,12,60000))return res.sendStatus(429);
+  try{const value=await saveMemberPushSchedule(storage.extensionDatabase(),req.user!.id,req.body);
+    return value?res.json(value):res.sendStatus(400);
+  }catch{return res.sendStatus(503);}
 });
 apiRouter.get('/admin/staff-chat/push', requireAdmin, async (req: AuthRequest,res)=>{
   res.set('Cache-Control','no-store');

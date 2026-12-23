@@ -12,7 +12,9 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { once } from 'node:events';
 import type { Server } from 'node:http';
-import { apiRouter } from './server/routes.js';
+import { apiRouter,memberPushAccountAllowed } from './server/routes.js';
+import {runMemberWeeklyPush,pruneMemberPushConsent} from './server/member-push.js';
+import {generateAIText} from './server/gemini.js';
 import { db } from './server/db.js';
 import { storage } from './server/storage.js';
 import { seoRouter } from './server/seo.js';
@@ -188,6 +190,25 @@ async function startServer() {
     }).finally(() => { reconciliation = undefined; });
   }, 60_000);
   pendingPayments.unref();
+  let memberPushRunning=false,lastPushConsentCleanup=0;
+  const memberPushWorker=setInterval(()=>{
+    if(!isProd||draining||persistenceFailed||memberPushRunning)return;
+    memberPushRunning=true;
+    void storage.assertDeploymentWriter().then(async()=>{
+      const pool=storage.extensionDatabase();
+      if(Date.now()-lastPushConsentCleanup>86400000){
+        // Optional cleanup failure never prevents the weekly send.
+        await pruneMemberPushConsent(pool).then(()=>{lastPushConsentCleanup=Date.now();}).catch(()=>{});
+      }
+      return runMemberWeeklyPush(pool,
+        ()=>generateAIText('Choose template style 0 (short) or 1 (friendly). Return only 0 or 1.','Select a reviewed weekly update style. No additional text.'),
+        id=>!draining&&!persistenceFailed&&memberPushAccountAllowed(id));
+    })
+      .catch(()=>{/* Optional feature, including before its migration, never interrupts the service. */})
+      .finally(()=>{memberPushRunning=false;});
+  },60000);
+  memberPushWorker.unref();
+  server.on('close',()=>clearInterval(memberPushWorker));
   const restaurantPhotoCleanup=startManagedPhotoCleanup();
   server.on('close',()=>restaurantPhotoCleanup.stop());
   const publicChatRetention=startPublicChatRetention(()=>storage.cleanupPublicChatDevices());
@@ -198,7 +219,7 @@ async function startServer() {
 
   const shutdown = installGracefulShutdown({
     stopAdmission: () => { draining = true; storage.stopWriteAdmission(); },
-    stopWorkers: () => { clearInterval(pendingPayments); staffChatRetention.stop(); publicChatRetention.stop(); restaurantPhotoCleanup.stop(); },
+    stopWorkers: () => { clearInterval(memberPushWorker); clearInterval(pendingPayments); staffChatRetention.stop(); publicChatRetention.stop(); restaurantPhotoCleanup.stop(); },
     closeServer: () => new Promise<void>((resolve, reject) => {
       server.close(error => error ? reject(error) : resolve());
       server.closeIdleConnections();
