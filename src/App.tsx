@@ -1,3 +1,4 @@
+import {MemberPushPanel,isMemberPushRole,detachMemberPush} from './components/MemberPushPanel.js';
 import { policyTopic } from './servicePolicies.js';
 import {captureGrowthSource,measure,useGrowthVisit} from './growthAnalytics.js';
 import {CabinetPreviewGate} from './cabinetPreview/CabinetPreviewGate.js';
@@ -550,6 +551,19 @@ export default function App() {
   }, [currentUser]);
 
   useEffect(()=>{
+    const openMember=()=>{
+      if(!currentUser||!isMemberPushRole(currentUser.roles))return;
+      const url=new URL(location.href);url.searchParams.delete('open');
+      window.history.replaceState(window.history.state,'',url);
+      const screen=currentUser.roles.includes('EVENT_OWNER')?'event-owner-cabinet':currentUser.roles.includes('RESTAURANT_OWNER')?'restaurant-cabinet':'dashboard';
+      staffNavigation.current(screen,'craftsman',undefined,currentUser);
+    };
+    const click=(e:MessageEvent)=>{if(e.data?.type==='masterboy-open-member-updates')openMember();};
+    if(new URLSearchParams(location.search).get('open')==='member-updates')openMember();
+    navigator.serviceWorker?.addEventListener('message',click);
+    return ()=>navigator.serviceWorker?.removeEventListener('message',click);
+  },[currentUser]);
+  useEffect(()=>{
     if(eventOwnersEnabled&&returnEventOrder&&!eventReturnHandled.current&&currentUser?.roles.includes('EVENT_OWNER')){
       eventReturnHandled.current=true;
       pushScreen('event-owner-cabinet','craftsman',undefined,currentUser);
@@ -655,6 +669,7 @@ export default function App() {
     sessionRestoreEpoch.current++;
     forgetCraftsmanAutoSignIn(true);
     if(currentUser?.roles.some(role=>role==='ADMIN'||role==='SUPER_ADMIN'))await disableStaffPush().catch(()=>{});
+    if(currentUser&&isMemberPushRole(currentUser.roles))await detachMemberPush().catch(()=>{});
     try {
       await api.logout();
     } catch (error: any) {
@@ -775,6 +790,11 @@ export default function App() {
             />
           )}
 
+          {currentUser&&isMemberPushRole(currentUser.roles)&&(
+            (activeScreen==='dashboard'&&currentUser.roles.includes('CRAFTSMAN'))||
+            (activeScreen==='restaurant-cabinet'&&restaurantsEnabled&&currentUser.roles.includes('RESTAURANT_OWNER'))||
+            (activeScreen==='event-owner-cabinet'&&eventOwnersEnabled&&currentUser.roles.includes('EVENT_OWNER'))
+          )&&<MemberPushPanel key={currentUser.id} lang={lang}/>}
           {activeScreen==='events'&&(eventsEnabled?<Suspense fallback={cabinetLoading}><EventDirectory key={browserEntryId.current??'events'} lang={lang} onBack={goBack} navigationEntryId={browserEntryId.current??undefined}
               onRegister={eventOwnersEnabled&&!currentUser?()=>pushScreen('event-owner-registration','craftsman'):undefined}
               onCabinet={eventOwnersEnabled&&(!currentUser||currentUser.roles.includes('EVENT_OWNER'))?()=>pushScreen(currentUser?'event-owner-cabinet':'event-owner-login','craftsman'):undefined}/></Suspense>:<section className="space-y-3 p-4"><p role="status">{lang==='ka'?'ღონისძიებების განყოფილება დროებით მიუწვდომელია.':lang==='ru'?'Раздел мероприятий временно недоступен.':'The event directory is temporarily unavailable.'}</p><button type="button" onClick={goBack} className="min-h-11 rounded-lg border px-4">{lang==='ka'?'უკან':lang==='ru'?'Назад':'Back'}</button></section>)}

@@ -1,0 +1,26 @@
+import React,{useEffect,useState,useRef} from 'react';
+import type {Language} from '../types.js';
+import {api} from '../api.js';
+type Schedule={enabled:boolean;weekday:number;hour:number;lastRunAt:string|null;lastAccepted:number|null;lastCandidates:number|null};
+const copy={
+ ka:{title:'ყოველკვირეული პუშ შეტყობინებები',hint:'მხოლოდ თანხმობის მქონე მომხმარებლები. ჯარვისი ირჩევს უსაფრთხო ტექსტს; აქციის მოწვევა მხოლოდ მოქმედი პირადი მოწვევის შემთხვევაში. საქართველოს დრო.',enabled:'ავტომატური გაგზავნა ჩართულია',disabled:'ავტომატური გაგზავნა გამორთულია',day:'კვირის დღე',hour:'საათი',save:'შენახვა',saved:'შენახულია',error:'პარამეტრი ვერ მოიძებნა ან ვერ შეინახა.',last:'ბოლო გაშვება',accepted:'მიწოდების სერვერმა მიიღო',pending:'შედეგი ჯერ დაუდასტურებელია',never:'ჯერ არ გაშვებულა',days:['ორშაბათი','სამშაბათი','ოთხშაბათი','ხუთშაბათი','პარასკევი','შაბათი','კვირა']},
+ ru:{title:'Еженедельные push-уведомления',hint:'Только пользователи, давшие согласие. Джарвис выбирает проверенный текст. Приглашения только при активной персональной ссылке. Время Грузии.',enabled:'Автоматическая отправка включена',disabled:'Автоматическая отправка отключена',day:'День недели',hour:'Час',save:'Сохранить',saved:'Сохранено',error:'Не удалось загрузить или сохранить параметры.',last:'Последний запуск',accepted:'Принято системой доставки',pending:'Результат пока не подтверждён',never:'Ещё не запускалось',days:['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье']},
+ en:{title:'Weekly push notifications',hint:'Only opted-in recipients. Jarvis chooses reviewed copy; referral invitations require a valid personal invitation. Georgia time.',enabled:'Automatic sending enabled',disabled:'Automatic sending disabled',day:'Weekday',hour:'Hour',save:'Save',saved:'Saved',error:'Could not load or save settings.',last:'Last run',accepted:'Accepted by push provider',pending:'Result not yet confirmed',never:'Not run yet',days:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']}
+};
+export function MemberPushAdminPanel({lang}:{lang:Language}){
+ const t=copy[lang];const saving=useRef(false);const [open,setOpen]=useState(false),[draft,setDraft]=useState<Schedule|null>(null),[saved,setSaved]=useState<Schedule|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false),[notice,setNotice]=useState(false);
+ const load=async()=>{setBusy(true);setError(false);try{const value=await api.request<Schedule>('/admin/member-push');if(typeof value?.enabled!=='boolean'||!Number.isInteger(value.weekday)||!Number.isInteger(value.hour))throw Error('INVALID');setDraft(value);setSaved(value);}catch{setError(true);}finally{setBusy(false);}};
+ useEffect(()=>{if(open)void load();},[open]);
+ const save=async()=>{if(!draft||saving.current)return;saving.current=true;setBusy(true);setNotice(false);setError(false);try{const value=await api.request<Schedule>('/admin/member-push',{method:'PUT',body:JSON.stringify(draft)});if(typeof value?.enabled!=='boolean')throw Error('INVALID');setDraft(value);setSaved(value);setNotice(true);}catch{setError(true);}finally{saving.current=false;setBusy(false);}};
+ return <section className="space-y-2 rounded-xl border border-cyan-400/30 bg-slate-900 text-slate-100 p-3">
+ <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)} className="min-h-11 w-full text-left font-bold">{t.title}</button>
+ {open&&<><p className="text-sm">{t.hint}</p>{saved&&<p role="status">{saved.enabled?t.enabled:t.disabled}</p>}{saved&&<p className="text-sm">{t.last}: {saved.lastRunAt?new Intl.DateTimeFormat(lang==='ka'?'ka-GE':lang,{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tbilisi'}).format(new Date(saved.lastRunAt)):t.never}
+ {saved.lastRunAt&&<> · {typeof saved.lastAccepted==='number'&&typeof saved.lastCandidates==='number'?`${t.accepted}: ${saved.lastAccepted}/${saved.lastCandidates}`:t.pending}</>}</p>}
+ {draft&&<div className="flex flex-wrap items-end gap-3">
+ <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={draft.enabled} disabled={busy} onChange={e=>{setDraft({...draft,enabled:e.target.checked});setNotice(false);}}/>{draft.enabled?t.enabled:t.disabled}</label>
+ <label className="grid gap-1">{t.day}<select className="rounded border bg-slate-800 p-2" value={draft.weekday} disabled={busy} onChange={e=>{setDraft({...draft,weekday:Number(e.target.value)});setNotice(false);}}>{t.days.map((day,i)=><option key={i} value={i+1}>{day}</option>)}</select></label>
+ <label className="grid gap-1">{t.hour}<select className="rounded border bg-slate-800 p-2" value={draft.hour} disabled={busy} onChange={e=>{setDraft({...draft,hour:Number(e.target.value)});setNotice(false);}}>{Array.from({length:24},(_,i)=><option key={i} value={i}>{String(i).padStart(2,'0')}:00</option>)}</select></label>
+ <button type="button" disabled={busy} onClick={()=>void save()} className="min-h-11 rounded-lg bg-emerald-700 px-4 font-bold">{t.save}</button></div>}
+ {notice&&<p role="status" className="text-emerald-300">{t.saved}</p>}{error&&<p role="alert" className="text-red-300">{t.error}</p>}{error&&!draft&&<button onClick={()=>void load()} className="p-2 border rounded">{t.save}</button>}</>}
+ </section>;
+}

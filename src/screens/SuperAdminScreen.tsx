@@ -1,3 +1,4 @@
+import {MemberPushAdminPanel} from '../components/MemberPushAdminPanel.js';
 import {AccountingAccountField} from '../components/AccountingAccountField.js';
 import {OperationSwitchPanel} from '../components/OperationSwitchPanel.js';
 import {GrowthAnalyticsPanel,growthTitle} from '../components/GrowthAnalyticsPanel.js';
@@ -847,6 +848,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         <div className="min-w-0"><h2 className="text-xl font-bold text-white">{t.superAdminCabinet}</h2><p className="mt-1 text-sm text-slate-400">{panelCopy.hint}</p></div>
       </header>}
       {!openPanel&&<OperationSwitchPanel lang={lang} />}
+      {!openPanel&&<MemberPushAdminPanel lang={lang}/>}
       {!openPanel&&onOpenAccounting&&<button data-sa-home-action="accounting" className="min-h-14 rounded-2xl bg-cyan-800 p-4 font-bold" type="button" onClick={onOpenAccounting}>{lang==='ka'?'ბუღალტერია':lang==='ru'?'Бухгалтерия':'Accounting'}</button>}
       {!openPanel&&onOpenAccounting&&<div data-sa-personal-account style={{display:'contents'}}><AccountingAccountField lang={lang}/></div>}
       <div data-sa-menu-group hidden={administratorsExpanded||adviserExpanded} className="min-w-0 space-y-2">

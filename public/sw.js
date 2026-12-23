@@ -61,9 +61,15 @@ self.addEventListener('fetch', event => {
 // Only generic alerts are carried in push payloads. The authenticated chat
 // loads the actual message after the member opens the app.
 const STAFF_NOTIFICATION='masterboy-staff-chat';
+const MEMBER_NOTIFICATION='masterboy-member-updates';
 self.addEventListener('push',event=>{
   let data;
   try{data=event.data?.json();}catch{return;}
+  if(data?.type===MEMBER_NOTIFICATION&&typeof data.body==='string'&&data.body.length<=200){
+    event.waitUntil(self.registration.showNotification('Master Boy',{
+      body:data.body,icon:'/icons/pwa-192.png',tag:MEMBER_NOTIFICATION,data:{type:MEMBER_NOTIFICATION},
+    }));return;
+  }
   if(data?.type!==STAFF_NOTIFICATION||typeof data.body!=='string'||data.body.length>200)return;
   event.waitUntil(Promise.all([
     self.registration.showNotification('Master Boy',{
@@ -75,6 +81,15 @@ self.addEventListener('push',event=>{
   ]));
 });
 self.addEventListener('notificationclick',event=>{
+  if(event.notification.data?.type===MEMBER_NOTIFICATION){
+    event.notification.close();
+    event.waitUntil((async()=>{
+      const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+      const existing=windows.find(client=>new URL(client.url).origin===self.location.origin);
+      if(existing){await existing.focus();existing.postMessage({type:'masterboy-open-member-updates'});return;}
+      await self.clients.openWindow('/?open=member-updates');
+    })());return;
+  }
   if(event.notification.data?.type!==STAFF_NOTIFICATION)return;
   event.notification.close();
   event.waitUntil((async()=>{
