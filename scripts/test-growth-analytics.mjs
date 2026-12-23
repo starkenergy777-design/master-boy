@@ -127,6 +127,61 @@ try{
  assert.equal(summary.counts.find(x=>x.event==='visit').n,2);
  assert.equal((await pg.query("SELECT count(*)::int n FROM masterboy_growth.daily_events WHERE browser_id=$1",[id])).rows[0].n,0);
  assert.equal((await pg.query("SELECT count(*)::int n FROM masterboy_growth.daily_events")).rows[0].n,7);
+ // Private model receives complete metrics independent of question phrasing.
+ const superModule=await import('../server/super-jarvis.ts');
+ const question='ჯარვის რომელიმე ხელოსანთან კლიენტმა დარეკა ნომერზე?';
+ const dailyMetrics=await superModule.readSuperDailyMetrics(pool);
+ assert.equal(dailyMetrics.periods.today.counts.craft_call,1);
+ assert.equal(dailyMetrics.periods.today.counts.restaurant_call,0);
+ assert.equal(dailyMetrics.periods.today.counts.visit,2);
+ assert.equal(dailyMetrics.periods.today.details.source.google,1);
+ assert.equal(dailyMetrics.periods.today.details.craft_standard_step['1'],1);
+ assert.equal(dailyMetrics.periods.today.details.craft_standard_step['3'],0);
+ assert.equal(dailyMetrics.periods.last7.counts.craft_call,1);
+ assert.ok(dailyMetrics.dimensionsDaily.rows.some(r=>r[1]==='craft_call'&&r[2]===city&&r[3]===profession&&r[4]===1));
+ assert.ok(dailyMetrics.sourceActionsDaily.rows.some(r=>r[1]==='google'&&r[2]==='craft_call'&&r[3]===1));
+ assert.ok(!JSON.stringify(dailyMetrics).includes(id)&&!JSON.stringify(dailyMetrics).includes('browser_id'));
+ // Exact authenticated private route, with a simulated provider. Model
+ // receives the same complete data and interprets any phrasing; no hardcoded Q&A.
+ const originalLoad=storage.loadSuperAdminAgentSettings,originalPatch=storage.patchSuperAdminAgentSettings,originalAliases=storage.agentAdministratorAliases,originalHealth=storage.checkDatabaseHealth;
+ const originalFetch=globalThis.fetch,originalAI={...db.providerConfig.ai},originalKey=db.openAiApiKey;
+ let fixtureSettings={enabled:true,rules:'',messages:[]},modelCalls=[];
+ storage.loadSuperAdminAgentSettings=async()=>fixtureSettings;
+ storage.patchSuperAdminAgentSettings=async patch=>(fixtureSettings={...fixtureSettings,...patch});
+ storage.agentAdministratorAliases=async()=>[];storage.checkDatabaseHealth=async()=>true;
+ db.openAiApiKey='sk-super-fixture-not-real-123456789';db.providerConfig.ai={...originalAI,configured:true,selectedProvider:'openai',openaiModel:'fixture'};
+ globalThis.fetch=async (url,options)=>{
+   if(String(url)!=='https://api.openai.com/v1/responses')return originalFetch(url,options);
+   const request=JSON.parse(options.body),payload=JSON.parse(request.input);
+   modelCalls.push({payload,instructions:request.instructions});
+   const n=payload.superDailyMetrics.periods.today.counts.craft_call;
+   return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify({type:'message',message:'Model fixture: '+n+' button taps; actual calls unverified.'})}]}]});
+ };
+ const privateApp=express();privateApp.use(express.json());privateApp.use('/api/v1',apiRouter);
+ const privateServer=privateApp.listen(0,'127.0.0.1');await new Promise(r=>privateServer.once('listening',r));
+ const privateBase='http://127.0.0.1:'+privateServer.address().port+'/api/v1';
+ const askCall=(role,message)=>originalFetch(privateBase+'/admin/agent/chat',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+role,'Accept-Language':'ka'},body:JSON.stringify({message})});
+ try{
+   assert.equal((await askCall('admin',question)).status,403);
+   const phrasings=[question,'ვინმემ ნომერი აირჩია და დაუკავშირდა სპეციალისტს?', 'მაინტერესებს რეალურად ვინმესთან კონტაქტის მცდელობა იყო თუ არა', 'მაჩვენე ხელოსნის ტელეფონის ღილაკის დაჭერის სტატისტიკა', 'Did anyone attempt to reach a tradesperson today?', 'Кто-нибудь нажал на номер мастера?', 'რას ფიქრობ ჩვენს შედეგებზე?'];
+   for(const phrase of phrasings){
+    const resp=await askCall('super',phrase);assert.equal(resp.status,200);
+    assert.match((await resp.json()).messages.at(-1).content,/1 button taps/);
+    const input=modelCalls.at(-1);
+    assert.equal(input.payload.currentQuestion,phrase);
+    assert.equal(input.payload.superDailyMetrics.periods.today.counts.craft_call,1);
+    assert.equal(input.payload.superDailyMetrics.periods.today.counts.restaurant_call,0);
+    assert.equal(input.payload.growthAnalytics.days,30);
+    assert.ok(input.instructions.includes('Interpret the meaning of the current question yourself'));
+    assert.ok(!JSON.stringify(input.payload).includes('browser_id'));
+   }
+   assert.equal(modelCalls.length,phrasings.length);
+ }finally{
+   globalThis.fetch=originalFetch;db.providerConfig.ai=originalAI;db.openAiApiKey=originalKey;
+   storage.loadSuperAdminAgentSettings=originalLoad;storage.patchSuperAdminAgentSettings=originalPatch;storage.agentAdministratorAliases=originalAliases;storage.checkDatabaseHealth=originalHealth;
+   await new Promise(r=>privateServer.close(r));
+ }
+
  // Fresh role-scoped Jarvis analytics, never raw browser IDs.
  assert.equal(await j.growthForStaff('CRAFTSMAN','statistics','en'),undefined);
  assert.equal(await j.growthForStaff('RESTAURANT_OWNER','statistics','en'),undefined);
@@ -226,6 +281,15 @@ try{
  assert.equal((await g.readGrowthAnalytics(pool,30)).counts.find(x=>x.event==='visit').n,2);
  const secondsToReset=g.startGrowthRetention(async()=>({serverNow:new Date(0),resetAt:new Date(1000)}),{schedule:(cb,ms)=>{delay=ms;return 1;},cancel:()=>{}});
  await secondsToReset.done();assert.equal(delay,1000);secondsToReset.stop();
+ // Verify a superadmin can see every observed combination, whereas the
+ // ordinary dashboard remains bounded to the original 100 rows.
+ await pg.query("INSERT INTO masterboy_growth.daily_events(day,browser_id,event,city_id,profession_id) SELECT (now() AT TIME ZONE 'Asia/Tbilisi')::date,$1,'craft_search','fixture-city-'||i,'fixture-profession' FROM generate_series(1,105) i",['f'.repeat(64)]);
+ assert.equal((await g.readGrowthAnalytics(pool,1)).breakdown.length,100);
+ assert.ok((await g.readGrowthAnalytics(pool,1,true)).breakdown.length>100);
+ const comprehensive=await j.growthForStaff('SUPER_ADMIN','რას ფიქრობ?', 'ka',undefined,14);
+ assert.equal(comprehensive.days,14);assert.ok(comprehensive.breakdown.length>100);
+ assert.equal(await j.growthForStaff('ADMIN','რას ფიქრობ?', 'ka'),undefined);
+
 
  console.log('PASS: private schema/RLS, anonymous event deduplication, allowed dimensions, both staff roles, unauthorized/known bots/staff/privacy exclusions, no credentials, independent rate budget, no runtime persistence; 30-day boundary/retention, no-traffic cleanup, missed cycles and unrelated payment preservation');
 }finally{if(server)await new Promise(r=>server.close(r));await pg.close();}

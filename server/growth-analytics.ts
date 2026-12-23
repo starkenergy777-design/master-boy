@@ -57,7 +57,7 @@ export async function writeGrowthEvent(pool:Pool,row:EventRow){
  VALUES ((now() AT TIME ZONE 'Asia/Tbilisi')::date,$1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[row.id,row.event,row.city,row.profession,row.detail]);
 
 }
-export async function readGrowthAnalytics(pool:Pool,days:number){
+export async function readGrowthAnalytics(pool:Pool,days:number,fullBreakdown=false){
  const meta=await pool.query(`SELECT GREATEST(started_at,(${growthCycleFirstDaySql})::timestamp AT TIME ZONE 'Asia/Tbilisi') AS started_at,
     ${growthCycleFirstDaySql}::text AS cycle_day,
     (now() AT TIME ZONE 'Asia/Tbilisi')::date::text AS today,
@@ -71,7 +71,7 @@ export async function readGrowthAnalytics(pool:Pool,days:number){
    WHERE day BETWEEN GREATEST($2::date,$3::date - ($1::int-1)) AND $3::date GROUP BY event,detail ORDER BY event,detail`,args),
   pool.query(`SELECT event,city_id AS city,profession_id AS profession,count(*)::int AS n FROM masterboy_growth.daily_events
    WHERE day BETWEEN GREATEST($2::date,$3::date - ($1::int-1)) AND $3::date AND event=ANY($4::text[])
-   GROUP BY event,city_id,profession_id ORDER BY n DESC,event,city,profession LIMIT 100`,[...args,[...growthSearchEvents]]),
+   GROUP BY event,city_id,profession_id ORDER BY n DESC,event,city,profession ${fullBreakdown?'':'LIMIT 100'}`,[...args,[...growthSearchEvents]]),
   pool.query(`SELECT day::text,event,count(DISTINCT browser_id)::int AS n FROM masterboy_growth.daily_events
     WHERE day BETWEEN GREATEST($2::date,$3::date - ($1::int-1)) AND $3::date AND event NOT IN ('source','device')
     GROUP BY day,event ORDER BY day DESC,event`,args),
@@ -114,9 +114,17 @@ const ledgerSpecs={
  colors:{table:'masterboy_card_color.orders',gross:'gross_minor',kindExpr:"CASE kind WHEN 'craftsman' THEN 'CRAFT_COLOR' ELSE 'RESTAURANT_COLOR' END",success:"state='PAID'",free:false},
  events:{table:'masterboy_events.orders',gross:'settled_minor',kindExpr:"upper(kind)||'_'||upper(product)",success:"state='ACTIVE'",free:true}
 } as const;
-async function ledgerStats(pool:Pool,spec:typeof ledgerSpecs[keyof typeof ledgerSpecs],since:number,kinds:string[]){
- const result=await pool.query<{kind:string;bucket:string;n:number}>(`SELECT kind,bucket,count(*)::int AS n FROM (
-   SELECT ${spec.kindExpr} AS kind,CASE
+type DatedBucket={day:string;bucket:string;n:number};
+function datedOrderTotals(kind:string,rows:DatedBucket[],includeDaily:boolean){
+ const total=orderTotals(kind,rows);
+ if(!includeDaily)return total;
+ const byDay=new Map<string,DatedBucket[]>();
+ for(const row of rows){const prior=byDay.get(row.day)??[];prior.push(row);byDay.set(row.day,prior);}
+ return {...total,daily:[...byDay.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([day,values])=>({day,...orderTotals(kind,values)}))};
+}
+async function ledgerStats(pool:Pool,spec:typeof ledgerSpecs[keyof typeof ledgerSpecs],since:number,kinds:string[],includeDaily=false){
+ const result=await pool.query<{kind:string;bucket:string;n:number;day:string}>(`SELECT kind,bucket,day,count(*)::int AS n FROM (
+   SELECT ${spec.kindExpr} AS kind,(created_at AT TIME ZONE 'Asia/Tbilisi')::date::text AS day,CASE
    WHEN amount_minor=0 THEN 'free'
    WHEN state='REVIEW' THEN 'review'
    WHEN state='REFUNDED' OR refunded_minor>0 THEN 'refunded'
@@ -127,8 +135,8 @@ async function ledgerStats(pool:Pool,spec:typeof ledgerSpecs[keyof typeof ledger
    FROM ${spec.table}
    WHERE created_at>=to_timestamp($1/1000.0)
    AND ((environment='live' AND amount_minor>0)${spec.free?` OR (amount_minor=0 AND environment IS NULL AND ${spec.success})`:''})
- ) observed GROUP BY kind,bucket`,[since]);
- return kinds.map(kind=>orderTotals(kind,result.rows.filter(r=>r.kind===kind)));
+ ) observed GROUP BY kind,bucket,day`,[since]);
+ return kinds.map(kind=>datedOrderTotals(kind,result.rows.filter(r=>r.kind===kind),includeDaily));
 }
 const eventOrderKinds=['HALL_REGISTRATION','HALL_TOP15','HALL_COLOR','ORGANIZER_REGISTRATION','ORGANIZER_TOP15','ORGANIZER_COLOR'];
 async function eventSupply(pool:Pool,since:number){
@@ -153,9 +161,9 @@ async function eventSupply(pool:Pool,since:number){
  FROM (VALUES ('hall'),('organizer')) k(kind) LEFT JOIN supply s USING(kind) LEFT JOIN visible v USING(kind) ORDER BY k.kind`,[since]);
  return rows as {kind:string;active:number;new:number;top15:number}[];
 }
-export type GrowthAccess={eventKinds:readonly ('hall'|'organizer')[];newFinancial:boolean};
+export type GrowthAccess={eventKinds:readonly ('hall'|'organizer')[];newFinancial:boolean;fullBreakdown?:boolean};
 export async function readGrowthSnapshot(pool:Pool,db:typeof runtimeDb,days:number,lang:Language,restaurantsEnabled:boolean,eventsEnabled=process.env.EVENTS_DIRECTORY_ENABLED==='true',access:GrowthAccess={eventKinds:['hall','organizer'],newFinancial:true}){
- const raw=await readGrowthAnalytics(pool,days);
+ const raw=await readGrowthAnalytics(pool,days,access.fullBreakdown===true);
  const allowed=(event:string)=>!event.startsWith('hall_')&&!event.startsWith('organizer_')||access.eventKinds.some(kind=>event.startsWith(kind+'_'));
  const data={...raw,counts:raw.counts.filter(r=>allowed(r.event)),breakdown:raw.breakdown.filter(r=>allowed(r.event)),trend:raw.trend.filter(r=>allowed(r.event)),sourceBreakdown:raw.sourceBreakdown.filter(r=>allowed(r.event))};
  // Real financial/source records are not deleted or hidden when anonymous usage resets.
@@ -167,9 +175,9 @@ export async function readGrowthSnapshot(pool:Pool,db:typeof runtimeDb,days:numb
   const orders=payments.filter(p=>kind==='GUIDED_REGISTRATION'
     ?p.providerCheckout?.kind==='REGISTRATION'&&!!p.providerCheckout.guidedRegistrationId
     :p.providerCheckout?.kind===kind&&(kind!=='REGISTRATION'||!p.providerCheckout.guidedRegistrationId));
-  return orderTotals(kind,orders.map(p=>({n:1,bucket:p.providerCheckout?.needsReview?'review':
+  return datedOrderTotals(kind,orders.map(p=>({day:new Date(Date.parse(p.createdAt)+4*3600000).toISOString().slice(0,10),n:1,bucket:p.providerCheckout?.needsReview?'review':
     (p.providerCheckout?.verifiedRefundMinor??0)>0?'refunded':p.status==='SUCCEEDED'?'confirmed':
-    p.status==='PENDING'?'pending':p.status==='FAILED'?'failed':'other'})));
+    p.status==='PENDING'?'pending':p.status==='FAILED'?'failed':'other'})),access.fullBreakdown===true);
  });
  const cities=new Set(db.cities.filter(c=>c.isActive).map(c=>c.id));
  const activeCraftsmen=Array.from(db.craftsmen.values()).filter(c=>cities.has(c.cityId)&&db.isPublicCraftsmanEligible(c)&&db.professions.some(p=>db.hasActiveProfession(c,p.id)));
@@ -191,11 +199,11 @@ export async function readGrowthSnapshot(pool:Pool,db:typeof runtimeDb,days:numb
        WHERE o.state='ACTIVE' AND o.ends_at>now() AND o.environment IS DISTINCT FROM 'sandbox') AS top15 FROM visible`,[since]);
      return rr.rows[0];
    }):null,
-   restaurantsEnabled?read('restaurant_top15',()=>ledgerStats(pool,ledgerSpecs.restaurantTop,since,['RESTAURANT'])):null,
-   restaurantsEnabled&&access.newFinancial?read('restaurant_registration',()=>ledgerStats(pool,ledgerSpecs.restaurantRegistration,since,['RESTAURANT_REGISTRATION'])):null,
-   access.newFinancial?read('color_orders',()=>ledgerStats(pool,ledgerSpecs.colors,since,restaurantsEnabled?['CRAFT_COLOR','RESTAURANT_COLOR']:['CRAFT_COLOR'])):null,
+   restaurantsEnabled?read('restaurant_top15',()=>ledgerStats(pool,ledgerSpecs.restaurantTop,since,['RESTAURANT'],access.fullBreakdown===true)):null,
+   restaurantsEnabled&&access.newFinancial?read('restaurant_registration',()=>ledgerStats(pool,ledgerSpecs.restaurantRegistration,since,['RESTAURANT_REGISTRATION'],access.fullBreakdown===true)):null,
+   access.newFinancial?read('color_orders',()=>ledgerStats(pool,ledgerSpecs.colors,since,restaurantsEnabled?['CRAFT_COLOR','RESTAURANT_COLOR']:['CRAFT_COLOR'],access.fullBreakdown===true)):null,
    eventsEnabled&&access.eventKinds.length?read('event_supply',()=>eventSupply(pool,since)):null,
-   eventsEnabled&&access.newFinancial?read('event_orders',()=>ledgerStats(pool,ledgerSpecs.events,since,eventOrderKinds)):null
+   eventsEnabled&&access.newFinancial?read('event_orders',()=>ledgerStats(pool,ledgerSpecs.events,since,eventOrderKinds,access.fullBreakdown===true)):null
  ]);
  const scopedEvents=events?.filter(e=>access.eventKinds.includes(e.kind as 'hall'|'organizer'))??null;
  const restaurant=restaurantSupply&&restaurantTop?{...restaurantSupply,orders:restaurantTop[0]}:null;

@@ -3,7 +3,7 @@ import {AccountingError,isAccountant} from './accounting/model.js';
 import {audit as accountingAudit} from './accounting/repository.js';
 import {isOperation,operationGate} from './operation-switches.js';
 import { RegistrationTariffError, MAX_TARIFF_MINOR, listRegistrationTariffs, readRegistrationTariffs, registrationTariffAmount, writeRegistrationTariff } from './registration-tariffs.js';
-import {superFunnel,superInstructions,superMetricsQuestion,superPeriod} from './super-jarvis.js';
+import {superFunnel,superInstructions,readSuperDailyMetrics} from './super-jarvis.js';
 import {priceReply} from './jarvis-prices.js';
 import {intrusionReply,privateMetrics} from './jarvis-consultation.js';
 import {growthForStaff,growthAnalyticsIntent,growthAgentGuidance} from './growth-jarvis.js';
@@ -45,7 +45,7 @@ import {AGENT_RULE_ROLES, agentRole, agentInstructions, redactAgentText} from '.
 import {agentSecrets, buildAgentContext, filterAgentReply} from './agent-context.js';
 import {publicDraftFields} from './private-craftsman-draft.js';
 import {providerText} from './agent-provider-privacy.js';
-import {localCraftsmanContactReply} from './local-agent-contact.js';
+import {localCraftsmanContactReply,localCraftsmanContactSelection} from './local-agent-contact.js';
 import type {AgentRuleRole} from './agent-rules.js';
 import {registrationGuidance,registrationHelpInstructions,publicCraftsmanSearchReply,publicRegistrationAnswer} from './agent-guidance.js';
 import {publicChatPolicy} from './public-chat-policy.js';
@@ -774,8 +774,8 @@ async function buildSuperAdminAgentAuditSnapshot() {
       minAmountMinor: sortedPriceRows[0]?.amountMinor ?? null,
       maxAmountMinor: sortedPriceRows[sortedPriceRows.length - 1]?.amountMinor ?? null,
       zeroPriceCount: priceRows.filter((row) => row.amountMinor === 0).length,
-      entries: sortedPriceRows.slice(0, 100),
-      additionalEntriesOmitted: Math.max(0, sortedPriceRows.length - 100),
+      entries: sortedPriceRows,
+      additionalEntriesOmitted: 0,
     },
     advertisements: {
       total: advertisements.length,
@@ -4307,10 +4307,9 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
   let responseLanguage:Language = 'ka';
   let failedTranscript: Array<{ role: 'user' | 'assistant'; content: string; createdAt: string }> = [];
   try {
-    const analytics=superMetricsQuestion(message);
-    const directReply=analytics?null:localCraftsmanContactReply(req.user!,message,getLang(req));
+    const directReply=localCraftsmanContactReply(req.user!,message,getLang(req));
     if (directReply === null && !db.providerConfig.ai.configured) {
-      return res.status(503).json({ code: 'AI_PROVIDER_NOT_CONFIGURED', message: 'Choose and verify an AI provider first.' });
+      return res.status(503).json({code:'AI_PROVIDER_NOT_CONFIGURED',message:'Choose and verify an AI provider first.'});
     }
     const secrets = agentSecrets();
     const requestLanguage = getLang(req);
@@ -4318,20 +4317,21 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     const userMessage = {role:'user' as const,content:redactAgentText(message,secrets),createdAt:new Date().toISOString()};
     const conversation = [...settings.messages.slice(-10).map(item=>({...item,content:redactAgentText(item.content,secrets)})),userMessage];
     failedTranscript = conversation;
-    const referralReply=directReply===null&&!analytics?await consultReferralAgent(userId,message,responseLanguage,false,conversation):null;
-    if (directReply !== null || referralReply !== null) {
+    if(directReply!==null){
       const updated = await storage.patchSuperAdminAgentSettings({
-        messages: [...conversation, {role:'assistant' as const,content:directReply??referralReply!,createdAt:new Date().toISOString()}].slice(-50),
+        messages: [...conversation, {role:'assistant' as const,content:directReply,createdAt:new Date().toISOString()}].slice(-50),
       });
       return res.json(updated);
     }
     // providerInput deliberately drops 'content' on every record. Project only
     // the authorized conversation here; keep the global privacy filter intact.
     const prior=conversation.slice(0,-1);
-    const days=superPeriod(message,prior.filter(t=>t.role==='user').map(t=>t.content));
-    const [growthAnalytics,funnel]=await Promise.all([
-      growthForStaff('SUPER_ADMIN',days===1?'analytics today':'analytics '+days+' days',responseLanguage),
+    // All ordinary questions reach the model with current complete statistics.
+    // No keyword router, limited period or pre-written question determines what it can answer.
+    const [growthAnalytics,funnel,superDailyMetrics]=await Promise.all([
+      growthForStaff('SUPER_ADMIN',message,responseLanguage,undefined,30),
       Promise.resolve().then(()=>superFunnel(storage.extensionDatabase())).catch(()=>null),
+      Promise.resolve().then(()=>readSuperDailyMetrics(storage.extensionDatabase())).catch(()=>null),
     ]);
     const snapshot = await buildSuperAdminAgentAuditSnapshot();
     const aliases = await storage.agentAdministratorAliases();
@@ -4339,11 +4339,27 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     const input=JSON.stringify({
       currentQuestion:userMessage.content,
       recentConversation:prior.filter(t=>t.role==='user'||!/(?:\bGE\d{2}|\+995)/i.test(t.content)).map(t=>({role:t.role,text:t.content})),
-      funnel,growthAnalytics,currentAdminSnapshot: snapshot,records,
+      funnel,growthAnalytics,superDailyMetrics:superDailyMetrics??{available:false},currentAdminSnapshot: snapshot,records,
       registrationGuidance:await registrationGuidance(responseLanguage,req.user!,message)
     });
-    const raw=await generateAIText(input,superInstructions(responseLanguage)+'\n'+growthAgentGuidance,true,{reliableChat:true});
-    const safeFinalMessage=providerText(getPlainAgentReply(raw,parseAgentPlan(raw),responseLanguage),secrets).slice(0,4000);
+    const raw=await generateAIText(input,superInstructions(responseLanguage),true,{reliableChat:true,privateSuperAdmin:true});
+    const plan=parseAgentPlan(raw);
+    const verifiedActor=db.users.get(userId);
+    const sessionStillValid=()=>{
+      const session=req.sessionToken?db.sessions.get(req.sessionToken):undefined;
+      return session?.userId===userId&&Date.now()-session.createdAt<=SESSION_TTL_MS;
+    };
+    if(!sessionStillValid())return res.status(401).json({code:'SESSION_EXPIRED',message:'Session expired'});
+    if(!verifiedActor||verifiedActor.status!=='ACTIVE'||!verifiedActor.roles.includes('SUPER_ADMIN'))
+      return res.status(403).json({code:'FORBIDDEN',message:'Super Admin access required'});
+    // Tool selection is semantic and model-driven. The private data never goes
+    // back to the model; the server validates the scope and authenticated role.
+    const localResult=plan?.type==='private_contact_lookup'?localCraftsmanContactSelection(verifiedActor,plan,message,responseLanguage):null;
+    const referralResult=plan?.type==='referral_consultation'?await consultReferralAgent(userId,message,responseLanguage,false,conversation,undefined,true):null;
+    if(!sessionStillValid())return res.status(401).json({code:'SESSION_EXPIRED',message:'Session expired'});
+    const currentActor=db.users.get(userId);
+    if(currentActor?.status!=='ACTIVE'||!currentActor.roles.includes('SUPER_ADMIN'))return res.status(403).json({code:'FORBIDDEN',message:'Super Admin access required'});
+    const safeFinalMessage=(localResult??referralResult??providerText(getPlainAgentReply(raw,plan,responseLanguage),secrets)).slice(0,16000);
     const assistantMessage = { role: 'assistant' as const, content: safeFinalMessage, createdAt: new Date().toISOString() };
     const updated = await storage.patchSuperAdminAgentSettings({
       messages: [...conversation, assistantMessage].slice(-50),

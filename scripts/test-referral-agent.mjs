@@ -20,7 +20,8 @@ globalThis.fetch=async(url,options)=>{
  if(String(url).startsWith('http://127.0.0.1:'))return nativeFetch(url,options);
  if(String(url)==='https://api.openai.com/v1/responses'){
   received=JSON.parse(options.body);providerCalls++;
-  return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify(providerAnswer)}]}]});
+  const semanticSelection=JSON.parse(received.input).currentQuestion&&providerAnswer.type==='proposal'?{type:'referral_consultation'}:providerAnswer;
+  return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify(semanticSelection)}]}]});
  }
  throw Error('External network disabled');
 };

@@ -35,10 +35,11 @@ export function forecastReply(lang:Language,input:any){
  const i=f.inputs;
  return `${t.forecast}\n${t.inputs}:\n${labels[0]}: ${gel(i.priceMinor)}; ${labels[1]}: ${gel(i.inviterPriceMinor)}\n${labels[2]}: ${i.inviterCount}; ${labels[3]}: ${gel(i.budgetMinor)}\n${labels[4]}: ${i.costBps/100}%; ${labels[5]}: ${gel(i.fixedCostMinor)}\n${labels[6]}: ${gel(i.bonusCostMinor)}; ${labels[7]}: ${i.riskBps/100}%\n${t.paid}: ${i.paidCount}; ${t.refund}: ${i.refundedCount}\n${t.per}: ${gel(f.netPerPurchase)}\n${t.reserve}: ${gel(f.reservePerReward)}\n${t.minimum}: ${gel(f.minimumNetMinor)}\n${t.maximum}: ${f.maximumRewards} (${f.maximumBonusDays} ${labels[8]})\n${t.after}: ${gel(f.contributionAfterProvisionMinor)}\n${t.upper}`;
 }
-export async function consultReferralAgent(actorId:string,question:string,lang:Language,shared=false,history:unknown=[],discussion?:unknown):Promise<string|null>{
+export async function consultReferralAgent(actorId:string,question:string,lang:Language,shared=false,history:unknown=[],discussion?:unknown,semanticPrivateDispatch=false):Promise<string|null>{
  const recent=Array.isArray(history)?history.slice(-6):[];
  const followUp=recent.some(m=>referralAgentIntent(String(m?.content||'')))&&/^(?:\d|კი\b|დიახ\b|არა\b|მაშინ|ჩართე|გამორთე|შეინახე|бюдж|да\b|нет\b|включ|выключ|yes\b|no\b|save\b|activate\b|pause\b)|ბიუჯეტ|ხარჯ|პროცენტ|ფიქსირებულ|лимит|затрат|budget|cost|percent/i.test(question);
- if(!referralAgentIntent(question)&&!followUp)return null;
+ const authorizedDispatch=semanticPrivateDispatch&&!shared&&db.users.get(actorId)?.status==='ACTIVE'&&db.users.get(actorId)?.roles.includes('SUPER_ADMIN');
+ if(!authorizedDispatch&&!referralAgentIntent(question)&&!followUp)return null;
  const simpleReply=await consultSimpleReferral(actorId,question,lang,shared,history);if(simpleReply!==null)return simpleReply;
  const t=copy[lang],secrets=agentSecrets();
  const context=await storage.readTop15OfferData(sql=>referralConsultationContext(sql,actorId),null);
