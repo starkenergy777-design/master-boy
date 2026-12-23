@@ -14,6 +14,7 @@ import { once } from 'node:events';
 import type { Server } from 'node:http';
 import { apiRouter,memberPushAccountAllowed } from './server/routes.js';
 import {runMemberWeeklyPush,pruneMemberPushConsent} from './server/member-push.js';
+import {pruneGrowthEvents,startGrowthRetention} from './server/growth-analytics.js';
 import {generateAIText} from './server/gemini.js';
 import { db } from './server/db.js';
 import { storage } from './server/storage.js';
@@ -209,6 +210,11 @@ async function startServer() {
   },60000);
   memberPushWorker.unref();
   server.on('close',()=>clearInterval(memberPushWorker));
+  const growthRetention=isProd?startGrowthRetention(async()=>{
+    await storage.assertDeploymentWriter();
+    return pruneGrowthEvents(storage.extensionDatabase());
+  }):null;
+  server.on('close',()=>growthRetention?.stop());
   const restaurantPhotoCleanup=startManagedPhotoCleanup();
   server.on('close',()=>restaurantPhotoCleanup.stop());
   const publicChatRetention=startPublicChatRetention(()=>storage.cleanupPublicChatDevices());
@@ -219,12 +225,12 @@ async function startServer() {
 
   const shutdown = installGracefulShutdown({
     stopAdmission: () => { draining = true; storage.stopWriteAdmission(); },
-    stopWorkers: () => { clearInterval(memberPushWorker); clearInterval(pendingPayments); staffChatRetention.stop(); publicChatRetention.stop(); restaurantPhotoCleanup.stop(); },
+    stopWorkers: () => { clearInterval(memberPushWorker); growthRetention?.stop(); clearInterval(pendingPayments); staffChatRetention.stop(); publicChatRetention.stop(); restaurantPhotoCleanup.stop(); },
     closeServer: () => new Promise<void>((resolve, reject) => {
       server.close(error => error ? reject(error) : resolve());
       server.closeIdleConnections();
     }),
-    closeStorage: async () => { await reconciliation; await staffChatRetention.done(); await publicChatRetention.done(); await restaurantPhotoCleanup.done(); await storage.close(); },
+    closeStorage: async () => { await reconciliation; await growthRetention?.done(); await staffChatRetention.done(); await publicChatRetention.done(); await restaurantPhotoCleanup.done(); await storage.close(); },
   });
   const terminate = () => {
     // Render's default forced shutdown is 30 seconds. Completed responses are

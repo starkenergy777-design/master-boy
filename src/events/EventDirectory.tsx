@@ -1,3 +1,4 @@
+import {measure} from '../growthAnalytics.js';
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {api} from '../api.js';
 import {usePageRefresh} from '../pageRefresh.js';
@@ -85,7 +86,7 @@ function dialUrl(value: string): string | null {
   return digits.length >= 7 && digits.length <= 15 ? 'tel:' + (value.startsWith('+') ? '+' : '') + digits : null;
 }
 
-function EventCard({item, cities, labels}: {item: EventListing; cities: EventCity[]; labels: Label}) {
+function EventCard({item, cities, labels,cityId}: {item: EventListing; cities: EventCity[]; labels: Label;cityId:string}) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
   const cardHeading = useRef<HTMLHeadingElement>(null);
@@ -133,9 +134,9 @@ function EventCard({item, cities, labels}: {item: EventListing; cities: EventCit
       </dl>
       {item.kind === 'hall' && item.catering === true && <p className="mb-event-tag">{labels.catering}</p>}
       <div className="mb-event-actions">
-        {phone && <a href={phone} className="mb-event-primary" aria-label={labels.call + ': ' + item.title}>{labels.call}</a>}
+        {phone && <a href={phone} onClick={()=>measure(item.kind==='hall'?'hall_call':'organizer_call',{city:cityId})} className="mb-event-primary" aria-label={labels.call + ': ' + item.title}>{labels.call}</a>}
         {mapQuery && <a href={'https://www.google.com/maps/search/?' + new URLSearchParams({api: '1', query: mapQuery})}
-          aria-label={labels.directions + ': ' + item.title}
+          onClick={()=>measure('hall_directions',{city:cityId})} aria-label={labels.directions + ': ' + item.title}
           target="_blank" rel="noopener noreferrer">{labels.directions}</a>}
       </div>
     </div>
@@ -323,11 +324,14 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
             continuation = data.continuation;
           } catch { break; }
         }
-        if (!request.signal.aborted) setResults({
+        if (!request.signal.aborted) {
+          measure(kind==='hall'?'hall_search':'organizer_search',{city:cityId});
+          if(!first.listings.length&&!first.promoted.length)measure(kind==='hall'?'hall_empty':'organizer_empty',{city:cityId});
+          setResults({
           key: queryKey, status: 'ready', listings: [...listings.values()], promoted:first.promoted, loadedCount, continuation,
-        });
+        });}
       }).catch(() => {
-        if (!request.signal.aborted) setResults({...noResults, key: queryKey, status: 'error'});
+        if (!request.signal.aborted){measure(kind==='hall'?'hall_search_error':'organizer_search_error',{city:cityId});setResults({...noResults, key: queryKey, status: 'error'});}
       });
     return () => {
       request.abort();
@@ -396,10 +400,10 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
     </div>}
     {display.status === 'ready' && display.promoted.length > 0 && <section aria-label="TOP 15" className="mb-event-promoted">
       <h2>TOP 15</h2>
-      <div className="mb-event-grid">{display.promoted.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t}/>)}</div>
+      <div className="mb-event-grid">{display.promoted.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t} cityId={cityId}/>)}</div>
     </section>}
     {display.status === 'ready' && (regularRows.length
-      ? <div className="mb-event-grid">{regularRows.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t}/>)}</div>
+      ? <div className="mb-event-grid">{regularRows.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t} cityId={cityId}/>)}</div>
       : !display.promoted.length && <p className="mb-event-status" role="status">{kind === 'hall' ? t.emptyHall : t.emptyOrganizer}</p>)}
     {display.status === 'ready' && display.continuation && <div className="mb-event-actions mb-event-pagination">
       {display.pageStatus === 'error' && <p role="alert">{t.error}</p>}

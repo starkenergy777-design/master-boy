@@ -1,6 +1,6 @@
 import {RegistrationAvailabilityGate} from '../components/RegistrationAvailabilityGate.js';
 import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
-import {useGrowthStep} from '../growthAnalytics.js';
+import {GrowthStepMarker} from '../growthAnalytics.js';
 import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from '../components/RegistrationSms.js';
 import {usePhoneView} from '../mobileBack.js';
 import React, {useEffect,useRef, useState} from 'react';
@@ -91,7 +91,6 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
 }){
   const t=portalCopy[lang];
   const [step,setStep,phoneBack]=usePhoneView<number>('restaurant-registration-step',0,{closeAtInitial:true});
-  useGrowthStep('restaurant_registration_step',step+1,!api.getToken());
   const [pending,setPending]=useState(false),[error,setError]=useState(''),[show,setShow]=useState(false);
   const busy=useRef(false),formRef=useRef<HTMLFormElement>(null),accountPhoneRef=useRef<HTMLInputElement>(null);
   const pricing=registrationTariffCopy[lang];
@@ -196,7 +195,7 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
       <p role="status">{paymentState==='ACTIVE'?pricing.paid:paymentState==='FAILED'?pricing.failed:paymentState==='PENDING'?pricing.pending:pricing.paymentReview}</p>
       {paymentState==='PENDING'&&<button type="button" className={buttonClass} onClick={()=>bumpStatus(n=>n+1)}>{pricing.check}</button>}
       {paymentState==='FAILED'&&<button type="button" className={buttonClass} onClick={()=>{exitPaymentReturn();setStep(0,true);}}>{t.register}</button>}
-    </div>:signedIn?<p role="status">{t.signOutToRegister}</p>:<RegistrationAvailabilityGate lang={lang}><form ref={formRef} className={panelClass} onSubmit={submit} onPointerDownCapture={syncAccountPhone} onFocusCapture={syncAccountPhone} noValidate>
+    </div>:signedIn?<p role="status">{t.signOutToRegister}</p>:<RegistrationAvailabilityGate lang={lang}><GrowthStepMarker event="restaurant_registration_step" step={step+1}/><form ref={formRef} className={panelClass} onSubmit={submit} onPointerDownCapture={syncAccountPhone} onFocusCapture={syncAccountPhone} noValidate>
       <p role="status" className="font-semibold text-emerald-300">{t.stepProgress} {step+1}/3</p>
       <h2 className="text-xl font-bold">{[t.stepInfo,t.stepLocation,t.stepAccount][step]}</h2>
       {step===0&&<ServicePolicyLinks lang={lang} />}

@@ -26,6 +26,7 @@ let enabled=false, fail=0, listingDelay=0, badCities=false, badListings=false, p
 const cursorToken='fixture cursor +/';
 let cursorMode=false, unpublishPrevious=false;
 const cursorRequests=[];
+const growthRecords=[];
 let localeMode=false, showFeatured=false;
 const localized={
   ka:{
@@ -68,6 +69,12 @@ const mock={name:'events-browser-fixtures',configureServer(vite){
       res.end(JSON.stringify(body));
     };
     switch(url.pathname){
+      case '/api/v1/public/growth-event': {
+        const pieces=[];req.on('data',x=>pieces.push(x));req.on('end',()=>{
+          growthRecords.push(JSON.parse(Buffer.concat(pieces).toString()));
+          res.statusCode=204;res.end();
+        });return;
+      }
       case '/api/v1/events/availability':return json({enabled});
       case '/api/v1/restaurants/availability':return json({enabled:false});
       case '/api/v1/cities':
@@ -224,6 +231,8 @@ try{
 
     assert.equal(await evaluate(root+'.querySelector(".mb-event-city select").value'),'batumi');
     assert.equal(await evaluate('Boolean('+root+'.querySelector('+JSON.stringify('a[href*="google.com/maps"]')+'))'),false,'organizer has no venue directions');
+    await evaluate('(()=>{const a=document.querySelector(".mb-event-card a.mb-event-primary");a.addEventListener("click",e=>e.preventDefault(),{once:true});a.click();})()');
+
     await click('.mb-event-header-nav button:first-child');await wait('!'+root);
   }
   fail=3;
@@ -268,6 +277,9 @@ try{
   await click(more);await wait(has('Fixture Second Hall'));
   assert.ok(await evaluate(has('Projector')),'malformed optional list items are ignored');
   partialPage=false;
+  // History restoration is tested in the phone's independently scrolling viewport.
+  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:760,deviceScaleFactor:1,mobile:true});
+  await wait('innerWidth<=430');
   await click('.mb-event-kinds button:last-child');await wait(has('Fixture Organizer'));
   await fillCity('batumi');await wait(root+'?.querySelector(".mb-event-city select").value==="batumi"&&'+has('Fixture Organizer'));
   await click(more);await wait(has('Fixture Organizer Next'));
@@ -339,6 +351,9 @@ try{
   assert.equal(await evaluate(root+'.querySelectorAll("article").length'),1,'featured item is not duplicated in regular results');
   await click(more);await wait(has('Fixture Second Hall'));
   assert.equal(await evaluate(root+'.querySelectorAll("article").length'),2,'featured dedup does not alter normal paging');
+  await evaluate('(()=>{const a=document.querySelector(".mb-event-card a.mb-event-primary");a.addEventListener("click",e=>e.preventDefault(),{once:true});a.click();})()');await pause(100);
+  for(const event of ['hall_search','hall_empty','hall_search_error','organizer_search','organizer_call','hall_call'])assert.ok(growthRecords.some(row=>row.event===event),'missing telemetry '+event);
+  assert.ok(growthRecords.every(row=>Object.keys(row).every(k=>['id','event','city','profession','detail'].includes(k))));
   assert.deepEqual(errors,[]);
   console.log('Events browser checked: cursor after unpublish, feature flag, navigation, filtering, contact, retry, request ordering, keyboard/gallery/fallback, payload validation, Back/Forward history and scroll, mobile text contrast, localized names/maps/phones/gallery, 3 languages × 5 viewport widths.');
 }finally{

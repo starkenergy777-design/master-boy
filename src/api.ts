@@ -93,6 +93,8 @@ class ApiClient {
     if(restaurantRegistration)measure('restaurant_registration_submit');
     if(post&&path==='/top15/pay')measure('craft_top15_submit');
     if(post&&path==='/restaurants/me/top15')measure('restaurant_top15_submit');
+    if(post&&/^\/card-colors\/craftsman\/[^/]+\/purchase$/.test(path))measure('craft_color_submit');
+    if(post&&/^\/card-colors\/restaurant\/[^/]+\/purchase$/.test(path))measure('restaurant_color_submit');
     const maxRetries = isGet ? 2 : 0;
     let lastError: any = null;
 
@@ -129,7 +131,8 @@ class ApiClient {
           if(result.redirectUrl)measure('craft_registration_checkout');
           else if(result.sessionEstablished===true||result.craftsman?.id)measure('craft_registration_success');
         }
-        if(restaurantRegistration&&result.sessionEstablished===true)measure('restaurant_registration_success');
+        if(restaurantRegistration){if(result.sessionEstablished===true)measure('restaurant_registration_success');else if(result.payment?.redirectUrl)measure('restaurant_registration_checkout');}
+        if(isGet&&/^\/auth\/restaurant\/registration-payment\/[a-f0-9-]{36}$/i.test(path)&&result.state==='ACTIVE')measure('restaurant_registration_success');
         if(post&&/^\/payments\/bog\/[a-f0-9-]{36}\/status$/i.test(path)&&result.kind==='REGISTRATION'&&result.status==='SUCCEEDED')measure('craft_registration_success');
         return result;
       } catch (err: any) {

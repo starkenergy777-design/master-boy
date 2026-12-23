@@ -28,6 +28,7 @@ jobs:
       - run: node scripts/test-cabinet-preview-browser.mjs
       - run: node --import tsx scripts/test-guided-registration.mjs
       - run: node --import tsx scripts/test-growth-analytics.mjs
+      - run: node --import tsx scripts/test-growth-client.mjs
       - run: node scripts/test-guided-registration-browser.mjs
       - run: node scripts/test-mobile-light-theme-browser.mjs
       - run: node scripts/test-service-policies-browser.mjs
@@ -45,6 +46,8 @@ jobs:
       - run: node --import tsx scripts/test-additional-professions.mjs
       - run: npm run test:restaurants
       - run: node --import tsx scripts/test-event-admin-http.mjs
+      - run: node scripts/test-events-browser.mjs
+      - run: node scripts/test-event-owner-browser.mjs
       - run: node --import tsx scripts/test-registration-sms-switches.mjs
       - run: node --import tsx scripts/test-browser-session.mjs
       - run: node scripts/test-home-nicknames.mjs

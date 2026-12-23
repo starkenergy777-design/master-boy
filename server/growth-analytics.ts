@@ -18,34 +18,72 @@ export function parseGrowthEvent(body:unknown,validCity:(v:string)=>boolean,vali
  return {id:createHash('sha256').update(b.id.toLowerCase()).digest('hex'),event,city,profession,detail};
 }
 type EventRow=NonNullable<ReturnType<typeof parseGrowthEvent>>;
-let nextCleanup=0;
+// The existing measurement start anchors 30 consecutive Georgia calendar-day
+// cycles. A cycle boundary never changes accounts, orders or any other table.
+export const growthCycleFirstDaySql = `((started_at AT TIME ZONE 'Asia/Tbilisi')::date +
+  GREATEST(0, ((now() AT TIME ZONE 'Asia/Tbilisi')::date - (started_at AT TIME ZONE 'Asia/Tbilisi')::date) / 30) * 30)`;
+const growthCycleQuery = `SELECT ${growthCycleFirstDaySql} AS first_day FROM masterboy_growth.started WHERE singleton=true`;
+export async function pruneGrowthEvents(pool:Pool) {
+  const {rows}=await pool.query(`SELECT now() AS "serverNow",
+    ((${growthCycleFirstDaySql}+30)::timestamp AT TIME ZONE 'Asia/Tbilisi') AS "resetAt"
+    FROM masterboy_growth.started WHERE singleton=true`);
+  if(!rows[0])throw Error('NO_MEASUREMENT_WINDOW');
+  await pool.query(`DELETE FROM masterboy_growth.daily_events WHERE day < (${growthCycleQuery})`);
+  return rows[0] as {serverNow:Date;resetAt:Date};
+}
+export function startGrowthRetention(cleanup:()=>Promise<{serverNow:Date;resetAt:Date}>, timers={
+  schedule:(callback:()=>void,delay:number)=>setTimeout(callback,delay),
+  cancel:(timer:ReturnType<typeof setTimeout>)=>clearTimeout(timer)
+}){
+  let stopped=false,timer:ReturnType<typeof setTimeout>|undefined;
+  let running:Promise<void>=Promise.resolve();
+  const tick=()=>{
+    if(stopped)return;
+    running=(async()=>{
+      let delay=60_000;
+      try{
+        const window=await cleanup();
+        // Wake at the exact next boundary, recheck hourly, retry failures after one minute.
+        delay=Math.max(50,Math.min(3_600_000,+new Date(window.resetAt)-+new Date(window.serverNow)));
+      }catch{console.warn('[MASTER_BOY] Growth analytics retention cleanup unavailable.');}
+      if(!stopped){timer=timers.schedule(tick,delay);timer.unref?.();}
+    })();
+  };
+  tick();
+  return {stop:()=>{stopped=true;if(timer)timers.cancel(timer);},done:()=>running};
+}
 export async function writeGrowthEvent(pool:Pool,row:EventRow){
  await pool.query(`INSERT INTO masterboy_growth.daily_events(day,browser_id,event,city_id,profession_id,detail)
  VALUES ((now() AT TIME ZONE 'Asia/Tbilisi')::date,$1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[row.id,row.event,row.city,row.profession,row.detail]);
- if(Date.now()>=nextCleanup){
-  nextCleanup=Date.now()+3600000;
-  // This never touches accounts, payments, or photos.
-  await pool.query("DELETE FROM masterboy_growth.daily_events WHERE day < (now() AT TIME ZONE 'Asia/Tbilisi')::date - 34");
- }
+
 }
 export async function readGrowthAnalytics(pool:Pool,days:number){
- const [meta,counts,breakdown,trend,sourceBreakdown]=await Promise.all([
-  pool.query('SELECT started_at FROM masterboy_growth.started WHERE singleton=true'),
+ const meta=await pool.query(`SELECT GREATEST(started_at,(${growthCycleFirstDaySql})::timestamp AT TIME ZONE 'Asia/Tbilisi') AS started_at,
+    ${growthCycleFirstDaySql}::text AS cycle_day,
+    (now() AT TIME ZONE 'Asia/Tbilisi')::date::text AS today,
+    ((${growthCycleFirstDaySql}+30)::timestamp AT TIME ZONE 'Asia/Tbilisi') AS reset_at
+    FROM masterboy_growth.started WHERE singleton=true`);
+ const window=meta.rows[0];
+ if(!window)throw Error('NO_MEASUREMENT_WINDOW');
+ const args=[days,window.cycle_day,window.today];
+ const [counts,breakdown,trend,sourceBreakdown]=await Promise.all([
   pool.query(`SELECT event,detail,count(DISTINCT (day,browser_id))::int AS n FROM masterboy_growth.daily_events
-   WHERE day >= (now() AT TIME ZONE 'Asia/Tbilisi')::date - ($1::int-1) GROUP BY event,detail ORDER BY event,detail`,[days]),
+   WHERE day BETWEEN GREATEST($2::date,$3::date - ($1::int-1)) AND $3::date GROUP BY event,detail ORDER BY event,detail`,args),
   pool.query(`SELECT event,city_id AS city,profession_id AS profession,count(*)::int AS n FROM masterboy_growth.daily_events
-   WHERE day >= (now() AT TIME ZONE 'Asia/Tbilisi')::date - ($1::int-1) AND event IN ('craft_search','craft_empty','restaurant_search','restaurant_empty','craft_profile','craft_call','craft_message','restaurant_menu','restaurant_call','restaurant_directions')
-   GROUP BY event,city_id,profession_id ORDER BY n DESC,event,city,profession LIMIT 100`,[days]),
+   WHERE day BETWEEN GREATEST($2::date,$3::date - ($1::int-1)) AND $3::date AND event=ANY($4::text[])
+   GROUP BY event,city_id,profession_id ORDER BY n DESC,event,city,profession LIMIT 100`,[...args,[...growthSearchEvents]]),
   pool.query(`SELECT day::text,event,count(DISTINCT browser_id)::int AS n FROM masterboy_growth.daily_events
-    WHERE day >= (now() AT TIME ZONE 'Asia/Tbilisi')::date - ($1::int-1) AND event IN ('visit','craft_search','restaurant_search','craft_call','restaurant_call','craft_registration_submit','restaurant_registration_submit')
-    GROUP BY day,event ORDER BY day DESC,event`,[days]),
+    WHERE day BETWEEN GREATEST($2::date,$3::date - ($1::int-1)) AND $3::date AND event NOT IN ('source','device')
+    GROUP BY day,event ORDER BY day DESC,event`,args),
   pool.query(`SELECT s.detail AS source,e.event,count(DISTINCT (e.day,e.browser_id))::int AS n
     FROM masterboy_growth.daily_events e JOIN masterboy_growth.daily_events s ON s.day=e.day AND s.browser_id=e.browser_id AND s.event='source'
-    WHERE e.day >= (now() AT TIME ZONE 'Asia/Tbilisi')::date - ($1::int-1)
-      AND e.event IN ('visit','craft_search','restaurant_search','craft_call','restaurant_call','craft_registration_submit','restaurant_registration_submit','craft_registration_success','restaurant_registration_success')
-    GROUP BY s.detail,e.event ORDER BY s.detail,e.event`,[days])
+    WHERE e.day BETWEEN GREATEST($2::date,$3::date - ($1::int-1)) AND $3::date
+      AND e.event NOT IN ('source','device')
+    GROUP BY s.detail,e.event ORDER BY s.detail,e.event`,args)
  ]);
- return {startedAt:meta.rows[0]?.started_at,days,counts:counts.rows,breakdown:breakdown.rows,trend:trend.rows,sourceBreakdown:sourceBreakdown.rows};
+ return {startedAt:window.started_at,resetAt:window.reset_at,observedThrough:window.today,days,
+   todayObserved:trend.rows.find(r=>r.day===window.today&&r.event==='visit')?.n??0,
+   counts:counts.rows,breakdown:breakdown.rows,trend:trend.rows,sourceBreakdown:sourceBreakdown.rows};
 }
 // Independent, bounded budget: anonymous analytics cannot exhaust auth/SMS buckets.
 let windowStart=0,globalEvents=0;const perIp=new Map<string,number>();
@@ -57,37 +95,111 @@ export function allowGrowthEvent(ip:string,now=Date.now()){
 
 import type {db as runtimeDb} from './db.js';
 import type {Language} from './types.js';
-export async function readGrowthSnapshot(pool:Pool,db:typeof runtimeDb,days:number,lang:Language,restaurantsEnabled:boolean){
-    const data=await readGrowthAnalytics(pool,days);
-    const cutoff=new Date();cutoff.setTime(cutoff.getTime()+4*3600000);cutoff.setUTCHours(0,0,0,0);
-    cutoff.setUTCDate(cutoff.getUTCDate()-days+1);const since=cutoff.getTime()-4*3600000;
-    const payments=Array.from(db.paymentIntents.values())
-      .filter((p:any)=>p.createdAt&&Date.parse(p.createdAt)>=since&&p.amountMinor>0&&p.providerCheckout?.environment==='live');
-    const kinds=['REGISTRATION','GUIDED_REGISTRATION','LISTING','TOP15','ADDITIONAL_PROFESSION'] as const;
-    const craftOrders=kinds.map(kind=>{
-      const orders=payments.filter(p=>kind==='GUIDED_REGISTRATION'
-        ?p.providerCheckout?.kind==='REGISTRATION'&&!!p.providerCheckout.guidedRegistrationId
-        :p.providerCheckout?.kind===kind&&(kind!=='REGISTRATION'||!p.providerCheckout.guidedRegistrationId));
-      return {kind,created:orders.length,confirmed:orders.filter((p:any)=>p.status==='SUCCEEDED'&&!p.providerCheckout.needsReview&&!(p.providerCheckout.verifiedRefundMinor>0)).length,
-        pending:orders.filter((p:any)=>p.status==='PENDING'&&!p.providerCheckout.needsReview).length,failed:orders.filter((p:any)=>p.status==='FAILED').length};
-    });
-    const activeCraftsmen=Array.from(db.craftsmen.values()).filter(c=>db.isPublicCraftsmanEligible(c)&&db.hasActiveProfession(c,c.professionId));
-    const combinations=new Set<string>();
-    for(const c of activeCraftsmen)for(const p of db.professions)if(db.hasActiveProfession(c,p.id))combinations.add(c.cityId+':'+p.id);
-    const supply={craftsmen:activeCraftsmen.length,craftNew:activeCraftsmen.filter(c=>Date.parse(c.createdAt)>=since).length,
-      craftTop15:db.getActiveTop15Memberships().length,filled:combinations.size,total:db.cities.filter(c=>c.isActive).length*db.professions.length};
-    let restaurant=null;
-    if(restaurantsEnabled){
-      const rr=await pool.query(`SELECT count(*)::int AS active,count(*) FILTER(WHERE created_at>=to_timestamp($1/1000.0))::int AS new
-        FROM public.restaurants WHERE status='ACTIVE'`,[since]);
-      const oo=await pool.query(`SELECT count(*) FILTER(WHERE state='ACTIVE' AND ends_at>now())::int AS active,
-        count(*) FILTER(WHERE created_at>=to_timestamp($1/1000.0) AND environment='live' AND amount_minor>0)::int AS created,
-        count(*) FILTER(WHERE created_at>=to_timestamp($1/1000.0) AND environment='live' AND amount_minor>0 AND state IN ('ACTIVE','EXPIRED') AND gross_minor=amount_minor AND refunded_minor=0)::int AS confirmed,
-        count(*) FILTER(WHERE created_at>=to_timestamp($1/1000.0) AND environment='live' AND amount_minor>0 AND state='PENDING')::int AS pending,
-        count(*) FILTER(WHERE created_at>=to_timestamp($1/1000.0) AND environment='live' AND amount_minor>0 AND state='FAILED')::int AS failed
-        FROM masterboy_restaurant_top15.orders`,[since]);
-      restaurant={...rr.rows[0],top15:oo.rows[0].active,orders:{...oo.rows[0],active:undefined}};
-    }
-    return {...data,supply,craftOrders,restaurant,cities:db.cities.filter(c=>c.isActive).map(c=>({id:c.id,name:db.getLocalizedName(c,lang)})),
-       professions:db.professions.map(p=>({id:p.id,name:db.getLocalizedName(p,lang)}))};
+type OrderStats={kind:string;created:number;confirmed:number;pending:number;failed:number;review:number;refunded:number;other:number;free:number};
+const emptyOrder=(kind:string):OrderStats=>({kind,created:0,confirmed:0,pending:0,failed:0,review:0,refunded:0,other:0,free:0});
+const orderTotals=(kind:string,rows:{bucket:string;n:number}[]):OrderStats=>{
+ const totals=emptyOrder(kind);
+ for(const r of rows){
+   if(r.bucket==='free')totals.free+=r.n;
+   else if(['confirmed','pending','failed','review','refunded','other'].includes(r.bucket)){
+     totals[r.bucket as 'confirmed']+=r.n;totals.created+=r.n;
+   }
+ }
+ return totals;
+};
+// Only constant schema/table/column names are used; never accept SQL names from the browser.
+const ledgerSpecs={
+ restaurantTop:{table:'masterboy_restaurant_top15.orders',gross:'gross_minor',kindExpr:"'RESTAURANT'",success:"state IN ('ACTIVE','EXPIRED')",free:true},
+ restaurantRegistration:{table:'masterboy_restaurant_top15.registration_orders',gross:'settled_minor',kindExpr:"'RESTAURANT_REGISTRATION'",success:"state='ACTIVE'",free:false},
+ colors:{table:'masterboy_card_color.orders',gross:'gross_minor',kindExpr:"CASE kind WHEN 'craftsman' THEN 'CRAFT_COLOR' ELSE 'RESTAURANT_COLOR' END",success:"state='PAID'",free:false},
+ events:{table:'masterboy_events.orders',gross:'settled_minor',kindExpr:"upper(kind)||'_'||upper(product)",success:"state='ACTIVE'",free:true}
+} as const;
+async function ledgerStats(pool:Pool,spec:typeof ledgerSpecs[keyof typeof ledgerSpecs],since:number,kinds:string[]){
+ const result=await pool.query<{kind:string;bucket:string;n:number}>(`SELECT kind,bucket,count(*)::int AS n FROM (
+   SELECT ${spec.kindExpr} AS kind,CASE
+   WHEN amount_minor=0 THEN 'free'
+   WHEN state='REVIEW' THEN 'review'
+   WHEN state='REFUNDED' OR refunded_minor>0 THEN 'refunded'
+   WHEN ${spec.success} AND ${spec.gross}=amount_minor AND refunded_minor=0 AND bank_id IS NOT NULL THEN 'confirmed'
+   WHEN ${spec.success} THEN 'review'
+   WHEN state='PENDING' THEN 'pending'
+   WHEN state='FAILED' THEN 'failed' ELSE 'other' END AS bucket
+   FROM ${spec.table}
+   WHERE created_at>=to_timestamp($1/1000.0)
+   AND ((environment='live' AND amount_minor>0)${spec.free?` OR (amount_minor=0 AND environment IS NULL AND ${spec.success})`:''})
+ ) observed GROUP BY kind,bucket`,[since]);
+ return kinds.map(kind=>orderTotals(kind,result.rows.filter(r=>r.kind===kind)));
+}
+const eventOrderKinds=['HALL_REGISTRATION','HALL_TOP15','HALL_COLOR','ORGANIZER_REGISTRATION','ORGANIZER_TOP15','ORGANIZER_COLOR'];
+async function eventSupply(pool:Pool,since:number){
+ const {rows}=await pool.query(`WITH eligible AS (
+   SELECT l.id,l.kind,l.city_ids,l.created_at
+   FROM masterboy_events.listings l JOIN masterboy_events.businesses b ON b.id=l.business_id
+   WHERE l.status='APPROVED' AND EXISTS(SELECT 1 FROM public.cities c WHERE c.is_active AND c.id=ANY(l.city_ids))
+   AND (b.owner_user_id IS NULL OR (
+     EXISTS(SELECT 1 FROM public.users u WHERE u.id=b.owner_user_id AND u.status='ACTIVE' AND 'EVENT_OWNER'=ANY(u.roles::text[]))
+     AND EXISTS(SELECT 1 FROM masterboy_events.entitlements e JOIN masterboy_events.listings paid ON paid.id=e.listing_id
+       WHERE paid.business_id=l.business_id AND paid.kind=l.kind AND e.product='registration' AND e.city_id='' AND e.expires_at>now())))
+ ), visible AS (
+   SELECT e.kind,count(*)::int AS top15 FROM masterboy_events.entitlements e
+   JOIN eligible l ON l.id=e.listing_id AND e.kind=l.kind AND e.city_id=ANY(l.city_ids)
+   JOIN public.cities c ON c.id=e.city_id AND c.is_active
+   JOIN masterboy_events.orders o ON o.id=e.order_id
+   WHERE e.product='top15' AND e.expires_at>now() AND o.environment IS DISTINCT FROM 'sandbox' GROUP BY e.kind
+ ), supply AS (
+   SELECT kind,count(*)::int AS active,count(*) FILTER(WHERE created_at>=to_timestamp($1/1000.0))::int AS new FROM eligible GROUP BY kind
+ )
+ SELECT k.kind,COALESCE(s.active,0)::int AS active,COALESCE(s.new,0)::int AS new,COALESCE(v.top15,0)::int AS top15
+ FROM (VALUES ('hall'),('organizer')) k(kind) LEFT JOIN supply s USING(kind) LEFT JOIN visible v USING(kind) ORDER BY k.kind`,[since]);
+ return rows as {kind:string;active:number;new:number;top15:number}[];
+}
+export type GrowthAccess={eventKinds:readonly ('hall'|'organizer')[];newFinancial:boolean};
+export async function readGrowthSnapshot(pool:Pool,db:typeof runtimeDb,days:number,lang:Language,restaurantsEnabled:boolean,eventsEnabled=process.env.EVENTS_DIRECTORY_ENABLED==='true',access:GrowthAccess={eventKinds:['hall','organizer'],newFinancial:true}){
+ const raw=await readGrowthAnalytics(pool,days);
+ const allowed=(event:string)=>!event.startsWith('hall_')&&!event.startsWith('organizer_')||access.eventKinds.some(kind=>event.startsWith(kind+'_'));
+ const data={...raw,counts:raw.counts.filter(r=>allowed(r.event)),breakdown:raw.breakdown.filter(r=>allowed(r.event)),trend:raw.trend.filter(r=>allowed(r.event)),sourceBreakdown:raw.sourceBreakdown.filter(r=>allowed(r.event))};
+ // Real financial/source records are not deleted or hidden when anonymous usage resets.
+ const cutoff=new Date();cutoff.setTime(cutoff.getTime()+4*3600000);cutoff.setUTCHours(0,0,0,0);
+ cutoff.setUTCDate(cutoff.getUTCDate()-days+1);const since=cutoff.getTime()-4*3600000;
+ const payments=Array.from(db.paymentIntents.values()).filter(p=>p.createdAt&&Date.parse(p.createdAt)>=since&&p.amountMinor>0&&p.providerCheckout?.environment==='live');
+ const kinds=['REGISTRATION','GUIDED_REGISTRATION','LISTING','TOP15','ADDITIONAL_PROFESSION'] as const;
+ const craftOrders=kinds.map(kind=>{
+  const orders=payments.filter(p=>kind==='GUIDED_REGISTRATION'
+    ?p.providerCheckout?.kind==='REGISTRATION'&&!!p.providerCheckout.guidedRegistrationId
+    :p.providerCheckout?.kind===kind&&(kind!=='REGISTRATION'||!p.providerCheckout.guidedRegistrationId));
+  return orderTotals(kind,orders.map(p=>({n:1,bucket:p.providerCheckout?.needsReview?'review':
+    (p.providerCheckout?.verifiedRefundMinor??0)>0?'refunded':p.status==='SUCCEEDED'?'confirmed':
+    p.status==='PENDING'?'pending':p.status==='FAILED'?'failed':'other'})));
+ });
+ const cities=new Set(db.cities.filter(c=>c.isActive).map(c=>c.id));
+ const activeCraftsmen=Array.from(db.craftsmen.values()).filter(c=>cities.has(c.cityId)&&db.isPublicCraftsmanEligible(c)&&db.professions.some(p=>db.hasActiveProfession(c,p.id)));
+ const combinations=new Set<string>();
+ for(const c of activeCraftsmen)for(const p of db.professions)if(db.hasActiveProfession(c,p.id))combinations.add(c.cityId+':'+p.id);
+ const supply={craftsmen:activeCraftsmen.length,craftNew:activeCraftsmen.filter(c=>Date.parse(c.createdAt)>=since).length,
+   craftTop15:db.getActiveTop15Memberships().filter(m=>cities.has(m.cityId)).length,filled:combinations.size,total:cities.size*db.professions.length};
+ const unavailable:string[]=[];
+ const read=async<T>(key:string,action:()=>Promise<T>):Promise<T|null>=>{
+   try{return await action();}catch{unavailable.push(key);return null;}
+ };
+ const [restaurantSupply,restaurantTop,restaurantReg,colors,events,eventOrders]=await Promise.all([
+   restaurantsEnabled?read('restaurant_supply',async()=>{
+     const rr=await pool.query(`WITH visible AS (
+       SELECT r.id,r.created_at FROM public.restaurants r JOIN public.cities c ON c.id=r.city_id
+       JOIN public.users u ON u.id=r.owner_user_id WHERE r.status='ACTIVE' AND c.is_active AND u.status='ACTIVE' AND 'RESTAURANT_OWNER'=ANY(u.roles::text[])
+     ) SELECT count(*)::int AS active,count(*) FILTER(WHERE created_at>=to_timestamp($1/1000.0))::int AS new,
+       (SELECT count(*)::int FROM masterboy_restaurant_top15.orders o JOIN visible v ON v.id=o.restaurant_id
+       WHERE o.state='ACTIVE' AND o.ends_at>now() AND o.environment IS DISTINCT FROM 'sandbox') AS top15 FROM visible`,[since]);
+     return rr.rows[0];
+   }):null,
+   restaurantsEnabled?read('restaurant_top15',()=>ledgerStats(pool,ledgerSpecs.restaurantTop,since,['RESTAURANT'])):null,
+   restaurantsEnabled&&access.newFinancial?read('restaurant_registration',()=>ledgerStats(pool,ledgerSpecs.restaurantRegistration,since,['RESTAURANT_REGISTRATION'])):null,
+   access.newFinancial?read('color_orders',()=>ledgerStats(pool,ledgerSpecs.colors,since,restaurantsEnabled?['CRAFT_COLOR','RESTAURANT_COLOR']:['CRAFT_COLOR'])):null,
+   eventsEnabled&&access.eventKinds.length?read('event_supply',()=>eventSupply(pool,since)):null,
+   eventsEnabled&&access.newFinancial?read('event_orders',()=>ledgerStats(pool,ledgerSpecs.events,since,eventOrderKinds)):null
+ ]);
+ const scopedEvents=events?.filter(e=>access.eventKinds.includes(e.kind as 'hall'|'organizer'))??null;
+ const restaurant=restaurantSupply&&restaurantTop?{...restaurantSupply,orders:restaurantTop[0]}:null;
+ return {...data,supply,craftOrders,restaurant,restaurantSupply,events:scopedEvents,extraOrders:[...(restaurantTop&&!restaurant?[...restaurantTop]:[]),...(restaurantReg??[]),...(colors??[]),...(eventOrders??[])],
+    unavailable,restaurantsEnabled,eventsEnabled,eventKinds:access.eventKinds,cities:db.cities.filter(c=>c.isActive).map(c=>({id:c.id,name:db.getLocalizedName(c,lang)})),
+    professions:db.professions.map(p=>({id:p.id,name:db.getLocalizedName(p,lang)}))};
 }

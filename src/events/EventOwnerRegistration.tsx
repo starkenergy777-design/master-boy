@@ -1,3 +1,4 @@
+import {measure} from '../growthAnalytics.js';
 import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
 import {RegistrationPasswordField} from '../components/RegistrationPasswordField.js';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
@@ -59,6 +60,12 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
   const busyRef=useRef(false),[busy,setBusy]=useState(false);
   const heading=useRef<HTMLHeadingElement>(null);
   const services=picks[choice],finalStep=services.length+1;
+  useEffect(()=>{
+    for(const kind of services){
+      const observed=step===0?1:step===finalStep?3:services[step-1]===kind?2:null;
+      if(observed)measure(kind==='hall'?'hall_registration_step':'organizer_registration_step',{detail:String(observed)});
+    }
+  },[choice,step,finalStep,services]);
   const purpose=purposeFor[choice],rawCanonical=canonicalOwnerPhone(accountPhone);
   const canonical=rawCanonical?.startsWith('+9955')?rawCanonical:null;
   const hallCity=drafts.hall.cityIds[0], organizerCity=drafts.organizer.cityIds[0];
@@ -152,6 +159,7 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
       listings.push({...draft.value,businessName:businessName.trim(),phone:contact});
     }
     busyRef.current=true;setBusy(true);
+    for(const kind of services)measure(kind==='hall'?'hall_registration_submit':'organizer_registration_submit');
     try{
       const result=await api.request<RegistrationReply>('/auth/event-owner/register',{method:'POST',body:JSON.stringify({
         accountPhone:canonicalAccount,password:submittedPassword,listings,publicationConsent:consent,
@@ -159,10 +167,12 @@ export function EventOwnerRegistration({lang,onBack,onRegistered,onLogin}:{
       })});
       if(result?.sessionEstablished!==true||!result.user||!Array.isArray(result.user.roles)||!result.user.roles.some(role=>role==='EVENT_OWNER'))
         throw new Error('Invalid registration response');
+      for(const kind of services)measure(kind==='hall'?'hall_registration_success':'organizer_registration_success');
       setPassword('');setConfirmation('');
       api.setBrowserSession(true);
       onRegistered(result.user);
     }catch(error){
+      for(const kind of services)measure(kind==='hall'?'hall_registration_error':'organizer_registration_error');
       const {status,code}=error as {status?:number;code?:string};
       const smsMessage=registrationSmsError(lang,error);
       if(code==='GLOBAL_REGISTRATION_PAUSED'||code==='OPERATION_STATUS_UNAVAILABLE')setMessage((error as Error).message);

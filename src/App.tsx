@@ -115,7 +115,7 @@ export default function App() {
   const [lang, setLang] = useState<Language>(api.getLanguage());
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const sessionRestoreEpoch=useRef(0);
-  useGrowthVisit(!!currentUser?.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN'));
+  useGrowthVisit(!!currentUser?.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN'||r==='ACCOUNTANT'));
   useCraftsmanSitePresence(currentUser?.roles.includes('CRAFTSMAN')&&!currentUser.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN')?currentUser.id:undefined);
   const [top15Focus, setTop15Focus] = useState(false);
   const [top15ProfessionId,setTop15ProfessionId]=useState<string|undefined>();
