@@ -23,7 +23,7 @@ try{
  server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  const base='http://127.0.0.1:'+server.address().port+'/api/v1';
  const now=new Date().toISOString();
- for(const [id,role] of [['admin','ADMIN'],['super','SUPER_ADMIN'],['craft','CRAFTSMAN'],['restaurant','RESTAURANT_OWNER']]){
+ for(const [id,role] of [['admin','ADMIN'],['super','SUPER_ADMIN'],['craft','CRAFTSMAN'],['restaurant','RESTAURANT_OWNER'],['accounting','ACCOUNTANT']]){
   db.users.set(id,{id,phone:'fixture',password:'unused',roles:[role],status:'ACTIVE',createdAt:now});
   db.sessions.set(id,{userId:id,createdAt:Date.now()});
  }
@@ -46,6 +46,7 @@ try{
   assert.ok(!JSON.stringify(data).includes(id));
  }
  assert.equal((await evt({id:randomUUID(),event:'visit'},{Authorization:'Bearer admin'})).status,204);
+ assert.equal((await evt({id:randomUUID(),event:'visit'},{Authorization:'Bearer accounting'})).status,204);
  assert.equal((await evt({id:randomUUID(),event:'visit'},{'User-Agent':'crawler bot'})).status,204);
  assert.equal((await evt({id:randomUUID(),event:'visit'},{DNT:'1'})).status,204);
  assert.equal((await evt({id,event:'visit'},{'Sec-Fetch-Site':'cross-site'})).status,403);
@@ -54,21 +55,74 @@ try{
  assert.equal((await evt({id,event:'source',detail:'https://private.example/path'})).status,400);
  assert.equal((await evt({id,event:'craft_standard_step',detail:'99'})).status,400);
  // Verify positive LIVE order counts, sandbox/free and refunds excluded, and restaurant data aggregation.
- await pg.exec('RESET ROLE; CREATE TABLE public.restaurants(status text,created_at timestamptz); CREATE SCHEMA masterboy_restaurant_top15; CREATE TABLE masterboy_restaurant_top15.orders(state text,ends_at timestamptz,created_at timestamptz,environment text,amount_minor int,gross_minor int,refunded_minor int); GRANT USAGE ON SCHEMA masterboy_restaurant_top15 TO masterboy_app; GRANT SELECT ON public.restaurants,masterboy_restaurant_top15.orders TO masterboy_app;');
- await pg.exec("INSERT INTO public.restaurants VALUES('ACTIVE',now()),('BLOCKED',now()); INSERT INTO masterboy_restaurant_top15.orders VALUES('ACTIVE',now()+interval '1 day',now(),'live',3000,3000,0),('ACTIVE',now()+interval '1 day',now(),'sandbox',3000,3000,0),('REFUNDED',now()+interval '1 day',now(),'live',3000,3000,3000),('PENDING',NULL,now(),'live',3000,0,0); SET ROLE masterboy_app");
+ await pg.exec(`RESET ROLE;
+ CREATE TABLE public.users(id text,status text,roles text[]);
+ CREATE TABLE public.cities(id text,is_active boolean);
+ CREATE TABLE public.restaurants(id text,city_id text,owner_user_id text,status text,created_at timestamptz);
+ CREATE SCHEMA masterboy_restaurant_top15;
+ CREATE TABLE masterboy_restaurant_top15.orders(restaurant_id text,state text,ends_at timestamptz,created_at timestamptz,environment text,amount_minor int,gross_minor int,refunded_minor int,bank_id text);
+ CREATE TABLE masterboy_restaurant_top15.registration_orders(state text,created_at timestamptz,environment text,amount_minor int,settled_minor int,refunded_minor int,bank_id text);
+ CREATE SCHEMA masterboy_card_color;
+ CREATE TABLE masterboy_card_color.orders(kind text,state text,created_at timestamptz,environment text,amount_minor int,gross_minor int,refunded_minor int,bank_id text);
+ CREATE SCHEMA masterboy_events;
+ CREATE TABLE masterboy_events.businesses(id text,owner_user_id text);
+ CREATE TABLE masterboy_events.listings(id text,business_id text,kind text,status text,city_ids text[],created_at timestamptz);
+ CREATE TABLE masterboy_events.orders(id text,kind text,product text,state text,created_at timestamptz,environment text,amount_minor int,settled_minor int,refunded_minor int,bank_id text);
+ CREATE TABLE masterboy_events.entitlements(listing_id text,order_id text,kind text,city_id text,product text,expires_at timestamptz);
+ GRANT USAGE ON SCHEMA masterboy_restaurant_top15,masterboy_card_color,masterboy_events TO masterboy_app;
+ GRANT SELECT ON public.restaurants,public.cities,public.users,ALL TABLES IN SCHEMA masterboy_restaurant_top15,masterboy_card_color,masterboy_events TO masterboy_app;
+ `.replace('GRANT SELECT ON public.restaurants,public.cities,public.users,ALL TABLES IN SCHEMA','GRANT SELECT ON public.restaurants,public.cities,public.users TO masterboy_app; GRANT SELECT ON ALL TABLES IN SCHEMA'));
+ await pg.exec(`INSERT INTO public.users VALUES('restaurant','ACTIVE',ARRAY['RESTAURANT_OWNER']),('event','ACTIVE',ARRAY['EVENT_OWNER']);
+ INSERT INTO public.cities VALUES('fixture-city',true);
+ INSERT INTO public.restaurants VALUES('r1','fixture-city','restaurant','ACTIVE',now()),('r2','fixture-city','restaurant','BLOCKED',now());
+ INSERT INTO masterboy_restaurant_top15.orders VALUES('r1','ACTIVE',now()+interval '1 day',now(),'live',3000,3000,0,'bank1'),('r1','ACTIVE',now()+interval '1 day',now(),'sandbox',3000,3000,0,'test'),('r1','REFUNDED',now()+interval '1 day',now(),'live',3000,3000,3000,'bank2'),('r1','PENDING',NULL,now(),'live',3000,0,0,NULL);
+ INSERT INTO masterboy_restaurant_top15.registration_orders VALUES('ACTIVE',now(),'live',1000,1000,0,'private-bank'),('ACTIVE',now(),'sandbox',1000,1000,0,'sandbox'),('REVIEW',now(),'live',1000,1000,0,'review'),('REFUNDED',now(),'live',1000,1000,1000,'refunded');
+ INSERT INTO masterboy_card_color.orders VALUES('craftsman','PAID',now(),'live',500,500,0,'color1'),('restaurant','PENDING',now(),'live',500,0,0,NULL);
+ INSERT INTO masterboy_events.businesses VALUES('bh',NULL),('bo','event');
+ INSERT INTO masterboy_events.listings VALUES('hall','bh','hall','APPROVED',ARRAY['fixture-city'],now()),('org','bo','organizer','APPROVED',ARRAY['fixture-city'],now()),('blocked','bo','organizer','BLOCKED',ARRAY['fixture-city'],now());
+ INSERT INTO masterboy_events.orders VALUES('reg','organizer','registration','ACTIVE',now(),NULL,0,0,0,NULL),
+ ('halltop','hall','top15','ACTIVE',now(),'live',3000,3000,0,'bank3'),('orgtop','organizer','top15','ACTIVE',now(),NULL,0,0,0,NULL),
+ ('orgcolor','organizer','color','PENDING',now(),'live',500,0,0,NULL),('orgcolor2','organizer','color','ACTIVE',now(),'sandbox',500,500,0,'test2'),
+ ('hallcolor','hall','color','ACTIVE',now(),'live',500,100,0,'bad-receipt');
+ INSERT INTO masterboy_events.entitlements VALUES('org','reg','organizer','','registration',now()+interval '10 days'),('org','orgtop','organizer','fixture-city','top15',now()+interval '1 day'),('hall','halltop','hall','fixture-city','top15',now()+interval '1 day');
+ SET ROLE masterboy_app;`);
  const makeOrder=(id,kind,environment,status,extra={})=>db.paymentIntents.set(id,{id,amountMinor:1000,status,createdAt:now,providerCheckout:{kind,environment,...extra}});
  makeOrder('normal','REGISTRATION','live','SUCCEEDED');
  makeOrder('guided','REGISTRATION','live','SUCCEEDED',{guidedRegistrationId:'private-hash'});
  makeOrder('test','REGISTRATION','sandbox','SUCCEEDED');
  makeOrder('refunded','TOP15','live','SUCCEEDED',{verifiedRefundMinor:1000});
- process.env.RESTAURANTS_ENABLED='true';
- const actual=await (await read('admin')).json();
- assert.equal(actual.restaurant.active,1);assert.equal(actual.restaurant.orders.created,3);assert.equal(actual.restaurant.orders.confirmed,1);
+ process.env.RESTAURANTS_ENABLED='true';process.env.EVENTS_DIRECTORY_ENABLED='true';
+ const actual=await (await read('super')).json();
+ assert.equal(actual.restaurant.active,1);assert.equal(actual.restaurant.top15,1);assert.equal(actual.restaurant.orders.created,3);assert.equal(actual.restaurant.orders.confirmed,1);
+ assert.equal(actual.restaurant.orders.pending,1);assert.equal(actual.restaurant.orders.refunded,1);
+ assert.deepEqual(actual.events,[{kind:'hall',active:1,new:1,top15:1},{kind:'organizer',active:1,new:1,top15:1}]);
+ const stats=kind=>actual.extraOrders.find(o=>o.kind===kind);
+ assert.equal(stats('RESTAURANT_REGISTRATION').created,3);
+ assert.equal(stats('RESTAURANT_REGISTRATION').confirmed,1);
+ assert.equal(stats('RESTAURANT_REGISTRATION').review,1);
+ assert.equal(stats('RESTAURANT_REGISTRATION').refunded,1);
+ assert.equal(stats('CRAFT_COLOR').confirmed,1);
+ assert.equal(stats('RESTAURANT_COLOR').pending,1);
+ assert.equal(stats('HALL_TOP15').confirmed,1);
+ assert.equal(stats('HALL_COLOR').review,1);
+ assert.equal(stats('ORGANIZER_REGISTRATION').free,1);
+ assert.equal(stats('ORGANIZER_TOP15').free,1);
+ assert.equal(stats('ORGANIZER_COLOR').created,1);
+ assert.equal(stats('ORGANIZER_COLOR').pending,1);
+ assert.deepEqual(actual.unavailable,[]);
+ const scoped=await g.readGrowthSnapshot(pool,db,7,'en',true,true,{eventKinds:['hall'],newFinancial:false});
+ assert.deepEqual(scoped.events.map(x=>x.kind),['hall']);
+ assert.equal(scoped.extraOrders.length,0,'ordinary admin has no newly introduced financial data');
+ assert.ok(!JSON.stringify(actual).includes('private-bank'));
+ for(const o of [...actual.craftOrders,actual.restaurant.orders,...actual.extraOrders])assert.equal(o.created,o.confirmed+o.failed+o.pending+o.review+o.refunded+o.other);
+ await pg.exec('RESET ROLE; REVOKE SELECT ON masterboy_card_color.orders FROM masterboy_app; SET ROLE masterboy_app');
+ const partial=await (await read('super')).json();assert.ok(partial.unavailable.includes('color_orders'));assert.equal(partial.restaurant.active,1);assert.equal(partial.events.length,2);
+ await pg.exec('RESET ROLE; GRANT SELECT ON masterboy_card_color.orders TO masterboy_app; SET ROLE masterboy_app');
  assert.equal(actual.craftOrders.find(r=>r.kind==='REGISTRATION').confirmed,1);
  assert.equal(actual.craftOrders.find(r=>r.kind==='GUIDED_REGISTRATION').confirmed,1);
  assert.equal(actual.craftOrders.find(r=>r.kind==='TOP15').confirmed,0);
  assert.ok(!JSON.stringify(actual).includes('private-hash'));
- delete process.env.RESTAURANTS_ENABLED;
+ delete process.env.RESTAURANTS_ENABLED;delete process.env.EVENTS_DIRECTORY_ENABLED;
  const summary=await g.readGrowthAnalytics(pool,1);
  assert.equal(summary.counts.find(x=>x.event==='visit').n,2);
  assert.equal((await pg.query("SELECT count(*)::int n FROM masterboy_growth.daily_events WHERE browser_id=$1",[id])).rows[0].n,0);
@@ -111,8 +165,67 @@ try{
  assert.equal(refreshed.today.checkout_without_success,0);
  assert.equal(refreshed.today.final_without_success,1);
  assert.ok(!JSON.stringify(refreshed).includes('browser_id'));
+ // New category telemetry accepts category-only dimensions and counts both
+ // event registrations independently without counting the browser twice.
+ for(const event of ['hall_search','hall_empty','hall_call','organizer_search','organizer_empty','organizer_call']){
+  assert.equal((await evt({id,event,city})).status,204);
+ }
+ for(const event of ['hall_registration_step','organizer_registration_step']){
+  await add(id,event,'1');await add(id,event,'3');
+ }
+ for(const event of ['hall_registration_submit','hall_registration_success','hall_registration_purchase','hall_top15_submit','hall_color_submit','organizer_registration_submit','organizer_registration_success','organizer_registration_purchase','organizer_top15_submit','organizer_color_submit','craft_color_submit','restaurant_color_submit','restaurant_registration_checkout']){
+  await add(id,event);
+ }
+ assert.equal((await evt({id,event:'hall_search',city,profession})).status,400);
+ const measured=await g.readGrowthAnalytics(pool,1);
+ for(const event of ['hall_search','organizer_search','hall_call','organizer_call']){
+  assert.equal(measured.counts.find(x=>x.event===event).n,1);
+  assert.equal(measured.breakdown.find(x=>x.event===event).city,city);
+  assert.ok(measured.trend.some(x=>x.event===event));
+ }
+ const both=await superFunnel(pool);assert.equal(both.today.registration_starts,2);assert.equal(both.today.hall_starts,1);assert.equal(both.today.organizer_starts,1);
+
  assert.equal(g.allowGrowthEvent('isolated-budget',Date.now()+120000),true);
  for(let i=1;i<40;i++)assert.equal(g.allowGrowthEvent('isolated-budget',Date.now()+120000),true);
  assert.equal(g.allowGrowthEvent('isolated-budget',Date.now()+120000),false);
- console.log('PASS: private schema/RLS, anonymous event deduplication, allowed dimensions, both staff roles, unauthorized/known bots/staff/privacy exclusions, no credentials, independent rate budget, no runtime persistence');
+ // Simulate the exact 30-day cycle boundary using the isolated database.
+ // The previous cycle is hidden immediately even before cleanup, while current
+ // events and real accounts/payments stay intact.
+ await pg.exec("RESET ROLE; UPDATE masterboy_growth.started SET started_at=((now() AT TIME ZONE 'Asia/Tbilisi')::date-29)::timestamp AT TIME ZONE 'Asia/Tbilisi'; SET ROLE masterboy_app");
+ await pg.query("INSERT INTO masterboy_growth.daily_events(day,browser_id,event) VALUES((now() AT TIME ZONE 'Asia/Tbilisi')::date-29,$1,'visit')",['a'.repeat(64)]);
+ await pg.query("INSERT INTO masterboy_growth.daily_events(day,browser_id,event) VALUES((now() AT TIME ZONE 'Asia/Tbilisi')::date-30,$1,'visit')",['b'.repeat(64)]);
+ const beforeReset=await g.readGrowthAnalytics(pool,30);
+ assert.equal(beforeReset.counts.find(x=>x.event==='visit').n,3,'day 29 remains in the current cycle');
+ await g.pruneGrowthEvents(pool);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM masterboy_growth.daily_events WHERE browser_id=$1",['a'.repeat(64)])).rows[0].n,1);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM masterboy_growth.daily_events WHERE browser_id=$1",['b'.repeat(64)])).rows[0].n,0);
+ await pg.exec("RESET ROLE; UPDATE masterboy_growth.started SET started_at=((now() AT TIME ZONE 'Asia/Tbilisi')::date-30)::timestamp AT TIME ZONE 'Asia/Tbilisi'; SET ROLE masterboy_app");
+ const afterReset=await g.readGrowthAnalytics(pool,30);
+ assert.equal(afterReset.counts.find(x=>x.event==='visit').n,2,'cycle reset filters out day 0 of previous cycle before deletion');
+ assert.equal((await superFunnel(pool)).daily.length,1,'Jarvis starts a fresh cycle');
+ const oldCount=await pg.query("SELECT count(*)::int n FROM masterboy_growth.daily_events WHERE day < (now() AT TIME ZONE 'Asia/Tbilisi')::date");
+ assert.ok(oldCount.rows[0].n>0);
+ let nextTick,delay,cleanupCount=0;
+ const retention=g.startGrowthRetention(async()=>{cleanupCount++;return g.pruneGrowthEvents(pool);},{schedule:(cb,ms)=>{nextTick=cb;delay=ms;return 1;},cancel:()=>{nextTick=undefined;}});
+ await retention.done();
+ assert.equal(cleanupCount,1,'startup cleanup runs even without visits');
+ assert.ok(delay>0&&delay<=3600000);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM masterboy_growth.daily_events WHERE day < (now() AT TIME ZONE 'Asia/Tbilisi')::date")).rows[0].n,0);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM masterboy_growth.daily_events WHERE event='visit'")).rows[0].n,2);
+ assert.equal(db.paymentIntents.size,4);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM masterboy_restaurant_top15.orders")).rows[0].n,4);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM public.restaurants")).rows[0].n,2);
+ nextTick();await retention.done();assert.equal(cleanupCount,2,'periodic cleanup is idempotent');
+ retention.stop();assert.equal(nextTick,undefined);
+ // Multiple missed cycles (e.g. the server was offline) are cleaned in one run;
+ // no traffic or manual administrator action is required.
+ await pg.exec("RESET ROLE; UPDATE masterboy_growth.started SET started_at=((now() AT TIME ZONE 'Asia/Tbilisi')::date-60)::timestamp AT TIME ZONE 'Asia/Tbilisi'; SET ROLE masterboy_app");
+ await pg.query("INSERT INTO masterboy_growth.daily_events(day,browser_id,event) VALUES((now() AT TIME ZONE 'Asia/Tbilisi')::date-59,$1,'visit'),((now() AT TIME ZONE 'Asia/Tbilisi')::date-1,$2,'visit')",['c'.repeat(64),'d'.repeat(64)]);
+ await g.pruneGrowthEvents(pool);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM masterboy_growth.daily_events WHERE day < (now() AT TIME ZONE 'Asia/Tbilisi')::date")).rows[0].n,0);
+ assert.equal((await g.readGrowthAnalytics(pool,30)).counts.find(x=>x.event==='visit').n,2);
+ const secondsToReset=g.startGrowthRetention(async()=>({serverNow:new Date(0),resetAt:new Date(1000)}),{schedule:(cb,ms)=>{delay=ms;return 1;},cancel:()=>{}});
+ await secondsToReset.done();assert.equal(delay,1000);secondsToReset.stop();
+
+ console.log('PASS: private schema/RLS, anonymous event deduplication, allowed dimensions, both staff roles, unauthorized/known bots/staff/privacy exclusions, no credentials, independent rate budget, no runtime persistence; 30-day boundary/retention, no-traffic cleanup, missed cycles and unrelated payment preservation');
 }finally{if(server)await new Promise(r=>server.close(r));await pg.close();}

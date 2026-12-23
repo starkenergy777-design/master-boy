@@ -3,16 +3,19 @@ import type {Language} from '../types.js';
 import {api} from '../api.js';
 import {growthEvents,growthSources,growthDevices} from '../../server/growth-events.js';
 type Count={event:string;detail:string;n:number};
-type Orders={kind?:string;created:number;confirmed:number;pending:number;failed:number};
-type Data={startedAt:string;days:number;counts:Count[];breakdown:{event:string;city:string;profession:string;n:number}[];
+type Orders={kind?:string;created:number;confirmed:number;pending:number;failed:number;review?:number;refunded?:number;other?:number;free?:number};
+type CategorySupply={active:number;new:number;top15:number};
+type Data={startedAt:string;resetAt?:string;observedThrough?:string;todayObserved?:number;days:number;counts:Count[];breakdown:{event:string;city:string;profession:string;n:number}[];
  trend:{day:string;event:string;n:number}[];sourceBreakdown:{source:string;event:string;n:number}[];supply:{craftsmen:number;craftNew:number;craftTop15:number;filled:number;total:number};craftOrders:Orders[];
- restaurant:{active:number;new:number;top15:number;orders:Orders}|null;cities:{id:string;name:string}[];professions:{id:string;name:string}[]};
+ restaurant:(CategorySupply&{orders:Orders})|null;restaurantSupply?:CategorySupply|null;events?:Array<CategorySupply&{kind:string}>|null;extraOrders?:Orders[];unavailable?:string[];restaurantsEnabled?:boolean;eventsEnabled?:boolean;eventKinds?:string[];cities:{id:string;name:string}[];professions:{id:string;name:string}[]};
 // Missing/partial analytics responses must never take down the staff cabinet.
 function validGrowthData(value:unknown):value is Data {
  if(!value||typeof value!=='object')return false;
  const d=value as Partial<Data>;
  const numeric=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
- const orders=(v:unknown)=>!!v&&typeof v==='object'&&['created','confirmed','pending','failed'].every(k=>numeric((v as Record<string,unknown>)[k]));
+ const orders=(v:unknown)=>!!v&&typeof v==='object'&&['created','confirmed','pending','failed'].every(k=>numeric((v as Record<string,unknown>)[k]))
+    &&['review','refunded','other','free'].every(k=>(v as Record<string,unknown>)[k]===undefined||numeric((v as Record<string,unknown>)[k]));
+ const category=(v:unknown)=>!!v&&typeof v==='object'&&['active','new','top15'].every(k=>numeric((v as Record<string,unknown>)[k]));
  return typeof d.startedAt==='string'&&Number.isFinite(Date.parse(d.startedAt))&&[1,7,30].includes(d.days as number)
    &&Array.isArray(d.counts)&&d.counts.every(x=>x&&typeof x.event==='string'&&typeof x.detail==='string'&&numeric(x.n))
    &&Array.isArray(d.breakdown)&&d.breakdown.every(x=>x&&typeof x.event==='string'&&typeof x.city==='string'&&typeof x.profession==='string'&&numeric(x.n))
@@ -21,6 +24,11 @@ function validGrowthData(value:unknown):value is Data {
    &&!!d.supply&&['craftsmen','craftNew','craftTop15','filled','total'].every(k=>numeric((d.supply as Record<string,unknown>)[k]))
    &&Array.isArray(d.craftOrders)&&d.craftOrders.every(orders)
    &&(d.restaurant===null||!!d.restaurant&&[d.restaurant.active,d.restaurant.new,d.restaurant.top15].every(numeric)&&orders(d.restaurant.orders))
+   &&(d.restaurantSupply==null||category(d.restaurantSupply))
+   &&(d.events==null||Array.isArray(d.events)&&d.events.every(e=>e&&['hall','organizer'].includes(e.kind)&&category(e)))
+   &&(d.extraOrders===undefined||Array.isArray(d.extraOrders)&&d.extraOrders.every(orders))
+   &&(d.unavailable===undefined||Array.isArray(d.unavailable)&&d.unavailable.every(v=>typeof v==='string'))
+   &&(d.todayObserved===undefined||numeric(d.todayObserved))
    &&Array.isArray(d.cities)&&d.cities.every(x=>x&&typeof x.id==='string'&&typeof x.name==='string')
    &&Array.isArray(d.professions)&&d.professions.every(x=>x&&typeof x.id==='string'&&typeof x.name==='string');
 }
@@ -52,18 +60,60 @@ const labels:Record<string,[string,string,string]>={
  GUIDED_REGISTRATION:['ჯარვისით ფასიანი რეგისტრაცია','Платная регистрация через Джарвиса','Paid Jarvis registration'],REGISTRATION:['ხელოსნის ჩვეულებრივი რეგისტრაცია','Обычная регистрация мастера','Standard craftsman registration'],LISTING:['განთავსება','Размещение','Listing'],
  TOP15:['ხელოსნის TOP15','TOP15 мастера','Craftsman TOP15'],ADDITIONAL_PROFESSION:['დამატებითი პროფესია','Дополнительная профессия','Additional profession'],
  RESTAURANT:['რესტორნის TOP15','TOP15 ресторана','Restaurant TOP15'],
+ RESTAURANT_REGISTRATION:['რესტორნების ფასიანი რეგისტრაცია','Платная регистрация ресторана','Restaurant paid registration'],
+ CRAFT_COLOR:['ხელოსნის ბარათის ფერი','Цвет карточки мастера','Craftsman color'],RESTAURANT_COLOR:['რესტორნის ბარათის ფერი','Цвет карточки ресторана','Restaurant color'],
+ HALL_REGISTRATION:['დარბაზის რეგისტრაციის აქტივაცია','Активация регистрации зала','Hall registration activation'],
+ HALL_TOP15:['დარბაზის TOP15','TOP15 зала','Hall TOP15'],HALL_COLOR:['დარბაზის ბარათის ფერი','Цвет карточки зала','Hall color'],
+ ORGANIZER_REGISTRATION:['ორგანიზატორის რეგისტრაციის აქტივაცია','Активация регистрации организатора','Organizer registration activation'],
+ ORGANIZER_TOP15:['ორგანიზატორის TOP15','TOP15 организатора','Organizer TOP15'],ORGANIZER_COLOR:['ორგანიზატორის ბარათის ფერი','Цвет карточки организатора','Organizer color'],
+ craft_color_submit:['ხელოსნის ფერის შესყიდვის მოთხოვნა','Запрос покупки цвета мастера','Craftsman color submitted'],
+ restaurant_color_submit:['რესტორნის ფერის შესყიდვის მოთხოვნა','Запрос покупки цвета ресторана','Restaurant color submitted'],
+ restaurant_registration_checkout:['რესტორნის რეგისტრაციის გადახდის გვერდი','Страница оплаты регистрации ресторана','Restaurant registration checkout'],
+ hall_search:['დარბაზების ძებნა','Поиск залов','Hall searches'],hall_empty:['დარბაზი ვერ მოიძებნა','Нет залов','Empty hall results'],
+ hall_search_error:['დარბაზების ძებნის შეცდომა','Ошибка поиска залов','Hall search errors'],hall_call:['დარბაზში დარეკვის დაწკაპუნება','Нажатие звонка в зал','Hall call clicks'],hall_directions:['დარბაზის რუკა','Маршрут к залу','Hall directions'],
+ hall_registration_step:['დარბაზის რეგისტრაცია','Регистрация зала','Hall registration'],hall_registration_submit:['დარბაზის რეგისტრაციის მოთხოვნა','Запрос регистрации зала','Hall registration submitted'],
+ hall_registration_success:['დარბაზის ანგარიშის წარმატებული შექმნა','Успешное создание аккаунта зала','Hall account created'],hall_registration_error:['დარბაზის რეგისტრაციის შეცდომა','Ошибка регистрации зала','Hall registration errors'],
+ hall_registration_purchase:['დარბაზის რეგისტრაციის აქტივაციის მოთხოვნა','Запрос активации регистрации зала','Hall registration activation submitted'],
+ hall_top15_submit:['დარბაზის TOP15 მოთხოვნა','Запрос TOP15 зала','Hall TOP15 submitted'],hall_color_submit:['დარბაზის ფერის შესყიდვის მოთხოვნა','Запрос покупки цвета зала','Hall color submitted'],
+ organizer_search:['ორგანიზატორების ძებნა','Поиск организаторов','Organizer searches'],organizer_empty:['ორგანიზატორი ვერ მოიძებნა','Нет организаторов','Empty organizer results'],
+ organizer_search_error:['ორგანიზატორების ძებნის შეცდომა','Ошибка поиска организаторов','Organizer search errors'],organizer_call:['ორგანიზატორთან დარეკვის დაწკაპუნება','Нажатие звонка организатору','Organizer call clicks'],
+ organizer_registration_step:['ორგანიზატორის რეგისტრაცია','Регистрация организатора','Organizer registration'],organizer_registration_submit:['ორგანიზატორის რეგისტრაციის მოთხოვნა','Запрос регистрации организатора','Organizer registration submitted'],
+ organizer_registration_success:['ორგანიზატორის ანგარიშის წარმატებული შექმნა','Успешное создание аккаунта организатора','Organizer account created'],organizer_registration_error:['ორგანიზატორის რეგისტრაციის შეცდომა','Ошибка регистрации организатора','Organizer registration errors'],
+ organizer_registration_purchase:['ორგანიზატორის რეგისტრაციის აქტივაციის მოთხოვნა','Запрос активации регистрации организатора','Organizer registration activation submitted'],
+ organizer_top15_submit:['ორგანიზატორის TOP15 მოთხოვნა','Запрос TOP15 организатора','Organizer TOP15 submitted'],organizer_color_submit:['ორგანიზატორის ფერის შესყიდვის მოთხოვნა','Запрос покупки цвета организатора','Organizer color submitted'],
+ restaurant_supply:['რესტორნების მონაცემები','Данные ресторанов','Restaurant supply'],restaurant_top15:['რესტორნების TOP15 გადახდები','Платежи TOP15 ресторанов','Restaurant TOP15 payments'],
+ restaurant_registration:['რესტორნების რეგისტრაციის გადახდები','Платежи регистрации ресторанов','Restaurant registration payments'],
+ color_orders:['ფერის შესყიდვები','Покупки цвета','Color purchases'],event_supply:['ღონისძიებების მონაცემები','Данные мероприятий','Events supply'],event_orders:['ღონისძიებების გადახდები','Платежи мероприятий','Event payments'],
 };
 export const growthTitle={ka:'ზრდისა და მომხმარებლების ანალიტიკა',ru:'Аналитика роста и пользователей',en:'Growth and user analytics'};
 export function GrowthAnalyticsPanel({lang}:{lang:Language}){
- const [days,setDays]=useState(7),[data,setData]=useState<Data|null>(null),[error,setError]=useState(false),[reload,setReload]=useState(0);
+ const [days,setDays]=useState(7),[data,setData]=useState<Data|null>(null),[error,setError]=useState(false),[reload,setReload]=useState(0),[updatedAt,setUpdatedAt]=useState<Date|null>(null);
  const t=(ka:string,ru:string,en:string)=>lang==='ka'?ka:lang==='ru'?ru:en;
  const label=(k:string)=>labels[k]?.[lang==='ka'?0:lang==='ru'?1:2]||k;
- useEffect(()=>{const ctrl=new AbortController();setData(null);setError(false);
-  void api.request<Data>('/admin/growth-analytics?days='+days,{signal:ctrl.signal}).then(d=>{if(!ctrl.signal.aborted){if(validGrowthData(d))setData(d);else setError(true);}}).catch(()=>{if(!ctrl.signal.aborted)setError(true);});
-  return()=>ctrl.abort();
+ useEffect(()=>{
+  const ctrl=new AbortController();
+  let pending=false,lastAttempt=0;
+  setData(null);setError(false);setUpdatedAt(null);
+  const refresh=()=>{
+    if(ctrl.signal.aborted||pending||document.visibilityState!=='visible'||Date.now()-lastAttempt<5_000)return;
+    pending=true;lastAttempt=Date.now();
+    void api.request<Data>('/admin/growth-analytics?days='+days,{signal:ctrl.signal}).then(d=>{
+      if(ctrl.signal.aborted)return;
+      if(validGrowthData(d)){setData(d);setError(false);setUpdatedAt(new Date());}else setError(true);
+    }).catch(()=>{if(!ctrl.signal.aborted)setError(true);}).finally(()=>{pending=false;});
+  };
+  refresh();
+  // Update an open dashboard (including the 30-day reset) without closing its
+  // currently open details or counting hidden/background tabs as activity.
+  const timer=setInterval(refresh,60_000);
+  document.addEventListener('visibilitychange',refresh);
+  return()=>{ctrl.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
  },[days,reload,lang]);
  const n=(event:string,detail='')=>data?.counts.find(x=>x.event===event&&x.detail===detail)?.n||0;
  const percent=(a:number,b:number)=>b ? (100*a/b).toFixed(1)+'%' : '—';
+ const allowed=(event:string)=>!data?.eventKinds||!event.startsWith('hall_')&&!event.startsWith('organizer_')||data.eventKinds.some(kind=>event.startsWith(kind+'_'));
+ const mainEvents=['visit','craft_search','craft_empty','craft_call','restaurant_search','restaurant_empty','restaurant_call','restaurant_menu','hall_search','hall_empty','organizer_search','organizer_empty'].filter(allowed);
+ const stepEvents=[['craft_standard_step',3],['craft_guided_step',9],['restaurant_registration_step',3],['hall_registration_step',3],['organizer_registration_step',3]] as const;
  const box='min-w-0 rounded-xl border border-slate-700 bg-slate-900/70 p-3';
  const metric=(title:string,value:number|string)=> <div key={title} data-sa-metric className={box}><p className="text-sm text-slate-300 break-words">{title}</p><p className="text-xl font-black text-cyan-200 tabular-nums">{value}</p></div>;
  return <section className="min-w-0 space-y-4 rounded-2xl border border-slate-700 p-3 text-slate-100" aria-label={growthTitle[lang]} data-growth-analytics onClick={event=>{
@@ -79,15 +129,18 @@ export function GrowthAnalyticsPanel({lang}:{lang:Language}){
   <div className="flex flex-wrap gap-2">{[1,7,30].map(d=><button key={d} type="button" aria-pressed={days===d} onClick={()=>setDays(d)} className={'min-h-11 rounded-lg border px-3 py-2 '+(days===d?'border-emerald-400 bg-emerald-800':'border-slate-600')}>{d===1?t('დღეს','Сегодня','Today'):t(d+' დღე',d+' дней',d+' days')}</button>)}
   <button type="button" onClick={()=>setReload(x=>x+1)} className="min-h-11 rounded-lg border border-slate-600 px-3">{t('განახლება','Обновить','Refresh')}</button></div>
   {error?<p role="alert">{t('ანალიტიკის ჩატვირთვა ვერ მოხერხდა. სცადეთ ხელახლა.','Не удалось загрузить аналитику. Повторите.','Analytics unavailable. Retry.')}</p>:!data?<p role="status">{t('იტვირთება…','Загрузка…','Loading…')}</p>:<>
-   <p className="text-sm text-slate-300">{t('გაზომვის დასაწყისი: ','Начало измерений: ','Measurement started: ')}{new Date(data.startedAt).toLocaleString(lang==='ka'?'ka-GE':lang,{timeZone:'Asia/Tbilisi'})}</p>
+   <p className="text-sm text-slate-300">{t('მიმდინარე ციკლის დასაწყისი: ','Начало текущего цикла: ','Current cycle started: ')}{new Date(data.startedAt).toLocaleString(lang==='ka'?'ka-GE':lang,{timeZone:'Asia/Tbilisi'})}{data.resetAt&&Number.isFinite(Date.parse(data.resetAt))&&<><br/>{t('შემდეგი სრული განულება: ','Следующее полное обнуление: ','Next full reset: ')}{new Date(data.resetAt).toLocaleString(lang==='ka'?'ka-GE':lang,{timeZone:'Asia/Tbilisi'})}</>}{updatedAt&&<><br/>{t('ბოლო განახლება: ','Последнее обновление: ','Last refreshed: ')}{updatedAt.toLocaleString(lang==='ka'?'ka-GE':lang,{timeZone:'Asia/Tbilisi'})}</>}</p>
    <p className="text-sm text-slate-300">{t('თითო მოქმედება ითვლება ერთხელ თითო ბრაუზერზე დღეში (საქართველოს დროით). ეს შეფასებაა და არა უნიკალური ადამიანები; ზარის დაწკაპუნება არ ადასტურებს საუბარს. ადმინისტრატორის ავტორიზებული ვიზიტები, ცნობილი ბოტები და დემო რეჟიმი არ ითვლება.','Каждое действие учитывается один раз в день на браузер (время Грузии). Это оценка, не уникальные люди; нажатие звонка не подтверждает разговор. Авторизованные администраторы, известные боты и демо не учитываются.','Each action is counted once per browser per day (Georgia time), not unique people. Call clicks do not prove conversations. Signed-in staff, known bots and demos are excluded.')}</p>
-   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{['visit','craft_search','craft_empty','craft_call','restaurant_search','restaurant_empty','restaurant_call','restaurant_menu'].map(k=>metric(label(k),n(k)))}</div>
+   {data.todayObserved===0&&<p className="text-amber-300 text-sm" role="note">{t('დღეს გაზომილი ვიზიტების ჩანაწერი არ არის. ეს არ ნიშნავს, რომ საიტს სტუმარი არ ჰყოლია.','Сегодня нет записей об измеренных посещениях. Это не доказывает отсутствие посетителей.','No measured visits have been recorded today; this does not prove there were no visitors.')}</p>}
+   {!!data.unavailable?.length&&<p className="text-amber-300 text-sm" role="alert">{t('ზოგი წყარო ვერ ჩაიტვირთა: ','Некоторые источники недоступны: ','Some sources could not be loaded: ')}{data.unavailable.map(label).join(', ')}</p>}
+   <p className="text-xs text-slate-300">{t('დარბაზებისა და ორგანიზატორების გამოყენების აღრიცხვა ახალია; ძველი აქტივობა ვერ აღდგება.','Учёт действий залов и организаторов добавлен недавно; прошлую активность восстановить нельзя.','Hall and organizer activity tracking is new; earlier activity cannot be reconstructed.')}</p>
+   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{mainEvents.map(k=>metric(label(k),n(k)))}</div>
    <details className={box}><summary data-cabinet-disclosure className="cursor-pointer font-bold">{t('ტრაფიკის წყაროები და მოწყობილობები','Источники и устройства','Traffic sources and devices')}</summary><div className="mt-2 grid grid-cols-2 gap-2">{growthSources.map(k=>metric(label(k),n('source',k)))}{growthDevices.map(k=>metric(label(k),n('device',k)))}</div><h4 className="mt-3 font-semibold">{t('მოქმედებები წყაროების მიხედვით','Действия по источникам','Actions by source')}</h4>{(data.sourceBreakdown||[]).map(r=><div key={r.source+r.event} className="grid grid-cols-[1fr_auto] gap-2 border-t border-slate-700 py-2"><span>{label(r.source)} · {label(r.event)}</span><b>{r.n}</b></div>)}</details>
    <details className={box} open><summary data-cabinet-disclosure className="cursor-pointer font-bold">{t('რეგისტრაციის ეტაპები და მოქმედებები','Этапы регистрации и действия','Registration steps and actions')}</summary>
-    <div className="mt-2 space-y-3">{([['craft_standard_step',3],['craft_guided_step',9],['restaurant_registration_step',3]] as const).map(([k,max])=><div key={k}><h4 className="font-semibold">{label(k)}</h4><div data-sa-step-metrics className="grid grid-cols-3 gap-2 mt-1">{Array.from({length:max},(_,i)=>metric(t('ეტაპი ','Этап ','Step ')+(i+1),n(k,String(i+1))))}</div></div>)}
+    <div className="mt-2 space-y-3">{stepEvents.filter(([k])=>allowed(k)).map(([k,max])=><div key={k}><h4 className="font-semibold">{label(k)}</h4><div data-sa-step-metrics className="grid grid-cols-3 gap-2 mt-1">{Array.from({length:max},(_,i)=>metric(t('ეტაპი ','Этап ','Step ')+(i+1),n(k,String(i+1))))}</div></div>)}
     <p className="text-xs text-slate-300">{t('ეტაპების წილები შეფასებაა, არა ზუსტი ინდივიდუალური რეგისტრაციის ისტორია.','Доли этапов — оценка, не индивидуальная история регистрации.','Step shares are estimates, not individual registration histories.')}</p>
-    <div className="grid grid-cols-2 gap-2">{metric(t('ხელოსნის ძებნის ცარიელი შედეგების წილი','Доля пустых поисков мастеров','Craft search empty share'),percent(n('craft_empty'),n('craft_search')))}{metric(t('რესტორნის ძებნის ცარიელი შედეგების წილი','Доля пустых поисков ресторанов','Restaurant search empty share'),percent(n('restaurant_empty'),n('restaurant_search')))}</div>
-    <div className="grid grid-cols-2 gap-2">{growthEvents.filter(k=>!['visit','source','device','craft_search','craft_empty','craft_call','restaurant_search','restaurant_empty','restaurant_call','restaurant_menu','craft_standard_step','craft_guided_step','restaurant_registration_step'].includes(k)).map(k=>metric(label(k),n(k)))}</div></div>
+    <div className="grid grid-cols-2 gap-2">{metric(t('ხელოსნის ძებნის ცარიელი შედეგების წილი','Доля пустых поисков мастеров','Craft search empty share'),percent(n('craft_empty'),n('craft_search')))}{metric(t('რესტორნის ძებნის ცარიელი შედეგების წილი','Доля пустых поисков ресторанов','Restaurant search empty share'),percent(n('restaurant_empty'),n('restaurant_search')))}{allowed('hall_search')&&metric(t('დარბაზების უშედეგო ძებნის წილი','Доля пустых поисков залов','Hall search empty share'),percent(n('hall_empty'),n('hall_search')))}{allowed('organizer_search')&&metric(t('ორგანიზატორების უშედეგო ძებნის წილი','Доля пустых поисков организаторов','Organizer search empty share'),percent(n('organizer_empty'),n('organizer_search')))}</div>
+    <div className="grid grid-cols-2 gap-2">{growthEvents.filter(k=>allowed(k)&&!mainEvents.includes(k)&&!['source','device',...stepEvents.map(([e])=>e)].includes(k)).map(k=>metric(label(k),n(k)))}</div></div>
    </details>
    <details className={box}><summary data-cabinet-disclosure className="cursor-pointer font-bold">{t('ძებნის მოთხოვნა ქალაქითა და პროფესიით','Спрос по городам и профессиям','Search demand by city and profession')}</summary>
      <p className="text-xs my-2">{t('100 ყველაზე ხშირი კომბინაცია; ერთი ბრაუზერი დღეში თითო კომბინაციაზე.','100 наиболее частых комбинаций; один браузер в день на комбинацию.','Top 100 combinations; one browser per day per combination.')}</p>
@@ -95,10 +148,11 @@ export function GrowthAnalyticsPanel({lang}:{lang:Language}){
    </details>
    <details className={box}><summary data-cabinet-disclosure className="cursor-pointer font-bold">{t('დღიური დინამიკა','Динамика по дням','Daily trend')}</summary>{data.trend.map(r=><div key={r.day+r.event} className="grid grid-cols-[1fr_auto] gap-2 border-t border-slate-700 py-2"><span>{r.day} · {label(r.event)}</span><b>{r.n}</b></div>)}</details>
    <details className={box}><summary data-cabinet-disclosure className="cursor-pointer font-bold">{t('აქტიური მიწოდება და გადახდების რეალური ჩანაწერები','Активное предложение и реальные записи платежей','Active supply and actual payment records')}</summary>
-    <div className="mt-2 grid grid-cols-2 gap-2">{metric(t('აქტიური საჯარო ხელოსნები','Активные публичные мастера','Active public craftsmen'),data.supply.craftsmen)}{metric(t('ახალი ხილვადი ხელოსნები პერიოდში','Новые видимые мастера за период','New currently visible craftsmen'),data.supply.craftNew)}{metric(t('ხელოსნების TOP15 ადგილები','Места TOP15 мастеров','Craftsman TOP15 slots'),data.supply.craftTop15)}{metric(t('შევსებული ქალაქი / პროფესია','Заполнено город / профессия','Occupied city / profession'),data.supply.filled+' / '+data.supply.total)}
-    {data.restaurant&&<>{metric(t('აქტიური რესტორნები','Активные рестораны','Active restaurants'),data.restaurant.active)}{metric(t('ახალი აქტიური რესტორნები','Новые активные рестораны','New active restaurants'),data.restaurant.new)}{metric(t('რესტორნების TOP15','TOP15 ресторанов','Restaurant TOP15'),data.restaurant.top15)}</>}</div>
-    <p className="text-xs text-slate-300 my-2">{t('პერიოდში შექმნილი დადებითი თანხის LIVE შეკვეთების მიმდინარე მდგომარეობა. დადასტურებულში არ შედის დაბრუნებული ან შესამოწმებელი თანხა.','Текущее состояние LIVE-заказов с положительной суммой, созданных за период. Возвраты и проверка не включены в подтверждённые.','Current status of positive LIVE orders created in the period; confirmed excludes refunds and review.')}</p>
-    {[...data.craftOrders,...(data.restaurant?[{...data.restaurant.orders,kind:'RESTAURANT'}]:[])].map(o=><div key={o.kind} className="border-t border-slate-700 py-2"><h4 className="font-bold">{label(o.kind||'')}</h4><div className="grid grid-cols-2 gap-2">{metric(t('შექმნილი','Создано','Created'),o.created)}{metric(t('დადასტურებული','Подтверждено','Confirmed'),o.confirmed)}{metric(t('მოლოდინში','Ожидают','Pending'),o.pending)}{metric(t('წარუმატებელი','Неудачные','Failed'),o.failed)}</div></div>)}
+    <div className="mt-2 grid grid-cols-2 gap-2">{metric(t('აქტიური საჯარო ხელოსნები','Активные публичные мастера','Active public craftsmen'),data.supply.craftsmen)}{metric(t('ახალი ხილვადი ხელოსნები პერიოდში','Новые видимые мастера за период','New currently visible craftsmen'),data.supply.craftNew)}{metric(t('ხელოსნების TOP15 ადგილები','Места TOP15 мастеров','Craftsman TOP15 slots'),data.supply.craftTop15)}{metric(t('ქალაქი / პროფესია მინიმუმ ერთი ხელოსნით','Город / профессия с хотя бы одним мастером','City / profession with at least one craftsman'),data.supply.filled+' / '+data.supply.total)}
+    {(data.restaurantSupply||data.restaurant)&&<>{metric(t('აქტიური რესტორნები','Активные рестораны','Active restaurants'),(data.restaurantSupply||data.restaurant)!.active)}{metric(t('ახალი აქტიური რესტორნები','Новые активные рестораны','New active restaurants'),(data.restaurantSupply||data.restaurant)!.new)}{metric(t('რესტორნების TOP15','TOP15 ресторанов','Restaurant TOP15'),(data.restaurantSupply||data.restaurant)!.top15)}</>}
+    {data.events?.flatMap(e=>e.kind==='hall'?[metric(t('აქტიური დარბაზები','Активные залы','Active halls'),e.active),metric(t('ახალი აქტიური დარბაზები','Новые активные залы','New active halls'),e.new),metric(t('დარბაზების TOP15','TOP15 залов','Hall TOP15'),e.top15)]:[metric(t('აქტიური ორგანიზატორები','Активные организаторы','Active organizers'),e.active),metric(t('ახალი აქტიური ორგანიზატორები','Новые активные организаторы','New active organizers'),e.new),metric(t('ორგანიზატორების TOP15','TOP15 организаторов','Organizer TOP15'),e.top15)])}</div>
+    <p className="text-xs text-slate-300 my-2">{t('პერიოდში შექმნილი რეალური ფასიანი შეკვეთების მდგომარეობა; უფასო აქტივაციები ცალკეა. 30-დღიანი გამოყენების ანალიტიკის განულება რეალურ ფინანსურ ისტორიას არ ეხება.','Состояние реальных платных заказов за период; бесплатные активации отдельно. Обнуление аналитики не удаляет реальную финансовую историю.','Actual positive LIVE orders for the period; free activations are separate. The usage analytics reset does not delete actual financial history.')}</p>
+    {[...data.craftOrders,...(data.restaurant?[{...data.restaurant.orders,kind:'RESTAURANT'}]:[]),...(data.extraOrders??[])].map(o=><div key={o.kind} className="border-t border-slate-700 py-2"><h4 className="font-bold">{label(o.kind||'')}</h4><div className="grid grid-cols-2 gap-2">{metric(t('შექმნილი','Создано','Created'),o.created)}{metric(t('დადასტურებული','Подтверждено','Confirmed'),o.confirmed)}{metric(t('მოლოდინში','Ожидают','Pending'),o.pending)}{metric(t('წარუმატებელი','Неудачные','Failed'),o.failed)}{o.review!==undefined&&metric(t('შესამოწმებელი','На проверке','Review'),o.review)}{o.refunded!==undefined&&metric(t('დაბრუნებული სრულად/ნაწილობრივ','Возврат полный/частичный','Refunded full/partial'),o.refunded)}{o.other!==undefined&&metric(t('სხვა სტატუსი','Другой статус','Other status'),o.other)}{o.free!==undefined&&metric(t('უფასო აქტივაცია','Бесплатная активация','Free activation'),o.free)}</div></div>)}
    </details>
   </>}
  </section>;

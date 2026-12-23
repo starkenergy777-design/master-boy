@@ -1,3 +1,4 @@
+import {measure} from '../growthAnalytics.js';
 import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
 import {useEffect,useLayoutEffect,useRef,useState,type FormEvent} from 'react';
 import {api} from '../api.js';
@@ -140,6 +141,8 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
     setGateNotice('');
     if(!confirm||!quote||activeRequest.current||(confirm.amount>0&&!accepted))return;
     activeRequest.current=true;setPending(true);setError(null);
+    const growthAction=confirm.product==='registration'?'registration_purchase':confirm.product==='top15'?'top15_submit':'color_submit';
+    measure(`${quote.kind}_${growthAction}` as const);
     try{
       const result=await api.request<EventCommerceOrder>(endpoint+'/orders',{method:'POST',body:JSON.stringify({
         product:confirm.product,cityId:confirm.cityId,requestKey:confirm.requestKey,expectedAmountMinor:confirm.amount,

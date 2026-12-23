@@ -17,7 +17,7 @@ const campaignId='40000000-0000-0000-0000-000000000001';
 const cities=[{id:'kutaisi',name:'Kutaisi',isActive:true,lat:0,lng:0}];
 let signedIn=false,saved=[],registerBody,editBody,organizerEditBody,verified=false;
 let registered=false, topActive=false, promoActive=true;
-const smsRequests=[],orders=[];
+const smsRequests=[],orders=[],growthRecords=[];
 const commerceOrder=(id,product,state,amountMinor=0)=>({
   id,listingId:hallId,kind:'hall',cityId:product==='registration'?null:'kutaisi',product,state,amountMinor,currency:'GEL'
 });
@@ -29,6 +29,7 @@ const mock={name:'event-owner-fixtures',configureServer(vite){
     const body=async()=>{const parts=[];for await(const chunk of req)parts.push(chunk);return JSON.parse(Buffer.concat(parts).toString('utf8'));};
     const e='/api/v1', target=url.pathname;
     try{
+      if(target===e+'/public/growth-event'){growthRecords.push(await body());res.statusCode=204;res.end();return;}
       if(target===e+'/events/availability'||target===e+'/events/owner/availability')return json({enabled:true});
       if(target===e+'/restaurants/availability')return json({enabled:false});
       if(target===e+'/events/listings')return json({listings:[],hasMore:false,nextCursor:null});
@@ -379,6 +380,13 @@ try{
   assert.equal(await evaluate('new URLSearchParams(location.search).has("event_order")'),false,'completed receipt clears return marker');
   const stored=await evaluate('JSON.stringify([...Object.keys(localStorage),...Object.keys(sessionStorage)].map(k=>[k,localStorage.getItem(k),sessionStorage.getItem(k)]))');
   assert.ok(!/fixture-password-strong|fixture-post-verification-proof|Synthetic Events Business/.test(stored),'registration secrets never persisted');
+  await pause(100);
+  for(const kind of ['hall','organizer']){
+    for(const detail of ['1','2','3'])assert.ok(growthRecords.some(row=>row.event===kind+'_registration_step'&&row.detail===detail),'missing category step '+kind+detail);
+    for(const event of ['registration_submit','registration_success'])assert.ok(growthRecords.some(row=>row.event===kind+'_'+event),'missing category registration '+kind+'_'+event);
+  }
+  for(const event of ['hall_registration_purchase','hall_top15_submit'])assert.ok(growthRecords.some(row=>row.event===event),'missing commerce telemetry '+event);
+  assert.ok(growthRecords.every(row=>Object.keys(row).every(k=>['id','event','city','profession','detail'].includes(k))));
   assert.deepEqual(errors,[]);
   console.log('Event owner browser checked: dual service registration, scoped SMS, distinct public/account phones, edits return to DRAFT, campaign expiry requires a fresh price and explicit consent, pending→verified payment, organizer-only square logo pick/validation/preview/removal, no credential persistence.');
 }finally{

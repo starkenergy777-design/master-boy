@@ -3942,7 +3942,7 @@ apiRouter.post('/public/growth-event',async(req,res)=>{
     req.get('X-Master-Boy-Browser')!=='session-v1')return res.sendStatus(403);
   if(req.get('DNT')==='1'||req.get('Sec-GPC')==='1'||/bot|crawler|spider|headless|preview/i.test(req.get('User-Agent')||''))return res.sendStatus(204);
   const userId=optionalTop15User(req),user=userId?db.users.get(userId):undefined;
-  if(user?.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN'))return res.sendStatus(204);
+  if(user?.roles.some(r=>r==='ADMIN'||r==='SUPER_ADMIN'||r==='ACCOUNTANT'))return res.sendStatus(204);
   const row=parseGrowthEvent(req.body,id=>db.cities.some(c=>c.id===id&&c.isActive),id=>db.professions.some(p=>p.id===id));
   if(!row)return res.sendStatus(400);
   if(!allowGrowthEvent(getClientIp(req)))return res.sendStatus(429);
@@ -3956,7 +3956,9 @@ apiRouter.get('/admin/growth-analytics',requireAdmin,async(req:AuthRequest,res)=
   if(!rateLimit('growth:read:'+req.user!.id,20,60000))return res.sendStatus(429);
   try{
     const pool=storage.extensionDatabase();
-    return res.json(await readGrowthSnapshot(pool,db,days,getLang(req),process.env.RESTAURANTS_ENABLED==='true'));
+    const superAdmin=req.user!.roles.includes('SUPER_ADMIN'),eventsEnabled=process.env.EVENTS_DIRECTORY_ENABLED==='true';
+    const eventKinds=superAdmin?(['hall','organizer'] as const):eventsEnabled?await eventKindsForStaff(pool,req.user).catch(()=>[]):[];
+    return res.json(await readGrowthSnapshot(pool,db,days,getLang(req),process.env.RESTAURANTS_ENABLED==='true',eventsEnabled,{eventKinds,newFinancial:superAdmin}));
   }catch{return res.status(503).json({code:'GROWTH_ANALYTICS_UNAVAILABLE'});}
 });
 
@@ -4222,7 +4224,7 @@ apiRouter.post('/admin/assistant/chat', requireStaffAdmin, async (req:AuthReques
     if(referralReply!==null)return res.json({message:referralReply,role:'ADMIN'});
     const aliases=(await storage.agentAdministratorAliases()).filter(x=>x.userId===user.id);
     const snapshot=buildAgentContext(user,message,aliases);
-    const growthAnalytics=await growthForStaff('ADMIN',message,getLang(req));
+    const growthAnalytics=await growthForStaff('ADMIN',message,getLang(req),req.user!.id);
     const raw=await generateAIText(JSON.stringify({message:redactAgentText(message,secrets),snapshot,growthAnalytics,registrationGuidance:await registrationGuidance(getLang(req),user,message)}),
       agentInstructions('ADMIN',getLang(req),filterAgentReply(rules.ADMIN,user))+'\n'+growthAgentGuidance,true,{reliableChat:true});
     res.json({message:(publicCraftsmanSearchReply(raw,getLang(req))??filterAgentReply(getPlainAgentReply(raw,parseAgentPlan(raw),getLang(req)),user)).slice(0,4000),role:'ADMIN'});
