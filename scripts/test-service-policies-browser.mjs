@@ -65,6 +65,11 @@ try {
    await evaluate('document.querySelector("#privacy summary").click()');
    await wait('document.querySelector("#privacy[open]") && !document.querySelector("#event-organizers[open]")');
    await wait('Boolean(document.querySelector("#privacy a[href=\'mailto:policy@example.invalid\']"))');
+   const publicCopy=await evaluate('document.querySelector("#root").textContent');
+   assert.doesNotMatch(publicCopy,/\b(?:Supabase|Render|OpenAI|Gemini|GoSMS|PostgreSQL|GitHub|Node\.js)\b/i,`${lang}: public policy copy must not name internal providers`);
+   const privacy=await evaluate('document.querySelector("#privacy").textContent');
+   const required={ka:['მონაცემთა შენახვის','AI ჩატში','საქართველოს ფარგლებს გარეთ','კონკრეტული მიმღების','CVV'],ru:['хранения данных','AI-чата','за пределами Грузии','Получателя','CVV'],en:['data storage providers','AI chat text','outside Georgia','recipient','CVV']};
+   for(const disclosure of required[lang])assert.ok(privacy.includes(disclosure),`${lang}: preserve ${disclosure}`);
  }
  await cdp('Page.navigate',{url:origin+'/platform-info#information-4'});
  await wait('document.querySelector("#craftsmen[open] #information-4 a[href=\'/financial-terms\']") && location.hash==="#information-4"');
