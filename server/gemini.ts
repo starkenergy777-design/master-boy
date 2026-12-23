@@ -200,7 +200,7 @@ export async function testOpenAIKey(apiKey: string, model: string): Promise<AIPr
   }
 }
 
-export async function generateAIText(input:string,instructions='',jsonOutput=false,options:{publicChat?:boolean;reliableChat?:boolean}={}):Promise<string> {
+export async function generateAIText(input:string,instructions='',jsonOutput=false,options:{publicChat?:boolean;reliableChat?:boolean;privateSuperAdmin?:boolean}={}):Promise<string> {
   // Sanitize what leaves Master Boy once, before any provider or retry.
   const secrets=[
     ...agentSecrets(),
@@ -210,7 +210,7 @@ export async function generateAIText(input:string,instructions='',jsonOutput=fal
   ];
   input=providerInput(input,secrets);
   instructions=providerText(instructions,secrets);
-  if(options.publicChat||options.reliableChat)return retryTransientChat(remainingMs=>generateAITextOnce(input,instructions,jsonOutput,{...options,timeoutMs:remainingMs}));
+  if(options.publicChat||options.reliableChat)return retryTransientChat(remainingMs=>generateAITextOnce(input,instructions,jsonOutput,{...options,timeoutMs:remainingMs}),options.privateSuperAdmin?{budgetMs:60000}:{});
   return generateAITextOnce(input,instructions,jsonOutput,options);
 }
 
@@ -218,7 +218,7 @@ async function generateAITextOnce(
   input: string,
   instructions = '',
   jsonOutput = false,
-  options: {publicChat?:boolean;reliableChat?:boolean;timeoutMs?:number} = {},
+  options: {publicChat?:boolean;reliableChat?:boolean;privateSuperAdmin?:boolean;timeoutMs?:number} = {},
 ): Promise<string> {
   if (db.providerConfig.ai.selectedProvider === 'openai') {
     const apiKey = db.openAiApiKey || process.env.OPENAI_API_KEY;
@@ -231,7 +231,7 @@ async function generateAITextOnce(
         instructions,
         input,
         store: false,
-        max_output_tokens: options.publicChat ? 1600 : 800,
+        max_output_tokens: options.privateSuperAdmin ? 6000 : options.publicChat ? 1600 : 800,
       };
       const sendRequest = () => fetch('https://api.openai.com/v1/responses', {
         method: 'POST',

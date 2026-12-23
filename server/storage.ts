@@ -57,7 +57,7 @@ function normalizeSuperAdminAgentSettings(value: any): SuperAdminAgentSettings {
         .slice(-50)
         .map((message: any) => ({
           role: message.role as 'user' | 'assistant',
-          content: message.content.slice(0, 5000),
+          content: message.content.slice(0, message.role === 'assistant' ? 16000 : 5000),
           createdAt: message.createdAt as string,
         }))
     : [];
