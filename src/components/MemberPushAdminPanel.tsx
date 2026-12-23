@@ -12,7 +12,7 @@ export function MemberPushAdminPanel({lang}:{lang:Language}){
  const load=async()=>{setBusy(true);setError(false);try{const value=await api.request<Schedule>('/admin/member-push');if(typeof value?.enabled!=='boolean'||!Number.isInteger(value.weekday)||!Number.isInteger(value.hour))throw Error('INVALID');setDraft(value);setSaved(value);}catch{setError(true);}finally{setBusy(false);}};
  useEffect(()=>{if(open)void load();},[open]);
  const save=async()=>{if(!draft||saving.current)return;saving.current=true;setBusy(true);setNotice(false);setError(false);try{const value=await api.request<Schedule>('/admin/member-push',{method:'PUT',body:JSON.stringify(draft)});if(typeof value?.enabled!=='boolean')throw Error('INVALID');setDraft(value);setSaved(value);setNotice(true);}catch{setError(true);}finally{saving.current=false;setBusy(false);}};
- return <section className="space-y-2 rounded-xl border border-cyan-400/30 bg-slate-900 text-slate-100 p-3">
+ return <section data-member-push-admin className="w-full max-w-[900px] min-w-0 space-y-2 rounded-xl border border-cyan-400/30 bg-slate-900 text-slate-100 p-3">
  <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)} className="min-h-11 w-full text-left font-bold">{t.title}</button>
  {open&&<><p className="text-sm">{t.hint}</p>{saved&&<p role="status">{saved.enabled?t.enabled:t.disabled}</p>}{saved&&<p className="text-sm">{t.last}: {saved.lastRunAt?new Intl.DateTimeFormat(lang==='ka'?'ka-GE':lang,{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tbilisi'}).format(new Date(saved.lastRunAt)):t.never}
  {saved.lastRunAt&&<> · {typeof saved.lastAccepted==='number'&&typeof saved.lastCandidates==='number'?`${t.accepted}: ${saved.lastAccepted}/${saved.lastCandidates}`:t.pending}</>}</p>}
