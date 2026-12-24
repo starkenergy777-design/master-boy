@@ -1278,3 +1278,42 @@ html[data-mb-presentation="mobile"][data-mb-forced-canvas="true"] {
 .mb-mobile-retro-banner .mb-retro-tv-controls{gap:5px;padding:3px 2px}
 .mb-mobile-retro-banner .mb-retro-tv-controls i{width:20px;height:20px}
 .mb-mobile-retro-banner .mb-retro-tv-controls span{height:18px}
+
+/* Tighten only the normal phone homepage: keep every item and its order,
+   preserve the desktop, menu, forms and dialogs, and never clip the page. */
+@media (max-width: 979px) and (hover: none) and (pointer: coarse), (any-pointer: coarse) and (hover: none) and (pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-topbar[data-mobile-home-menu]:has(+ .mb-screen-viewport[data-screen="main"] .mb-home[data-mobile-home-view="search"]) { padding-block:4px; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] { padding-block:4px 2px;gap:3px; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-search {gap:3px;}
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-hero {padding:6px 10px;gap:4px;}
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-controls {gap:4px 6px;}
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-selector {height:auto;min-height:46px;padding-block:5px;}
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-register-trigger {min-height:44px;padding-block:6px;}
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-information {gap:3px;}
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-jarvis-mobile-launcher {min-height:44px;padding-block:6px;}
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-mobile-home-top15 {margin-top:0;}
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-featured-grid {gap:3px 6px;}
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-featured-card {padding-block:4px;min-height:44px;}
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-information > [data-testid="home-events"] {margin-block:0;}
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-mobile-retro-banner {padding-block:0 2px;}
+  @media (max-height: 779px) {
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group > .mb-restaurant-link,
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-information > [data-testid="home-events"] {min-height:54px;padding-block:7px;}
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-mobile-retro-banner .mb-retro-tv {padding:6px;}
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-mobile-retro-banner .mb-retro-tv-screen {min-height:68px;padding-block:8px;}
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-mobile-retro-banner .mb-retro-tv-controls {gap:4px;padding-block:2px;}
+  }
+  @media (max-height: 680px) {
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"],
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-information {gap:2px;}
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-intro h1 {font-size:22px;line-height:1.15;}
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-hero {padding-block:4px;gap:3px;}
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-featured-card {padding-block:2px;}
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-featured-grid {row-gap:2px;}
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-restaurant-tools-group > .mb-restaurant-link,
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-home-information > [data-testid="home-events"] {min-height:46px;padding-block:5px;}
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-mobile-retro-banner .mb-retro-tv-screen {min-height:60px;padding-block:6px;}
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-mobile-retro-banner .mb-retro-tv-controls i {width:17px;height:17px;}
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-mobile-retro-banner .mb-retro-tv-controls span {height:14px;}
+  }
+}
