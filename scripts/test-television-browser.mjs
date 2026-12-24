@@ -25,7 +25,7 @@ const q=new URLSearchParams(location.search),r=q.get('role'),lang=q.get('lang')|
 localStorage.clear();localStorage.setItem('mb_lang',lang);
 const user={id:'fixture-ad1',phone:'+995555000001',roles:['AD_PARTNER'],status:'ACTIVE'};
 const root=createRoot(document.getElementById('root'));
-if(r==='admin')root.render(<div className="mb-application mb-site-frame"><ExternalBannerAdminPanel lang={lang}/></div>);
+if(r==='admin')root.render(<div className="mb-application mb-site-frame"><div className="superadmin-dashboard p-3" data-sa-view="external-banner"><div className="rounded-xl p-3"><ExternalBannerAdminPanel lang={lang}/></div></div></div>);
 else if(r==='partner')root.render(<div className="mb-application mb-site-frame"><AdPartnerScreen lang={lang} currentUser={user} onBack={()=>{}} onLogout={()=>{}}/></div>);
 else root.render(<App/>);
 `;
@@ -87,6 +87,27 @@ try{
   await cdp('Page.navigate',{url:origin+'/__tv-fixture?role='+role+query});await wait('document.querySelector(".mb-retro-tv")');
  };
  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*']});
+ // Reproduce the screenshot in the actual narrow Super Admin styles. The
+ // former flex header collapsed to 60 px wide / 216 px tall at 480 px.
+ const layout=()=>ev(`(()=>{const panel=document.querySelector('[data-external-banner-admin]'),status=panel.querySelector('[data-tv-current-source]'),header=status.parentElement,r=status.getBoundingClientRect(),h=header.getBoundingClientRect();const bounds=[...panel.querySelectorAll('button,select,label,input,[data-tv-current-source]')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect());const p=panel.getBoundingClientRect();return {width:r.width,height:r.height,parentWidth:h.width,overflow:bounds.some(b=>b.left<p.left-1||b.right>p.right+1),scroll:panel.scrollWidth-panel.clientWidth,sourceTop:r.top,refreshTop:panel.querySelector('[data-tv-refresh]').getBoundingClientRect().top};})()`);
+ const originalPartners=state.partners;
+ for(const [width,lang,empty] of [[320,'ka',true],[360,'ka',true],[390,'ka',true],[430,'ka',false],[480,'ka',false],[360,'ru',false],[360,'en',false],[1366,'ka',false]]){
+  state.partners=empty?[]:originalPartners;
+  await open('admin',width,844,'&lang='+lang);
+  const initial=await layout();
+  assert.ok(initial.width>=initial.parentWidth*(width<980?.9:.55)&&initial.height<=120&&!initial.overflow&&initial.scroll<=1,'Source status/controls must stay readable and inside cabinet: '+JSON.stringify({width,lang,empty,initial}));
+  if(width<980)assert.ok(initial.refreshTop>=initial.sourceTop+initial.height-1,'Refresh must not squeeze the status on mobile');
+  if(empty)assert.equal(await ev("document.querySelector('[data-tv-source=PARTNER]').disabled&&document.querySelector('[data-external-banner-admin] select').disabled"),true);
+ }
+ state.partners=originalPartners;
+ await open('admin',390,844,'&lang=ka');
+ const editHeight=await ev("document.querySelector('[data-banner-edit]').getBoundingClientRect().height");
+ assert.ok(editHeight<=60,'Edit label must fit without a split word');
+ await ev("document.documentElement.style.fontSize='20px'");
+ const largeText=await layout();
+ assert.ok(largeText.width>=largeText.parentWidth*.9&&largeText.height<=150&&!largeText.overflow&&largeText.scroll<=1,'Enlarged mobile font must stay readable: '+JSON.stringify(largeText));
+ console.log('PASS: enlarged mobile font and action text fit');
+ console.log('PASS: screenshot regression at 320–480 px and desktop, 3 languages, empty/available partner, status and controls fit');
  await open('admin');await click('[data-banner-edit]');await fill('#external-banner-message','Admin photo');
  await upload(path.resolve('public/images/mobile-categories/craftsmen.webp'));await click('[data-banner-save]');await wait("document.querySelector('[data-banner-edit]')");assert.equal(state.text,'Admin photo');assert.ok(state.photo);
  for(const [w,h]of [[320,568],[390,844],[430,932]]){
@@ -110,7 +131,7 @@ try{
  await open('partner');await wait("document.querySelector('[data-tv-partner]')?.innerText.includes('გადახდის ბოლო ვადა')");assert.equal(await ev("!!document.querySelector('[data-banner-edit]')"),true);
  await open('admin');await click('[data-tv-source=ADMIN]');await wait("document.querySelector('[data-tv-source=ADMIN]')?.getAttribute('aria-pressed')==='true'");
  state.partners[0].locked=true;state.partners[0].freeUntil='2026-01-01T00:00:00.000Z';state.partners[0].graceEndsAt='2026-01-05T00:00:00.000Z';
- await open('admin');await fill('select','ad1');await click('[data-tv-restore-access]');await wait("!document.querySelector('[data-tv-restore-access]')");assert.equal(state.partners[0].restored,true);assert.equal(state.mode,'ADMIN');
+ await open('admin',320,720);await fill('select','ad1');assert.equal((await layout()).overflow,false);await click('[data-tv-restore-access]');await wait("!document.querySelector('[data-tv-restore-access]')");assert.equal(state.partners[0].restored,true);assert.equal(state.mode,'ADMIN');
  await open('admin');await click('[data-banner-delete]');await click('[data-banner-confirm-delete]');await wait("document.querySelector('[data-banner-edit]')");assert.equal(state.text,'');assert.equal(state.photo,'');assert.equal(partner.text,'Partner creative');
  // Browser never marks a package paid from the redirect itself. Terms
  // and exact quote are required before the bank URL is opened.
