@@ -56,6 +56,7 @@ const localized={
   },
 };
 const localeQueries=[];
+const rentalChatBodies=[];
 
 const mock={name:'events-browser-fixtures',configureServer(vite){
   vite.middlewares.use((req,res,next)=>{
@@ -74,6 +75,13 @@ const mock={name:'events-browser-fixtures',configureServer(vite){
         const pieces=[];req.on('data',x=>pieces.push(x));req.on('end',()=>{
           growthRecords.push(JSON.parse(Buffer.concat(pieces).toString()));
           res.statusCode=204;res.end();
+        });return;
+      }
+      case '/api/v1/public/jarvis/session':return json({quota:{limit:4,remaining:4,resetAt:new Date(Date.now()+86400000).toISOString(),serverNow:new Date().toISOString()}});
+      case '/api/v1/public/jarvis/chat': {
+        const pieces=[];req.on('data',x=>pieces.push(x));req.on('end',()=>{
+          rentalChatBodies.push(JSON.parse(Buffer.concat(pieces).toString()));
+          json({name:'jarvis',avatar:'/images/jarvis-avatar.png',message:'Synthetic matching apartment in Kutaisi',expiresAt:new Date(Date.now()+300000).toISOString(),quota:{limit:4,remaining:3,resetAt:new Date(Date.now()+86400000).toISOString(),serverNow:new Date().toISOString()}});
         });return;
       }
       case '/api/v1/events/availability':return json({enabled});
@@ -354,12 +362,32 @@ try{
   await click(more);await wait(has('Fixture Second Hall'));
   assert.equal(await evaluate(root+'.querySelectorAll("article").length'),2,'featured dedup does not alter normal paging');
   await evaluate('(()=>{const a=document.querySelector(".mb-event-card a.mb-event-primary");a.addEventListener("click",e=>e.preventDefault(),{once:true});a.click();})()');await pause(100);
-  // Complete a real date/guest/price search form and verify its API request.
-  await evaluate(`(()=>{const form=document.querySelector('.mb-event-filters form');const fields=form.querySelectorAll('input');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;for(const [index,value] of [[0,'Kutaisi'],[1,'2030-02-01'],[2,'2030-02-03'],[3,'4'],[4,'125']]){setter.call(fields[index],value);fields[index].dispatchEvent(new Event('input',{bubbles:true}));fields[index].dispatchEvent(new Event('change',{bubbles:true}));}})()`);
-  await click('.mb-event-filters form button[type=submit]');
-  await wait(has('Total accommodation price'));
-  assert.ok(rentalQueries.some(q=>q.from==='2030-02-01'&&q.until==='2030-02-03'&&q.guests==='4'&&q.maxMinor==='12500'&&q.settlement==='Kutaisi'));
-  assert.ok(await evaluate(has('250.00 ₾')),'two nights price is calculated without floating-point drift');
+  // The public rental directory has only the simple city selector, existing property-type buttons, and the existing Jarvis chat.
+  assert.equal(await evaluate('document.querySelectorAll(".mb-event-filters form, .mb-event-filters input").length'),0,'no advanced search form or inputs');
+  assert.equal(await evaluate('document.querySelectorAll(".mb-event-filters select").length'),1,'one city selector');
+  assert.ok(rentalQueries.every(q=>Object.keys(q).every(k=>['kind','cityId','after','offset'].includes(k))),'ordinary search sends no advanced filters');
+  await click('.mb-event-filters .mb-jarvis-launcher');
+  const rentalDialog='.mb-public-jarvis-dialog[open]';
+  await wait('document.querySelector('+JSON.stringify(rentalDialog+' textarea')+')&&!document.querySelector('+JSON.stringify(rentalDialog+' textarea')+').disabled');
+  assert.ok(await evaluate('document.querySelector('+JSON.stringify(rentalDialog)+').innerText.includes("Find with Jarvis")'));
+  await evaluate(`(()=>{const field=document.querySelector('${rentalDialog} textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'What is available in Kutaisi?');field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await wait('!document.querySelector('+JSON.stringify(rentalDialog+' button[type=submit]')+').disabled');
+  await click(rentalDialog+' button[type=submit]');await wait('document.querySelector('+JSON.stringify(rentalDialog)+').innerText.includes("Synthetic matching apartment in Kutaisi")');
+  assert.equal(rentalChatBodies.length,1);assert.equal(rentalChatBodies[0].context,'holiday_rentals');assert.deepEqual(rentalChatBodies[0].rentalSelection,{kind:'apartment',cityId:'kutaisi'});assert.equal(rentalChatBodies[0].message,'What is available in Kutaisi?');
+  await click(rentalDialog+' button[aria-label="Close chat"]');await wait('!document.querySelector('+JSON.stringify(rentalDialog)+')');
+  assert.equal(await evaluate(root+'.querySelector(".mb-event-city select").value'),'kutaisi','closing Jarvis preserves city and results');
+  await click('.mb-event-kinds button:last-child');
+  await fillCity('');
+  await wait(has('Fixture Organizer'));
+  await click('.mb-event-filters .mb-jarvis-launcher');
+  await wait('document.querySelector('+JSON.stringify(rentalDialog+' textarea')+')&&!document.querySelector('+JSON.stringify(rentalDialog+' textarea')+').disabled');
+  await evaluate(`(()=>{const field=document.querySelector('${rentalDialog} textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'What holiday homes are available?');field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await wait('!document.querySelector('+JSON.stringify(rentalDialog+' button[type=submit]')+').disabled');
+  await click(rentalDialog+' button[type=submit]');await wait('document.querySelector('+JSON.stringify(rentalDialog)+').innerText.includes("Synthetic matching apartment in Kutaisi")');
+  assert.deepEqual(rentalChatBodies[1].rentalSelection,{kind:'holiday_home'});
+  assert.notEqual(rentalChatBodies[0].conversationId,rentalChatBodies[1].conversationId,'changed city/type must not keep an old selection context');
+  await click(rentalDialog+' button[aria-label="Close chat"]');await wait('!document.querySelector('+JSON.stringify(rentalDialog)+')');
+  console.log('PASS: city-only rental search and context-scoped existing Jarvis chat');
   for(const event of ['apartment_search','apartment_empty','apartment_search_error','holiday_home_search','holiday_home_call','apartment_call'])assert.ok(growthRecords.some(row=>row.event===event),'missing telemetry '+event);
   assert.ok(growthRecords.every(row=>Object.keys(row).every(k=>['id','event','city','profession','detail'].includes(k))));
   assert.deepEqual(errors,[]);

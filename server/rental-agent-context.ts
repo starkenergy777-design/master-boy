@@ -2,7 +2,7 @@ import type {Pool} from 'pg';
 import {db} from './db.js';
 import {storage} from './storage.js';
 import {agentSecrets,safeAgentValue} from './agent-context.js';
-import {activeEventOwnerSql,listEvents,publiclyAvailableSql} from './events/repository.js';
+import {activeEventOwnerSql,listEvents,publiclyAvailableSql,settlementSearchKey} from './events/repository.js';
 import {eventOwnerModeEnabled} from './events/service-integration.js';
 import {rentalRegions,parseRentalSearch,rentalCost,rentalNights} from './shared/holiday-rental.js';
 import type {Language,User} from './types.js';
@@ -115,9 +115,9 @@ export async function rentalAgentContext(actor:User|null,request:string,lang:Lan
 }
 
 const searchCopy={
- ka:{unavailable:'ბინების მიმდინარე მონაცემები ვერ გადავამოწმე. სცადეთ ძებნა „ბინები დასასვენებლად“ განყოფილებაში.',invalid:'მიუთითეთ ადგილი და ჩამოსვლის/გასვლის სწორი თარიღები.',none:'მითითებული პირობებით საჯარო თავისუფალი ბინა ვერ მოიძებნა.',night:'ღამე',fee:'ერთჯერადი საფასური',deposit:'დასაბრუნებელი დეპოზიტი',total:'სულ ქირა და ერთჯერადი საფასური',dates:'ჩასვლა → გასვლა',nights:'ღამე',guests:'სტუმარი',more:'დამატებითი შედეგები მოძებნეთ ბინების განყოფილებაში.',note:'ეს არის გამქირავებლის მითითებული ხელმისაწვდომობა. დაჯავშნა არ შესრულებულა; დასადასტურებლად დაუკავშირდით გამქირავებელს.'},
- ru:{unavailable:'Не удалось проверить актуальные данные. Повторите поиск в разделе жилья для отдыха.',invalid:'Укажите место и корректные даты заезда и выезда.',none:'По этим условиям публичных доступных объектов не найдено.',night:'ночь',fee:'разовый сбор',deposit:'возвратный депозит',total:'всего аренда и разовый сбор',dates:'Заезд → выезд',nights:'ночей',guests:'гостей',more:'Другие результаты в разделе жилья для отдыха.',note:'Доступность указана хозяином. Бронь не сделана; свяжитесь с хозяином для подтверждения.'},
- en:{unavailable:'I could not verify current holiday rental data. Try the Holiday rentals directory.',invalid:'Please provide a location and valid check-in/check-out dates.',none:'No available published rentals match these criteria.',night:'night',fee:'one-time fee',deposit:'refundable deposit',total:'total rent plus fee',dates:'Check-in → check-out',nights:'nights',guests:'guests',more:'Find additional matches in Holiday rentals.',note:'Availability is host-entered. Nothing has been booked; contact the host to confirm.'}
+ ka:{unavailable:'ბინების მიმდინარე მონაცემები ვერ გადავამოწმე. სცადეთ ძებნა „ბინები დასასვენებლად“ განყოფილებაში.',invalid:'მიუთითეთ ადგილი. თარიღების მითითების შემთხვევაში შეიყვანეთ ორივე სწორი თარიღი.',none:'მითითებული პირობებით საჯარო თავისუფალი ბინა ვერ მოიძებნა.',night:'ღამე',fee:'ერთჯერადი საფასური',deposit:'დასაბრუნებელი დეპოზიტი',total:'სულ ქირა და ერთჯერადი საფასური',dates:'ჩასვლა → გასვლა',nights:'ღამე',guests:'სტუმარი',more:'დამატებითი შედეგები მოძებნეთ ბინების განყოფილებაში.',note:'ეს არის გამქირავებლის მითითებული ხელმისაწვდომობა. დაჯავშნა არ შესრულებულა; დასადასტურებლად დაუკავშირდით გამქირავებელს.'},
+ ru:{unavailable:'Не удалось проверить актуальные данные. Повторите поиск в разделе жилья для отдыха.',invalid:'Укажите место. Если нужны даты, укажите обе корректные даты.',none:'По этим условиям публичных доступных объектов не найдено.',night:'ночь',fee:'разовый сбор',deposit:'возвратный депозит',total:'всего аренда и разовый сбор',dates:'Заезд → выезд',nights:'ночей',guests:'гостей',more:'Другие результаты в разделе жилья для отдыха.',note:'Доступность указана хозяином. Бронь не сделана; свяжитесь с хозяином для подтверждения.'},
+ en:{unavailable:'I could not verify current holiday rental data. Try the Holiday rentals directory.',invalid:'Please provide a valid location; if dates are specified, provide both valid dates.',none:'No available published rentals match these criteria.',night:'night',fee:'one-time fee',deposit:'refundable deposit',total:'total rent plus fee',dates:'Check-in → check-out',nights:'nights',guests:'guests',more:'Find additional matches in Holiday rentals.',note:'Availability is host-entered. Nothing has been booked; contact the host to confirm.'}
 };
 export async function publicRentalSearchReply(raw:string,lang:Language,pool?:Pool):Promise<string|null>{
   let plan:any;try{plan=JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi,''));}catch{return null;}
@@ -126,19 +126,31 @@ export async function publicRentalSearchReply(raw:string,lang:Language,pool?:Poo
   if(!eventOwnerModeEnabled())return t.unavailable;
   if(Object.keys(plan).some(k=>!['type','kind','cityId','region','settlement','from','until','guests','maxMinor'].includes(k))||
      plan.kind!==undefined&&!parseKind(plan.kind)||plan.cityId!==undefined&&(typeof plan.cityId!=='string'||!db.cities.some(c=>c.id===plan.cityId&&c.isActive))||
-     (!plan.cityId&&!plan.region&&!(typeof plan.settlement==='string'&&plan.settlement.trim()))||!plan.from||!plan.until)return t.invalid;
+     (!plan.cityId&&!plan.region&&!(typeof plan.settlement==='string'&&plan.settlement.trim()))||
+     plan.settlement!==undefined&&(typeof plan.settlement!=='string'||!plan.settlement.trim()||/[\u0000-\u001f\u007f]/u.test(plan.settlement))||
+     plan.guests!==undefined&&(!Number.isSafeInteger(plan.guests)||plan.guests<1||plan.guests>100)||
+     plan.maxMinor!==undefined&&(!Number.isSafeInteger(plan.maxMinor)||plan.maxMinor<1||plan.maxMinor>10000000))return t.invalid;
   const filters=parseRentalSearch({...plan,...(plan.guests!==undefined?{guests:String(plan.guests)}:{}),...(plan.maxMinor!==undefined?{maxMinor:String(plan.maxMinor)}:{})});
   if(!filters)return t.invalid;
   try{
-    const found=await listEvents(pool??storage.extensionDatabase(),{kind:parseKind(plan.kind),cityId:plan.cityId,ownerFilter:true,search:filters});
+    const keys=filters.settlement?new Set([settlementSearchKey(filters.settlement)]):undefined;
+    // Use official multilingual city aliases as well as transliteration, while
+    // retaining the explicit settlement limitation (tariff cities cover villages).
+    if(keys){
+      const matching=db.cities.filter(c=>c.isActive&&Object.values(c.name).some(name=>keys.has(settlementSearchKey(name))));
+      for(const city of matching)for(const name of Object.values(city.name))keys.add(settlementSearchKey(name));
+      keys.delete('');
+      if(!keys.size)return t.invalid;
+    }
+    const found=await listEvents(pool??storage.extensionDatabase(),{kind:parseKind(plan.kind),cityId:plan.cityId,ownerFilter:true,search:filters,jarvisRank:true,...(keys?{jarvisSettlementKeys:[...keys]}:{})});
     if(!found.listings.length)return t.none;
     const amount=(v:number)=>(v/100).toFixed(2)+' GEL';
     const output=found.listings.slice(0,5).map(row=>{
-      const r=row.rentalDetails!,cost=rentalCost(r,rentalNights(filters.from!,filters.until!));
+      const r=row.rentalDetails!,cost=filters.from&&filters.until?rentalCost(r,rentalNights(filters.from,filters.until)):null;
       const money=[amount(r.nightlyMinor)+' / '+t.night, ...(r.oneTimeFeeMinor?[t.fee+': '+amount(r.oneTimeFeeMinor)]:[]), ...(r.depositMinor?[t.deposit+': '+amount(r.depositMinor)]:[]), ...(cost?[t.total+': '+amount(cost.lodgingMinor)]:[])];
       return [row.title,r.settlement,...(row.capacity?[String(row.capacity)+' '+t.guests]:[]), ...money,row.phone].join(' · ');
     });
-    return [t.dates+': '+filters.from+' → '+filters.until+' ('+rentalNights(filters.from!,filters.until!)+' '+t.nights+')',...output,...(found.hasMore||found.listings.length>5?[t.more]:[]),t.note].join('\n');
+    return [...(filters.from&&filters.until?[t.dates+': '+filters.from+' → '+filters.until+' ('+rentalNights(filters.from,filters.until)+' '+t.nights+')']:[]),...output,...(found.hasMore||found.listings.length>5?[t.more]:[]),t.note].join('\n');
   }catch{return t.unavailable;}
 }
 

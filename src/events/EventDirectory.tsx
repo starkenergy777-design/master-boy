@@ -1,10 +1,11 @@
-import {rentalRegions,parseRentalDetails,parseRentalSearch,rentalNights,rentalCost,type RentalDetails,type RentalSearch} from '../../server/shared/holiday-rental.js';
+import {parseRentalDetails,type RentalDetails} from '../../server/shared/holiday-rental.js';
 import {restaurantDirections} from '../restaurants/catalog.js';
 import {rentalCopy,regionName} from './RentalFields.js';
 import {measure} from '../growthAnalytics.js';
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {api} from '../api.js';
 import {usePageRefresh} from '../pageRefresh.js';
+import {JarvisChatLauncher,PublicJarvisChat} from '../components/PublicJarvisChat.js';
 import type {City, Language} from '../types.js';
 import './eventDirectory.css';
 import {EventOrganizerLogo} from './EventOrganizerLogo.js';
@@ -36,7 +37,7 @@ const copy = {
   ka: {
     back: 'უკან', title: 'ბინები დასასვენებლად', intro: 'იპოვე თავისუფალი ბინა ან დასასვენებელი სახლი საქართველოს ნებისმიერ კუთხეში.',
     category: 'მომსახურების ტიპი', hall: 'ბინები', organizer: 'დასასვენებელი სახლები და კოტეჯები',
-    city: 'ქალაქი', all: 'ყველა ქალაქი', citiesLoading: 'ქალაქები იტვირთება…', citiesError: 'ქალაქების ჩატვირთვა ვერ მოხერხდა.',
+    city: 'აირჩიე ქალაქი და მოძებნე', jarvis: 'ჯარვისით მოძებნა', all: 'ყველა ქალაქი', citiesLoading: 'ქალაქები იტვირთება…', citiesError: 'ქალაქების ჩატვირთვა ვერ მოხერხდა.',
     loading: 'შედეგები იტვირთება…', error: 'შედეგების ჩატვირთვა ვერ მოხერხდა.', retry: 'ხელახლა ცდა',
     emptyHall: 'ამ არჩევანით ბინა ვერ მოიძებნა.', emptyOrganizer: 'ამ არჩევანით სახლი ან კოტეჯი ვერ მოიძებნა.',
     capacity: 'ტევადობა', guest: 'სტუმარი', guests: 'სტუმარი', locations: 'მდებარეობა', address: 'მისამართი',
@@ -48,7 +49,7 @@ const copy = {
   ru: {
     back: 'Назад', title: 'Жильё для отдыха', intro: 'Найдите свободные квартиры и дома для отдыха в Грузии.',
     category: 'Тип услуги', hall: 'Квартиры', organizer: 'Дома и коттеджи для отдыха',
-    city: 'Город', all: 'Все города', citiesLoading: 'Загружаем города…', citiesError: 'Не удалось загрузить города.',
+    city: 'Выберите город и найдите жильё', jarvis: 'Поиск с Джарвисом', all: 'Все города', citiesLoading: 'Загружаем города…', citiesError: 'Не удалось загрузить города.',
     loading: 'Загружаем результаты…', error: 'Не удалось загрузить результаты.', retry: 'Повторить',
     emptyHall: 'По выбранным условиям квартир нет.', emptyOrganizer: 'По выбранным условиям домов нет.',
     capacity: 'Вместимость', guest: 'чел.', guests: 'чел.', locations: 'Местоположение', address: 'Адрес',
@@ -60,7 +61,7 @@ const copy = {
   en: {
     back: 'Back', title: 'Holiday rentals', intro: 'Find available apartments and holiday homes across Georgia.',
     category: 'Service type', hall: 'Apartments', organizer: 'Holiday homes and cottages',
-    city: 'City', all: 'All cities', citiesLoading: 'Loading cities…', citiesError: 'Could not load cities.',
+    city: 'Choose a city and search', jarvis: 'Find with Jarvis', all: 'All cities', citiesLoading: 'Loading cities…', citiesError: 'Could not load cities.',
     loading: 'Loading results…', error: 'Could not load results.', retry: 'Retry',
     emptyHall: 'No apartments match your selection.', emptyOrganizer: 'No holiday homes match your selection.',
     capacity: 'Capacity', guest: 'guest', guests: 'guests', locations: 'Location', address: 'Address',
@@ -90,7 +91,7 @@ function dialUrl(value: string): string | null {
   return digits.length >= 7 && digits.length <= 15 ? 'tel:' + (value.startsWith('+') ? '+' : '') + digits : null;
 }
 
-function EventCard({item, cities, labels,cityId,lang,search}: {item: EventListing; cities: EventCity[]; labels: Label;cityId:string;lang:Language;search:RentalSearch}) {
+function EventCard({item, labels,cityId,lang}: {item: EventListing;labels: Label;cityId:string;lang:Language}) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
   const cardHeading = useRef<HTMLHeadingElement>(null);
@@ -99,13 +100,10 @@ function EventCard({item, cities, labels,cityId,lang,search}: {item: EventListin
   const photos = sources.filter(src => !failedPhotos.includes(src));
   const index = Math.min(photoIndex, photos.length - 1), src = photos[index];
   const phone = dialUrl(item.phone);
-  const cityNames = item.cityIds.map(id => cities.find(city => city.id === id)?.name).filter(Boolean);
   // An address alone can match the wrong city; keep the listing/contact
   // available during a city lookup problem, but wait to offer directions.
   const d=item.rentalDetails;
   const rt=rentalCopy[lang];
-  const nights=search.from&&search.until?rentalNights(search.from,search.until):0;
-  const cost=d&&nights>0?rentalCost(d,nights):null;
   const mapQuery=d?restaurantDirections(d):null;
   const photoPosition = src ? labels.photoPosition(index + 1, photos.length) : '';
 
@@ -137,7 +135,7 @@ function EventCard({item, cities, labels,cityId,lang,search}: {item: EventListin
         {typeof item.capacity === 'number' && item.capacity > 0 && <div><dt>{labels.capacity}</dt><dd>{item.capacity} {item.capacity === 1 ? labels.guest : labels.guests}</dd></div>}
         {item.eventTypes.length > 0 && <div><dt>{labels.eventTypes}</dt><dd>{item.eventTypes.join(', ')}</dd></div>}
         {item.services.length > 0 && <div><dt>{labels.services}</dt><dd>{item.services.join(', ')}</dd></div>}
-        {d&&<><div><dt>{rt.nightly}</dt><dd>{(d.nightlyMinor/100).toFixed(2)} ₾</dd></div>{!!d.oneTimeFeeMinor&&<div><dt>{rt.oneTimeFee}</dt><dd>{(d.oneTimeFeeMinor/100).toFixed(2)} ₾</dd></div>}{!!d.depositMinor&&<div><dt>{rt.deposit}</dt><dd>{(d.depositMinor/100).toFixed(2)} ₾</dd></div>}{cost&&<><div><dt>{rt.total}</dt><dd>{(cost.lodgingMinor/100).toFixed(2)} ₾</dd></div>{cost.depositMinor>0&&<div><dt>{rt.due}</dt><dd>{(cost.dueMinor/100).toFixed(2)} ₾</dd></div>}</>}<div><dt>{rt.from}</dt><dd>{d.openFrom} – {d.openUntil}</dd></div></>}
+        {d&&<><div><dt>{rt.nightly}</dt><dd>{(d.nightlyMinor/100).toFixed(2)} ₾</dd></div>{!!d.oneTimeFeeMinor&&<div><dt>{rt.oneTimeFee}</dt><dd>{(d.oneTimeFeeMinor/100).toFixed(2)} ₾</dd></div>}{!!d.depositMinor&&<div><dt>{rt.deposit}</dt><dd>{(d.depositMinor/100).toFixed(2)} ₾</dd></div>}<div><dt>{rt.from}</dt><dd>{d.openFrom} – {d.openUntil}</dd></div></>}
       </dl>
       {item.catering === true && <p className="mb-event-tag">{labels.catering}</p>}
       <p className="text-xs">{rt.confirm}</p>
@@ -194,9 +192,8 @@ function parseCityPage(value: unknown): EventCity[] {
 type PagePosition = {after: string} | {offset: number};
 const noResults: Results = {key: '', status: 'loading', listings: [], promoted: [], loadedCount: 0, continuation: null};
 
-async function getPage(kind: EventListingKind, cityId: string, position: PagePosition | null, signal: AbortSignal, search:RentalSearch) {
+async function getPage(kind: EventListingKind, cityId: string, position: PagePosition | null, signal: AbortSignal) {
   const query = new URLSearchParams({kind});
-  for(const [key,value] of Object.entries(search))if(value!==undefined&&value!=='')query.set(key,String(value));
   if (cityId) query.set('cityId', cityId);
   if (position && 'after' in position) query.set('after', position.after);
   else if (position?.offset) query.set('offset', String(position.offset));
@@ -228,7 +225,7 @@ async function getPage(kind: EventListingKind, cityId: string, position: PagePos
 }
 
 
-type SavedView = {search:RentalSearch;kind: EventListingKind; cityId: string; scrollTop: number; loadedCount: number};
+type SavedView = {kind: EventListingKind; cityId: string; scrollTop: number; loadedCount: number};
 const visitedViews = new Map<string, SavedView>();
 const MAX_SAVED_VIEWS = 24;
 const MAX_RESTORED_PAGES = 12;
@@ -251,10 +248,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
   const [savedView] = useState(() => navigationEntryId ? visitedViews.get(navigationEntryId) : undefined);
   const restore = useRef(savedView);
   const [kind, setKind] = useState<EventListingKind>(() => savedView?.kind ?? 'hall');
-  const [search,setSearch]=useState<RentalSearch>(savedView?.search??{});
-  const [filter,setFilter]=useState({region:search.region??'',settlement:search.settlement??'',max:search.maxMinor?String(search.maxMinor/100):'',guests:search.guests?String(search.guests):'',from:search.from??'',until:search.until??''});
-  const [filterError,setFilterError]=useState(false);
-  const rt=rentalCopy[lang];
+  const [jarvisOpen,setJarvisOpen]=useState(false);
   const [cityId, setCityId] = useState(() => savedView?.cityId ?? '');
   const directory = useRef<HTMLElement>(null);
   const [results, setResults] = useState<Results>(noResults);
@@ -269,7 +263,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
   const [cityRetry, setCityRetry] = useState(0);
   const [retry, setRetry] = useState(0);
   const cities = (suppliedCities ?? loadedCities).filter(city => city.isActive);
-  const queryKey = [kind, cityId, JSON.stringify(search), retry, refreshVersion, queryRevision].join(':');
+  const queryKey = [kind, cityId, retry, refreshVersion, queryRevision].join(':');
   const display = results.key === queryKey ? results : noResults;
   const promotedIds = new Set(display.promoted.map(row=>row.id));
   const regularRows = display.listings.filter(row=>!promotedIds.has(row.id));
@@ -289,12 +283,12 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
       restore.current = undefined;
       viewport.scrollTop = pending.scrollTop;
     }
-    const remember = () => saveView(navigationEntryId, {kind, cityId,search, scrollTop: viewport.scrollTop,
+    const remember = () => saveView(navigationEntryId, {kind, cityId, scrollTop: viewport.scrollTop,
       loadedCount: display.loadedCount});
     remember();
     viewport.addEventListener('scroll', remember, {passive: true});
     return () => viewport.removeEventListener('scroll', remember);
-  }, [navigationEntryId, kind, cityId, search, display.status, display.loadedCount]);
+  }, [navigationEntryId, kind, cityId, display.status, display.loadedCount]);
 
   useEffect(() => {
     const target = focusNewCard.current;
@@ -324,7 +318,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
     const request = new AbortController();
     const restoreCount = restore.current?.kind === kind && restore.current.cityId === cityId
       ? restore.current.loadedCount : 0;
-    void getPage(kind, cityId, null, request.signal,search)
+    void getPage(kind, cityId, null, request.signal)
       .then(async first => {
         const listings = new Map(first.listings.map(row => [row.id, row]));
         let loadedCount = first.count, continuation = first.continuation;
@@ -332,7 +326,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
         // statuses, also restoring pagination without an unbounded request loop.
         for (let page = 1; page < MAX_RESTORED_PAGES && continuation && loadedCount < restoreCount && !request.signal.aborted; page++) {
           try {
-            const data = await getPage(kind, cityId, continuation, request.signal,search);
+            const data = await getPage(kind, cityId, continuation, request.signal);
             for (const row of data.listings) if (!listings.has(row.id)) listings.set(row.id, row);
             loadedCount += data.count;
             continuation = data.continuation;
@@ -360,7 +354,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
     const request = new AbortController();
     paging.current = request;
     setResults(previous => previous.key === queryKey ? {...previous, pageStatus: 'loading'} : previous);
-    void getPage(kind, cityId, display.continuation, request.signal,search)
+    void getPage(kind, cityId, display.continuation, request.signal)
       .then(data => {
         if (request.signal.aborted) return;
         if (document.activeElement === paginationButton.current) {
@@ -395,22 +389,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
         {(['hall', 'organizer'] as const).map(option => <button key={option} type="button"
           aria-pressed={kind === option} onClick={() => { if (kind !== option) { restore.current = undefined; setKind(option); setQueryRevision(value => value + 1); } }}>{t[option]}</button>)}
       </div>
-      <form className="grid gap-2 sm:grid-cols-2" onSubmit={e=>{
-        e.preventDefault();
-        const parsed=parseRentalSearch({...filter.region?{region:filter.region}:{},...filter.settlement?{settlement:filter.settlement}:{},...filter.max?{maxMinor:String(Math.round(Number(filter.max)*100))}:{},...filter.guests?{guests:filter.guests}:{},...filter.from||filter.until?{from:filter.from,until:filter.until}:{}});
-        if(!parsed){setFilterError(true);return;}setFilterError(false);restore.current=undefined;setSearch(parsed);
-      }}>
-        <label>{rt.region}<select value={filter.region} onChange={e=>setFilter(v=>({...v,region:e.target.value}))}><option value="">{t.all}</option>{rentalRegions.map(r=><option key={r[0]} value={r[0]}>{regionName(r[0],lang)}</option>)}</select></label>
-        <label>{rt.settlement}<input value={filter.settlement} maxLength={120} onChange={e=>setFilter(v=>({...v,settlement:e.target.value}))}/></label>
-        <label>{rt.arrival}<input type="date" value={filter.from} onChange={e=>setFilter(v=>({...v,from:e.target.value}))}/></label>
-        <label>{rt.departure}<input type="date" value={filter.until} onChange={e=>setFilter(v=>({...v,until:e.target.value}))}/></label>
-        <label>{rt.guests}<input type="number" min="1" max="100" value={filter.guests} onChange={e=>setFilter(v=>({...v,guests:e.target.value}))}/></label>
-        <label>{rt.max}<input type="number" min="0.01" max="100000" step="0.01" value={filter.max} onChange={e=>setFilter(v=>({...v,max:e.target.value}))}/></label>
-        <button type="submit" className="mb-event-primary">{lang==='ka'?'მოძებნე':lang==='ru'?'Найти':'Search'}</button>
-        <button type="button" onClick={()=>{setSearch({});setFilter({region:'',settlement:'',max:'',guests:'',from:'',until:''});setFilterError(false);}}>{lang==='ka'?'ფილტრების გასუფთავება':lang==='ru'?'Сбросить фильтры':'Clear filters'}</button>
-        {filterError&&<p role="alert">{rt.invalid}</p>}
-      </form>
-      <label className="mb-event-city">{rt.anchor}
+      <label className="mb-event-city"><span className="text-xl font-bold leading-tight">{t.city}</span>
         <select ref={citySelect} value={cityId} onChange={event => {
           if (cityId !== event.target.value) { restore.current = undefined; setCityId(event.target.value); setQueryRevision(value => value + 1); }
         }}>
@@ -418,6 +397,8 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
           {cities.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}
         </select>
       </label>
+      <JarvisChatLauncher lang={lang} label={t.jarvis} onOpen={()=>setJarvisOpen(true)} className="w-full"/>
+      <PublicJarvisChat key={kind+':'+cityId} lang={lang} open={jarvisOpen} onClose={()=>setJarvisOpen(false)} context="holiday_rentals" rentalSelection={{kind:kind==='hall'?'apartment':'holiday_home',...(cityId?{cityId}:{})}}/>
       {suppliedCities === undefined && cityState === 'loading' && <p role="status">{t.citiesLoading}</p>}
       {suppliedCities === undefined && cityState === 'error' && <div className="mb-event-status" role="alert">
         <p>{t.citiesError}</p><button type="button" onClick={() => { citySelect.current?.focus({preventScroll: true}); setCityRetry(value => value + 1); }}>{t.retry}</button>
@@ -429,10 +410,10 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
     </div>}
     {display.status === 'ready' && display.promoted.length > 0 && <section aria-label="TOP 15" className="mb-event-promoted">
       <h2>TOP 15</h2>
-      <div className="mb-event-grid">{display.promoted.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t} cityId={cityId} lang={lang} search={search}/>)}</div>
+      <div className="mb-event-grid">{display.promoted.map(item => <EventCard key={item.id} item={item} labels={t} cityId={cityId} lang={lang}/>)}</div>
     </section>}
     {display.status === 'ready' && (regularRows.length
-      ? <div className="mb-event-grid">{regularRows.map(item => <EventCard key={item.id} item={item} cities={cities} labels={t} cityId={cityId} lang={lang} search={search}/>)}</div>
+      ? <div className="mb-event-grid">{regularRows.map(item => <EventCard key={item.id} item={item} labels={t} cityId={cityId} lang={lang}/>)}</div>
       : !display.promoted.length && <p className="mb-event-status" role="status">{kind === 'hall' ? t.emptyHall : t.emptyOrganizer}</p>)}
     {display.status === 'ready' && display.continuation && <div className="mb-event-actions mb-event-pagination">
       {display.pageStatus === 'error' && <p role="alert">{t.error}</p>}

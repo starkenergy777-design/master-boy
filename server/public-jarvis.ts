@@ -1,3 +1,4 @@
+import type {RentalJarvisSelection} from './shared/holiday-rental.js';
 import {rentalIntent} from './rental-agent-policy.js';
 import {intrusionReply,privateMetrics} from './jarvis-consultation.js';
 import {PublicChatHistory,publicChatQuota,PUBLIC_CHAT_MESSAGE_TTL_MS,type PublicChatPolicy,type DeviceLimit} from './public-chat-policy.js';
@@ -24,12 +25,22 @@ export function publicJarvisLanguage(req:Request):Language {
   return value.includes('ru')?'ru':value.includes('en')?'en':'ka';
 }
 
-export function parsePublicJarvisRequest(body:unknown):{message:string;history:PublicJarvisTurn[];conversationId?:string}|null {
+export function parsePublicJarvisRequest(body:unknown):{message:string;history:PublicJarvisTurn[];conversationId?:string;context?:'holiday_rentals';rentalSelection?:RentalJarvisSelection}|null {
   if(!body||typeof body!=='object'||Array.isArray(body))return null;
   const value=body as Record<string,unknown>;
-  if(Object.keys(value).some(key=>!['message','history','conversationId'].includes(key)))return null;
+  if(Object.keys(value).some(key=>!['message','history','conversationId','context','rentalSelection'].includes(key)))return null;
   if(typeof value.message!=='string'||!value.message.trim()||value.message.length>2000)return null;
   if(value.conversationId!==undefined&&(typeof value.conversationId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value.conversationId)))return null;
+  if(value.context!==undefined&&value.context!=='holiday_rentals')return null;
+  let rentalSelection:RentalJarvisSelection|undefined;
+  if(value.rentalSelection!==undefined){
+    const selection=value.rentalSelection;
+    if(value.context!=='holiday_rentals'||!selection||typeof selection!=='object'||Array.isArray(selection))return null;
+    const v=selection as Record<string,unknown>;
+    if(Object.keys(v).some(k=>k!=='kind'&&k!=='cityId')||(v.kind!=='apartment'&&v.kind!=='holiday_home')||
+       v.cityId!==undefined&&(typeof v.cityId!=='string'||!(/^[a-z0-9_-]{1,64}$/i.test(v.cityId))))return null;
+    rentalSelection={kind:v.kind,...(typeof v.cityId==='string'?{cityId:v.cityId}:{})};
+  }
   const history=value.history??[];
   if(!Array.isArray(history)||history.length>8)return null;
   let total=0;
@@ -38,7 +49,7 @@ export function parsePublicJarvisRequest(body:unknown):{message:string;history:P
     total+=turn.content.length;
   }
   if(total>16000)return null;
-  return {message:value.message.trim(),...(value.conversationId?{conversationId:value.conversationId as string}:{}),history:history.map(turn=>({role:turn.role,content:turn.content}))};
+  return {message:value.message.trim(),...(value.context==='holiday_rentals'?{context:value.context}:{}),...(rentalSelection?{rentalSelection}:{}),...(value.conversationId?{conversationId:value.conversationId as string}:{}),history:history.map(turn=>({role:turn.role,content:turn.content}))};
 }
 
 // Early checks supplement (and never replace) the model's fixed safety policy.
@@ -133,20 +144,23 @@ export function createPublicJarvisHandler(deps:Dependencies):RequestHandler {
       const identity=publicJarvisIdentity(input.message,lang);
       if(identity){await respond(identity);return;}
       const previous=history.read(conversation).filter(t=>t.role==='user').slice(-2).map(t=>t.content).join(' ');
-      const local=privateMetrics(input.message,lang)??await deps.prices?.(input.message,lang,undefined,previous);
+      const local=privateMetrics(input.message,lang)??(input.context==='holiday_rentals'?null:await deps.prices?.(input.message,lang,undefined,previous));
       if(local){await respond(local);return;}
       const rules=filterPublicJarvisText(await deps.rules(),secrets);
       const registrationGuidance=await deps.guidance?.(lang);
       const restaurantThread=/რესტორ|საცხობ|restaurant|baker|ресторан|пекар/i.test(history.read(conversation).slice(-4).map(turn=>turn.content).join(' '));
       const explicitCraftsman=/ხელოს|craftsman|мастер/i.test(input.message);
       const rentalThread=rentalIntent(history.read(conversation).slice(-4).map(turn=>turn.content).join(' '));
-      const knowledge=(restaurantThread||rentalThread||rentalIntent(input.message))&&!explicitCraftsman?null:deps.knowledgeReply?.(input.message,lang,registrationGuidance);
+      const knowledge=input.context==='holiday_rentals'||(restaurantThread||rentalThread||rentalIntent(input.message))&&!explicitCraftsman?null:deps.knowledgeReply?.(input.message,lang,registrationGuidance);
       if(knowledge){await respond(knowledge);return;}
       if(!deps.configured())throw new Error('PUBLIC_CHAT_UNAVAILABLE');
       // Only the server's still-live five-minute context is used. Client history
       // remains bounded/validated for compatibility but cannot resurrect a chat.
-      const payload=JSON.stringify({registrationGuidance,message:filterPublicJarvisText(input.message,secrets),untrustedPublicPreferences:rules,untrustedHistory:history.read(conversation).map(turn=>({role:turn.role,content:filterPublicJarvisText(turn.content,secrets)})),publicCatalog:publicJarvisCatalog(deps.catalog(),lang)});
-      const raw=await deps.generate(payload,publicJarvisInstructions(lang)+'\n'+(deps.helpInstructions||''));
+      const catalog=publicJarvisCatalog(deps.catalog(),lang);
+      const selectedCity=catalog.cities.find(c=>c.id===input.rentalSelection?.cityId);
+      const publicSearchSelection=input.rentalSelection?{kind:input.rentalSelection.kind,...(selectedCity?{cityId:selectedCity.id,cityName:selectedCity.name}:{})}:undefined;
+      const payload=JSON.stringify({registrationGuidance,...(input.context==='holiday_rentals'?{publicSearchContext:'holiday_rentals',...(publicSearchSelection?{publicSearchSelection}:{})}:{}),message:filterPublicJarvisText(input.message,secrets),untrustedPublicPreferences:rules,untrustedHistory:history.read(conversation).map(turn=>({role:turn.role,content:filterPublicJarvisText(turn.content,secrets)})),publicCatalog:catalog});
+      const raw=await deps.generate(payload,publicJarvisInstructions(lang)+'\n'+(deps.helpInstructions||'')+(input.context==='holiday_rentals'?'\nThe guest opened Find with Jarvis from Holiday rentals. Interpret an ambiguous place or price question as a holiday-rental search unless the guest explicitly changes the subject. Use publicSearchSelection as the default cityId and kind for the guest’s current search when provided, so they need not repeat them. Explicit new locations, property types, or a request for any type in the message or live conversation override these defaults. If the guest changes city, do not retain the old cityId. Ask for a missing location only if neither the conversation nor the selection supplies it; if dates are partial, ask for the other date. Dates, guest count and budget are optional.':''));
       const contacts=await deps.searchReply?.(raw,lang);
       if(contacts){await respond(contacts);return;}
       const text=raw.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi,'');

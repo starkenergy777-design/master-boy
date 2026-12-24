@@ -1,3 +1,4 @@
+import type {RentalJarvisSelection} from '../../server/shared/holiday-rental.js';
 import {measure} from '../growthAnalytics.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
 import {acceptPublicJarvisQuota,publicJarvisReplyDeadline,PUBLIC_JARVIS_MESSAGE_TTL_MS,type PublicJarvisQuota,type PublicJarvisQuotaWindow} from '../publicJarvisRetention.js';
@@ -13,16 +14,17 @@ const copy={
   en:{title:'Chat with Jarvis',open:'Open chat',close:'Close chat',placeholder:'Ask Jarvis…',send:'Send',clear:'Clear conversation',you:'You',intro:'Hello! Ask Jarvis about Master Boy, TOP 15 or another useful topic.',pending:'Jarvis is replying…',error:'We could not get a reply right now. Your text is preserved — please retry.',limit:'The message limit has been reached. Please try again later.',busy:'The previous reply is still being prepared. Please try again shortly.',note:'Do not send passwords or bank details.',checking:'Checking the limit…',quotaError:'Could not check the limit. Please reopen the chat.',daily:'All 4 messages for this browser’s 24-hour period have been used. The limit resets when that period ends.',retention:'Messages are automatically deleted after 5 minutes.',quota:(n:number)=>`Messages remaining: ${n}/4 (24 hours)`},
 };
 const avatar='/images/jarvis-avatar.png?v=1cf919c6';
-export function JarvisChatLauncher({lang,onOpen,className=''}:{lang:Language;onOpen:()=>void;className?:string}){
+export function JarvisChatLauncher({lang,onOpen,className='',label}:{lang:Language;onOpen:()=>void;className?:string;label?:string}){
   return <button type="button" onClick={onOpen} aria-haspopup="dialog" className={`mb-jarvis-launcher ${className}`}>
-    <img src={avatar} alt="jarvis" width={32} height={32}/><span>{copy[lang].title}</span><MessageCircle aria-hidden="true" size={18}/>
+    <img src={avatar} alt="jarvis" width={32} height={32}/><span>{label??copy[lang].title}</span><MessageCircle aria-hidden="true" size={18}/>
   </button>;
 }
 type Turn={id:number;role:'user'|'assistant';content:string;expiresAt:number};
-export function PublicJarvisChat({lang,open,onClose}:{lang:Language;open:boolean;onClose:()=>void}){
+const rentalIntro={ka:{title:'ჯარვისით მოძებნა',intro:'მითხარი, სად გინდა დასვენება. თუ გსურს, თარიღებიც და სხვა სურვილებიც მიუთითე.',placeholder:'სად გინდა დასვენება?'},ru:{title:'Поиск с Джарвисом',intro:'Расскажите, где хотите отдохнуть. При желании укажите даты и другие пожелания.',placeholder:'Где хотите отдохнуть?'},en:{title:'Find with Jarvis',intro:'Tell me where you would like to stay. Add dates or other preferences if you wish.',placeholder:'Where would you like to stay?'}};
+export function PublicJarvisChat({lang,open,onClose,context,rentalSelection}:{lang:Language;open:boolean;onClose:()=>void;context?:'holiday_rentals';rentalSelection?:RentalJarvisSelection}){
   useEffect(()=>{if(open)measure('jarvis_open');},[open]);
   const titleId=useId();
-  const t=copy[lang],dialog=useRef<HTMLDialogElement>(null),end=useRef<HTMLDivElement>(null),request=useRef<AbortController|null>(null),sequence=useRef(0);
+  const t=context==='holiday_rentals'?{...copy[lang],...rentalIntro[lang]}:copy[lang],dialog=useRef<HTMLDialogElement>(null),end=useRef<HTMLDivElement>(null),request=useRef<AbortController|null>(null),sequence=useRef(0);
   const conversationId=useRef<string|null>(null),channel=useRef<BroadcastChannel|null>(null),pendingDeadline=useRef(0),draftExpiry=useRef<{text:string;deadline:number}|null>(null);
   const [quota,setQuota]=useState<PublicJarvisQuotaWindow|null>(null),[quotaLoading,setQuotaLoading]=useState(true),[quotaError,setQuotaError]=useState(false);
   const quotaRequest=useRef(0);
@@ -83,7 +85,7 @@ export function PublicJarvisChat({lang,open,onClose}:{lang:Language;open:boolean
     const turn={id:++sequence.current,role:'user' as const,content:message,expiresAt:Date.now()+PUBLIC_JARVIS_MESSAGE_TTL_MS};pendingDeadline.current=turn.expiresAt;draftExpiry.current=null;setMessages(previous=>[...previous,turn]);setDraft('');
     const timeout=setTimeout(()=>controller.abort(),35000);
     try{
-      const result=await api.sendPublicJarvisMessage(message,history,controller.signal,conversationId.current??(conversationId.current=crypto.randomUUID()));
+      const result=await api.sendPublicJarvisMessage(message,history,controller.signal,conversationId.current??(conversationId.current=crypto.randomUUID()),context,rentalSelection);
       acceptQuota(result.quota,true);
       if(controller.signal.aborted)return;
       const deadline=publicJarvisReplyDeadline(turn.expiresAt,result.expiresAt,result.quota.serverNow);
