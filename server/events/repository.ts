@@ -72,8 +72,36 @@ export async function eventSchemaReady(pool: EventPool): Promise<boolean> {
   return rows[0]?.ready === true;
 }
 
+// Search-only equivalence for Georgian, Latin and Cyrillic spellings. Keep the
+// stored name unchanged; use exact normalized names (not fuzzy partial matches).
+const settlementLetters=[
+  ['აბგდევზთიკლმნოპჟრსტუფქღყშჩცძწჭხჯჰ','abgdevztiklmnopžrstupkğkščcǳcčxjh'],
+  ['абвгдежзийклмнопрстуфхцчшщыэюяёъь','abvgdežziiklmnoprstupxcčššieuao  '],
+  ['qfy','kpi'],
+] as const;
+const settlementPairs=[['дж','j'],['дз','ǳ'],['sh','š'],['ch','č'],['zh','ž'],['ts','c'],['dz','ǳ'],['kh','x'],['gh','ğ'],['ph','p']] as const;
+const settlementFrom=settlementLetters.map(([from])=>from).join('');
+const settlementTo=settlementLetters.map(([,to])=>to).join('');
+const settlementMap=new Map(Array.from(settlementFrom,(letter,i)=>[letter,settlementTo[i]]));
+export function settlementSearchKey(value:string):string {
+  let key=value.toLowerCase();
+  for(const [from,to] of settlementPairs)key=key.replaceAll(from,to);
+  return Array.from(key,letter=>settlementMap.get(letter)??letter).join('').replace(/[\s\-’']/gu,'');
+}
+// The only interpolated values are fixed code constants; all user text is a
+// bound parameter. Same normalization as settlementSearchKey, in one SQL query.
+const literal=(value:string)=>"'"+value.replaceAll("'","''")+"'";
+let settlementExpression="lower(l.rental_details->>'settlement')";
+for(const [from,to] of settlementPairs)settlementExpression=`replace(${settlementExpression},${literal(from)},${literal(to)})`;
+const settlementKeySql=`regexp_replace(translate(${settlementExpression},${literal(settlementFrom)},${literal(settlementTo)}),${literal("[[:space:]’'\\-]+")},'', 'g')`;
+const jarvisTop15Sql=`EXISTS (SELECT 1 FROM masterboy_events.entitlements top
+  JOIN public.cities ranked_city ON ranked_city.id=top.city_id AND ranked_city.is_active
+  WHERE top.listing_id=l.id AND top.kind=l.kind AND top.product='top15'
+    AND top.expires_at>now() AND top.city_id=ANY(l.city_ids)
+    AND ($2::varchar IS NULL OR top.city_id=$2))`;
+
 export async function listEvents(
-  pool: EventPool, options: {kind?: EventKind; cityId?: string; offset?: number; after?: EventCursor; ownerFilter?:boolean;search?:RentalSearch} = {},
+  pool: EventPool, options: {kind?: EventKind; cityId?: string; offset?: number; after?: EventCursor; ownerFilter?:boolean;search?:RentalSearch;jarvisSettlementKeys?:string[];jarvisRank?:boolean} = {},
 ): Promise<{listings: EventListing[]; hasMore: boolean;nextCursor: string | null}> {
   const pageSize = 60;
   const result = await pool.query<ListingRow>(`
@@ -86,19 +114,20 @@ export async function listEvents(
         AND ($2::varchar IS NULL OR c.id=$2)
       )
       AND ($7::text IS NULL OR l.rental_details->>'region'=$7)
-      AND ($8::text IS NULL OR strpos(lower(l.rental_details->>'settlement'),lower($8))>0)
+      AND ($8::text IS NULL OR strpos(lower(l.rental_details->>'settlement'),lower($8))>0
+        ${options.jarvisSettlementKeys?'OR '+settlementKeySql+'=ANY($13::text[])':''})
       AND ($9::int IS NULL OR (l.rental_details->>'nightlyMinor')::int<=$9)
       AND ($10::int IS NULL OR l.capacity>=$10)
       AND ($11::text IS NULL OR (l.rental_details->>'openFrom' <= $11 AND l.rental_details->>'openUntil' >= $12
         AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(l.rental_details->'blockedDates') AS dates(day)
           WHERE day >= $11 AND day < $12)))
       AND ($5::varchar IS NULL OR (l.title,l.id)>($5::varchar,$6::uuid))
-    ORDER BY l.title,l.id LIMIT $3 OFFSET $4
+    ORDER BY ${options.jarvisRank?`CASE WHEN ${jarvisTop15Sql} THEN 0 ELSE 1 END, `:''}l.title,l.id LIMIT $3 OFFSET $4
   `, [options.kind ?? null, options.cityId ?? null, pageSize+1, options.offset ?? 0,
-    options.after?.title ?? null, options.after?.id ?? null,options.search?.region??null,options.search?.settlement??null,options.search?.maxMinor??null,options.search?.guests??null,options.search?.from??null,options.search?.until??null]);
+    options.after?.title ?? null, options.after?.id ?? null,options.search?.region??null,options.search?.settlement??null,options.search?.maxMinor??null,options.search?.guests??null,options.search?.from??null,options.search?.until??null,...(options.jarvisSettlementKeys?[options.jarvisSettlementKeys]:[])]);
   const hasMore=result.rows.length > pageSize;
   return {listings:result.rows.slice(0,pageSize).map(toPublic),hasMore,
-    nextCursor:hasMore ? serializeEventCursor(result.rows[pageSize-1]) : null};
+    nextCursor:hasMore&&!options.jarvisRank ? serializeEventCursor(result.rows[pageSize-1]) : null};
 }
 
 export async function listPromotedEvents(pool:EventPool,kind:EventKind,city:string) {

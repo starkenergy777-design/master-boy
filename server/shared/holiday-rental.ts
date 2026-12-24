@@ -50,6 +50,7 @@ export function rentalAvailable(details:RentalDetails,from:string,until:string):
  return nights>=1&&nights<=366&&from>=details.openFrom&&until<=details.openUntil&&
    !details.blockedDates.some(d=>d>=from&&d<until);
 }
+export type RentalJarvisSelection={kind:'apartment'|'holiday_home';cityId?:string};
 export type RentalSearch={region?:string;settlement?:string;maxMinor?:number;guests?:number;from?:string;until?:string};
 export function parseRentalSearch(value:Record<string,unknown>):RentalSearch|null {
  const result:RentalSearch={};

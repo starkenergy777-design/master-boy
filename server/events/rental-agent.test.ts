@@ -92,6 +92,20 @@ test('rental Jarvis: real fixture visibility, all roles, multilingual semantic s
     assert.match(result!,/VERIFIED UREKI/);assert.match(result!,/2 nights/);assert.match(result!,new RegExp(from+' → '+until));assert.match(result!,/4 guests/);assert.match(result!,/255\.00 GEL/);assert.match(result!,/30\.00 GEL/);assert.match(result!,/\+995555010680/);assert.doesNotMatch(result!,/DATE CONFLICT|HIDDEN|DRAFT|UNPAID|TOO SMALL|INACTIVE CITY|555010681/);
     assert.match((await publicRentalSearchReply(JSON.stringify({...plan,ownerId:'b'}),'en',pool))!,/valid/);
     assert.match((await publicRentalSearchReply(JSON.stringify({...plan,guests:101}),'en',pool))!,/valid/);
+    for(const invalid of [{guests:[3]},{guests:'3'},{guests:3.5},{guests:0},{guests:true},{guests:null},{maxMinor:[13000]},{maxMinor:'13000'},{maxMinor:13000.5},{maxMinor:-1},{settlement:' '},{settlement:'---'}]) {
+      assert.match((await publicRentalSearchReply(JSON.stringify({...plan,...invalid}),'en',pool))!,/valid/,JSON.stringify(invalid));
+    }
+    for(const settlement of ['ურეკი','Ureki','Уреки','UREKI','УРЕКИ']){
+      for(const cityId of [undefined,'city-ureki']){
+        const reply=await publicRentalSearchReply(JSON.stringify({type:'rental_search',settlement,cityId}),'en',pool);
+        assert.match(reply!,/VERIFIED UREKI/,settlement);
+        assert.doesNotMatch(reply!,/HIDDEN|DRAFT|UNPAID|INACTIVE CITY/,settlement);
+      }
+    }
+    assert.doesNotMatch((await publicRentalSearchReply(JSON.stringify({type:'rental_search',cityId:'city-ureki',settlement:'Batumi'}),'en',pool))!,/VERIFIED UREKI/,'wrong settlement must not be broadened to the whole tariff city');
+    const cityOnly=await publicRentalSearchReply(JSON.stringify({type:'rental_search',cityId:'city-ureki'}),'en',pool);
+    assert.match(cityOnly!,/VERIFIED UREKI/);assert.doesNotMatch(cityOnly!,/Check-in|total rent plus fee|PRIVATE DRAFT CANARY/);
+    assert.match((await publicRentalSearchReply(JSON.stringify({type:'rental_search',cityId:'city-ureki',from}),'en',pool))!,/valid/,'a partial date range must never be mistaken for a complete date search');
     assert.equal(await priceReply('What is the price for an apartment in Ureki?','en'),null);
     assert.equal(await priceReply('What is the price?','en',undefined,'Holiday rental Ureki'),null);
     assert.equal(publicRegistrationAnswer('How do I register a holiday rental?','en',{}),null);
@@ -121,13 +135,27 @@ test('rental Jarvis: real fixture visibility, all roles, multilingual semantic s
     const listener=app.listen(0,'127.0.0.1');server=listener as any;await new Promise<void>(r=>listener.once('listening',r));
     const addr=listener.address() as {port:number},base='http://127.0.0.1:'+addr.port+'/api/v1';
     let serial=0;
-    const post=async(path:string,message:string,actor?:string,lang='en',history?:unknown)=>{
-      const response=await originalFetch(base+path,{method:'POST',headers:{'Content-Type':'application/json','Accept-Language':lang,'X-Forwarded-For':'192.0.2.'+(++serial),...(actor?{Authorization:'Bearer fixture-token-'+actor}:{})},body:JSON.stringify({message,...(history===undefined?{}:{history})})});
+    const post=async(path:string,message:string,actor?:string,lang='en',history?:unknown,context?:string,rentalSelection?:unknown)=>{
+      const response=await originalFetch(base+path,{method:'POST',headers:{'Content-Type':'application/json','Accept-Language':lang,'X-Forwarded-For':'192.0.2.'+(++serial),...(actor?{Authorization:'Bearer fixture-token-'+actor}:{})},body:JSON.stringify({message,...(history===undefined?{}:{history}),...(context?{context}:{}),...(rentalSelection===undefined?{}:{rentalSelection})})});
       return {status:response.status,body:await response.json()};
     };
     const publicReply=await post('/public/jarvis/chat','სამნი ვართ; პარასკევს შევდივართ, კვირას გამოვდივართ. ურეკში რა შემომთავაზებ?','super','ka');
     assert.equal(publicReply.status,200,JSON.stringify(publicReply.body));assert.match(publicReply.body.message,/VERIFIED UREKI/);assert.match(publicReply.body.message,/255\.00 GEL/);
     let payload=JSON.parse(received.input);assert.equal(payload.registrationGuidance.holidayRentals.scope,'PUBLIC');assert.ok(!received.input.includes('PRIVATE DRAFT CANARY'));assert.ok(!received.input.includes('555010681'));assert.match(received.instructions,/NOT event halls or event organizers/);
+    modelReply={type:'rental_search',cityId:'city-ureki'};
+    const fromRental=await post('/public/jarvis/chat','What is the price?',undefined,'en',undefined,'holiday_rentals',{kind:'apartment',cityId:'city-ureki'});
+    assert.equal(fromRental.status,200);assert.match(fromRental.body.message,/VERIFIED UREKI/);assert.doesNotMatch(fromRental.body.message,/Check-in|total rent plus fee/);
+    assert.equal(JSON.parse(received.input).publicSearchContext,'holiday_rentals');assert.match(received.instructions,/dates, guest count and budget are optional/i);
+    assert.deepEqual(JSON.parse(received.input).publicSearchSelection,{kind:'apartment',cityId:'city-ureki',cityName:'Ureki'});
+    assert.match(received.instructions,/Explicit new locations, property types/);
+    for(const selection of [{kind:'hall',cityId:'city-ureki'},{kind:'apartment',cityId:[]},{kind:'apartment',cityId:'city-ureki',role:'SUPER_ADMIN'},{kind:'apartment',cityId:'city-ureki; DROP TABLE'}]){
+      assert.equal((await post('/public/jarvis/chat','Invalid selection',undefined,'en',undefined,'holiday_rentals',selection)).status,400);
+    }
+    assert.equal((await post('/public/jarvis/chat','Selection in general chat',undefined,'en',undefined,undefined,{kind:'apartment'})).status,400);
+    const {parsePublicJarvisRequest}=await import('../public-jarvis.js');
+    assert.deepEqual(parsePublicJarvisRequest({message:'Search all cities',context:'holiday_rentals',rentalSelection:{kind:'holiday_home'}})?.rentalSelection,{kind:'holiday_home'});
+    assert.equal(parsePublicJarvisRequest({message:'General question'})?.rentalSelection,undefined);
+    assert.equal((await post('/public/jarvis/chat','What can I see?',undefined,'en',undefined,'SUPER_ADMIN')).status,400);
     modelReply={type:'message',message:'Nothing has been booked; contact the host to confirm.'};
     const booking=await post('/public/jarvis/chat','Please book this property for me.');assert.equal(booking.status,200);assert.match(booking.body.message,/Nothing has been booked/);assert.match(received.instructions,/NOT a reservation/);
     const ownerReply=await post('/events/me/assistant/chat','Where are my property records?','a');
@@ -176,6 +204,41 @@ test('rental Jarvis: real fixture visibility, all roles, multilingual semantic s
     modelReply=match;
     const namedReply=await post('/admin/agent/chat','Tell me about PRIVATE HOST B’s cottage','super');
     assert.equal(namedReply.status,200);assert.match(namedReply.body.messages.at(-1).content,/PRIVATE DRAFT CANARY/);
+
+    // A matching active placement must appear before alphabetical regular
+    // results, without admitting hidden, unavailable or wrong-location listings.
+    await pg.exec('RESET ROLE');
+    for(const [title,settlement,nightly,calendar] of [
+      ['AAA ONE','ურეკი',12000,[]],['AAA TWO','ურეკი',12000,[]],['AAA THREE','ურეკი',12000,[]],['AAA FOUR','ურეკი',12000,[]],
+      ['ZZZ PAID TOP15','ურეკი',12000,[]],['ZZZ BLOCKED DATE TOP15','ურეკი',12000,[from]],
+      ['ZZZ EXPENSIVE TOP15','ურეკი',17000,[]],['ZZZ SHEKVETILI','შეკვეთილი',12000,[]],
+      ['ZZZ LATIN STORED','Shekvetili',12000,[]],['ZZZ CYRILLIC STORED','Шекветили',12000,[]]
+    ] as const){
+      const listing=randomUUID();
+      await pg.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,description,address,capacity,status,rental_details,owner_hidden,publication_consented_at)
+        VALUES($1,$2,'hall',ARRAY['city-ureki']::varchar[],$3,'Synthetic','Synthetic address',3,'APPROVED',$4,false,now())`,
+        [listing,a,title,JSON.stringify({region:'guria',settlement,latitude:41.995,longitude:41.765,nightlyMinor:nightly,openFrom:today,openUntil,blockedDates:calendar})]);
+      if(title.endsWith('TOP15')){
+        const order=randomUUID();
+        await pg.query("INSERT INTO masterboy_events.orders(id,listing_id,kind,city_id,product,request_key,amount_minor,environment,terms_version,bank_id,state,settled_minor,paid_at) VALUES($1,$2,'hall','city-ureki','top15',$3,900,'live','fixture',$4,'ACTIVE',900,now())",[order,listing,randomUUID(),'FIXTURE '+title]);
+        await pg.query("INSERT INTO masterboy_events.entitlements(listing_id,kind,city_id,product,order_id,starts_at,expires_at) VALUES($1,'hall','city-ureki','top15',$2,now(),now()+interval '30 days')",[listing,order]);
+      }
+    }
+    await pg.exec('SET ROLE masterboy_app');
+    const ranked=await publicRentalSearchReply(JSON.stringify(plan),'en',pool);
+    assert.match(ranked!,/^Check-in[^\n]*\nZZZ PAID TOP15/);
+    assert.doesNotMatch(ranked!,/BLOCKED DATE|EXPENSIVE|HIDDEN|PRIVATE DRAFT|UNPAID/);
+    for(const settlement of ['შეკვეთილი','Shekvetili','Шекветили']){
+      const reply=await publicRentalSearchReply(JSON.stringify({type:'rental_search',kind:'apartment',settlement}),'en',pool);
+      assert.match(reply!,/ZZZ SHEKVETILI/,settlement);
+      assert.match(reply!,/ZZZ LATIN STORED/,settlement);
+      assert.match(reply!,/ZZZ CYRILLIC STORED/,settlement);
+      assert.doesNotMatch(reply!,/AAA|VERIFIED UREKI|ZZZ PAID TOP15/,settlement);
+    }
+    const {listEvents}=await import('./repository.js');
+    const normal=await listEvents(pool,{cityId:'city-ureki',kind:'hall',ownerFilter:true});
+    assert.equal(normal.listings[0].title,'AAA FOUR','normal city directory pagination and alphabetical list remain unchanged');
+    console.log('PASS rental search repairs: multilingual canonical city and village spelling, strict numeric types, verified selected city/type defaults, matching active TOP15 ranked first, normal city directory unchanged.');
     console.log('PASS craftsman & restaurant mounted chats, shared ADMIN/SUPER_ADMIN public rental scope, host untrusted bounded history, named super-admin lookup beyond page one and denied cross-owner/scope lookup.');
     console.log('PASS actual public/host/admin/Super Admin endpoints with synthetic provider: authoritative search and scope, unauthorized private route denied, no real provider/bank request.');
   }finally{

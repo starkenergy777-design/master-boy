@@ -1,3 +1,4 @@
+import type {RentalJarvisSelection} from '../server/shared/holiday-rental.js';
 import {measure} from './growthAnalytics.js';
 import type {PublicJarvisQuota} from './publicJarvisRetention.js';
 import { Language, User, Advertisement, AdminTop15Member } from './types.js';
@@ -556,8 +557,8 @@ class ApiClient {
     finally{clearTimeout(timeout);}
   }
 
-  sendPublicJarvisMessage(message: string, history: Array<{role:'user'|'assistant';content:string}>, signal?: AbortSignal, conversationId?:string) {
-    return this.request<{name:'jarvis';avatar:string;message:string;expiresAt:string;quota:PublicJarvisQuota}>('/public/jarvis/chat', {method:'POST',body:JSON.stringify({message,history,...(conversationId?{conversationId}:{})}),signal});
+  sendPublicJarvisMessage(message: string, history: Array<{role:'user'|'assistant';content:string}>, signal?: AbortSignal, conversationId?:string, context?:'holiday_rentals', rentalSelection?:RentalJarvisSelection) {
+    return this.request<{name:'jarvis';avatar:string;message:string;expiresAt:string;quota:PublicJarvisQuota}>('/public/jarvis/chat', {method:'POST',body:JSON.stringify({message,history,...(conversationId?{conversationId}:{}),...(context?{context}:{}),...(rentalSelection?{rentalSelection}:{})}),signal});
   }
 
   getSuperAdminAgent() {
