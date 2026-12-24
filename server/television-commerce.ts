@@ -31,7 +31,7 @@ export function upcomingPaidTvPeriod(periods:TvPaidPeriod[],now=Date.now()){
  return periods.find(p=>Date.parse(p.expiresAt)>now);
 }
 export async function pendingTvOrders(sql:Sql,adId:string,ownerId:string){
- return (await sql.query<Order>("SELECT * FROM masterboy_tv.orders WHERE ad_id=$1 AND owner_id=$2 AND state IN ('PENDING','REVIEW') ORDER BY created_at DESC",[adId,ownerId])).rows.map(display);
+ return (await sql.query<Order>("SELECT * FROM masterboy_tv.orders WHERE ad_id=$1 AND owner_id=$2 AND state IN ('PENDING','REVIEW') ORDER BY created_at DESC",[adId,ownerId])).rows.map(o=>{const resumable=o.environment===(process.env.BOG_PAYMENT_ENV==='sandbox'?'sandbox':'live');return {...display(o),...(resumable?{}:{redirectUrl:undefined}),resumable};});
 }
 export async function ownedTvOrder(sql:Sql,id:string,adId:string,ownerId:string){
  if(!validTvOrderId(id))reject(404,'TV_ORDER_NOT_FOUND');const o=await order(sql,id);
@@ -56,8 +56,9 @@ async function ensureCheckout(pool:Pool,o:Order,gateway:TvGateway):Promise<Retur
  try{return await work;}finally{if(checkoutFlights.get(o.id)===work)checkoutFlights.delete(o.id);}
 }
 async function ensureCheckoutOnce(pool:Pool,o:Order,gateway:TvGateway){
+ if(o.environment!==gateway.environment)reject(409,'TV_ORDER_ENVIRONMENT_CHANGED');
  if(o.state!=='PENDING'||o.redirect_url)return display(o);
- if(o.environment!==gateway.environment||!gateway.available())reject(503,'PAYMENT_PROVIDER_NOT_READY');
+ if(!gateway.available())reject(503,'PAYMENT_PROVIDER_NOT_READY');
  const created=await gateway.create(o.id,o.amount_minor);
  const url=new URL(created.redirectUrl);
  if(!/^[A-Za-z0-9_-]{1,128}$/.test(created.bankId)||url.protocol!=='https:'||url.port||url.username||url.password||url.hostname!==(gateway.environment==='live'?'payment.bog.ge':'payment-sandbox.bog.ge'))reject(503,'TV_PAYMENT_UNAVAILABLE');
@@ -74,9 +75,9 @@ export async function startTvOrder(pool:Pool,partner:TvPartner,input:{requestKey
  const o=await withTvPartnerLock(partner.adId,()=>tx(pool,async c=>{
   await lockControl(c);
   const previous=(await c.query<Order>('SELECT * FROM masterboy_tv.orders WHERE ad_id=$1 AND owner_id=$2 AND request_key=$3',[partner.adId,partner.ownerId,input.requestKey])).rows[0];
-  if(previous){if(previous.amount_minor!==partner.amountMinor||previous.duration_days!==partner.durationDays)reject(409,'TV_PRICE_CHANGED');return previous;}
+  if(previous){if(previous.environment!==gateway.environment)reject(409,'TV_ORDER_ENVIRONMENT_CHANGED');if(previous.amount_minor!==partner.amountMinor||previous.duration_days!==partner.durationDays)reject(409,'TV_PRICE_CHANGED');return previous;}
   const pending=(await c.query<Order>("SELECT * FROM masterboy_tv.orders WHERE ad_id=$1 AND state IN ('PENDING','REVIEW')",[partner.adId])).rows[0];
-  if(pending){if(pending.owner_id!==partner.ownerId||pending.state==='REVIEW'||pending.amount_minor!==partner.amountMinor||pending.duration_days!==partner.durationDays)reject(409,'TV_ORDER_PENDING');return pending;}
+  if(pending){if(pending.environment!==gateway.environment)reject(409,'TV_ORDER_ENVIRONMENT_CHANGED');if(pending.owner_id!==partner.ownerId||pending.state==='REVIEW'||pending.amount_minor!==partner.amountMinor||pending.duration_days!==partner.durationDays)reject(409,'TV_ORDER_PENDING');return pending;}
   if(!gateway.available())reject(503,'PAYMENT_PROVIDER_NOT_READY');
   return (await c.query<Order>(`INSERT INTO masterboy_tv.orders(id,ad_id,owner_id,request_key,amount_minor,duration_days,environment,terms_version,state)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,'PENDING') RETURNING *`,[randomUUID(),partner.adId,partner.ownerId,input.requestKey,partner.amountMinor,partner.durationDays,gateway.environment,TV_PAYMENT_TERMS])).rows[0];
@@ -92,7 +93,7 @@ export async function reconcileTvOrder(pool:Pool,id:string,gateway:TvGateway,rea
  const bankId=original.bank_id??signedBankId;
  if(!bankId)return ensureCheckout(pool,original,gateway);
  const receipt=await gateway.receipt(id,bankId,original.amount_minor);
- return withTvPartnerLock(original.ad_id,()=>tx(pool,async c=>{
+ const reconciled=await withTvPartnerLock(original.ad_id,()=>tx(pool,async c=>{
   await lockControl(c);
   const o=await order(c,id,true);if(!o||o.environment!==gateway.environment||o.bank_id&&o.bank_id!==bankId)reject(409,'TV_BANK_ORDER_MISMATCH');
   const update=async(state:TvOrderState,settled=o.settled_minor,refund=o.refunded_minor)=>{await c.query('UPDATE masterboy_tv.orders SET state=$2,bank_id=$3,settled_minor=$4,refunded_minor=$5,updated_at=now(),paid_at=CASE WHEN $4>0 THEN coalesce(paid_at,now()) ELSE paid_at END,redirect_url=NULL WHERE id=$1',[id,state,bankId,settled,refund]);};
@@ -102,7 +103,7 @@ export async function reconcileTvOrder(pool:Pool,id:string,gateway:TvGateway,rea
    await update('REFUNDED',o.amount_minor,r!);
   }else if(receipt.status==='completed'||receipt.status==='partial_completed'){
    if(o.state==='PENDING'||o.state==='FAILED'){
-    if(receipt.settledMinor!==o.amount_minor){const actual=receipt.settledMinor??0;if(!Number.isSafeInteger(actual)||actual<0||actual>2147483647)reject(409,'TV_BANK_ORDER_MISMATCH');await update('REVIEW',actual);return display((await order(c,id))!);}
+    if(receipt.settledMinor!==o.amount_minor||(receipt.refundedMinor??0)!==0){const actual=receipt.settledMinor??0;if(!Number.isSafeInteger(actual)||actual<0||actual>2147483647)reject(409,'TV_BANK_ORDER_MISMATCH');await update('REVIEW',actual);return display((await order(c,id))!);}
     const partner=readPartner(o.ad_id,o.owner_id);
     if(!partner?.eligible||o.state==='FAILED'){await update('REVIEW',o.amount_minor);return display((await order(c,id))!);}
     const control=await readControl(c);
@@ -117,4 +118,6 @@ export async function reconcileTvOrder(pool:Pool,id:string,gateway:TvGateway,rea
   else if(o.state==='PENDING'&&!o.bank_id)await c.query('UPDATE masterboy_tv.orders SET bank_id=$2,updated_at=now() WHERE id=$1',[id,bankId]);
   return display((await order(c,id))!);
  }));
+ if(reconciled.state==='PENDING'&&!reconciled.redirectUrl&&gateway.available()){const fresh=await order(pool,id);if(fresh)return ensureCheckout(pool,fresh,gateway);}
+ return reconciled;
 }

@@ -799,6 +799,41 @@ export class StorageService {
     return next;
   }
 
+  // Advertising changes use the shared persistence queue but touch only the
+  // partner account, advertisement and audit row; publish memory after commit.
+  createTelevisionPartner(user:User,ad:Advertisement,audit:AdminAuditLog,onSaved:()=>void):Promise<void>{
+    return this.commitCraftsmanAction(async client=>{
+      const duplicate=await client.query("SELECT id FROM public.users WHERE regexp_replace(phone,'[^0-9]','','g')=ANY($1::text[]) LIMIT 1",[ad.phone_number.startsWith('+9955')?[ad.phone_number.slice(1),ad.phone_number.slice(4)]:[ad.phone_number.slice(1)]]);
+      if(duplicate.rows.length)throw Object.assign(Error('Partner phone already registered'),{code:'23505'});
+      await client.query('INSERT INTO public.users(id,phone,password_hash,roles,status,created_at,updated_at) VALUES($1,$2,$3,$4::user_role[],$5::user_status,$6,$6)',[user.id,user.phone,user.password,user.roles,user.status,user.createdAt]);
+      await client.query('INSERT INTO public.advertisements(id,company_name,phone_number,password,expires_at,image_url,target_url,is_active,payment_status,terms_accepted,price_gel,days_duration,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',[ad.id,ad.company_name,ad.phone_number,ad.password,ad.expires_at,ad.image_url,ad.target_url,ad.is_active,ad.payment_status,ad.terms_accepted,ad.price_gel,ad.days_duration,ad.created_at,ad.updated_at]);
+      await client.query('INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,reason,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[audit.id,audit.actorType,audit.actorId,audit.action,audit.targetType,audit.targetId,audit.reason,audit.createdAt]);
+    },onSaved);
+  }
+  updateTelevisionPartner(ad:Advertisement,ownerId:string,patch:Partial<Pick<Advertisement,'company_name'|'target_url'|'terms_accepted'|'price_gel'|'days_duration'>>,onSaved:()=>void):Promise<void>{
+    const allowed=['company_name','target_url','terms_accepted','price_gel','days_duration'];
+    const entries=Object.entries(patch).filter(([key])=>allowed.includes(key));
+    return this.commitCraftsmanAction(async client=>{
+      const args:unknown[]=[ad.id,ownerId,ad.phone_number];
+      const changes=entries.map(([key,value])=>{args.push(value);return key+'=$'+args.length;});
+      const result=await client.query("UPDATE public.advertisements SET updated_at=now()"+(changes.length?','+changes.join(','):'')+" WHERE id=$1 AND phone_number=$3 AND EXISTS(SELECT 1 FROM public.users WHERE id=$2 AND phone=$3 AND status='ACTIVE' AND roles::text[]=ARRAY['AD_PARTNER']) RETURNING id",args);
+      if(result.rows.length!==1)throw Error('Partner no longer active');
+    },onSaved);
+  }
+  blockTelevisionPartner(ad:Advertisement,owner:User,audit:AdminAuditLog,revision:string,onSaved:()=>void):Promise<void>{
+    if(!this.pool&&process.env.NODE_ENV!=='production'){this.externalBanner.clearLocalPartner(ad.id,revision);onSaved();return Promise.resolve();}
+    return this.commitCraftsmanAction(async client=>{
+      await client.query("SELECT secret_name FROM public.server_secrets WHERE secret_name='provider_config' FOR UPDATE");
+      const user=await client.query("UPDATE public.users SET status='BLOCKED',updated_at=now() WHERE id=$1 AND phone=$2 AND roles::text[]=ARRAY['AD_PARTNER'] AND status<>'DELETED' RETURNING id",[owner.id,ad.phone_number]);
+      if(user.rows.length!==1)throw Error('Partner no longer available');
+      const updated=await client.query("UPDATE public.advertisements SET is_active=false,image_url='',target_url='',updated_at=now() WHERE id=$1 AND phone_number=$2 RETURNING id",[ad.id,ad.phone_number]);
+      if(updated.rows.length!==1)throw Error('Advertisement unavailable');
+      await client.query("UPDATE masterboy_tv.partner_content SET message='',photo='',revision=$2::uuid,updated_at=now() WHERE ad_id=$1",[ad.id,revision]);
+      await client.query("UPDATE public.server_secrets SET secret_value=jsonb_set(secret_value,'{externalBannerText}',(secret_value->'externalBannerText')||jsonb_build_object('mode','ADMIN','partnerId',NULL,'manualUntil',NULL,'revision',$2::text)),updated_at=now() WHERE secret_name='provider_config' AND secret_value->'externalBannerText'->>'partnerId'=$1",[ad.id,revision]);
+      await client.query('INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,reason,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[audit.id,audit.actorType,audit.actorId,audit.action,audit.targetType,audit.targetId,audit.reason,audit.createdAt]);
+    },onSaved);
+  }
+
   async moderateCraftsmanAccess(
     userId:string, craftsmanIds:string[], status:'BLOCKED'|'ACTIVE', audit:AdminAuditLog,
     writeCase:(client:PoolClient)=>Promise<void>, onSaved:()=>void,

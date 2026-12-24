@@ -1,3 +1,4 @@
+import {tvCompanyName,tvPhone,tvPhoneKey,validTvPassword,validTvDays,validTvPrice,tvTargetUrl} from './television-partner-validation.js';
 import {televisionBogGateway,televisionBogCallback,televisionPartner,televisionPaidPeriods,tvOrdersReady,readTelevisionControl} from './television-bog.js';
 import {TV_PAYMENT_TERMS,TvCommerceError,currentPaidTvPeriod,upcomingPaidTvPeriod,pendingTvOrders,startTvOrder,ownedTvOrder,reconcileTvOrder,withTvPartnerLock,type TvPaidPeriod} from './television-commerce.js';
 import {validBannerText,validBannerRevision,validBannerPhoto,validPartnerId,type ExternalBannerEntry} from './external-banner.js';
@@ -845,7 +846,7 @@ function requireCraftsman(req: AuthRequest, res: Response, next: NextFunction) {
 
 function requireAdPartner(req: AuthRequest, res: Response, next: NextFunction) {
   requireAuth(req, res, () => {
-    if (!req.user?.roles.includes('AD_PARTNER')) {
+    if (req.user?.roles.length!==1||req.user.roles[0]!=='AD_PARTNER') {
       return res.status(403).json({ code: 'NOT_AD_PARTNER', message: 'Advertisement partner account required' });
     }
     next();
@@ -868,6 +869,7 @@ function canManageAccount(req: AuthRequest, res: Response, target: User, action:
   }
   const isStaff = target.roles.some(role => role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'ACCOUNTANT');
   const isSuperAdmin = req.user?.roles.includes('SUPER_ADMIN') === true;
+  if(target.roles.includes('AD_PARTNER')&&!isSuperAdmin){res.status(403).json({code:'TV_SUPER_ADMIN_REQUIRED'});return false;}
   if (isStaff && !isSuperAdmin) {
     res.status(403).json({ code: 'STAFF_ACCOUNT_REQUIRES_SUPER_ADMIN', message: 'Only a super administrator can manage administrator accounts.' });
     return false;
@@ -5086,6 +5088,7 @@ function televisionAccess(ad:NonNullable<ReturnType<typeof getAdByPartnerPhone>>
 async function checkTelevisionAccount(user:User,res:Response){
  try{
   const ad=getAdByPartnerPhone(user.phone);
+  if(!ad){res.status(403).json({code:'TV_PARTNER_NOT_PROVISIONED'});return false;}
   if(ad){
    const control=await storage.externalBanner.read();
    if(Object.hasOwn(control.grants,ad.id)&&televisionAccess(ad,control,await televisionPaidPeriods(ad.id)).locked){
@@ -5096,10 +5099,12 @@ async function checkTelevisionAccount(user:User,res:Response){
  }catch{res.status(503).json({code:'BANNER_UNAVAILABLE'});return false;}
 }
 async function televisionPartners(control:ExternalBannerEntry){
- return Promise.all([...db.advertisements.values()].filter(a=>televisionOwnerAd(a.id)).map(async a=>{
+ return Promise.all([...db.advertisements.values()].map(async a=>{
+   const owner=[...db.users.values()].find(u=>u.phone===a.phone_number&&u.roles.length===1&&u.roles[0]==='AD_PARTNER');
+   const availability=!owner?'MISSING_ACCOUNT':owner.status!=='ACTIVE'?'BLOCKED':!a.company_name?.trim()?'MISSING_COMPANY':'ACTIVE';
    const periods=await televisionPaidPeriods(a.id),paid=upcomingPaidTvPeriod(periods),partner=televisionPartner(a.id);
    const pending=partner&&await tvOrdersReady()?await pendingTvOrders(storage.extensionDatabase(),a.id,partner.ownerId):[];
-   return {id:a.id,name:a.company_name,expiresAt:paid?.expiresAt??a.expires_at,hasPaidPackage:!!paid,freeEligible:Object.hasOwn(control.grants,a.id)&&Date.parse(control.grants[a.id].until)>Date.now(),paidEligible:!!eligibleTelevisionAd(a.id,null,periods),paymentOrders:pending.map(({id,state,amountMinor,durationDays})=>({id,state,amountMinor,durationDays})),termsAccepted:a.terms_accepted,...televisionAccess(a,control,periods)};
+   return {id:a.id,name:a.company_name,availability,expiresAt:paid?.expiresAt??a.expires_at,paidStartsAt:paid?.startsAt??null,hasPaidPackage:!!paid,freeEligible:availability==='ACTIVE'&&Object.hasOwn(control.grants,a.id)&&Date.parse(control.grants[a.id].until)>Date.now(),paidEligible:!!eligibleTelevisionAd(a.id,null,periods),paymentOrders:pending.map(({id,state,amountMinor,durationDays})=>({id,state,amountMinor,durationDays})),termsAccepted:a.terms_accepted,...televisionAccess(a,control,periods)};
  }));
 }
 async function televisionAdvertisementView(ad:NonNullable<ReturnType<typeof getAdByPartnerPhone>>){
@@ -5175,7 +5180,7 @@ apiRouter.put('/admin/external-banner/source',requireSuperAdmin,async(req:AuthRe
    const periods=await televisionPaidPeriods(ad.id);
    if(televisionAccess(ad,current,periods).locked)return res.status(403).json({code:'AD_PARTNER_ACCESS_EXPIRED'});
    const freeEligible=Object.hasOwn(current.grants,ad.id)&&Date.parse(current.grants[ad.id].until)>Date.now();
-   if(manualDays===undefined&&!freeEligible&&!eligibleTelevisionAd(ad.id,null,periods))return res.status(403).json({code:'BANNER_PARTNER_INACTIVE'});
+   if(manualDays===undefined&&!freeEligible&&!eligibleTelevisionAd(ad.id,null,periods))return res.status(403).json({code:!ad.terms_accepted?'TV_PARTNER_TERMS_REQUIRED':'TV_PARTNER_PERIOD_REQUIRED'});
    // Do not consume a paid period by overlaying it with a new free one.
    if(manualDays!==undefined&&upcomingPaidTvPeriod(periods))return res.status(409).json({code:'TV_PAID_PACKAGE_EXISTS'});
   }
@@ -5189,7 +5194,7 @@ apiRouter.put('/admin/external-banner/restore-access',requireSuperAdmin,async(re
  res.set('Cache-Control','no-store');res.locals.runtimeSnapshotHandled=true;
  const {partnerId,expectedRevision}=req.body??{};
  if(!validPartnerId(partnerId)||!validBannerRevision(expectedRevision))return res.status(400).json({code:'INVALID_BANNER'});
- try{
+ try{return await withTvPartnerLock(partnerId,async()=>{
   await storage.assertDeploymentWriter();
   const current=await storage.externalBanner.read(),ad=televisionOwnerAd(partnerId);
   if(current.revision!==expectedRevision)return res.status(409).json({code:'BANNER_CHANGED'});
@@ -5197,7 +5202,7 @@ apiRouter.put('/admin/external-banner/restore-access',requireSuperAdmin,async(re
   const saved=await storage.externalBanner.restoreAccess(partnerId,expectedRevision);
   if(!saved)return res.status(409).json({code:'BANNER_CHANGED'});
   return res.json(await televisionAdminView(saved));
- }catch{return res.status(503).json({code:'BANNER_UNAVAILABLE'});}
+ });}catch{return res.status(503).json({code:'BANNER_UNAVAILABLE'});}
 });
 apiRouter.get('/partner/external-banner',requireAdPartner,async(req:AuthRequest,res)=>{
  res.set('Cache-Control','no-store');
@@ -5205,7 +5210,7 @@ apiRouter.get('/partner/external-banner',requireAdPartner,async(req:AuthRequest,
  if(!ad)return res.status(404).json({code:'NOT_FOUND'});
  try{
   const control=await storage.externalBanner.read(),content=await storage.externalBanner.readPartner(ad.id),periods=await televisionPaidPeriods(ad.id);
-  return res.json({...content,...televisionAccess(ad,control,periods),sourceRevision:control.revision,manualUntil:control.mode==='PARTNER'&&control.partnerId===ad.id?control.manualUntil:null,canEdit:control.mode==='PARTNER'&&control.partnerId===ad.id&&!!eligibleTelevisionAd(ad.id,control.manualUntil,periods)});
+  return res.json({...content,...televisionAccess(ad,control,periods),sourceRevision:control.revision,manualUntil:control.mode==='PARTNER'&&control.partnerId===ad.id?control.manualUntil:null,canEdit:control.mode==='PARTNER'&&control.partnerId===ad.id&&!televisionAccess(ad,control,periods).locked&&!!eligibleTelevisionAd(ad.id,control.manualUntil,periods),editReason:control.mode!=='PARTNER'||control.partnerId!==ad.id?'NOT_SELECTED':!ad.terms_accepted?'TERMS_REQUIRED':!eligibleTelevisionAd(ad.id,control.manualUntil,periods)?'PERIOD_REQUIRED':null});
  }catch{return res.status(503).json({code:'BANNER_UNAVAILABLE'});}
 });
 apiRouter.put('/partner/external-banner',requireAdPartner,async(req:AuthRequest,res)=>{
@@ -5408,163 +5413,64 @@ apiRouter.get('/admin/advertisements', requireSuperAdmin, async (_req, res) => {
   catch{return res.status(503).json({code:'BANNER_UNAVAILABLE'});}
 });
 
-// POST /admin/advertisements (Provision new ad partner)
-apiRouter.post('/admin/advertisements', requireSuperAdmin, async (req: AuthRequest, res) => {
-  const { company_name, phone_number, password, days, price_gel } = req.body;
-  if (!phone_number || !password || typeof password !== 'string' || password.length < 12) {
-    return res.status(400).json({ code: 'MISSING_FIELDS', message: 'phone_number and password are required' });
-  }
-
-  const cleanPhone = phone_number.trim();
-  if (!/^\+[1-9]\d{7,14}$/.test(cleanPhone)) {
-    return res.status(400).json({ code: 'INVALID_PHONE', message: 'Advertisement partner phone must be in E.164 format.' });
-  }
-  const existingAd = Array.from(db.advertisements.values()).find(ad => ad.phone_number === cleanPhone);
-  if (existingAd) {
-    return res.status(409).json({ code: 'AD_PARTNER_ALREADY_EXISTS', message: 'An advertisement partner already exists for this phone number.' });
-  }
-  const adId = `ad-${Date.now()}`;
-  const daysValidity = Number.parseInt(String(days ?? '30'), 10);
-  if (!Number.isInteger(daysValidity) || daysValidity < 1 || daysValidity > 3650) {
-    return res.status(400).json({ code: 'INVALID_DURATION', message: 'Advertisement duration must be between 1 and 3650 days.' });
-  }
-  const priceVal = price_gel !== undefined && price_gel !== null && !isNaN(Number(price_gel)) ? Number(price_gel) : 50;
-  if (!Number.isFinite(priceVal) || priceVal < 0 || priceVal > 1000000) {
-    return res.status(400).json({ code: 'INVALID_PRICE', message: 'Advertisement price is invalid.' });
-  }
-  // Validity starts only after a confirmed payment; pending ads are immediately expired.
-  const expires_at = new Date(Date.now() - 1000).toISOString();
-
-  const newAd = {
-    id: adId,
-    company_name: (company_name || '').trim(),
-    phone_number: cleanPhone,
-    password: hashPassword(password),
-    expires_at,
-    image_url: '',
-    target_url: '',
-    is_active: false,
-    payment_status: 'pending' as const,
-    terms_accepted: false,
-    price_gel: priceVal,
-    days_duration: daysValidity,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
-
-  db.advertisements.set(adId, newAd);
-
-  let existingUser = Array.from(db.users.values()).find(u => u.phone === cleanPhone);
-  if (existingUser) {
-    if (!existingUser.roles.includes('AD_PARTNER') || existingUser.roles.some(role => role !== 'AD_PARTNER')) {
-      db.advertisements.delete(adId);
-      return res.status(409).json({ code: 'PHONE_ALREADY_ASSIGNED', message: 'This phone number already belongs to another application role and cannot be converted into an advertisement partner.' });
-    }
-    existingUser.password = hashPassword(password);
-    existingUser.status = 'ACTIVE';
-  } else {
-    const userId = `usr-ad-${Date.now()}`;
-    db.users.set(userId, {
-      id: userId,
-      phone: cleanPhone,
-      password: hashPassword(password),
-      roles: ['AD_PARTNER'],
-      status: 'ACTIVE',
-      createdAt: new Date().toISOString(),
-    });
-  }
-
-  db.auditLog.unshift({
-    id: `audit-${Date.now()}`,
-    actorType: 'USER',
-    actorId: req.user!.id,
-    action: 'CREATE_AD_PARTNER',
-    targetType: 'ADVERTISEMENT',
-    targetId: adId,
-    reason: `Provisioned ad partner ${company_name} (${cleanPhone})`,
-    createdAt: new Date().toISOString(),
-  });
-
-  await db.persistSuperAdminConfig();
-
-  res.json({ success: true, advertisement: safeAdvertisement(newAd) });
+// POST /admin/advertisements: provision a real, named partner atomically.
+// Never convert or silently reset another account that shares the phone.
+apiRouter.post('/admin/advertisements', requireSuperAdmin, async(req:AuthRequest,res)=>{
+ res.locals.runtimeSnapshotHandled=true;res.set('Cache-Control','no-store');
+ const {company_name,phone_number,password,days=30,price_gel=50}=req.body??{};
+ const name=tvCompanyName(company_name),phone=tvPhone(phone_number);
+ if(!name)return res.status(400).json({code:'COMPANY_NAME_REQUIRED'});
+ if(!phone)return res.status(400).json({code:'INVALID_PHONE'});
+ if(!validTvPassword(password))return res.status(400).json({code:'INVALID_PASSWORD'});
+ if(!validTvDays(days))return res.status(400).json({code:'INVALID_DURATION'});
+ if(!validTvPrice(price_gel))return res.status(400).json({code:'INVALID_PRICE'});
+ const phoneKey=tvPhoneKey(phone);
+ return withTvPartnerLock('phone:'+phoneKey,async()=>{
+ if(tvPhoneKey(db.bootstrap.phone)===phoneKey||[...db.users.values()].some(u=>tvPhoneKey(u.phone)===phoneKey)||[...db.advertisements.values()].some(a=>tvPhoneKey(a.phone_number)===phoneKey))return res.status(409).json({code:'PHONE_ALREADY_ASSIGNED'});
+ try{
+  const id='ad-'+crypto.randomUUID(),ownerId='usr-ad-'+crypto.randomUUID(),now=new Date().toISOString(),hash=hashPassword(password);
+  const user:User={id:ownerId,phone,password:hash,roles:['AD_PARTNER'],status:'ACTIVE',createdAt:now};
+  // Validity starts only after a confirmed payment; a separate free grant never fakes payment.
+  const ad={id,company_name:name,phone_number:phone,password:hash,expires_at:new Date(Date.now()-1000).toISOString(),image_url:'',target_url:'',is_active:false,payment_status:'pending' as const,terms_accepted:false,price_gel,days_duration:days,created_at:now,updated_at:now};
+  const audit={id:'audit-'+crypto.randomUUID(),actorType:'USER' as const,actorId:req.user!.id,action:'CREATE_AD_PARTNER',targetType:'ADVERTISEMENT',targetId:id,reason:'Provisioned advertising partner',createdAt:now};
+  await storage.createTelevisionPartner(user,ad,audit,()=>{db.users.set(ownerId,user);db.advertisements.set(id,ad);db.auditLog.unshift(audit);});
+  return res.status(201).json({success:true,advertisement:safeAdvertisement(ad)});
+ }catch(e:any){return res.status(e?.code==='23505'?409:503).json({code:e?.code==='23505'?'PHONE_ALREADY_ASSIGNED':'TV_PARTNER_SAVE_FAILED'});}
+ });
 });
 
-// POST /admin/advertisements/:id/block-and-delete (Delete & Block Ad button)
-apiRouter.post('/admin/advertisements/:id/block-and-delete', requireSuperAdmin, async (req: AuthRequest, res) => {
-  const ad = db.advertisements.get(req.params.id);
-  if (!ad) {
-    return res.status(404).json({ code: 'NOT_FOUND', message: 'Advertisement not found' });
-  }
-
-  ad.image_url = '';
-  ad.is_active = false;
-  ad.payment_status = 'pending';
-  ad.updated_at = new Date().toISOString();
-
-  // Block partner user account
-  for (const u of db.users.values()) {
-    if (u.phone === ad.phone_number) {
-      u.status = 'BLOCKED';
-    }
-  }
-
-  db.auditLog.unshift({
-    id: `audit-${Date.now()}`,
-    actorType: 'USER',
-    actorId: req.user!.id,
-    action: 'DELETE_AND_BLOCK_AD',
-    targetType: 'ADVERTISEMENT',
-    targetId: ad.id,
-    reason: `Banner deleted and partner account blocked for rule violation: ${ad.company_name}`,
-    createdAt: new Date().toISOString(),
-  });
-
-  await db.persistSuperAdminConfig();
-
-  res.json({ success: true, message: 'Ad banner deleted and partner access blocked.', advertisement: safeAdvertisement(ad) });
+// Block the actual partner, erase only its creative, preserve all financial
+// evidence and return to the Super Admin's original television content.
+apiRouter.post('/admin/advertisements/:id/block-and-delete',requireSuperAdmin,async(req:AuthRequest,res)=>{
+ res.locals.runtimeSnapshotHandled=true;res.set('Cache-Control','no-store');
+ try{return await withTvPartnerLock(req.params.id,async()=>{
+  const ad=db.advertisements.get(req.params.id);
+  const owner=ad&&[...db.users.values()].find(u=>u.phone===ad.phone_number&&u.roles.length===1&&u.roles[0]==='AD_PARTNER'&&u.status!=='DELETED');
+  if(!ad||!owner)return res.status(404).json({code:'NOT_FOUND'});
+  const now=new Date().toISOString(),audit={id:'audit-'+crypto.randomUUID(),actorType:'USER' as const,actorId:req.user!.id,action:'DELETE_AND_BLOCK_AD',targetType:'ADVERTISEMENT',targetId:ad.id,reason:'Advertising content removed and partner blocked',createdAt:now};
+  await storage.blockTelevisionPartner(ad,owner,audit,crypto.randomUUID(),()=>{ad.image_url='';ad.target_url='';ad.is_active=false;ad.updated_at=now;owner.status='BLOCKED';revokeUserSessions(owner.id);db.auditLog.unshift(audit);});
+  return res.json({success:true,advertisement:safeAdvertisement(ad)});
+ });}catch{return res.status(503).json({code:'TV_PARTNER_SAVE_FAILED'});}
 });
 
-// PUT /admin/advertisements/:id (Update ad settings / validity)
-apiRouter.put('/admin/advertisements/:id', requireSuperAdmin, async (req: AuthRequest, res) => {
-  const ad = db.advertisements.get(req.params.id);
-  if (!ad) {
-    return res.status(404).json({ code: 'NOT_FOUND', message: 'Advertisement not found' });
-  }
-
-  const { company_name, is_active, daysToAdd, expires_at } = req.body;
-  if (company_name !== undefined) {
-    if (typeof company_name !== 'string' || company_name.trim().length === 0) {
-      return res.status(400).json({ code: 'COMPANY_NAME_REQUIRED', message: 'Company name is required.' });
-    }
-    ad.company_name = company_name.trim();
-  }
-  // Super Admin may deactivate an advertisement, but cannot mark an unpaid ad as paid/active.
-  if (is_active !== undefined) {
-    if (Boolean(is_active) && ad.payment_status !== 'paid') {
-      return res.status(409).json({ code: 'PAYMENT_REQUIRED', message: 'An advertisement cannot be activated before confirmed payment.' });
-    }
-    ad.is_active = Boolean(is_active);
-  }
-  if (expires_at !== undefined) {
-    const parsedExpiry = Date.parse(String(expires_at));
-    if (!Number.isFinite(parsedExpiry)) return res.status(400).json({ code: 'INVALID_EXPIRY', message: 'Invalid expiration date.' });
-    ad.expires_at = new Date(parsedExpiry).toISOString();
-  }
-  if (daysToAdd !== undefined) {
-    const extraDays = Number.parseInt(String(daysToAdd), 10);
-    if (!Number.isInteger(extraDays) || extraDays < 1 || extraDays > 3650) {
-      return res.status(400).json({ code: 'INVALID_DURATION', message: 'Additional duration must be between 1 and 3650 days.' });
-    }
-    const currentExp = new Date(ad.expires_at).getTime();
-    const baseTime = currentExp > Date.now() ? currentExp : Date.now();
-    ad.expires_at = new Date(baseTime + extraDays * 24 * 60 * 60 * 1000).toISOString();
-  }
-  ad.updated_at = new Date().toISOString();
-
-  await db.persistSuperAdminConfig();
-
-  res.json({ success: true, advertisement: safeAdvertisement(ad) });
+// Legacy fields cannot override verified payment periods. Edit the future
+// package quote and identity only; allocation and restoration use TV controls.
+apiRouter.put('/admin/advertisements/:id',requireSuperAdmin,async(req:AuthRequest,res)=>{
+ res.locals.runtimeSnapshotHandled=true;res.set('Cache-Control','no-store');
+ const {company_name,price_gel,days_duration,is_active,daysToAdd,expires_at}=req.body??{};
+ const patch:Partial<Pick<import('./types.js').Advertisement,'company_name'|'price_gel'|'days_duration'>>={};
+ if(is_active!==undefined||daysToAdd!==undefined||expires_at!==undefined)return res.status(409).json({code:'TV_USE_SOURCE_CONTROL'}); // PAYMENT_REQUIRED: An advertisement cannot be activated by editing legacy fields.
+ if(company_name!==undefined){const name=tvCompanyName(company_name);if(!name)return res.status(400).json({code:'COMPANY_NAME_REQUIRED'});patch.company_name=name;}
+ if(price_gel!==undefined){if(!validTvPrice(price_gel))return res.status(400).json({code:'INVALID_PRICE'});patch.price_gel=price_gel;}
+ if(days_duration!==undefined){if(!validTvDays(days_duration))return res.status(400).json({code:'INVALID_DURATION'});patch.days_duration=days_duration;}
+ if(!Object.keys(patch).length)return res.status(400).json({code:'INVALID_BANNER'});
+ try{return await withTvPartnerLock(req.params.id,async()=>{
+  const ad=db.advertisements.get(req.params.id),owner=ad&&televisionPartner(ad.id);
+  if(!ad||!owner||db.users.get(owner.ownerId)?.status!=='ACTIVE')return res.status(404).json({code:'NOT_FOUND'});
+  if((patch.price_gel!==undefined||patch.days_duration!==undefined)&&await tvOrdersReady()&&(await pendingTvOrders(storage.extensionDatabase(),ad.id,owner.ownerId)).length)return res.status(409).json({code:'TV_ORDER_PENDING'});
+  await storage.updateTelevisionPartner(ad,owner.ownerId,patch,()=>Object.assign(ad,patch,{updated_at:new Date().toISOString()}));
+  return res.json({success:true,advertisement:await televisionAdvertisementView(ad)});
+ });}catch{return res.status(503).json({code:'TV_PARTNER_SAVE_FAILED'});}
 });
 
 // 3. AD PARTNER PORTAL ENDPOINTS
@@ -5581,43 +5487,27 @@ function getAdByPartnerPhone(phone: string) {
 apiRouter.get('/partner/ad', requireAdPartner, async (req: AuthRequest, res) => {
   res.set('Cache-Control','no-store');
   const user = req.user!;
-  let ad = getAdByPartnerPhone(user.phone);
-  if (!ad) {
-    const adId = `ad-${Date.now()}`;
-    ad = {
-      id: adId,
-      company_name: '',
-      phone_number: user.phone,
-      expires_at: new Date(Date.now() - 1000).toISOString(),
-      image_url: '',
-      target_url: '',
-      is_active: false,
-      payment_status: 'pending',
-      terms_accepted: false,
-      price_gel: 50,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-    db.advertisements.set(adId, ad);
-  }
+  const ad=getAdByPartnerPhone(user.phone);
+  if(!ad)return res.status(404).json({code:'TV_PARTNER_NOT_PROVISIONED'});
   try {
    const ready=await tvOrdersReady(),partner=televisionPartner(ad.id,req.user!.id);
    const gate=await storage.operationSwitches.read();
    const orders=ready&&partner?await pendingTvOrders(storage.extensionDatabase(),ad.id,partner.ownerId):[];
-   return res.json({ad:await televisionAdvertisementView(ad),paymentAvailable:ready&&!gate.purchase.paused&&!!partner&&partner.amountMinor>0&&televisionBogGateway().available(),orders,termsVersion:TV_PAYMENT_TERMS});
+   return res.json({ad:await televisionAdvertisementView(ad),paymentAvailable:ready&&!gate.purchase.paused&&!!partner&&!!tvCompanyName(ad.company_name)&&partner.amountMinor>0&&televisionBogGateway().available(),orders,termsVersion:TV_PAYMENT_TERMS});
   }catch{return res.status(503).json({code:'TV_PAYMENT_UNAVAILABLE'});}
 });
 
-// POST /partner/accept-terms
-apiRouter.post('/partner/accept-terms', requireAdPartner, async (req: AuthRequest, res) => {
-  const ad = getAdByPartnerPhone(req.user!.phone);
-  if (!ad) {
-    return res.status(404).json({ code: 'NOT_FOUND', message: 'Ad record not found' });
-  }
-  ad.terms_accepted = true;
-  ad.updated_at = new Date().toISOString();
-  await db.persistSuperAdminConfig();
-  res.json({ success: true, ad: safeAdvertisement(ad) });
+// Terms are saved durably before the browser can enable advertising or payment.
+apiRouter.post('/partner/accept-terms',requireAdPartner,async(req:AuthRequest,res)=>{
+ res.locals.runtimeSnapshotHandled=true;
+ const ad=getAdByPartnerPhone(req.user!.phone);
+ if(!ad)return res.status(404).json({code:'TV_PARTNER_NOT_PROVISIONED'});
+ try{return await withTvPartnerLock(ad.id,async()=>{
+  const user=req.user!;
+  if(user.status!=='ACTIVE')return res.status(403).json({code:'USER_BLOCKED'});
+  if(!ad.terms_accepted)await storage.updateTelevisionPartner(ad,user.id,{terms_accepted:true},()=>{ad.terms_accepted=true;ad.updated_at=new Date().toISOString();});
+  return res.json({success:true,ad:safeAdvertisement(ad)});
+ });}catch{return res.status(503).json({code:'TV_PARTNER_SAVE_FAILED'});}
 });
 
 // Genuine hosted checkout. No simulation or synthetic paid state.
@@ -5641,68 +5531,33 @@ apiRouter.post('/partner/pay',requireAdPartner,async(req:AuthRequest,res)=>{
 apiRouter.post('/partner/pay/:id/status',requireAdPartner,async(req:AuthRequest,res)=>{
  res.set('Cache-Control','no-store');res.locals.runtimeSnapshotHandled=true;
  const ad=getAdByPartnerPhone(req.user!.phone),partner=ad&&televisionPartner(ad.id,req.user!.id);
- if(!partner||!rateLimit('tv-order:'+req.user!.id,30,60_000))return res.status(403).json({code:'TV_ORDER_NOT_FOUND'});
+ if(!partner)return res.status(404).json({code:'TV_ORDER_NOT_FOUND'});
+ if(!rateLimit('tv-order:'+req.user!.id,30,60_000))return res.status(429).json({code:'RATE_LIMITED'});
  try{
   await storage.assertDeploymentWriter();
   const pool=storage.extensionDatabase(),o=await ownedTvOrder(pool,req.params.id,partner.adId,partner.ownerId);
   const result=await reconcileTvOrder(pool,o.id,televisionBogGateway(o.environment),televisionPartner,readTelevisionControl);
-  return res.json(result);
+  return res.json(result&&o.environment!==getBogEnvironment()?{...result,redirectUrl:undefined,resumable:false}:result);
  }catch(e){return televisionPaymentError(res,e);}
 });
 
-// PUT /partner/ad (Update content: company_name, image_url, target_url)
-apiRouter.put('/partner/ad', requireAdPartner, async (req: AuthRequest, res) => {
-  const ad = getAdByPartnerPhone(req.user!.phone);
-  if (!ad) {
-    return res.status(404).json({ code: 'NOT_FOUND', message: 'Ad record not found' });
-  }
-
-  let isPaid:boolean;
-  try{isPaid=!!currentPaidTvPeriod(await televisionPaidPeriods(ad.id))||!!legacyPaidTelevision(ad);}catch{return res.status(503).json({code:'TV_PAYMENT_UNAVAILABLE'});}
-  if (!isPaid) {
-    return res.status(403).json({
-      code: 'PAYMENT_REQUIRED',
-      message: 'კონტენტის რედაქტირება შესაძლებელია მხოლოდ გადახდილი და აქტიური პაკეტის დროს.',
-    });
-  }
-
-  const { company_name, image_url, target_url } = req.body;
-
-  if (company_name !== undefined) {
-    if (!company_name || company_name.trim().length === 0) {
-      return res.status(400).json({
-        code: 'COMPANY_NAME_REQUIRED',
-        message: 'კომპანიის/ბრენდის ოფიციალური იურიდიული სახელწოდება სავალდებულოა!',
-      });
-    }
-    ad.company_name = company_name.trim();
-  }
-
-  if (image_url !== undefined) {
-    const imageValue = String(image_url);
-    if (imageValue.startsWith('data:')) {
-      if (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(imageValue) || imageValue.length > 7 * 1024 * 1024) {
-        return res.status(422).json({ code: 'INVALID_IMAGE', message: 'Only PNG/JPEG/WebP images up to 5MB are allowed.' });
-      }
-      ad.image_url = imageValue;
-    } else {
-      const validatedImage = validateHttpUrl(imageValue, 'image_url');
-      if (validatedImage === null || validatedImage === '') return res.status(422).json({ code: 'INVALID_IMAGE_URL', message: 'Image URL must use HTTP or HTTPS.' });
-      ad.image_url = validatedImage;
-    }
-  }
-
-  if (target_url !== undefined) {
-    const validatedTarget = validateHttpUrl(target_url, 'target_url');
-    if (validatedTarget === null || validatedTarget === '') return res.status(422).json({ code: 'INVALID_TARGET_URL', message: 'Target URL must use HTTP or HTTPS.' });
-    ad.target_url = validatedTarget;
-  }
-
-  ad.updated_at = new Date().toISOString();
-
-  await db.persistSuperAdminConfig();
-
-  try{return res.json({ success:true,ad:await televisionAdvertisementView(ad) });}catch{return res.status(503).json({code:'TV_PAYMENT_UNAVAILABLE'});}
+// The partner's legal name and HTTPS link are profile metadata, not a paid
+// entitlement. The creative itself still requires an exclusive active grant.
+apiRouter.put('/partner/ad',requireAdPartner,async(req:AuthRequest,res)=>{
+ res.locals.runtimeSnapshotHandled=true;res.set('Cache-Control','no-store');
+ const ad=getAdByPartnerPhone(req.user!.phone);
+ if(!ad)return res.status(404).json({code:'TV_PARTNER_NOT_PROVISIONED'});
+ const {company_name,target_url,image_url}=req.body??{};
+ if(image_url!==undefined)return res.status(400).json({code:'TV_USE_COMPRESSED_PHOTO'});
+ const patch:Partial<Pick<import('./types.js').Advertisement,'company_name'|'target_url'>>={};
+ if(company_name!==undefined){const name=tvCompanyName(company_name);if(!name)return res.status(400).json({code:'COMPANY_NAME_REQUIRED'});patch.company_name=name;}
+ if(target_url!==undefined){const url=tvTargetUrl(target_url);if(url===null)return res.status(422).json({code:'INVALID_TARGET_URL'});patch.target_url=url;}
+ if(!Object.keys(patch).length)return res.status(400).json({code:'INVALID_BANNER'});
+ try{return await withTvPartnerLock(ad.id,async()=>{
+  const user=req.user!;if(user.status!=='ACTIVE')return res.status(403).json({code:'USER_BLOCKED'});
+  await storage.updateTelevisionPartner(ad,user.id,patch,()=>Object.assign(ad,patch,{updated_at:new Date().toISOString()}));
+  return res.json({success:true,ad:await televisionAdvertisementView(ad)});
+ });}catch{return res.status(503).json({code:'TV_PARTNER_SAVE_FAILED'});}
 });
 
 // GET /admin/persistence/status

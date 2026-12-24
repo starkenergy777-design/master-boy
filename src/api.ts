@@ -5,7 +5,7 @@ import { localizeApiError } from './i18n.js';
 import type { PlatformInformation } from './platformInformation.js';
 import { FINANCIAL_TERMS_VERSION } from './financialTerms.js';
 
-export type TvOrder={id:string;state:'PENDING'|'ACTIVE'|'FAILED'|'REVIEW'|'REFUNDED';amountMinor:number;durationDays:number;currency:'GEL';redirectUrl?:string;expiresAt:string|null};
+export type TvOrder={id:string;state:'PENDING'|'ACTIVE'|'FAILED'|'REVIEW'|'REFUNDED';amountMinor:number;durationDays:number;currency:'GEL';redirectUrl?:string;expiresAt:string|null;resumable?:boolean};
 export type AccessBlockMode = 'partial' | 'full';
 export type CraftsmanBlockReport = {
   schemaVersion:1;caseId:string;accountId:string;blockedAt:string|null;blockedBy:string|null;mode:AccessBlockMode;

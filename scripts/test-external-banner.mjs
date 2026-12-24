@@ -69,7 +69,7 @@ try{
   db.advertisements.set('ad-'+id,{id:'ad-'+id,company_name:'Sponsor '+id,phone_number:owner.phone,expires_at:new Date(Date.now()+(id==='expired'?-1:3600000)).toISOString(),image_url:'https://example.org/legacy.jpg',target_url:'https://example.org/'+id,is_active:true,payment_status:id==='unpaid'?'pending':'paid',terms_accepted:true,created_at:new Date().toISOString(),updated_at:new Date().toISOString()});
  }
  const adminPhoto=await write('Admin TV',deleted.data.revision,'super',photo);
- assert.equal(adminPhoto.status,200);assert.equal(adminPhoto.data.photo,photo);assert.deepEqual(adminPhoto.data.partners.map(p=>p.id),['ad-a','ad-b','ad-unpaid','ad-expired']);
+ assert.equal(adminPhoto.status,200);assert.equal(adminPhoto.data.photo,photo);assert.deepEqual(adminPhoto.data.partners.map(p=>p.id),['ad-a','ad-b','ad-unpaid','ad-blocked','ad-expired']);
  assert.deepEqual((await call(publicPath)).data,{text:'Admin TV',photo:photoUrl});await checkPhoto(photoUrl);
  assert.equal((await write('invalid',adminPhoto.data.revision,'super','data:image/svg+xml;base64,PHN2Zz4=')).status,400);
  assert.equal((await write('oversized',adminPhoto.data.revision,'super','data:image/webp;base64,'+'A'.repeat(140000))).status,400);

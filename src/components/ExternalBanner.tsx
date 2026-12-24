@@ -6,8 +6,8 @@ import {compressDishPhoto} from '../restaurants/compressDishPhoto.js';
 
 const LIMIT=240;
 type Mode='ADMIN'|'PARTNER';
-type Partner={id:string;name:string;expiresAt:string;paidEligible?:boolean;freeEligible?:boolean;hasPaidPackage?:boolean;paymentOrders?:{id:string;state:string;amountMinor:number;durationDays:number}[];termsAccepted?:boolean;freeUntil?:string|null;graceEndsAt?:string|null;locked?:boolean;restored?:boolean;paidAfterGrant?:boolean};
-type Entry={text:string;photo?:string;revision:string|null;mode?:Mode;partnerId?:string|null;partners?:Partner[];sourceRevision?:string|null;canEdit?:boolean;activePreview?:PublicContent;manualUntil?:string|null;freeUntil?:string|null;graceEndsAt?:string|null;restored?:boolean;paidAfterGrant?:boolean};
+type Partner={id:string;name:string;expiresAt:string;availability?:'ACTIVE'|'BLOCKED'|'MISSING_ACCOUNT'|'MISSING_COMPANY';paidStartsAt?:string|null;paidEligible?:boolean;freeEligible?:boolean;hasPaidPackage?:boolean;paymentOrders?:{id:string;state:string;amountMinor:number;durationDays:number}[];termsAccepted?:boolean;freeUntil?:string|null;graceEndsAt?:string|null;locked?:boolean;restored?:boolean;paidAfterGrant?:boolean};
+type Entry={text:string;photo?:string;revision:string|null;mode?:Mode;partnerId?:string|null;partners?:Partner[];sourceRevision?:string|null;canEdit?:boolean;editReason?:string|null;activePreview?:PublicContent;manualUntil?:string|null;freeUntil?:string|null;graceEndsAt?:string|null;restored?:boolean;paidAfterGrant?:boolean};
 type PublicContent={text:string;photo?:string;sponsor?:string;targetUrl?:string;validUntil?:string};
 export const externalBannerTitle={ka:'გარე ბანერის ტექსტი',ru:'Текст внешнего баннера',en:'Public banner text'} as const;
 const copy={
@@ -25,12 +25,17 @@ const leaseCopy={
  ru:{manual:'Предоставить экран бесплатно',days:'Бесплатный срок (дни)',until:'Бесплатно до',deadline:'Срок оплаты',expired:'Срок истёк',locked:'Доступ в кабинет ограничен',restore:'Восстановить доступ',restored:'Доступ восстановлен; рекламный срок не изменён',terms:'Условия рекламы ещё не приняты',paid:'Оплаченный пакет',grace:'После бесплатного срока даётся 4 дня на оплату, затем доступ в кабинет ограничивается.',noPartner:'Создайте активного партнёра с названием компании.'},
  en:{manual:'Grant screen access for free',days:'Free period (days)',until:'Free access until',deadline:'Payment deadline',expired:'Expired',locked:'Cabinet access restricted',restore:'Restore access',restored:'Access restored; advertising period unchanged',terms:'Advertising terms not yet accepted',paid:'Paid package',grace:'After the free period, payment is due in 4 days; then cabinet access is restricted.',noPartner:'Create an active partner with a company name.'}
 } as const;
-function dateLabel(lang:Language,date:string){return new Intl.DateTimeFormat(lang==='ka'?'ka-GE':lang==='ru'?'ru-RU':'en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tbilisi'}).format(new Date(date));}
+const reasons={
+ ka:{create:'ახალი პარტნიორის შექმნა',none:'გადართვა შეუძლებელია: ჯერ შექმენით სარეკლამო პარტნიორი.',select:'გადართვისთვის აირჩიეთ პარტნიორი.',blocked:'გადართვა შეუძლებელია: პარტნიორის ანგარიში დაბლოკილია.',missing:'გადართვა შეუძლებელია: პარტნიორის ანგარიში ვერ მოიძებნა.',name:'გადართვა შეუძლებელია: კომპანიის იურიდიული სახელი არ არის მითითებული.',locked:'გადართვა შეუძლებელია: აღადგინეთ პარტნიორის კაბინეტში წვდომა.',terms:'პარტნიორმა ჯერ არ მიიღო წესები. უფასო ვადის გამოყოფა შეგიძლიათ, რეკლამა გამოჩნდება თანხმობის შემდეგ.',period:'გადართვა შეუძლებელია: გამოუყავით უფასო ვადა ან დაელოდეთ ფასიანი პაკეტის გააქტიურებას.',future:'ფასიანი პაკეტის ვადა ჯერ არ დაწყებულა.',current:'ეს პარტნიორი უკვე არჩეულია.',ready:'პარტნიორზე გადართვა შესაძლებელია.',editing:'ჯერ შეინახეთ ან გააუქმეთ ტექსტისა და ფოტოს რედაქტირება.',busy:'მოთხოვნა მუშავდება.',retry:'განაახლეთ მონაცემები და გადაამოწმეთ მდგომარეობა.',paid:'უფასო ვადის დამატება შეუძლებელია: პარტნიორს უკვე აქვს გადახდილი პაკეტი.',badDays:'უფასო ვადა უნდა იყოს მთელი რიცხვი 1-დან 3650 დღემდე.'},
+ ru:{create:'Создать партнёра',none:'Переключение невозможно: сначала создайте рекламного партнёра.',select:'Выберите партнёра для переключения.',blocked:'Аккаунт партнёра заблокирован.',missing:'Аккаунт партнёра не найден.',name:'Не указано юридическое название компании.',locked:'Восстановите доступ в кабинет партнёра.',terms:'Партнёр ещё не принял правила. Бесплатный срок можно выделить, реклама появится после согласия.',period:'Выделите бесплатный срок или дождитесь активации оплаченного пакета.',future:'Оплаченный срок ещё не начался.',current:'Этот партнёр уже выбран.',ready:'Переключение доступно.',editing:'Сохраните или отмените редактирование.',busy:'Запрос обрабатывается.',retry:'Обновите данные.',paid:'У партнёра уже есть оплаченный пакет.',badDays:'Введите целое число от 1 до 3650 дней.'},
+ en:{create:'Create partner',none:'Cannot switch: create an advertising partner first.',select:'Select a partner to switch.',blocked:'The partner account is blocked.',missing:'The partner account was not found.',name:'The legal company name is missing.',locked:'Restore access to the partner cabinet first.',terms:'The partner has not accepted the rules. A free grant is possible; advertising appears after acceptance.',period:'Grant a free period or wait for paid activation.',future:'The paid period has not started.',current:'This partner is already selected.',ready:'Switching is available.',editing:'Save or cancel your edits first.',busy:'Processing the request.',retry:'Refresh and verify the current state.',paid:'The partner already has a paid package.',badDays:'Enter a whole number from 1 to 3650 days.'}
+} as const;
+function dateLabel(lang:Language,date:string){if(!Number.isFinite(Date.parse(date)))return '—';return new Intl.DateTimeFormat(lang==='ka'?'ka-GE':lang==='ru'?'ru-RU':'en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tbilisi'}).format(new Date(date));}
 const validPhoto=(v:unknown)=>v===''||typeof v==='string'&&v.length<=133359&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
 const validPublicPhoto=(v:unknown)=>typeof v==='string'&&/^\/api\/v1\/public\/external-banner\/photo\?v=[a-f0-9]{64}$/.test(v);
 function validEntry(value:unknown):value is Entry{
  if(!value||typeof value!=='object')return false;const e=value as Entry;
- return typeof e.text==='string'&&e.text.length<=LIMIT&&(e.revision===null||typeof e.revision==='string')&&validPhoto(e.photo??'');
+ return typeof e.text==='string'&&e.text.length<=LIMIT&&(e.revision===null||typeof e.revision==='string')&&validPhoto(e.photo??'')&&(e.mode===undefined||e.mode==='ADMIN'||e.mode==='PARTNER')&&(e.partners===undefined||Array.isArray(e.partners)&&e.partners.every(p=>!!p&&typeof p.id==='string'&&typeof p.name==='string'&&typeof p.expiresAt==='string'&&(p.paymentOrders===undefined||Array.isArray(p.paymentOrders)&&p.paymentOrders.every(o=>!!o&&typeof o.id==='string'&&Number.isSafeInteger(o.amountMinor)))));
 }
 function safeTarget(value:unknown){
  if(typeof value!=='string')return undefined;
@@ -50,19 +55,20 @@ function RetroTV({text,photo,sponsor,targetUrl,label}:{text:string;photo?:string
 export function ExternalBanner({lang}:{lang:Language}){
  const [content,setContent]=useState<PublicContent>({text:''}),refresh=usePageRefresh();
  useEffect(()=>{
-   let alive=true,controller:AbortController|null=null,serial=0,expiry:ReturnType<typeof setTimeout>|undefined;
+   let alive=true,controller:AbortController|null=null,serial=0,currentExpiresAt=Infinity,expiry:ReturnType<typeof setTimeout>|undefined;
    const load=()=>{
      if(document.visibilityState!=='visible')return;
+     if(Date.now()>=currentExpiresAt)setContent({text:''});
      controller?.abort();controller=new AbortController();
      const current=++serial;
      api.request<PublicContent>('/public/external-banner',{signal:controller.signal,cache:'no-store'}).then(data=>{
        if(alive&&current===serial&&typeof data?.text==='string'&&data.text.length<=LIMIT){
          clearTimeout(expiry);
-         const until=typeof data.validUntil==='string'?Date.parse(data.validUntil):Infinity;
+         const until=typeof data.validUntil==='string'?Date.parse(data.validUntil):Infinity;currentExpiresAt=until;
          if(!(until>Date.now())){setContent({text:''});return;}
          setContent({text:data.text,photo:validPublicPhoto(data.photo)?data.photo:undefined,sponsor:typeof data.sponsor==='string'?data.sponsor:undefined,targetUrl:safeTarget(data.targetUrl)});
          if(Number.isFinite(until)&&until-Date.now()<2147483647)expiry=setTimeout(()=>{if(alive){setContent({text:''});load();}},Math.max(0,until-Date.now()));
-       }
+       }else if(alive&&current===serial)setContent({text:''});
      }).catch(()=>{if(alive&&current===serial)setContent({text:''});});
    };
    load();const timer=setInterval(load,60000);
@@ -72,17 +78,17 @@ export function ExternalBanner({lang}:{lang:Language}){
  return <section data-testid="mobile-retro-banner" className="mb-mobile-retro-banner"><RetroTV {...content} label={copy[lang].preview}/></section>;
 }
 
-function BannerCabinet({lang,partner}:{lang:Language;partner:boolean}){
- const t=copy[lang],v=tvCopy[lang],l=leaseCopy[lang],path=partner?'/partner/external-banner':'/admin/external-banner';
+function BannerCabinet({lang,partner,onCreatePartner,refreshKey,preferredPartner,onPreferredConsumed}:{lang:Language;partner:boolean;onCreatePartner?:()=>void;refreshKey?:number;preferredPartner?:string|null;onPreferredConsumed?:()=>void}){
+ const t=copy[lang],v=tvCopy[lang],l=leaseCopy[lang],why=reasons[lang],path=partner?'/partner/external-banner':'/admin/external-banner';
  const [saved,setSaved]=useState<Entry|null>(null),[draft,setDraft]=useState(''),[photo,setPhoto]=useState(''),[selected,setSelected]=useState(''),[days,setDays]=useState('30'),[editing,setEditing]=useState(false),[deleting,setDeleting]=useState(false),[busy,setBusy]=useState(false),[compressing,setCompressing]=useState(false),[failed,setFailed]=useState(''),[notice,setNotice]=useState(''),[attempt,setAttempt]=useState(0);
- const locked=useRef(false),mounted=useRef(false),photoEpoch=useRef(0);
+ const locked=useRef(false),mounted=useRef(false),photoEpoch=useRef(0),appliedPreferred=useRef<string|null>(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;photoEpoch.current++;};},[]);
- const hydrate=(e:Entry)=>{setSaved(e);setDraft(e.text);setPhoto(e.photo??'');setSelected(e.partnerId??'');setEditing(false);setDeleting(false);};
+ const hydrate=(e:Entry)=>{setSaved(e);setDraft(e.text);setPhoto(e.photo??'');const preferred=preferredPartner&&preferredPartner!==appliedPreferred.current&&e.partners?.some(p=>p.id===preferredPartner)?preferredPartner:null;if(preferred){appliedPreferred.current=preferred;onPreferredConsumed?.();}setSelected(previous=>preferred??(e.partners?.some(p=>p.id===previous)?previous:e.partnerId??''));setEditing(false);setDeleting(false);};
  useEffect(()=>{
    const c=new AbortController();setSaved(null);setFailed('');setNotice('');setEditing(false);setDeleting(false);photoEpoch.current++;
    api.request<Entry>(path,{signal:c.signal,cache:'no-store'}).then(e=>{if(!c.signal.aborted){if(!validEntry(e))throw Error('Invalid banner');hydrate(e);}}).catch(()=>{if(!c.signal.aborted)setFailed(t.failed);});
    return()=>c.abort();
- },[attempt,lang,path]);
+ },[attempt,lang,path,refreshKey]);
  useEffect(()=>{
   if(!partner||editing||deleting||busy||compressing)return;
   const refresh=()=>{if(document.visibilityState==='visible')setAttempt(n=>n+1);};
@@ -90,8 +96,10 @@ function BannerCabinet({lang,partner}:{lang:Language;partner:boolean}){
   return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
  },[partner,editing,deleting,busy,compressing]);
  const mode=saved?.mode??'ADMIN',canEdit=!!saved&&(partner?saved.canEdit===true:mode==='ADMIN');
- const chosenPartner=saved?.partners?.find(p=>p.id===selected),selectedEligible=!!chosenPartner&&!chosenPartner.locked&&(chosenPartner.paidEligible!==false||chosenPartner.freeEligible===true);
- const duration=Number(days),manualEligible=!!chosenPartner&&!chosenPartner.locked&&!chosenPartner.hasPaidPackage&&Number.isInteger(duration)&&duration>=1&&duration<=3650;
+ const chosenPartner=saved?.partners?.find(p=>p.id===selected),available=!!chosenPartner&&(!chosenPartner.availability||chosenPartner.availability==='ACTIVE'),selectedEligible=available&&!chosenPartner!.locked&&(chosenPartner!.paidEligible===true||chosenPartner!.freeEligible===true);
+ const duration=Number(days),validDuration=Number.isInteger(duration)&&duration>=1&&duration<=3650,manualEligible=available&&!chosenPartner!.locked&&!chosenPartner!.hasPaidPackage&&validDuration;
+ const selectionReason=busy||compressing?why.busy:editing||deleting?why.editing:failed?why.retry:!saved?.partners?.length?why.none:!chosenPartner?why.select:chosenPartner.availability==='BLOCKED'?why.blocked:chosenPartner.availability==='MISSING_ACCOUNT'?why.missing:chosenPartner.availability==='MISSING_COMPANY'?why.name:chosenPartner.locked?why.locked:chosenPartner.termsAccepted===false?why.terms:!selectedEligible?(chosenPartner.hasPaidPackage?why.future:why.period):mode==='PARTNER'&&selected===saved.partnerId?why.current:why.ready;
+ const sourceFailure=(code:string)=>code==='BANNER_CHANGED'?t.conflict:code==='AD_PARTNER_ACCESS_EXPIRED'?why.locked:code==='TV_PAID_PACKAGE_EXISTS'?why.paid:code==='TV_PARTNER_TERMS_REQUIRED'?why.terms:code==='TV_PARTNER_PERIOD_REQUIRED'?why.period:code==='BANNER_PARTNER_INACTIVE'?why.blocked:code==='INVALID_DURATION'?why.badDays:t.failed;
  async function save(text:string,picture:string){
    if(!saved||!canEdit||locked.current||compressing||text.length>LIMIT||!validPhoto(picture))return;
    if(text===saved.text&&picture===(saved.photo??'')&&!deleting){setEditing(false);return;}
@@ -111,7 +119,7 @@ function BannerCabinet({lang,partner}:{lang:Language;partner:boolean}){
    const e=await api.request<Entry>(path+'/source',{method:'PUT',body:JSON.stringify({mode:next,partnerId:next==='PARTNER'?selected:null,expectedRevision:saved.revision,...(manual?{manualDays:duration}:{})})});
    if(!validEntry(e)||e.mode!==next||(next==='PARTNER'&&e.partnerId!==selected)||!e.revision)throw Error('Unconfirmed source');
    if(mounted.current)hydrate(e);
-  }catch(error:any){if(mounted.current)setFailed(error?.code==='BANNER_CHANGED'?t.conflict:t.failed);}
+  }catch(error:any){if(mounted.current)setFailed(sourceFailure(error?.code));}
   finally{locked.current=false;if(mounted.current)setBusy(false);}
  }
  async function restoreAccess(){
@@ -146,22 +154,23 @@ function BannerCabinet({lang,partner}:{lang:Language;partner:boolean}){
       <div className="mb-tv-source-header"><p className="mb-tv-source-status" data-tv-current-source><span>{v.source}</span><strong>{mode==='ADMIN'?v.admin:v.partner}</strong></p><button type="button" data-tv-refresh disabled={busy||editing||deleting||compressing} onClick={()=>setAttempt(n=>n+1)} className="min-h-11 rounded-xl border px-3 py-2" aria-label={t.reload}>{v.refresh}</button></div>
       <div className="mb-tv-source-options">
        <button type="button" data-tv-source="ADMIN" data-cabinet-tab="true" aria-pressed={mode==='ADMIN'} disabled={busy||editing||deleting||mode==='ADMIN'||!!failed} onClick={()=>void switchSource('ADMIN')} className="min-h-11 rounded-xl border px-3 py-2">{v.admin}</button>
-       <label className="mb-tv-partner-choice"><span className="block text-xs font-semibold">{v.select}</span><select aria-label={v.select} value={selected} onChange={e=>setSelected(e.target.value)} disabled={busy||editing||deleting||!saved.partners?.length} className="w-full min-h-11 rounded-xl border bg-slate-950 px-2"><option value="">{saved.partners?.length?v.placeholder:v.noOptions}</option>{saved.partners?.map(p=><option value={p.id} key={p.id}>{p.name}{p.locked?' · '+l.locked:''}</option>)}</select></label>
-       <button type="button" data-tv-source="PARTNER" data-cabinet-tab="true" aria-pressed={mode==='PARTNER'} disabled={busy||editing||deleting||!selectedEligible||!!failed||(mode==='PARTNER'&&selected===saved.partnerId)} onClick={()=>void switchSource('PARTNER')} className="min-h-11 rounded-xl border px-3 py-2">{v.partner} · {v.switch}</button>
+       <label className="mb-tv-partner-choice"><span className="block text-xs font-semibold">{v.select}</span><select aria-label={v.select} value={selected} onChange={e=>setSelected(e.target.value)} disabled={busy||editing||deleting||!saved.partners?.length} className="w-full min-h-11 rounded-xl border bg-slate-950 px-2"><option value="">{saved.partners?.length?v.placeholder:v.noOptions}</option>{saved.partners?.map(p=><option value={p.id} key={p.id}>{p.name||why.name}{p.locked?' · '+l.locked:p.availability==='BLOCKED'?' · '+why.blocked:''}</option>)}</select></label>
+       <button type="button" data-tv-source="PARTNER" data-cabinet-tab="true" aria-pressed={mode==='PARTNER'} aria-describedby="mb-tv-source-reason" disabled={busy||editing||deleting||!selectedEligible||!!failed||(mode==='PARTNER'&&selected===saved.partnerId)} onClick={()=>void switchSource('PARTNER')} className="min-h-11 rounded-xl border px-3 py-2">{v.partner} · {v.switch}</button>
       </div>
-      {!saved.partners?.length&&<p role="status" className="text-sm">{l.noPartner}</p>}
+      <p id="mb-tv-source-reason" role="status" className="rounded-xl border p-2 text-sm font-semibold">{selectionReason}</p>
+      {onCreatePartner&&<button type="button" data-tv-create-partner disabled={busy||editing||deleting||compressing} onClick={onCreatePartner} className="min-h-11 rounded-xl border px-3 py-2">{why.create}</button>}
       {chosenPartner&&<div className="mb-tv-partner-details">
         {chosenPartner.termsAccepted===false&&<p>{l.terms}</p>}{chosenPartner.hasPaidPackage&&<p>{l.paid}: {dateLabel(lang,chosenPartner.expiresAt)}</p>}{chosenPartner.paymentOrders?.map(o=><p key={o.id} className="mb-tv-payment-status text-xs">{o.state==='REVIEW'?(lang==='ka'?'გადახდა შესამოწმებელია':lang==='ru'?'Оплата требует проверки':'Payment requires review'):(lang==='ka'?'გადახდა მოლოდინშია':lang==='ru'?'Ожидается оплата':'Payment pending')} · {(o.amountMinor/100).toFixed(2)} GEL</p>)}
         {chosenPartner.freeUntil&&<div className="mb-tv-dates"><p><span>{l.until}</span><strong>{dateLabel(lang,chosenPartner.freeUntil)}</strong></p>{chosenPartner.graceEndsAt&&<p><span>{l.deadline}</span><strong>{dateLabel(lang,chosenPartner.graceEndsAt)}</strong></p>}</div>}
-        {chosenPartner.locked?<button data-tv-restore-access type="button" disabled={busy||editing||deleting||!!failed} onClick={()=>void restoreAccess()} className="min-h-11 rounded-xl border bg-amber-700 px-3 py-2 text-white">{l.restore}</button>:
+        {chosenPartner.locked&&available?<button data-tv-restore-access type="button" disabled={busy||editing||deleting||!!failed} onClick={()=>void restoreAccess()} className="min-h-11 rounded-xl border bg-amber-700 px-3 py-2 text-white">{l.restore}</button>:
         <div className="mb-tv-grant-controls"><label><span className="block font-semibold text-xs">{l.days}</span><input data-tv-days type="number" min="1" max="3650" step="1" value={days} onChange={e=>setDays(e.target.value)} disabled={busy||editing||deleting} className="w-full min-h-11 rounded-xl border bg-slate-950 px-2"/></label><button data-tv-manual type="button" disabled={!manualEligible||busy||editing||deleting||!!failed} onClick={()=>void switchSource('PARTNER',true)} className="min-h-11 rounded-xl border bg-emerald-700 px-3 py-2 text-white">{l.manual}</button></div>}
-        {chosenPartner.restored&&<p>{l.restored}</p>}
+        {available&&chosenPartner.hasPaidPackage&&<p>{why.paid}</p>}{available&&!validDuration&&<p role="status">{why.badDays}</p>}{chosenPartner.restored&&<p>{l.restored}</p>}
       </div>}
       {saved.manualUntil&&<p className="mb-tv-current-period"><span>{l.until}</span><strong>{dateLabel(lang,saved.manualUntil)} {Date.parse(saved.manualUntil)<=Date.now()?' · '+l.expired:''}</strong></p>}
     </div>}
     {partner&&saved.freeUntil&&<div className="rounded-xl border p-3 text-sm space-y-1"><p>{l.until}: {dateLabel(lang,saved.freeUntil)}</p>{saved.graceEndsAt&&!saved.paidAfterGrant&&!saved.restored&&<><p>{l.deadline}: {dateLabel(lang,saved.graceEndsAt)}</p><p>{l.grace}</p></>}{saved.restored&&<p>{l.restored}</p>}</div>}
     {!partner&&mode==='PARTNER'?<RetroTV {...(saved.activePreview??{text:''})} label={t.preview}/>:<RetroTV text={editing?draft:saved.text} photo={editing?photo:saved.photo} label={t.preview}/>}
-    {!canEdit&&<p role="status" className="font-semibold">{v.disabled}</p>}
+    {!canEdit&&<p role="status" className="font-semibold">{partner&&saved.editReason==='TERMS_REQUIRED'?why.terms:partner&&saved.editReason==='PERIOD_REQUIRED'?why.period:v.disabled}</p>}
     {!saved.text&&!saved.photo&&!editing&&<p>{t.empty}</p>}
     {canEdit&&(editing?<div className="mb-tv-editor space-y-2">
       <label className="block font-semibold text-sm" htmlFor={partner?'tv-partner-message':'external-banner-message'}>{t.title}</label>
@@ -177,5 +186,5 @@ function BannerCabinet({lang,partner}:{lang:Language;partner:boolean}){
   </>}
  </section>;
 }
-export function ExternalBannerAdminPanel({lang}:{lang:Language}){return <BannerCabinet lang={lang} partner={false}/>;}
+export function ExternalBannerAdminPanel({lang,onCreatePartner,refreshKey,preferredPartner,onPreferredConsumed}:{lang:Language;onCreatePartner?:()=>void;refreshKey?:number;preferredPartner?:string|null;onPreferredConsumed?:()=>void}){return <BannerCabinet lang={lang} partner={false} onCreatePartner={onCreatePartner} refreshKey={refreshKey} preferredPartner={preferredPartner} onPreferredConsumed={onPreferredConsumed}/>;}
 export function ExternalBannerPartnerPanel({lang}:{lang:Language}){return <BannerCabinet lang={lang} partner/>;}
