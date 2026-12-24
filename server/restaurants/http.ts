@@ -63,6 +63,7 @@ export function restaurantOwnerRouter(auth:RequestHandler,staffAdmin:RequestHand
     if(!limit('restaurant-registration-phone:'+phone,4,60*60_000))return res.sendStatus(429);
     await respond(res,async()=>{
       const input=parseRestaurantInput(req.body);
+      if(!input.businessKind)throw new RestaurantOwnerError(400,'INVALID_RESTAURANT_BUSINESS_KIND');
       const pool=storage.extensionDatabase(),bank=options?.bank();
       const result=await storage.withRuntimeWriteLock(async()=>{
         if(!db.cities.some(city=>city.id===input.cityId&&city.isActive))throw new RestaurantOwnerError(400,'INVALID_RESTAURANT_CITY');

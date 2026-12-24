@@ -805,7 +805,7 @@ export default function App() {
           </Suspense>}
           {restaurantsEnabled&&<Suspense fallback={<p role="status" className="p-4">{lang==='ka'?'იტვირთება…':lang==='ru'?'Загрузка…':'Loading…'}</p>}>
             {activeScreen==='restaurants'&&<RestaurantSearch lang={lang} onBack={goBack} onRegister={()=>pushScreen('restaurant-registration','craftsman')} onCabinet={()=>currentUser?.roles.includes('RESTAURANT_OWNER')?pushScreen('restaurant-cabinet','craftsman'):pushScreen('restaurant-login','craftsman')} />}
-            {activeScreen==='restaurant-login'&&<LoginScreen lang={lang} titleOverride={lang==='ka'?'რესტორნის კაბინეტში შესვლა':lang==='ru'?'Вход в кабинет ресторана':'Restaurant sign in'} onBack={goBack} onLoginSuccess={handleLoginSuccess} onOpenRegister={()=>pushScreen('restaurant-registration','craftsman')}/>}
+            {activeScreen==='restaurant-login'&&<LoginScreen lang={lang} titleOverride={lang==='ka'?'ბიზნესის კაბინეტში შესვლა':lang==='ru'?'Вход в кабинет бизнеса':'Business sign in'} onBack={goBack} onLoginSuccess={handleLoginSuccess} onOpenRegister={()=>pushScreen('restaurant-registration','craftsman')}/>}
             {activeScreen==='restaurant-registration'&&<RestaurantOwnerRegistration lang={lang} cities={restaurantCities} onBack={goBack} onRegistered={user=>handleLoginSuccess(user,false)} onLogin={()=>pushScreen('restaurant-login','craftsman')} />}
             {activeScreen==='restaurant-cabinet'&&currentUser?.roles.includes('RESTAURANT_OWNER')&&<RestaurantOwnerCabinet lang={lang} cities={restaurantCities} onBack={goBack} onLogout={handleLogout}/>}
           </Suspense>}

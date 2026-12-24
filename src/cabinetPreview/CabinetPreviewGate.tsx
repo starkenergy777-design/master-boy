@@ -3,9 +3,9 @@ import {usePhoneView} from '../mobileBack.js';
 import type {Language,User} from '../types.js';
 type View='menu'|'admin'|'craftsman'|'restaurant';
 const copy={
- ka:{open:'კაბინეტების დემონსტრაცია',admin:'ადმინისტრატორის კაბინეტი',craftsman:'ხელოსნის კაბინეტი',restaurant:'რესტორნის კაბინეტი',back:'კაბინეტების არჩევა',close:'ჩემს კაბინეტში დაბრუნება',notice:'სადემონსტრაციო რეჟიმი — მხოლოდ გამოგონილი მონაცემები. რეალურ ანგარიშებზე წვდომა და ცვლილებები შეუძლებელია.'},
- ru:{open:'Демонстрация кабинетов',admin:'Кабинет администратора',craftsman:'Кабинет мастера',restaurant:'Кабинет ресторана',back:'Выбор кабинета',close:'Вернуться в свой кабинет',notice:'Демонстрационный режим — только вымышленные данные. Доступ к реальным аккаунтам и изменения невозможны.'},
- en:{open:'Cabinet previews',admin:'Administrator cabinet',craftsman:'Craftsman cabinet',restaurant:'Restaurant cabinet',back:'Choose cabinet',close:'Return to my cabinet',notice:'Preview mode — fictional data only. Real accounts cannot be accessed or modified.'},
+ ka:{open:'კაბინეტების დემონსტრაცია',admin:'ადმინისტრატორის კაბინეტი',craftsman:'ხელოსნის კაბინეტი',restaurant:'რესტორნებისა და საცხობების კაბინეტი',back:'კაბინეტების არჩევა',close:'ჩემს კაბინეტში დაბრუნება',notice:'სადემონსტრაციო რეჟიმი — მხოლოდ გამოგონილი მონაცემები. რეალურ ანგარიშებზე წვდომა და ცვლილებები შეუძლებელია.'},
+ ru:{open:'Демонстрация кабинетов',admin:'Кабинет администратора',craftsman:'Кабинет мастера',restaurant:'Кабинет ресторанов и пекарен',back:'Выбор кабинета',close:'Вернуться в свой кабинет',notice:'Демонстрационный режим — только вымышленные данные. Доступ к реальным аккаунтам и изменения невозможны.'},
+ en:{open:'Cabinet previews',admin:'Administrator cabinet',craftsman:'Craftsman cabinet',restaurant:'Restaurant and bakery cabinet',back:'Choose cabinet',close:'Return to my cabinet',notice:'Preview mode — fictional data only. Real accounts cannot be accessed or modified.'},
 } as const;
 const button='min-h-12 rounded-xl border border-emerald-500 bg-slate-900 px-4 py-3 text-base font-bold text-slate-100';
 function frameHtml(role:Exclude<View,'menu'>,lang:Language){

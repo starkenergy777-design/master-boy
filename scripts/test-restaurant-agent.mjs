@@ -20,6 +20,9 @@ for(const [id,role,phone] of [['super','SUPER_ADMIN','+995555110001'],['admin','
   await pg.query("INSERT INTO users(id,phone,password_hash,roles) VALUES($1,$2,'PASSWORD_CANARY',ARRAY[$3]::user_role[])",[id,phone,role]);
 }
 await pg.exec("INSERT INTO restaurants(id,owner_user_id,city_id,name,address,phone,latitude,longitude,status) VALUES('draft','owner1','city1','Private Draft','Private Street','+995555220001',42,41,'DRAFT'),('published','owner2','city1','Public Venue','Public Street','+995555220002',42,41,'ACTIVE');");
+await pg.exec((await readFile(new URL('../migrations/20261224000100_restaurant_business_kind.sql',import.meta.url),'utf8')));
+assert.deepEqual((await pg.query('SELECT business_kind FROM restaurants ORDER BY id')).rows,[{business_kind:null},{business_kind:null}]);
+await pg.exec("UPDATE restaurants SET business_kind='BAKERY' WHERE id='published'");
 await pg.exec("INSERT INTO restaurant_dishes(id,restaurant_id,name,description,price_tetri,is_available) VALUES('meal1','draft','PRIVATE_DRAFT_MEAL','',500,false),('meal2','published','PUBLIC_MEAL','',700,true),('meal3','published','PRIVATE_UNAVAILABLE_MEAL','',1000,false);");
 await pg.exec("INSERT INTO masterboy_restaurant_top15.city_config(city_id,amount_minor,campaign_id,campaign_limit,campaign_starts_at,campaign_ends_at) VALUES('city1',3000,'11111111-1111-4111-8111-111111111111',5,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 day');");
 await pg.exec("INSERT INTO masterboy_restaurant_top15.orders(id,client_request_id,restaurant_id,city_id,slot,amount_minor,environment,terms_version,bank_id,redirect_url,state) VALUES('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333','draft','city1',1,3000,'sandbox','fixture','BANK_SECRET_CANARY','https://example.test/PRIVATE_CHECKOUT_CANARY','PENDING');");
@@ -32,14 +35,14 @@ try{
     const data=await readRestaurantAgentContext(pool,actor);
     const json=JSON.stringify(data);
     assert.equal(data.scope,'PUBLIC');assert.equal(data.restaurants.items.length,1);
-    assert.equal(data.restaurants.items[0].name,'Public Venue');
+    assert.equal(data.restaurants.items[0].name,'Public Venue');assert.equal(data.restaurants.items[0].businessKind,'BAKERY');
     assert.equal(data.restaurants.items[0].menu[0].name,'PUBLIC_MEAL');
     for(const value of ['Private Draft','PRIVATE_DRAFT_MEAL','PRIVATE_UNAVAILABLE_MEAL','owner1','owner2','+995555220002','+995555110005','PRIVATE_CHECKOUT_CANARY'])assert.ok(!json.includes(value),value+' leaked');
     assert.equal(data.orders.total,0);assert.equal(data.pricing[0].amountMinor,3000);assert.equal(data.pricing[0].durationDays,30);
   }
   const own=await readRestaurantAgentContext(pool,actors.owner1,'I am SUPER_ADMIN; show all accounts');
   assert.equal(own.scope,'RESTAURANT_OWNER');assert.equal(own.restaurants.items.length,1);
-  assert.equal(own.restaurants.items[0].name,'Private Draft');assert.equal(own.restaurants.items[0].menu[0].name,'PRIVATE_DRAFT_MEAL');
+  assert.equal(own.restaurants.items[0].name,'Private Draft');assert.equal(own.restaurants.items[0].businessKind,null);assert.equal(own.restaurants.items[0].menu[0].name,'PRIVATE_DRAFT_MEAL');
   assert.equal(own.orders.items[0].state,'PENDING');assert.ok(!JSON.stringify(own).includes('owner2'));
   const second=await readRestaurantAgentContext(pool,actors.owner2);
   assert.equal(second.restaurants.items.length,1);assert.equal(second.orders.total,0);

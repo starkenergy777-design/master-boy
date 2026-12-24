@@ -873,7 +873,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <FinancialCasesAdmin lang={lang}/>
       </div>}
 
-      {restaurantPanel&&<button type="button" aria-pressed={activeTab==='restaurants'} data-cabinet-section={activeTab==='restaurants' ? 'parent' : undefined} onClick={()=>setActiveTab('restaurants')} className={"w-full min-h-12 rounded-xl border border-slate-700 p-3 text-base font-bold "+(activeTab==='restaurants'?'bg-emerald-600 text-white':'bg-slate-900 text-slate-100')}>{lang==='ka'?'რესტორნების მართვა':lang==='ru'?'Управление ресторанами':'Restaurant management'}</button>}
+      {restaurantPanel&&<button type="button" aria-pressed={activeTab==='restaurants'} data-cabinet-section={activeTab==='restaurants' ? 'parent' : undefined} onClick={()=>setActiveTab('restaurants')} className={"w-full min-h-12 rounded-xl border border-slate-700 p-3 text-base font-bold "+(activeTab==='restaurants'?'bg-emerald-600 text-white':'bg-slate-900 text-slate-100')}>{lang==='ka'?'რესტორნებისა და საცხობების მართვა':lang==='ru'?'Управление ресторанами и пекарнями':'Restaurant management'}</button>}
       {activeTab==='restaurants'&&restaurantPanel}
       {eventPanel&&<button type="button" aria-pressed={eventsOpen} aria-expanded={eventsOpen} aria-controls="events-admin-tab"
         onClick={openEvents} className="w-full min-h-12 rounded-xl border border-slate-700 bg-slate-900 p-3 text-base font-bold text-slate-100">{eventsTitle}</button>}

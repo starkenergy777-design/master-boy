@@ -11,6 +11,7 @@ import { portalCopy, type PortalCopy } from './portalCopy.js';
 import { apiError, buttonClass, cityLabel, inputClass, panelClass, primaryClass, type CatalogCity } from './portalUtils.js';
 import {gelAmount} from './portalMoney.js';
 import {registrationTariffCopy} from './registrationTariffCopy.js';
+import {isRestaurantBusinessKind} from '../../server/restaurants/business-kind.js';
 import {coordinatesFromMapsLink} from '../../server/restaurants/mapsLocation.js';
 
 function shortMapLink(raw:string){
@@ -23,6 +24,10 @@ function shortMapLink(raw:string){
 function RestaurantDetails({initial,cities,lang,disabled,hidden,onCity}:{initial?:Venue;cities:CatalogCity[];lang:Language;disabled?:boolean;hidden?:boolean;onCity?:(city:string)=>void}){
   const t=portalCopy[lang],locked=initial?.status==='ACTIVE';
   return <fieldset disabled={disabled} hidden={hidden} data-restaurant-step="0" className="min-w-0 space-y-3">
+    <label className="block">{t.businessKind}<select name="businessKind" defaultValue={initial?.businessKind??''} className={inputClass} required>
+      <option value="">{t.chooseBusinessKind}</option>
+      <option value="RESTAURANT">{t.restaurantKind}</option><option value="BAKERY">{t.bakeryKind}</option>
+    </select></label>
     <label className="block">{t.name}<input name="name" defaultValue={initial?.name} maxLength={160} className={inputClass} required /></label>
     <label className="block">{t.city}{locked?<><input type="hidden" name="cityId" value={initial.cityId}/><input readOnly value={cities.find(c=>c.id===initial.cityId)?cityLabel(cities.find(c=>c.id===initial.cityId)!,lang):initial.cityId} className={inputClass}/></>:<select name="cityId" defaultValue={initial?.cityId ?? ''} onChange={event=>onCity?.(event.target.value)} className={inputClass} required>
       <option value="">{t.selectCity}</option>
@@ -75,7 +80,9 @@ export function RestaurantFields({initial,cities,lang,disabled}:{initial?:Venue;
 }
 export function venueFromForm(form:FormData,t:PortalCopy): VenueInput {
   const read=(key:string)=>String(form.get(key)??'').trim();
-  const data={cityId:read('cityId'),name:read('name'),address:read('address'),phone:read('phone'),description:read('description')};
+  const businessKind=read('businessKind');
+  if(!isRestaurantBusinessKind(businessKind))throw new Error(t.invalidBusinessKind);
+  const data={businessKind,cityId:read('cityId'),name:read('name'),address:read('address'),phone:read('phone'),description:read('description')};
   if(form.has('mapsUrl')) {
     const mapsUrl=read('mapsUrl');
     if(!coordinatesFromMapsLink(mapsUrl))throw new Error(shortMapLink(mapsUrl)?t.shortMapHelp:t.invalidLocation);
@@ -142,6 +149,7 @@ export function RestaurantOwnerRegistration({cities,lang,onRegistered,onBack,onL
   }
   function check(n:number,form:HTMLFormElement){
     const fields=[...form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('[data-restaurant-step="'+n+'"] input,[data-restaurant-step="'+n+'"] textarea,[data-restaurant-step="'+n+'"] select')];
+    if(n===0&&!isRestaurantBusinessKind(new FormData(form).get('businessKind'))){setError(t.invalidBusinessKind);return false;}
     if(fields.some(field=>!field.checkValidity())){setError(n===0?t.invalidVenue:n===1?t.invalidLocation:t.invalidCredential);return false;}
     const data=new FormData(form);
     if(n===0&&(!String(data.get('name')).trim()||!String(data.get('address')).trim()||!/^\+?[0-9]{7,15}$/.test(String(data.get('phone')).trim().replace(/[ ().-]/g,'')))){setError(t.invalidVenue);return false;}

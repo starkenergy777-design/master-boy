@@ -135,9 +135,13 @@ try{
   process.env.RESTAURANTS_ENABLED='true';process.env.MANAGED_PHOTOS_ENABLED='true';
   process.env.PHOTO_STORAGE_SUPABASE_URL='https://test-storage.supabase.co';
   process.env.PHOTO_STORAGE_SERVICE_KEY='sb_secret_fixture';
-  const venue={cityId:catalog,name:'Our Restaurant',address:'Fixture Bank Street',phone:'+995555010123',mapsUrl:'https://www.google.com/maps?q=42,41',description:'Menu'};
-  const register=phone=>req('/auth/restaurant/register',{method:'POST',json:{...venue,accountPhone:phone,password:'restaurant-fixture-strong',status:'ACTIVE'},status:201});
-  const one=await register('555010321'),two=await register('+995555010322');
+  const venue={businessKind:'RESTAURANT',cityId:catalog,name:'Our Restaurant',address:'Fixture Bank Street',phone:'+995555010123',mapsUrl:'https://www.google.com/maps?q=42,41',description:'Menu'};
+  const register=(phone,businessKind='RESTAURANT')=>req('/auth/restaurant/register',{method:'POST',json:{...venue,businessKind,accountPhone:phone,password:'restaurant-fixture-strong',status:'ACTIVE'},status:201});
+  assert.equal((await req('/auth/restaurant/register',{method:'POST',json:{...venue,businessKind:undefined,accountPhone:'555018001',password:'restaurant-fixture-strong'},ip:'198.51.100.51',status:400})).code,'INVALID_RESTAURANT_BUSINESS_KIND');
+  assert.equal((await req('/auth/restaurant/register',{method:'POST',json:{...venue,businessKind:'NOT_A_TYPE',accountPhone:'555018002',password:'restaurant-fixture-strong'},ip:'198.51.100.52',status:400})).code,'INVALID_RESTAURANT_BUSINESS_KIND');
+  const one=await register('555010321'),two=await register('+995555010322','BAKERY');
+  assert.equal(one.restaurant.businessKind,'RESTAURANT');assert.equal(two.restaurant.businessKind,'BAKERY');
+  assert.equal((await req('/restaurants/me',{token:two.sessionToken})).businessKind,'BAKERY');
   assert.deepEqual(one.user.roles,['RESTAURANT_OWNER']);assert.equal(one.user.password,undefined);
   assert.equal(one.restaurant.status,'DRAFT');
   await req('/auth/restaurant/register',{method:'POST',json:{...venue,accountPhone:'555010321',password:'another-fixture-strong'},status:409});
@@ -210,6 +214,7 @@ try{
   const start=await req('/restaurants/me/top15',{method:'POST',token:one.sessionToken,json:{requestKey:randomUUID(),expectedAmountMinor:0},status:201});
   assert.equal(start.state,'ACTIVE');assert.equal(start.amountMinor,0);
   assert.equal((await req('/restaurants?cityId='+catalog)).restaurants[0].isTop15,true);
+  assert.equal((await req('/restaurants?cityId='+catalog)).restaurants[0].businessKind,'RESTAURANT');
   assert.equal((await req('/admin/restaurants/top15',{token:'super'}))[0].occupied,1);
   const crmPath='/admin/restaurants?cityId='+catalog;
   const crmIn=await req(crmPath+'&top15=IN&status=ACTIVE',{token:'super'});
@@ -247,6 +252,7 @@ try{
   Object.assign(process.env,{BOG_PAYMENT_ENV:'sandbox',APP_ORIGIN:'https://restaurant-fixture.example',BOG_SANDBOX_CLIENT_ID:'fixture-id',BOG_SANDBOX_CLIENT_SECRET:'fixture-secret'});
   db.providerConfig.payment=[{id:'prov-bog',isActive:true,clientId:'unused-live-fixture',secretKey:'unused-live-fixture'}];
   await req('/admin/restaurants/'+two.restaurant.id+'/status',{method:'PATCH',token:'super',json:{status:'ACTIVE'}});
+  assert.equal((await req('/restaurants?cityId='+catalog)).restaurants.find(r=>r.id===two.restaurant.id).businessKind,'BAKERY');
   const previousCampaign=(await req('/admin/restaurants/top15',{token:'super'})).find(row=>row.cityId===catalog).campaign;
   const renewal={id:randomUUID(),limit:4,startsAt:new Date(Date.now()-30000).toISOString(),endsAt:new Date(Date.now()+300000).toISOString()};
   const campaignPath='/admin/restaurants/top15/'+catalog;
@@ -458,12 +464,15 @@ try{
   const price=await activeCityRate(catalog);
   assert.equal(price.paymentAvailable,true);
   const startRegistration=(json,status=201)=>req('/auth/restaurant/register',{method:'POST',json,status,ip:paymentIp});
-  const draft={...venue,accountPhone:'555010971',password:'paid-restaurant-fixture-strong',expectedAmountMinor:777,acceptedTermsVersion:price.termsVersion};
+  const draft={...venue,businessKind:'BAKERY',accountPhone:'555010971',password:'paid-restaurant-fixture-strong',expectedAmountMinor:777,acceptedTermsVersion:price.termsVersion};
   assert.equal((await startRegistration({...draft,expectedAmountMinor:0},409)).code,'RESTAURANT_REGISTRATION_PRICE_CHANGED');
   assert.equal((await startRegistration({...draft,acceptedTermsVersion:undefined},409)).code,'RESTAURANT_REGISTRATION_PAYMENT_UNAVAILABLE_OR_TERMS_REQUIRED');
   const started=await startRegistration(draft),registration=started.payment;
   assert.equal(started.user,undefined);assert.equal(registration.amountMinor,777);assert.equal(registration.state,'PENDING');
   assert.equal((await startRegistration(draft)).payment.id,registration.id);
+  const {prepareRestaurantRegistration}=await import('../server/restaurants/registration-commerce.ts');
+  const {parseRestaurantInput}=await import('../server/restaurants/owner.ts');
+  await assert.rejects(prepareRestaurantRegistration(pool,{venue:parseRestaurantInput({...draft,businessKind:'RESTAURANT'}),phone:'+995'+draft.accountPhone,password:draft.password,passwordHash:'unused-fixture',requireSms:async()=>{throw Error('Must not consume SMS for pending mismatch')}}),{code:'RESTAURANT_REGISTRATION_PENDING'});
   assert.equal((await pg.query("SELECT count(*)::int n FROM users WHERE phone='+995555010971'")).rows[0].n,0);
   assert.deepEqual(await req(paymentStatus+registration.id),{id:registration.id,state:'PENDING'});
   await setPrice('*',450,true);
@@ -475,6 +484,7 @@ try{
   await restaurantBogCallback(registration.id,bankOrders.get(registration.id).id,'sandbox');
   const activatedOwner=await req('/auth/login',{method:'POST',json:{phone:draft.accountPhone,password:draft.password}});
   assert.deepEqual(activatedOwner.user.roles,['RESTAURANT_OWNER']);
+  assert.equal((await req('/restaurants/me',{token:activatedOwner.sessionToken})).businessKind,'BAKERY');
   const ledger=(await pg.query('SELECT amount_minor,settled_minor,venue,password_hash,account_phone FROM masterboy_restaurant_top15.registration_orders WHERE id=$1',[registration.id])).rows[0];
   assert.deepEqual(ledger,{amount_minor:777,settled_minor:777,venue:null,password_hash:null,account_phone:null});
   const obsolete={...draft,accountPhone:'555010972',expectedAmountMinor:450};

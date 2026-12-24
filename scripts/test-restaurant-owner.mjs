@@ -21,7 +21,7 @@ assert.throws(() => parseDishInput({name:'dish',priceTetri:1.1}), {code:'INVALID
 const db = new PGlite();
 const sql = file => readFile(new URL('../migrations/'+file,import.meta.url),'utf8');
 await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;');
-for (const file of ['001_initial_schema.sql','003_advertisements_schema.sql','004_runtime_storage.sql','20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql','20261218000300_restaurant_staff_management.sql']) {
+for (const file of ['001_initial_schema.sql','003_advertisements_schema.sql','004_runtime_storage.sql','20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql','20261224000100_restaurant_business_kind.sql','20261218000300_restaurant_staff_management.sql']) {
   await db.exec((await sql(file)).replace('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";',''));
 }
 await db.exec(`INSERT INTO public.users (id,phone,password_hash,roles) VALUES
@@ -44,7 +44,7 @@ const pool = { query: (...args)=>db.query(...args), async connect() {
   await prev;
   return { query: (query,args)=>{queries.push(query);return db.query(query,args);}, release };
 }};
-const venue = {cityId:'city1',name:'Restaurant A',address:'Street',phone:'+995555012345',latitude:41.9,longitude:41.7,description:''};
+const venue = {businessKind:'RESTAURANT',cityId:'city1',name:'Restaurant A',address:'Street',phone:'+995555012345',latitude:41.9,longitude:41.7,description:''};
 const meal = {name:'Meal',description:'Description',priceTetri:200,isAvailable:true,displayOrder:0};
 const id1 = {userId:'owner1',restaurantId:'venue1',accountPhone:'+995555010003',passwordHash:'existing-hash-function'};
 const id2 = {userId:'owner2',restaurantId:'venue2',accountPhone:'+995555010004',passwordHash:'existing-hash-function'};
@@ -53,11 +53,22 @@ try {
   await assert.rejects(registerRestaurantOwner(pool,id1,{...venue,cityId:'inactive'}),{code:'INVALID_RESTAURANT_CITY'});
   assert.equal((await db.query("select count(*)::int as n from public.users where id='owner1'")).rows[0].n,0,'account rolls back if venue cannot be created');
   assert.equal((await registerRestaurantOwner(pool,id1,{...venue,status:'ACTIVE'})).restaurant.status,'DRAFT');
-  assert.equal((await registerRestaurantOwner(pool,id2,{...venue,name:'Restaurant B'})).restaurant.status,'DRAFT');
+  assert.equal((await registerRestaurantOwner(pool,id2,{...venue,businessKind:'BAKERY',name:'Bakery B'})).restaurant.status,'DRAFT');
   assert.equal((await db.query("select password_hash,roles::text as roles from public.users where id='craft'")).rows[0].password_hash,'original');
   assert.equal((await listRestaurants(pool,'city1')).restaurants.length,0);
   assert.equal((await getOwnedRestaurant(pool,'owner1')).id,'venue1');
   assert.equal((await getOwnedRestaurant(pool,'owner2')).id,'venue2');
+  assert.equal((await getOwnedRestaurant(pool,'owner2')).businessKind,'BAKERY');
+  assert.throws(()=>updateOwnedRestaurant(pool,'owner2',{...venue,businessKind:'INVALID'}),{code:'INVALID_RESTAURANT_BUSINESS_KIND'});
+  assert.equal((await updateOwnedRestaurant(pool,'owner2',{...venue,businessKind:undefined})).businessKind,'BAKERY');
+  await db.exec("BEGIN; SELECT set_config('masterboy.restaurant_owner_id','owner1',true)");
+  assert.equal((await db.query("UPDATE public.restaurants SET business_kind='RESTAURANT' WHERE id='venue2' RETURNING id")).rows.length,0);
+  await db.exec('ROLLBACK');
+  assert.equal((await getOwnedRestaurant(pool,'owner2')).businessKind,'BAKERY');
+  await db.exec("BEGIN; SELECT set_config('masterboy.restaurant_owner_id','owner2',true)");
+  await assert.rejects(db.query("UPDATE public.restaurants SET business_kind='INVALID' WHERE id='venue2'"),{code:'23514'});
+  await db.exec('ROLLBACK');
+
   await assert.rejects(getOwnedRestaurant(pool,'craft'),{code:'RESTAURANT_OWNER_REQUIRED'});
   await assert.rejects(createOwnedDish(pool,'craft','dish',meal),{code:'RESTAURANT_OWNER_REQUIRED'});
   assert.equal((await updateOwnedRestaurant(pool,'owner1',{...venue,name:'Updated',status:'ACTIVE'})).status,'DRAFT');

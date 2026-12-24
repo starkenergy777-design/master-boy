@@ -1,7 +1,9 @@
 import type { Pool, PoolClient } from 'pg';
 import {coordinatesFromMapsLink} from './mapsLocation.js';
+import {isRestaurantBusinessKind,restaurantBusinessKind,type RestaurantBusinessKind} from './business-kind.js';
 
 export interface RestaurantInput {
+  businessKind?: RestaurantBusinessKind | null;
   cityId: string;
   name: string;
   address: string;
@@ -37,7 +39,8 @@ export {coordinatesFromMapsLink} from './mapsLocation.js';
 export function parseRestaurantInput(raw: unknown): RestaurantInput {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return badInput('INVALID_RESTAURANT');
   const data = raw as Record<string, unknown>;
-  const { cityId } = data;
+  const { cityId, businessKind } = data;
+  if (businessKind !== undefined && businessKind !== null && !isRestaurantBusinessKind(businessKind)) return badInput('INVALID_RESTAURANT_BUSINESS_KIND');
   const name = text(data.name, 1, 160);
   const address = text(data.address, 1, 300);
   const phone = typeof data.phone === 'string' && data.phone.length <= 32 ? data.phone.trim().replace(/[ ().-]/gu, '') : '';
@@ -51,7 +54,7 @@ export function parseRestaurantInput(raw: unknown): RestaurantInput {
   const [latitude, longitude] = coords;
   if (typeof latitude !== 'number' || typeof longitude !== 'number' || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
       Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return badInput('INVALID_RESTAURANT_LOCATION');
-  return { cityId, name, address, phone, latitude, longitude, description };
+  return { cityId, name, address, phone, latitude, longitude, description, ...(businessKind!==undefined?{businessKind}: {}) };
 }
 
 export function parseDishInput(raw: unknown): DishInput {
@@ -73,14 +76,14 @@ export function parseDishInput(raw: unknown): DishInput {
 const toRestaurant = (row: Record<string, any>) => ({
   id: row.id as string, cityId: row.city_id as string, name: row.name as string, address: row.address as string,
   phone: row.phone as string, latitude: Number(row.latitude), longitude: Number(row.longitude),
-  description: row.description as string, status: row.status as 'DRAFT' | 'ACTIVE' | 'BLOCKED',
+  description: row.description as string, businessKind:restaurantBusinessKind(row.business_kind), status: row.status as 'DRAFT' | 'ACTIVE' | 'BLOCKED',
 });
 const toDish = (row: Record<string, any>) => ({
   id: row.id as string, name: row.name as string, description: row.description as string,
   priceTetri: row.price_tetri as number, isAvailable: row.is_available as boolean,
   displayOrder: row.display_order as number, photoObjectKey: row.photo_object_key as string | null,
 });
-const venueFields = 'id,city_id,name,address,phone,latitude,longitude,description,status';
+const venueFields = 'id,city_id,name,address,phone,latitude,longitude,description,status,business_kind';
 const dishFields = 'id,name,description,price_tetri,is_available,display_order,photo_object_key';
 
 async function transaction<T>(pool: Pool, userId: string, work: (client: PoolClient) => Promise<T>, scope: 'owner' | 'staff' = 'owner') {
@@ -132,9 +135,9 @@ export async function insertRestaurantOwner(
         ON CONFLICT (phone) DO NOTHING RETURNING created_at`, [identity.userId, identity.accountPhone, identity.passwordHash]);
     if (!result.rows.length) throw new RestaurantOwnerError(409, 'PHONE_ALREADY_ASSIGNED');
     const restaurant = await client.query(`INSERT INTO public.restaurants
-      (id,owner_user_id,city_id,name,address,phone,latitude,longitude,description)
-      SELECT $1,$2,c.id,$4,$5,$6,$7,$8,$9 FROM public.cities c WHERE c.id = $3 AND c.is_active
-      RETURNING ${venueFields}`, [identity.restaurantId, identity.userId, ...venueArgs(venue)]);
+      (id,owner_user_id,city_id,name,address,phone,latitude,longitude,description,business_kind)
+      SELECT $1,$2,c.id,$4,$5,$6,$7,$8,$9,$10 FROM public.cities c WHERE c.id = $3 AND c.is_active
+      RETURNING ${venueFields}`, [identity.restaurantId, identity.userId, ...venueArgs(venue), restaurantBusinessKind(venue.businessKind)]);
     if (!restaurant.rows.length) return badInput('INVALID_RESTAURANT_CITY');
     return { restaurant: toRestaurant(restaurant.rows[0]), createdAt: new Date(result.rows[0].created_at).toISOString() };
 }
@@ -161,10 +164,10 @@ export function updateOwnedRestaurant(pool: Pool, userId: string, input: Restaur
       throw new RestaurantOwnerError(409, 'REVIEW_REQUIRED_TO_CHANGE_RESTAURANT_CITY');
     }
     const result = await client.query(`UPDATE public.restaurants r SET
-      city_id = c.id, name = $3, address = $4, phone = $5, latitude = $6, longitude = $7, description = $8,
+      city_id = c.id, name = $3, address = $4, phone = $5, latitude = $6, longitude = $7, description = $8, business_kind = COALESCE($9,r.business_kind),
       updated_at = NOW() FROM public.cities c
       WHERE r.id = $1 AND c.id = $2 AND c.is_active RETURNING r.id,r.city_id,r.name,r.address,r.phone,
-      r.latitude,r.longitude,r.description,r.status`, [old.id, ...venueArgs(venue)]);
+      r.latitude,r.longitude,r.description,r.status,r.business_kind`, [old.id, ...venueArgs(venue), restaurantBusinessKind(venue.businessKind)]);
     if (!result.rows.length) return badInput('INVALID_RESTAURANT_CITY');
     return toRestaurant(result.rows[0]);
   });

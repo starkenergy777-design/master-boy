@@ -9,9 +9,9 @@ import {getRestaurants,getRestaurantDishes,restaurantDirections} from './catalog
 import type {Restaurant,RestaurantDish} from './catalog.js';
 
 const labels={
-  ka:{cityHeading:'აირჩიე ქალაქი და მოძებნე',city:'აირჩიეთ ქალაქი',menu:'ჩვენი კერძები',back:'უკან',directions:'მისასვლელი მარშრუტი',more:'მეტის ნახვა',empty:'ჩანაწერები არ მოიძებნა',error:'მონაცემების ჩატვირთვა ვერ მოხერხდა',loading:'იტვირთება…',retry:'ხელახლა ცდა',paid:'TOP 15 · ფასიანი განთავსება',top:'TOP 15 · აქცია',owner:'კაბინეტი',register:'რეგისტრაცია'},
-  ru:{cityHeading:'Выберите город и найдите',city:'Выберите город',menu:'Наши блюда',back:'Назад',directions:'Маршрут',more:'Показать ещё',empty:'Нет результатов',error:'Не удалось загрузить данные',loading:'Загрузка…',retry:'Повторить',paid:'TOP 15 · Платное размещение',top:'TOP 15 · Акция',owner:'Кабинет',register:'Регистрация'},
-  en:{cityHeading:'Choose a city and search',city:'Select city',menu:'Our dishes',back:'Back',directions:'Directions',more:'Show more',empty:'No results',error:'Could not load data',loading:'Loading…',retry:'Retry',paid:'TOP 15 · Paid placement',top:'TOP 15 · Promotion',owner:'Dashboard',register:'Registration'},
+  ka:{cityHeading:'აირჩიე ქალაქი და მოძებნე',city:'აირჩიეთ ქალაქი',menu:'ჩვენი მენიუ',restaurantMenu:'ჩვენი კერძები',bakeryMenu:'ჩვენი პროდუქცია',restaurantKind:'რესტორანი',bakeryKind:'საცხობი',unclassifiedKind:'ბიზნესი',back:'უკან',directions:'მისასვლელი მარშრუტი',more:'მეტის ნახვა',empty:'ჩანაწერები არ მოიძებნა',error:'მონაცემების ჩატვირთვა ვერ მოხერხდა',loading:'იტვირთება…',retry:'ხელახლა ცდა',paid:'TOP 15 · ფასიანი განთავსება',top:'TOP 15 · აქცია',owner:'კაბინეტი',register:'რეგისტრაცია'},
+  ru:{cityHeading:'Выберите город и найдите',city:'Выберите город',menu:'Наше меню',restaurantMenu:'Наши блюда',bakeryMenu:'Наша продукция',restaurantKind:'Ресторан',bakeryKind:'Пекарня',unclassifiedKind:'Бизнес',back:'Назад',directions:'Маршрут',more:'Показать ещё',empty:'Нет результатов',error:'Не удалось загрузить данные',loading:'Загрузка…',retry:'Повторить',paid:'TOP 15 · Платное размещение',top:'TOP 15 · Акция',owner:'Кабинет',register:'Регистрация'},
+  en:{cityHeading:'Choose a city and search',city:'Select city',menu:'Our menu',restaurantMenu:'Our dishes',bakeryMenu:'Our products',restaurantKind:'Restaurant',bakeryKind:'Bakery',unclassifiedKind:'Business',back:'Back',directions:'Directions',more:'Show more',empty:'No results',error:'Could not load data',loading:'Loading…',retry:'Retry',paid:'TOP 15 · Paid placement',top:'TOP 15 · Promotion',owner:'Dashboard',register:'Registration'},
 } as const;
 
 function managedDishPhoto(value:string|null):string|undefined {
@@ -20,6 +20,7 @@ function managedDishPhoto(value:string|null):string|undefined {
 
 export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Language;onBack:()=>void;onRegister?:()=>void;onCabinet?:()=>void}) {
   const t=labels[lang];
+  const menuLabel=(kind:Restaurant['businessKind'])=>kind==='RESTAURANT'?t.restaurantMenu:kind==='BAKERY'?t.bakeryMenu:t.menu;
   const refreshVersion = usePageRefresh();
   const [cities,setCities]=useState<City[]>([]);
   const [city,setCity]=useState('');
@@ -81,7 +82,7 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
         {onRegister&&<button type="button" className="mb-restaurant-register-entry min-h-11 rounded-lg border border-amber-500 px-4 py-2" onClick={onRegister}>{t.register}</button>}
       </div>}
     </div>
-    {selected?<h1 className="text-2xl font-black">{selected.name} — {t.menu}</h1>:<>
+    {selected?<h1 className="text-2xl font-black">{selected.name} — {menuLabel(selected.businessKind)}</h1>:<>
       <label className="mb-restaurant-city-picker block font-semibold">
         <span className="mb-restaurant-city-heading block text-xl font-bold leading-tight">{t.cityHeading}</span>
         <select className="mt-2 block min-h-12 w-full rounded-lg border border-slate-500 bg-slate-900 p-3 text-lg"
@@ -100,10 +101,11 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
       const phone=r.phone.replace(/[^+0-9]/g,'');
       return <article key={r.id} data-top15-color={r.isTop15&&activeCardColor(r.highlightUntil,colorNow)?'on':undefined} className="space-y-2 rounded-xl border border-slate-700 bg-slate-900 p-4">
         {r.isTop15&&<p className="font-bold text-amber-300">{r.isPaidPlacement?t.paid:t.top}</p>}
+        <p data-business-kind={r.businessKind??"UNCLASSIFIED"} className="text-sm font-semibold">{r.businessKind==='RESTAURANT'?t.restaurantKind:r.businessKind==='BAKERY'?t.bakeryKind:t.unclassifiedKind}</p>
         <h2 className="text-xl font-bold">{r.name}</h2><p>{r.address}</p><p>{r.description}</p>
         {/^(?:\+)?[0-9]{7,15}$/.test(phone)&&<a className="block py-2 underline" onClick={()=>measure('restaurant_call',{city:r.cityId})} href={'tel:'+phone}>{r.phone}</a>}
         {directions&&<a className="block rounded-lg border border-slate-500 px-4 py-3 text-center" onClick={()=>measure('restaurant_directions',{city:r.cityId})} href={directions} target="_blank" rel="noopener noreferrer">{t.directions}</a>}
-        <button type="button" className="w-full rounded-lg bg-emerald-600 px-4 py-3 font-bold text-white" onClick={()=>{measure('restaurant_menu',{city:r.cityId});setSelected(r);}}>{t.menu}</button>
+        <button type="button" className="w-full rounded-lg bg-emerald-600 px-4 py-3 font-bold text-white" onClick={()=>{measure('restaurant_menu',{city:r.cityId});setSelected(r);}}>{menuLabel(r.businessKind)}</button>
       </article>;
     })}
     {(state==='loading'||(!selected&&!city&&citiesLoading))&&<p role="status">{t.loading}</p>}

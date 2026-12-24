@@ -12,7 +12,7 @@ const copy={
 export const AdministratorAssistant:React.FC<{lang:Language;restaurantOwner?:boolean}>=({lang,restaurantOwner=false})=>{
   const t=restaurantOwner?{...copy[lang],
     title:{ka:'ჩატი ჯარვისთან',ru:'Чат с Джарвисом',en:'Chat with Jarvis'}[lang],
-    hint:{ka:'ჯარვისი ხედავს მხოლოდ თქვენი რესტორნის პირად მონაცემებს და საჯარო ინფორმაციას. ტექსტი და დაშვებული მონაცემები AI პროვაიდერს ეგზავნება. პაროლებს და საბარათე მონაცემებს ჩატში ნუ ჩაწერთ.',ru:'Джарвис видит только личные данные вашего ресторана и публичную информацию. Текст и разрешённые данные передаются провайдеру ИИ. Не вводите пароли и данные карт.',en:'Jarvis sees only your restaurant’s private records and public information. Text and permitted records are sent to the AI provider. Do not enter passwords or card details.'}[lang]}:copy[lang];
+    hint:{ka:'ჯარვისი ხედავს მხოლოდ თქვენი ბიზნესის პირად მონაცემებს და საჯარო ინფორმაციას. ტექსტი და დაშვებული მონაცემები AI პროვაიდერს ეგზავნება. პაროლებს და საბარათე მონაცემებს ჩატში ნუ ჩაწერთ.',ru:'Джарвис видит только личные данные вашего бизнеса и публичную информацию. Текст и разрешённые данные передаются провайдеру ИИ. Не вводите пароли и данные карт.',en:'Jarvis sees only your business’s private records and public information. Text and permitted records are sent to the AI provider. Do not enter passwords or card details.'}[lang]}:copy[lang];
   const chatId=restaurantOwner?'restaurant-assistant-chat':'administrator-assistant-chat';
   const [open,setOpen]=usePhoneView(chatId,false,{closeAtInitial:true});
   const [text,setText]=useState('');

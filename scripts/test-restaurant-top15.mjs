@@ -41,6 +41,7 @@ try {
   await pg.exec((await readFile(new URL('../migrations/20261207143001_restaurant_owners.sql',import.meta.url),'utf8')).split('-- Requires the additive')[0]);
   await m('20261207143100_restaurant_top15.sql');
   await m('20261219000100_restaurant_bank_accounts.sql');
+  await m('20261224000100_restaurant_business_kind.sql');
   await pg.exec(`INSERT INTO public.users(id,roles) SELECT 'u'||n,ARRAY['RESTAURANT_OWNER'] FROM generate_series(1,70)n;
     INSERT INTO public.restaurants(id,owner_user_id,city_id,name,address,phone,latitude,longitude,status)
     SELECT 'r'||n,'u'||n,CASE WHEN n=70 THEN 'tbilisi' ELSE 'poti' END,lpad(n::text,3,'0'),

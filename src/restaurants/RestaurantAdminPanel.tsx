@@ -27,15 +27,15 @@ const campaignConflicts={
 type ManagedVenue=Venue & {createdAt:string;top15:{id?:string;startsAt:string;endsAt:string}|null};
 type VenuesPage={restaurants:ManagedVenue[];hasMore:boolean;total:number;statusCounts?:{active:number;draft:number;blocked:number}};
 const crmCopy={
-  ka:{search:'ძიება სახელით, მისამართით ან ნომრით',allCities:'ყველა ქალაქი',allStatuses:'ყველა სტატუსი',allPlaces:'ყველა განთავსება',inTop:'TOP 15-ში',outside:'TOP 15-ის გარეშე',created:'რეგისტრაცია',started:'გააქტიურება',ends:'დასრულება',left:'დარჩენილი დრო',days:'დღე',found:'ნაპოვნი რესტორნები',confirm:(name:string,action:string)=>`${name} — დავადასტუროთ მოქმედება „${action}“?`},
-  ru:{search:'Поиск по названию, адресу или телефону',allCities:'Все города',allStatuses:'Все статусы',allPlaces:'Все размещения',inTop:'В TOP 15',outside:'Вне TOP 15',created:'Регистрация',started:'Активация',ends:'Окончание',left:'Осталось',days:'дн.',found:'Найдено ресторанов',confirm:(name:string,action:string)=>`«${name}» — подтвердить действие «${action}»?`},
-  en:{search:'Search by name, address or phone',allCities:'All cities',allStatuses:'All statuses',allPlaces:'All placements',inTop:'In TOP 15',outside:'Outside TOP 15',created:'Registered',started:'Activated',ends:'Ends',left:'Time left',days:'d',found:'Restaurants found',confirm:(name:string,action:string)=>`Confirm “${action}” for “${name}”?`},
+  ka:{search:'ძიება სახელით, მისამართით ან ნომრით',allCities:'ყველა ქალაქი',allStatuses:'ყველა სტატუსი',allPlaces:'ყველა განთავსება',inTop:'TOP 15-ში',outside:'TOP 15-ის გარეშე',created:'რეგისტრაცია',started:'გააქტიურება',ends:'დასრულება',left:'დარჩენილი დრო',days:'დღე',found:'ნაპოვნი ბიზნესები',confirm:(name:string,action:string)=>`${name} — დავადასტუროთ მოქმედება „${action}“?`},
+  ru:{search:'Поиск по названию, адресу или телефону',allCities:'Все города',allStatuses:'Все статусы',allPlaces:'Все размещения',inTop:'В TOP 15',outside:'Вне TOP 15',created:'Регистрация',started:'Активация',ends:'Окончание',left:'Осталось',days:'дн.',found:'Найдено бизнесов',confirm:(name:string,action:string)=>`«${name}» — подтвердить действие «${action}»?`},
+  en:{search:'Search by name, address or phone',allCities:'All cities',allStatuses:'All statuses',allPlaces:'All placements',inTop:'In TOP 15',outside:'Outside TOP 15',created:'Registered',started:'Activated',ends:'Ends',left:'Time left',days:'d',found:'Businesses found',confirm:(name:string,action:string)=>`Confirm “${action}” for “${name}”?`},
 };
 type AdminSection='venues'|'stats'|'tariffs'|'registration'|'prices'|'campaigns'|'color'|'sms';
 const sectionCopy:Record<Language,Record<AdminSection,string>>={
-  ka:{venues:'რესტორნების სია და მართვა',stats:'TOP 15 სტატისტიკა და შემოსავლები',tariffs:'ფასები და ტარიფები',registration:'რეგისტრაციის ტარიფები',prices:'TOP 15 ტარიფები',campaigns:'TOP 15 უფასო აქციები',color:'ბარათის ფერის ტარიფი',sms:'რესტორნების SMS ვერიფიკაცია'},
-  ru:{venues:'Список и управление ресторанами',stats:'TOP 15: статистика и доходы',tariffs:'Цены и тарифы',registration:'Тарифы регистрации',prices:'TOP 15: тарифы',campaigns:'TOP 15: бесплатные акции',color:'Цена выделения карточки',sms:'SMS-проверка ресторанов'},
-  en:{venues:'Restaurant list and management',stats:'TOP 15 statistics and revenue',tariffs:'Prices and tariffs',registration:'Registration tariffs',prices:'TOP 15 tariffs',campaigns:'TOP 15 free promotions',color:'Card highlight price',sms:'Restaurant SMS verification'},
+  ka:{venues:'ბიზნესების სია და მართვა',stats:'TOP 15 სტატისტიკა და შემოსავლები',tariffs:'ფასები და ტარიფები',registration:'რეგისტრაციის ტარიფები',prices:'TOP 15 ტარიფები',campaigns:'TOP 15 უფასო აქციები',color:'ბარათის ფერის ტარიფი',sms:'რესტორნებისა და საცხობების SMS ვერიფიკაცია'},
+  ru:{venues:'Список и управление бизнесами',stats:'TOP 15: статистика и доходы',tariffs:'Цены и тарифы',registration:'Тарифы регистрации',prices:'TOP 15: тарифы',campaigns:'TOP 15: бесплатные акции',color:'Цена выделения карточки',sms:'SMS-проверка ресторанов и пекарен'},
+  en:{venues:'Business list and management',stats:'TOP 15 statistics and revenue',tariffs:'Prices and tariffs',registration:'Registration tariffs',prices:'TOP 15 tariffs',campaigns:'TOP 15 free promotions',color:'Card highlight price',sms:'Restaurant and bakery SMS verification'},
 };
 function countdown(ms:number,days:string){
   const seconds=Math.max(0,Math.floor(ms/1000));
@@ -222,6 +222,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
           const municipality=cities.find(item=>item.id===venue.cityId);
           return <article key={venue.id} className="min-w-0 space-y-2 rounded-lg border border-slate-700 p-3 break-words">
             <h4 className="text-lg font-semibold">{venue.name}</h4>
+            <p data-business-kind={venue.businessKind??"UNCLASSIFIED"}>{venue.businessKind==='RESTAURANT'?t.restaurantKind:venue.businessKind==='BAKERY'?t.bakeryKind:t.unclassifiedKind}</p>
             <p>{municipality?cityLabel(municipality,lang)+' · ':''}{venue.address} · {localizedStatus(venue.status,t)}</p>
             <p>{c.created}: <time dateTime={venue.createdAt}>{date(venue.createdAt)}</time></p>
             {/^\+?[0-9]{7,15}$/.test(venue.phone)&&<p><a href={'tel:'+venue.phone} className="underline">{venue.phone}</a></p>}

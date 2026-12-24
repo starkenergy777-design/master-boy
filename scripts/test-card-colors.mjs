@@ -42,6 +42,7 @@ try{
  await migration('20261207143100_restaurant_top15.sql');
  await migration('20261218000400_top15_card_colors.sql');
  await migration('20261220001200_restaurant_color_city_tariffs.sql');
+ await migration('20261224000100_restaurant_business_kind.sql');
  await migration('20261220001100_restaurant_registration_tariffs.sql');
  await db.exec(`INSERT INTO public.restaurants(id,owner_user_id,city_id,name,address,phone,latitude,longitude,status) VALUES
  ('r1','ra','city','One','Address','+995555555555',42.1,41.1,'ACTIVE'),('r2','rb','city','Two','Address','+995555555556',42.1,41.1,'ACTIVE');

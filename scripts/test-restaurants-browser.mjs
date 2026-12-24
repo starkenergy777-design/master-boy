@@ -63,6 +63,7 @@ try{
   }
   await evaluate(`(()=>{const s=document.querySelector('[data-screen=restaurants] select');s.value='city1';s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await wait('document.body.innerText.includes("Our Restaurant")');
+  assert.ok(await evaluate("!!document.querySelector('[data-business-kind=RESTAURANT]')"));
   assert.match(await evaluate("document.querySelector('[data-screen=restaurants] a[target=_blank]').href"),/^https:\/\/www.google.com\/maps\//);
   const layout=await evaluate("(()=>{const e=document.querySelector('[data-screen=restaurants]');return {width:e.clientWidth,scrollWidth:e.scrollWidth}})()");
   assert.ok(layout.scrollWidth<=layout.width+1,JSON.stringify({width,lang,layout}));
@@ -74,12 +75,21 @@ try{
   await clickText(labels[lang].nav);await wait('document.querySelector("[data-screen=restaurants] select")');
   await clickText(labels[lang].register);
   await wait('document.querySelector("input[name=accountPhone]")');
+  const wording=await evaluate("document.querySelector('[data-screen=restaurant-registration]').innerText");
+  const expectedIntro={ka:'ბიზნესი კატალოგში',ru:'Бизнес появится',en:'The business will appear'}[lang];
+  assert.ok(wording.includes(expectedIntro),JSON.stringify({lang,wording}));
+  assert.ok(!wording.includes({ka:'რესტორანი კატალოგში',ru:'Ресторан появится',en:'The restaurant will appear'}[lang]));
+
   const form=await evaluate("(()=>{const e=document.querySelector('[data-screen=restaurant-registration]');return {width:e.clientWidth,scrollWidth:e.scrollWidth,inputs:[...e.querySelectorAll('input,select,textarea')].length}})()");
   assert.ok(form.scrollWidth<=form.width+1&&form.inputs>=9,JSON.stringify({width,lang,form}));
   await screenshot('registration-'+lang+'-'+width);
   report.push({width,height,lang,home,baseline,form});
   const next={ka:'შემდეგი',ru:'Далее',en:'Next'}[lang];
-  await fill({name:'Browser Restaurant',cityId:'city1',phone:'+995555010900',address:'Browser fixture street',description:'Line one\nLine two'});
+  assert.equal(await evaluate("document.querySelector('select[name=businessKind]').value"),'');
+  await fill({name:'Browser Bakery',cityId:'city1',phone:'+995555010900',address:'Browser fixture street',description:'Line one\nLine two'});
+  await clickText(next);
+  assert.equal(await evaluate("document.querySelector('[data-restaurant-step=\"0\"]').hidden"),false,'No default business type');
+  await fill({businessKind:width===390?'BAKERY':'RESTAURANT'});
   await clickText(next);
   await wait('document.querySelectorAll("[data-restaurant-step]")[1].hidden===false');
   await fill({mapsUrl:'https://www.google.com/maps/@42,41,17z'});
@@ -102,10 +112,12 @@ try{
     await fill({confirmPassword:'browser-fixture-strong'});
     await clickText('რეგისტრაცია');
     await wait('document.querySelector("#restaurant-owner-heading")');
+    await wait('document.querySelector("[data-owner-business-kind=BAKERY]")');
+    assert.equal(await evaluate("document.querySelector('select[name=businessKind]').value"),'BAKERY');
     await wait('document.querySelector("[data-testid=member-push-panel]")');
-    await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="კერძის დამატება")');
-    await clickText('კერძები / კერძის ფოტო');
-    await clickText('კერძის დამატება');
+    await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="პროდუქტის დამატება")');
+    await clickText('მენიუ / პროდუქტის ფოტო');
+    await clickText('პროდუქტის დამატება');
     await wait('document.querySelector("input[name=price]")');
     await evaluate('(()=>{const form=document.querySelector("input[name=price]").form;form.querySelector("[name=name]").value="Browser dish";form.querySelector("[name=price]").value="18.50";form.requestSubmit();})()');
     await wait('[...document.querySelectorAll("article")].some(e=>e.textContent.includes("Browser dish")&&e.textContent.includes("18.50"))');
@@ -122,7 +134,7 @@ try{
    await cdp('Page.navigate',{url:origin});
    await wait('document.querySelector(".mb-home-portal-shortcut")?.textContent.includes("კაბინეტი")');
    await evaluate('document.querySelector(".mb-home-portal-shortcut").click()');
-   const restaurantPanelLabel=role==='super'?'რესტორნები':'რესტორნების მართვა';
+   const restaurantPanelLabel=role==='super'?'რესტორნები და საცხობები':'რესტორნებისა და საცხობების მართვა';
    await wait(`[...document.querySelectorAll("button")].some(b=>b.textContent.trim()===${JSON.stringify(restaurantPanelLabel)})`);
    await clickText(restaurantPanelLabel);
    await wait('document.querySelector("#restaurant-admin-heading")');
@@ -137,9 +149,9 @@ try{
        assert.ok(await evaluate(`[...document.querySelectorAll('[data-sa-restaurant-management] > nav > button')].some(b=>b.textContent.trim()===${JSON.stringify(label)}&&b.getClientRects().length>0)`));
        await clickText(label,'[data-sa-restaurant-management] > nav > button');
      };
-     await wait(root+'.innerText.includes("რესტორნების სია და მართვა")');
+     await wait(root+'.innerText.includes("ბიზნესების სია და მართვა")');
      assert.equal(await evaluate(root+'.querySelectorAll("[data-restaurant-admin-section]").length'),0,'initial menu only');
-     await openSection('რესტორნების სია და მართვა');
+     await openSection('ბიზნესების სია და მართვა');
      await wait(root+'.innerText.includes("Our Restaurant")');
      assert.ok(await evaluate(root+'.innerText.includes("დაბლოკილი:")'));
      await openSection('TOP 15 ტარიფები');
@@ -192,7 +204,7 @@ try{
      await wait(root+'.querySelector("[data-restaurant-admin-section=stats]")');
      await openSection('ბარათის ფერის ტარიფი');
      await wait(root+'.querySelector("[data-restaurant-admin-section=color]")');
-     await openSection('რესტორნების SMS ვერიფიკაცია');
+     await openSection('რესტორნებისა და საცხობების SMS ვერიფიკაცია');
      await wait(root+'.querySelector("[data-restaurant-admin-section=sms] [role=switch]")');
      assert.equal(await evaluate(root+'.querySelectorAll("[data-restaurant-admin-section]").length'),1);
      assert.equal(await evaluate(root+'.querySelector("[data-restaurant-admin-section=sms] input[type=password]")===null'),true,'shared API key has no duplicate input');
@@ -203,18 +215,18 @@ try{
      assert.deepEqual(state,[false,true]);
      await evaluate(root+'.querySelector("[role=switch]").click()');
      await wait(root+'.querySelector("[role=switch]").getAttribute("aria-checked")==="false"');
-     await openSection('რესტორნების SMS ვერიფიკაცია');
+     await openSection('რესტორნებისა და საცხობების SMS ვერიფიკაცია');
      await wait(root+'.querySelectorAll("[data-restaurant-admin-section]").length===0');
      await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
      await wait(root+'.clientWidth>0');
      const menuLayout=await evaluate('(()=>{const e='+root+';return [e.clientWidth,e.scrollWidth]})()');assert.ok(menuLayout[1]<=menuLayout[0]+1);
-     await openSection('რესტორნების SMS ვერიფიკაცია');
+     await openSection('რესტორნებისა და საცხობების SMS ვერიფიკაცია');
      await wait(root+'.querySelector("[data-restaurant-admin-section=sms] [role=switch]")');
      const smsLayout=await evaluate('(()=>{const e='+root+';return [e.clientWidth,e.scrollWidth]})()');assert.ok(smsLayout[1]<=smsLayout[0]+1);
    }else{
      await wait(root+'.innerText.includes("Our Restaurant")');
      assert.ok(await evaluate(root+'.innerText.includes("დაბლოკილი:")'));
-     assert.equal(await evaluate(root+'.innerText.includes("რესტორნების SMS ვერიფიკაცია")'),false);
+     assert.equal(await evaluate(root+'.innerText.includes("რესტორნებისა და საცხობების SMS ვერიფიკაცია")'),false);
      assert.equal(await evaluate(root+'.innerText.includes("TOP 15 ტარიფები")'),false);
    }
  }
