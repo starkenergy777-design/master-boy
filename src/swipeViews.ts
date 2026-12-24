@@ -8,7 +8,7 @@ type SwipeView = {
 };
 const publicScreens = new Set(['main', 'restaurants', 'events', 'results', 'detail', 'platform-info', 'financial-terms', 'tools']);
 const localKeys: Record<string, readonly string[]> = {
-  main: ['home-profession-directory'],
+  main: ['home-profession-directory', 'home-craftsman-category'],
   restaurants: ['restaurant-dishes'],
   results: ['show-other-craftsmen'],
   'platform-info': ['platform-terms-topic'],

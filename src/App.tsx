@@ -296,7 +296,7 @@ export default function App() {
       browserEntries.current.set(id, entry);
       // Cookie restoration can finish after the public homepage has been shown.
       // Start a fresh chain there; never reassign a private entry to a new session.
-      if (activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'] && swipeLinks.current.get(id)?.session !== swipeSession(currentUser)) {
+      if (activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'] && !localViews['home-craftsman-category'] && swipeLinks.current.get(id)?.session !== swipeSession(currentUser)) {
         swipeLinks.current.set(id, {session: swipeSession(currentUser)});
       }
     } else recordBrowserEntry(entry, true);
@@ -410,14 +410,14 @@ export default function App() {
     const session = swipeSession(currentUser);
     if ((window.history.state?.mbNavigationId ?? null) !== id ||
         (entry && (entry.view.screen !== activeScreen || entry.menuOpen !== homeMenuOpen))) return null;
-    const closedHome = activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'];
+    const closedHome = activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'] && !localViews['home-craftsman-category'];
     if (!closedHome && (!id || swipeLinks.current.get(id)?.session !== session)) return null;
     return canSwipeView({
       view: currentView(), trail: history, localViews, localStep: entry?.localStep,
     }, currentUser?.roles ?? []) ? JSON.stringify([session, id, activeScreen, homeMenuOpen]) : null;
   };
 
-  const swipeHome = activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'];
+  const swipeHome = activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'] && !localViews['home-craftsman-category'];
   useMobileSwipe(screenViewport, phoneBackEnabled, swipeHome, swipeKey, direction => {
     if (!swipeKey()) return null;
     const id = browserEntryId.current;
@@ -428,7 +428,7 @@ export default function App() {
     const adjacentLink = adjacentId ? swipeLinks.current.get(adjacentId) : undefined;
     const mutual = !!id && !!link && link.session === session && adjacentLink?.session === session &&
       (direction === 'right' ? adjacentLink.next === id : adjacentLink.previous === id);
-    const closedHome = activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'];
+    const closedHome = activeScreen === 'main' && !homeMenuOpen && !localViews['home-profession-directory'] && !localViews['home-craftsman-category'];
     if (closedHome && direction === 'right') return null;
     if (closedHome && !(mutual && adjacent?.view.screen === 'main' && adjacent.menuOpen &&
                          canSwipeView(adjacent, currentUser?.roles ?? []))) return toggleHomeMenu;

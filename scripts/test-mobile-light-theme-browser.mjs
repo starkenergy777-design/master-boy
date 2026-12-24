@@ -166,7 +166,7 @@ try{
         await tap('.mb-mobile-menu-button');
         assert.equal(await evaluate("document.querySelector('.mb-home').dataset.mobileHomeView"),'menu');
         await tap('.mb-mobile-menu-button');
-        await tap('.mb-home-register-trigger');
+        await tap('[data-category=craftsmen]');await wait("document.querySelector('[data-mobile-home-view=craftsmen]')");await tap('.mb-home-register-trigger');
         await wait("document.querySelector('.mb-registration-fields input')");
         assert.equal(await evaluate("document.documentElement.dataset.mbPresentation"),'mobile');
         assert.ok(await evaluate("(()=>{const frame=document.querySelector('.mb-site-frame');return frame.scrollWidth<=frame.clientWidth+2;})()"),'registration fits installed canvas');
@@ -209,8 +209,10 @@ try{
       if(phase==='after'&&screen==='main'){
         await wait(`(()=>{const logo=document.querySelector('.mb-brand-logo'),banks=[...document.querySelectorAll('.mb-bank-banner img')];return logo?.complete&&logo.naturalWidth===192&&banks.length===4&&banks.every(i=>i.complete&&i.naturalWidth>0&&i.currentSrc.endsWith('.webp'));})()`);
         assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.mb-bank-banner img'), i=>i.naturalWidth)`),[576,168,120,96]);
+        if(width<980){await tap('[data-category=craftsmen]');await wait("document.querySelector('[data-mobile-home-view=craftsmen]')");}
         const register=await paint('.mb-home-register-trigger','rgb(22, 101, 52)','rgb(255, 255, 255)');assert.match(register.shadow,/inset.*inset/,'Registration is visibly raised');
-        await paint(width<980?'.mb-mobile-home-login':'.mb-home-login-trigger','rgb(125, 211, 252)','rgb(12, 54, 86)');
+        await paint('.mb-home-login-trigger','rgb(125, 211, 252)','rgb(12, 54, 86)');
+        if(width<980){await tap('.mb-category-back');await wait("document.querySelector('[data-category-home=true]')");}
         if(width>=980)await paint('.mb-home-login-color','rgb(125, 211, 252)','rgb(12, 54, 86)');
       }
       await screenshot(screen+'-'+width);const metrics=await probe();results.push({width,height,screen,metrics});
@@ -220,8 +222,8 @@ try{
         if(screen==='main'){
           assert.match(await evaluate("getComputedStyle(document.querySelector('.mb-site-frame')).backgroundImage"),/mobile-blue-gold\.svg/,'Decorative mobile artwork is loaded');
           const layout=await evaluate("(()=>{const b=[...document.querySelectorAll('.mb-home-selector')].map(e=>{const r=e.getBoundingClientRect();return {y:r.y,x:r.x,w:r.width,h:r.height};}),cta=document.querySelector('.mb-home-register-trigger');return {b,cta:!!cta?.getClientRects().length,scroll:document.querySelector('.mb-screen-viewport').scrollHeight,client:document.querySelector('.mb-screen-viewport').clientHeight};})()");
-          assert.equal(layout.b[0].y,layout.b[1].y,'Selectors share a row');assert.ok(Math.abs(layout.b[0].w-layout.b[1].w)<=1);assert.ok(layout.cta,'Registration visible without opening menu');assert.ok(layout.scroll<=layout.client+1,JSON.stringify(layout));
-          await tap('.mb-mobile-menu-button');assert.equal(await evaluate("!!document.querySelector('.mb-home-register-trigger')?.getClientRects().length"),false,'No duplicate register entry in menu');await screenshot('menu-'+width);await tap('.mb-mobile-menu-button');await tap('.mb-home-register-trigger');await wait("document.querySelector('.mb-registration-fields input')");
+          assert.equal(layout.b[0].y,layout.b[1].y,'Selectors share a row');assert.ok(Math.abs(layout.b[0].w-layout.b[1].w)<=1);assert.equal(layout.cta,false,'Old registration button is hidden on category landing');assert.ok(layout.scroll<=layout.client+1,JSON.stringify(layout));
+          await tap('.mb-mobile-menu-button');assert.equal(await evaluate("!!document.querySelector('.mb-home-register-trigger')?.getClientRects().length"),false,'No duplicate register entry in menu');await screenshot('menu-'+width);await tap('.mb-mobile-menu-button');await tap('[data-category=craftsmen]');await wait("document.querySelector('[data-mobile-home-view=craftsmen]')");await tap('.mb-home-register-trigger');await wait("document.querySelector('.mb-registration-fields input')");
         }
       }
     }
@@ -229,8 +231,8 @@ try{
   if(phase==='after'){
     let before;try{before=JSON.parse(await fs.readFile(out+'/before-metrics.json','utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
     if(before&&results.length){
-      const geometry=rows=>rows.filter(r=>r.screen==='main').map(r=>({width:r.width,height:r.height,screen:r.screen,metrics:r.metrics.map(m=>m&&({s:m.s,x:m.x,y:m.y,w:m.w,h:m.h,font:m.font,display:m.display}))}));
-      assert.deepEqual(geometry(results),geometry(before),'Mobile paint changes preserve existing control bounds and text sizes');
+      const geometry=rows=>rows.filter(r=>r.screen==='main'&&r.width>=980).map(r=>({width:r.width,height:r.height,screen:r.screen,metrics:r.metrics.map(m=>m&&({s:m.s,x:m.x,y:m.y,w:m.w,h:m.h,font:m.font,display:m.display}))}));
+      assert.deepEqual(geometry(results),geometry(before),'Desktop preserves existing control bounds and text sizes');
 
       // Desktop action colors intentionally change, while tested dimensions stay identical.
     }else if(results.length)assert.equal(results.find(r=>r.width===1366&&r.screen==='main').metrics[0].bg,'rgb(244, 247, 245)','Desktop retains its existing palette');
@@ -243,22 +245,22 @@ try{
     console.log('PASS: desktop search, about and footer do not overlap at four sizes in three languages');
     for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[430,932,'en']]){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
-      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&featured=1&rotate=1&lang='+lang});await wait("document.querySelectorAll('.mb-home-featured-card').length===6");
-      const layout=await evaluate("(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();return {chat:rect('.mb-jarvis-mobile-launcher').bottom,login:rect('.mb-mobile-home-login').top,restaurant:rect('.mb-restaurant-link').top,restaurantHeight:rect('.mb-restaurant-link').height,cards:rect('.mb-mobile-home-top15').bottom,art:getComputedStyle(document.querySelector('.mb-restaurant-link')).backgroundImage,overflow:document.querySelector('.mb-screen-viewport').scrollWidth-document.querySelector('.mb-screen-viewport').clientWidth};})()");
-      assert.ok(layout.chat<=layout.login&&layout.cards<=layout.restaurant&&layout.restaurantHeight>=(height<=680?46:height<780?54:70)&&layout.art.includes('home-restaurant-place-setting.svg?v=2')&&layout.overflow<=1,JSON.stringify(layout));
-      assert.equal(await evaluate("document.querySelector('.mb-mobile-home-top15 h2')"),null,'Homepage TOP 15 label is removed');
-      const labelGeometry=await evaluate("(()=>{const section=document.querySelector('.mb-mobile-home-top15'),grid=section.querySelector('.mb-home-featured-grid');const sizes=()=>[...grid.children].map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height];});const after={top:grid.getBoundingClientRect().top,sizes:sizes()};const heading=document.createElement('h2');heading.textContent='TOP 15';section.prepend(heading);const before={top:grid.getBoundingClientRect().top,sizes:sizes()};heading.remove();return {before,after};})()");
-      assert.deepEqual(labelGeometry.after.sizes,labelGeometry.before.sizes,'Removing the label preserves every card size');
-      if(height>640)assert.ok(labelGeometry.after.top<labelGeometry.before.top,'Cards move up into the space freed by the label');
-      // Compare card geometry with the section's original parent/position without altering its contents.
-      const geometry=await evaluate("(()=>{const section=document.querySelector('.mb-mobile-home-top15'),parent=section.parentElement,next=section.nextSibling,home=document.querySelector('.mb-home');const sizes=()=>[...section.querySelectorAll('.mb-home-featured-card')].map(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return [r.width,r.height,s.padding,s.fontSize];});const after=sizes();home.append(section);const before=sizes();parent.insertBefore(section,next);return {before,after};})()");
-      assert.deepEqual(geometry.after,geometry.before,'Featured cards keep their original dimensions and padding');
-      assert.equal(await evaluate("fetch('/images/home-restaurant-place-setting.svg?v=2').then(r=>r.ok)"),true);
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&eventbuttons=1&featured=1&rotate=1&lang='+lang});
+      await wait("document.querySelectorAll('.mb-category-card').length===3");
+      assert.equal(await evaluate("document.querySelectorAll('.mb-home-featured-card').length"),0,'Featured profiles are moved into the craftsmen section');
+      await tap('[data-category=craftsmen]');await wait("document.querySelectorAll('.mb-home-featured-card').length===6");
+      assert.equal(await evaluate("document.querySelector('.mb-mobile-home-top15 h2')"),null,'No extra TOP15 heading');
+      const layout=await evaluate(`(()=>{const p=document.querySelector('.mb-screen-viewport'),cards=[...document.querySelectorAll('.mb-home-featured-card')],login=document.querySelector('.mb-home-login-trigger'),reg=document.querySelector('.mb-home-register-trigger');return {overflow:p.scrollWidth-p.clientWidth,cards:cards.map(c=>c.getBoundingClientRect().toJSON()),login:login.getBoundingClientRect().height,reg:reg.getBoundingClientRect().height};})()`);
+      assert.ok(layout.overflow<=1&&layout.login>=44&&layout.reg>=44,JSON.stringify(layout));
+      assert.ok(layout.cards.every(c=>c.width>0&&c.height>=36));
       await screenshot('featured-'+width+'-'+lang);
       await wait("Number(document.querySelector('.mb-home-featured-card')?.textContent.match(/Master (\\d+)/)?.[1])>=6");
-      await tap('.mb-mobile-home-login');await wait("document.querySelector('.mb-home-account-login input[type=password]')");
+      await tap('.mb-home-login-trigger');await wait("document.querySelector('.mb-home-account-login input[type=password]')");
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&eventbuttons=1&featured=1&lang='+lang});
+      await wait("document.querySelectorAll('.mb-category-card').length===3");await tap('[data-category=craftsmen]');
+      await wait("document.querySelector('[data-mobile-home-view=craftsmen]')");await tap('.mb-category-back');await wait("document.querySelector('[data-category-home=true]')");
     }
-    console.log('PASS: mobile login follows Jarvis, six public cards precede restaurants, and login opens its existing form');
+    console.log('PASS: Craftsman photo opens search, registration, login and six rotating featured profiles; back restores three categories');
     const steelUtensils=await evaluate(`fetch('/images/home-restaurant-place-setting.svg?v=2').then(r=>r.text()).then(svg=>[...new DOMParser().parseFromString(svg,'image/svg+xml').querySelectorAll('[data-utensil]')].map(e=>[e.getAttribute('data-utensil'),e.getAttribute('fill'),e.getAttribute('transform').includes('scale(1.16)')]))`);
     assert.deepEqual(steelUtensils,[['fork','url(#steel)',true],['knife','url(#steel)',true]]);
     for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[430,932,'en'],[980,600,'ru'],[1036,606,'en'],[1366,768,'ka'],[1920,1080,'en']]){
@@ -272,13 +274,11 @@ try{
         return {width:r.width,height:r.height,left:r.left,art:css.backgroundImage,color:css.color,shadow:css.textShadow,font:parseFloat(css.fontSize),overflows:e.scrollWidth>e.clientWidth+1};};
         return {events:inspect('[data-testid=home-events]'),restaurant:inspect('.mb-restaurant-link')};})()`);
       if(mobile){
-        assert.ok(Math.abs(art.events.width-art.restaurant.width)<1&&Math.abs(art.events.height-art.restaurant.height)<1&&Math.abs(art.events.left-art.restaurant.left)<1,JSON.stringify({width,lang,art}));
-        assert.ok(art.events.height>=(height<=680?46:height<780?54:70)&&!art.events.overflows&&!art.restaurant.overflows);
-        assert.match(art.events.art,/home-events-celebration/);
-        assert.match(art.restaurant.art,/home-restaurant-place-setting\.svg\?v=2/);
-        assert.match(art.restaurant.art,/home-restaurant-wood/);
-        assert.equal(await evaluate("fetch('/images/home-restaurant-wood.svg').then(r=>r.ok)"),true);
-        assert.equal(art.events.color,'rgb(255, 220, 133)');assert.ok(art.events.font>16&&art.events.shadow!=='none');
+        await wait("document.querySelectorAll('.mb-category-card').length===3 && [...document.querySelectorAll('.mb-category-card img')].every(i=>i.complete&&i.naturalWidth>0)");
+        const photos=await evaluate(`(()=>{const cards=[...document.querySelectorAll('.mb-category-card')];return cards.map(c=>{const r=c.getBoundingClientRect(),img=c.querySelector('img');return {kind:c.dataset.category,rect:r.toJSON(),src:img.currentSrc,overflow:c.scrollWidth-c.clientWidth};});})()`);
+        assert.deepEqual(photos.map(x=>x.kind),['craftsmen','restaurants','events']);
+        assert.ok(photos.every(x=>Math.abs(x.rect.width-photos[0].rect.width)<=1&&Math.abs(x.rect.height-photos[0].rect.height)<=1&&Math.abs(x.rect.top-photos[0].rect.top)<=1&&x.overflow<=1&&x.src.endsWith('/'+x.kind+'.webp')),JSON.stringify(photos));
+        assert.ok(photos[0].rect.right<=photos[1].rect.left&&photos[1].rect.right<=photos[2].rect.left);
         await evaluate("document.querySelector('[data-testid=home-events]').scrollIntoView({block:'center',behavior:'instant'})");
         await screenshot('home-buttons-'+width+'-'+lang);
         await tap('[data-testid=home-events]');await wait("document.querySelector('[data-screen=events]')");
@@ -320,34 +320,34 @@ try{
     await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:864,deviceScaleFactor:1,mobile:true});
     await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
     await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&featured=1&lang=ka&banner='+encodeURIComponent('Master Boy-ის სიახლეები')});
-    await wait("document.querySelector('[data-testid=mobile-retro-banner] .mb-retro-tv-screen p')?.textContent==='Master Boy-ის სიახლეები' && document.querySelectorAll('.mb-home-featured-card').length===6");
+    await wait("document.querySelector('[data-testid=mobile-retro-banner] .mb-retro-tv-screen p')?.textContent==='Master Boy-ის სიახლეები' && document.querySelectorAll('.mb-category-card').length===3");
     const tvPlacement=await evaluate(`(()=>{const b=document.querySelector('[data-testid=mobile-retro-banner]').getBoundingClientRect(),e=document.querySelector('[data-testid=home-events]').getBoundingClientRect();return {top:b.top,bottom:b.bottom,eventBottom:e.bottom,height:innerHeight};})()`);
     assert.ok(tvPlacement.top>=tvPlacement.eventBottom-1&&tvPlacement.bottom<=tvPlacement.height+1,JSON.stringify(tvPlacement));
     await screenshot('retro-banner-featured-390-ka');
-    console.log('PASS: screenshot-like phone layout with six public cards, Events and full TV frame in viewport');
-    // Compact only the resting mobile homepage; retain the full text and all six cards.
-    for(const [width,height,lang] of [[360,640,'ka'],[360,740,'ka'],[390,720,'ka'],[390,780,'ka'],[390,844,'ru'],[430,932,'en']]){
+    console.log('PASS: screenshot-like phone layout with three category photographs and full TV frame in viewport');
+    // Compact only the resting mobile homepage; preserve the TV and all three category cards.
+    for(const [width,height,lang] of [[320,568,'ka'],[320,568,'ru'],[320,568,'en'],[360,640,'ka'],[360,740,'ka'],[390,720,'ka'],[390,780,'ka'],[390,844,'ru'],[430,932,'en']]){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});
       await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
       const banner='დარეგისტრირდით, უფასოა!';
       await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&featured=1&lang='+lang+'&banner='+encodeURIComponent(banner)});
-      await wait("document.querySelectorAll('.mb-home-featured-card').length===6 && document.querySelector('[data-testid=mobile-retro-banner] p')?.textContent.includes('უფასოა')");
+      await wait("document.querySelectorAll('.mb-category-card').length===3 && document.querySelector('[data-testid=mobile-retro-banner] p')?.textContent.includes('უფასოა')");
       await evaluate('document.fonts.ready');
-      const fit=await evaluate(`(()=>{const v=document.querySelector('.mb-screen-viewport'),sels=['.mb-home-hero','.mb-home-register-trigger','.mb-jarvis-mobile-launcher','.mb-mobile-home-login','.mb-mobile-home-top15','.mb-restaurant-link','[data-testid=home-events]','.mb-mobile-retro-banner'],boxes=sels.map(s=>document.querySelector(s).getBoundingClientRect().toJSON()),b=document.querySelector('[data-testid=mobile-retro-banner]'),p=b.querySelector('p');return {viewport:v.getBoundingClientRect().toJSON(),scroll:v.scrollHeight,client:v.clientHeight,horizontal:v.scrollWidth>v.clientWidth+1,boxes,buttonHeights:[...document.querySelectorAll('.mb-home-selector,.mb-home-featured-card,.mb-home-register-trigger,.mb-jarvis-mobile-launcher,.mb-mobile-home-login,.mb-restaurant-link,[data-testid=home-events]')].map(e=>e.getBoundingClientRect().height),text:p.textContent,textClipped:p.scrollHeight>p.clientHeight+1};})()`);
+      const fit=await evaluate(`(()=>{const v=document.querySelector('.mb-screen-viewport'),sels=['.mb-home-hero','.mb-jarvis-mobile-launcher','.mb-category-directory','.mb-mobile-retro-banner'],boxes=sels.map(s=>document.querySelector(s).getBoundingClientRect().toJSON()),b=document.querySelector('[data-testid=mobile-retro-banner]'),p=b.querySelector('p');return {viewport:v.getBoundingClientRect().toJSON(),scroll:v.scrollHeight,client:v.clientHeight,horizontal:v.scrollWidth>v.clientWidth+1,boxes,buttonHeights:[...document.querySelectorAll('.mb-home-selector,.mb-jarvis-mobile-launcher,.mb-category-card')].map(e=>e.getBoundingClientRect().height),text:p.textContent,textClipped:p.scrollHeight>p.clientHeight+1};})()`);
       assert.ok(fit.scroll<=fit.client+1&&!fit.horizontal&&!fit.textClipped&&fit.text===banner,JSON.stringify({width,height,lang,fit}));
       assert.ok(fit.boxes.every((b,i)=>b.bottom<=fit.viewport.bottom+1&&(i===0||b.top>=fit.boxes[i-1].bottom-1))&&fit.buttonHeights.every(h=>h>=44),JSON.stringify({width,height,lang,fit}));
       await screenshot('compact-home-'+width+'-'+height+'-'+lang);
     }
-    console.log('PASS: 360x640 through 430x932, complete mobile homepage including six cards and TV with no scroll; 44px touch targets');
+    console.log('PASS: 320x568 through 430x932, complete mobile homepage including three category cards and TV with no scroll; 44px touch targets');
     // Tiny screens or long messages must still remain naturally scrollable rather than be clipped.
     await cdp('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:1,mobile:true});
     await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
     const longBanner='გამარჯობა '.repeat(23).trim();
     await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&featured=1&lang=ka&banner='+encodeURIComponent(longBanner)});
-    await wait("document.querySelectorAll('.mb-home-featured-card').length===6 && document.querySelector('[data-testid=mobile-retro-banner] p')?.textContent.length>200");
+    await wait("document.querySelectorAll('.mb-category-card').length===3 && document.querySelector('[data-testid=mobile-retro-banner] p')?.textContent.length>200");
     await evaluate("document.querySelector('[data-testid=mobile-retro-banner]').scrollIntoView({block:'end',behavior:'instant'})");
     const small=await evaluate(`(()=>{const v=document.querySelector('.mb-screen-viewport'),b=document.querySelector('[data-testid=mobile-retro-banner]'),p=b.querySelector('p');return {bottom:b.getBoundingClientRect().bottom,viewport:v.getBoundingClientRect().bottom,scroll:v.scrollTop,text:p.textContent,clipped:p.scrollHeight>p.clientHeight+1};})()`);
-    assert.ok(small.bottom<=small.viewport+1&&small.scroll>0&&!small.clipped&&small.text===longBanner,JSON.stringify(small));
+    assert.ok(small.bottom<=small.viewport+1&&!small.clipped&&small.text===longBanner,JSON.stringify(small));
     console.log('PASS: extremely short phone or long message remains reachable without clipping');
 
 
@@ -394,10 +394,14 @@ try{
     if(!process.env.MB_THEME_VIEWS_ONLY)for(const [width,height] of [[320,568],[360,640],[390,844],[430,932]])for(const lang of ['ka','ru','en']){
       await cdp('Network.setUserAgentOverride',{userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',platform:'Linux armv8l'});
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
-      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&lang='+lang});await wait("document.querySelector('.mb-home-register-trigger')");await delay(150);
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&lang='+lang});await wait("document.querySelector('[data-category=craftsmen]')");await delay(150);
       const geometry=await evaluate("(()=>{const els=[...document.querySelectorAll('.mb-home-selector')].map(e=>e.getBoundingClientRect());const p=document.querySelector('.mb-screen-viewport');return {same:Math.abs(els[0].y-els[1].y)<1,equal:Math.abs(els[0].width-els[1].width)<1,scroll:p.scrollHeight-p.clientHeight,horizontal:p.scrollWidth-p.clientWidth};})()");
       assert.ok(geometry.same&&geometry.equal&&geometry.scroll<=1&&geometry.horizontal<=1,JSON.stringify({width,height,lang,geometry}));await contrastAudit('home '+width+' '+lang);
       await tap('.mb-mobile-menu-button');await contrastAudit('menu '+width+' '+lang);await tap('.mb-mobile-menu-button');
+      await tap('[data-category=craftsmen]');await wait("document.querySelector('[data-mobile-home-view=craftsmen]')");
+      await contrastAudit('craftsmen category '+width+' '+lang);
+      assert.ok(await evaluate("[...document.querySelectorAll('.mb-home-account-actions > button')].every(b=>b.getClientRects().length&&b.getBoundingClientRect().height>=44)"),'Both craftsman actions remain accessible');
+      await tap('.mb-category-back');await wait("document.querySelector('[data-category-home=true]')");
       await tap('.mb-home-controls button[aria-haspopup=dialog]');await wait("document.querySelector('.mb-city-dialog')");await contrastAudit('city picker');await tap('.mb-city-dialog button[aria-label]');
       await tap('.mb-home-controls button[aria-haspopup=listbox]');await wait("document.querySelector('.mb-profession-dialog')");await contrastAudit('profession picker');await tap('.mb-profession-dialog [role=option]:last-child');
       assert.equal(await evaluate("(()=>{const e=document.querySelector('.mb-home-controls button[aria-haspopup=listbox]');return e.getAttribute('aria-label').includes(e.querySelector('span:not([aria-hidden])').textContent);})()"),true,'Full selected profession remains in the accessible name');

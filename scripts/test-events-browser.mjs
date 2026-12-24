@@ -208,10 +208,10 @@ try{
     en:['Events','Event organizers','No venues match your selection.'],
   };
   for(const [lang,[title,organizerLabel,emptyLabel]] of Object.entries(labels))for(const width of [320,390,430,768,1440]){
-    await cdp('Emulation.setDeviceMetricsOverride',{width,height:width<500?760:900,deviceScaleFactor:1,mobile:width<500});
+    await cdp('Emulation.setDeviceMetricsOverride',{width,height:width<500?760:900,deviceScaleFactor:1,mobile:width<500});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<500});await cdp('Emulation.setUserAgentOverride',{userAgent:width<500?'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36'});
     await evaluate('localStorage.setItem("mb_lang",'+JSON.stringify(lang)+')');
     await navigate();
-    await wait(homeEl+'?.textContent.trim()==='+JSON.stringify(title));
+    await wait(homeEl+'?.textContent.trim()==='+JSON.stringify(width<500?{ka:'ღონისძიებების ორგანიზება',ru:'Организация мероприятий',en:'Event organization'}[lang]:title));
     await click(home);await wait(has('Fixture Hall'));
     await wait(root+'?.querySelector("option[value=batumi]")');
     assert.equal(await evaluate(root+'.querySelector("h1").textContent'),title);

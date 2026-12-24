@@ -36,7 +36,7 @@ try{
  const fill=async values=>evaluate(`(()=>{for(const [key,value]of Object.entries(${JSON.stringify(values)})){const e=document.querySelector('[data-screen=restaurant-registration] form [name='+key+']');if(!e)throw Error('Missing field '+key);const proto=e instanceof HTMLSelectElement?HTMLSelectElement.prototype:e instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}})()`);
  const labels={ka:{nav:'რესტორნები + საცხობები',register:'რეგისტრაცია',owner:'კაბინეტი',title:'რესტორნები და საცხობები',search:'აირჩიე ქალაქი და მოძებნე',menu:'ჩვენი კერძები'},ru:{nav:'Рестораны + пекарни',register:'Регистрация',owner:'Кабинет',title:'Рестораны и пекарни',search:'Выберите город и найдите',menu:'Наши блюда'},en:{nav:'Restaurants + Bakeries',register:'Registration',owner:'Dashboard',title:'Restaurants and bakeries',search:'Choose a city and search',menu:'Our dishes'}};
  for(const [width,height]of [[390,844],[320,568],[1440,900]])for(const lang of ['ka','ru','en']){
-  await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});
+  await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});await cdp('Emulation.setUserAgentOverride',{userAgent:width<980?'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36'});
   await cdp('Network.clearBrowserCookies');
   await evaluate(`localStorage.setItem('mb_lang',${JSON.stringify(lang)});localStorage.removeItem('mb_browser_session');`);
   await fetch(origin+'/__restaurant-flag',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:false})});
@@ -50,7 +50,7 @@ try{
   await screenshot('home-'+lang+'-'+width);
   // Other homepage layout is not under test; measure but do not impose a historical height.
 
-  await clickText(labels[lang].nav);
+  await clickText(width<980?labels[lang].title:labels[lang].nav);
   await wait('document.querySelector("[data-screen=restaurants] select option[value=city1]")');
   const copy=await evaluate(`(()=>{const t=document.querySelector('.mb-topbar[data-restaurant-title] .mb-page-title > span'),root=document.querySelector('.mb-restaurant-search'),r=t.getBoundingClientRect();return {title:t.textContent,owner:root.querySelector('.mb-restaurant-owner-entry').textContent,register:root.querySelector('.mb-restaurant-register-entry').textContent,search:root.querySelector('.mb-restaurant-city-heading').textContent,oldHeading:!!root.querySelector('h1'),cityFont:parseFloat(getComputedStyle(root.querySelector('.mb-restaurant-city-heading')).fontSize),titleFits:t.scrollWidth<=t.clientWidth+1,titleFont:parseFloat(getComputedStyle(t).fontSize),oneLine:r.height<=parseFloat(getComputedStyle(t).lineHeight)+1};})()`);
   assert.deepEqual({title:copy.title,owner:copy.owner,register:copy.register,search:copy.search},{title:labels[lang].title,owner:labels[lang].owner,register:labels[lang].register,search:labels[lang].search});
@@ -71,8 +71,8 @@ try{
   await clickText(labels[lang].menu);
   await wait('document.body.innerText.includes("ხაჭაპური")');
   await cdp('Page.navigate',{url:origin});
-  await wait(`[...document.querySelectorAll('button')].some(e=>e.textContent.trim()===${JSON.stringify(labels[lang].nav)})`);
-  await clickText(labels[lang].nav);await wait('document.querySelector("[data-screen=restaurants] select")');
+  await wait(`[...document.querySelectorAll('button')].some(e=>e.textContent.trim()===${JSON.stringify(width<980?labels[lang].title:labels[lang].nav)})`);
+  await clickText(width<980?labels[lang].title:labels[lang].nav);await wait('document.querySelector("[data-screen=restaurants] select")');
   await clickText(labels[lang].register);
   await wait('document.querySelector("input[name=accountPhone]")');
   const wording=await evaluate("document.querySelector('[data-screen=restaurant-registration]').innerText");
