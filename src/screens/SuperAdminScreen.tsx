@@ -1,3 +1,4 @@
+import {ExternalBannerAdminPanel,externalBannerTitle} from '../components/ExternalBanner.js';
 import {MemberPushAdminPanel} from '../components/MemberPushAdminPanel.js';
 import {AccountingAccountField} from '../components/AccountingAccountField.js';
 import {OperationSwitchPanel} from '../components/OperationSwitchPanel.js';
@@ -864,6 +865,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       <div data-sa-sessions hidden={administratorsExpanded || adviserExpanded} style={{display:administratorsExpanded || adviserExpanded ? 'none' : 'contents'}}>
         <SuperAdminLiveSessions lang={lang} />
       </div>
+      {!administratorsExpanded&&!adviserExpanded&&<CabinetPanel lang={lang} id="external-banner" title={externalBannerTitle[lang]} icon={<Megaphone className="h-5 w-5"/>} open={openPanel==='external-banner'} onToggle={()=>togglePanel('external-banner')}>{openPanel==='external-banner'&&<ExternalBannerAdminPanel lang={lang}/>}</CabinetPanel>}
       {!administratorsExpanded&&!adviserExpanded&&<CabinetPanel lang={lang} id="growth-analytics" title={growthTitle[lang]} icon={<CheckCircle className="h-5 w-5"/>} open={openPanel==='growth-analytics'} onToggle={()=>setOpenPanel(openPanel==='growth-analytics'?null:'growth-analytics')}>{openPanel==='growth-analytics'&&<><MemberPushAdminPanel lang={lang}/><GrowthAnalyticsPanel lang={lang}/></>}</CabinetPanel>}
       <div hidden={adviserExpanded} style={{display:adviserExpanded ? 'none' : 'contents'}}>
       <CabinetPanel lang={lang} id="administrators" title={adminCopy.admins} icon={<ShieldAlert className="h-5 w-5" />} open={administratorsExpanded} onToggle={()=>setOpenPanel(administratorsExpanded ? null : 'administrators')}>

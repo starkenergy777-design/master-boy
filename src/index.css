@@ -1247,3 +1247,34 @@ html[data-mb-presentation="mobile"][data-mb-forced-canvas="true"] {
   .mb-registration-upload-row {gap:4px;}
   .mb-registration-upload-row > button {padding-inline:6px;}
 }
+
+/* Retro TV: only the responsive mobile homepage and its private admin preview. */
+.mb-mobile-retro-banner{width:100%;min-width:0;flex:0 0 auto;grid-column:1/-1;order:0;padding:1px 0 3px}
+.mb-retro-tv{
+ display:grid;grid-template-columns:minmax(0,1fr) 40px;align-items:stretch;gap:9px;min-width:0;
+ padding:10px;border:2px solid #8f6545;border-radius:16px;
+ background:repeating-linear-gradient(95deg,#70482b22 0 2px,#bb905844 2px 5px,transparent 5px 13px),linear-gradient(135deg,#cc9b66,#7c4625 65%,#4d2d1a);
+ box-shadow:inset 0 2px 1px #f6d4a5,inset 0 -4px 1px #4d2d1a,0 4px 12px #081a2d88;
+}
+.mb-retro-tv-screen{
+ position:relative;min-width:0;min-height:92px;display:flex;align-items:center;justify-content:center;
+ border:5px solid #292622;border-radius:21px / 19px;padding:11px 12px;overflow:hidden;
+ background:radial-gradient(ellipse at 45% 40%,#263f3b,#102520 72%,#0a1311);
+ box-shadow:inset 0 0 14px #000,inset 0 0 0 1px #9b9e87,0 1px 0 #d0a778;color:#fff4be;
+}
+.mb-retro-tv-screen p{
+ margin:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;font-weight:700;
+ color:#fff4be!important;font-size:clamp(14px,4vw,18px);line-height:1.4;text-shadow:0 0 6px #ffdc6b55;
+}
+.mb-retro-tv-controls{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;min-width:0;padding:5px 2px;border:1px solid #442b1a80;border-radius:8px;background:#5c402b88;}
+.mb-retro-tv-controls i{position:relative;display:block;width:23px;height:23px;border-radius:50%;border:2px solid #d3b183;background:conic-gradient(#bbab91,#53483a,#c7b79d,#5f5445,#bbab91);box-shadow:0 2px 2px #1a1612;}
+.mb-retro-tv-controls i::after{content:"";position:absolute;left:50%;top:2px;width:2px;height:8px;background:#292522;transform-origin:50% 8px;transform:rotate(35deg);}
+.mb-retro-tv-controls span{display:block;width:23px;height:22px;background:repeating-linear-gradient(0deg,#2b1c13 0 2px,#b18a63 2px 4px);border-radius:3px;}
+@media(min-width:980px){:where(html:not([data-mb-presentation="mobile"])) .mb-mobile-retro-banner{display:none!important;}}
+@media(max-width:360px){.mb-retro-tv{grid-template-columns:minmax(0,1fr) 32px;gap:6px;padding:7px}.mb-retro-tv-screen{min-height:80px;padding:8px}.mb-retro-tv-controls i{width:19px;height:19px}.mb-retro-tv-controls span{width:19px}}
+/* Keep a short announcement within the spare space below the mobile events entry. */
+.mb-mobile-retro-banner .mb-retro-tv{padding:8px}
+.mb-mobile-retro-banner .mb-retro-tv-screen{min-height:80px}
+.mb-mobile-retro-banner .mb-retro-tv-controls{gap:5px;padding:3px 2px}
+.mb-mobile-retro-banner .mb-retro-tv-controls i{width:20px;height:20px}
+.mb-mobile-retro-banner .mb-retro-tv-controls span{height:18px}
