@@ -9,9 +9,9 @@ import {getRestaurants,getRestaurantDishes,restaurantDirections} from './catalog
 import type {Restaurant,RestaurantDish} from './catalog.js';
 
 const labels={
-  ka:{title:'მოძებნე რესტორანი',city:'აირჩიეთ ქალაქი',menu:'ჩვენი კერძები',back:'უკან',directions:'მისასვლელი მარშრუტი',more:'მეტის ნახვა',empty:'ჩანაწერები არ მოიძებნა',error:'მონაცემების ჩატვირთვა ვერ მოხერხდა',loading:'იტვირთება…',retry:'ხელახლა ცდა',paid:'TOP 15 · ფასიანი განთავსება',top:'TOP 15 · აქცია',owner:'რესტორნის კაბინეტი',register:'რესტორნის რეგისტრაცია'},
-  ru:{title:'Найти ресторан',city:'Выберите город',menu:'Наши блюда',back:'Назад',directions:'Маршрут',more:'Показать ещё',empty:'Нет результатов',error:'Не удалось загрузить данные',loading:'Загрузка…',retry:'Повторить',paid:'TOP 15 · Платное размещение',top:'TOP 15 · Акция',owner:'Кабинет ресторана',register:'Регистрация ресторана'},
-  en:{title:'Find a restaurant',city:'Select city',menu:'Our dishes',back:'Back',directions:'Directions',more:'Show more',empty:'No results',error:'Could not load data',loading:'Loading…',retry:'Retry',paid:'TOP 15 · Paid placement',top:'TOP 15 · Promotion',owner:'Restaurant dashboard',register:'Register a restaurant'},
+  ka:{cityHeading:'აირჩიე ქალაქი და მოძებნე',city:'აირჩიეთ ქალაქი',menu:'ჩვენი კერძები',back:'უკან',directions:'მისასვლელი მარშრუტი',more:'მეტის ნახვა',empty:'ჩანაწერები არ მოიძებნა',error:'მონაცემების ჩატვირთვა ვერ მოხერხდა',loading:'იტვირთება…',retry:'ხელახლა ცდა',paid:'TOP 15 · ფასიანი განთავსება',top:'TOP 15 · აქცია',owner:'კაბინეტი',register:'რეგისტრაცია'},
+  ru:{cityHeading:'Выберите город и найдите',city:'Выберите город',menu:'Наши блюда',back:'Назад',directions:'Маршрут',more:'Показать ещё',empty:'Нет результатов',error:'Не удалось загрузить данные',loading:'Загрузка…',retry:'Повторить',paid:'TOP 15 · Платное размещение',top:'TOP 15 · Акция',owner:'Кабинет',register:'Регистрация'},
+  en:{cityHeading:'Choose a city and search',city:'Select city',menu:'Our dishes',back:'Back',directions:'Directions',more:'Show more',empty:'No results',error:'Could not load data',loading:'Loading…',retry:'Retry',paid:'TOP 15 · Paid placement',top:'TOP 15 · Promotion',owner:'Dashboard',register:'Registration'},
 } as const;
 
 function managedDishPhoto(value:string|null):string|undefined {
@@ -82,8 +82,8 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
       </div>}
     </div>
     {selected?<h1 className="text-2xl font-black">{selected.name} — {t.menu}</h1>:<>
-      <h1 className="text-2xl font-black">{t.title}</h1>
-      <label className="mb-restaurant-city-picker block font-semibold">{t.city}
+      <label className="mb-restaurant-city-picker block font-semibold">
+        <span className="mb-restaurant-city-heading block text-xl font-bold leading-tight">{t.cityHeading}</span>
         <select className="mt-2 block min-h-12 w-full rounded-lg border border-slate-500 bg-slate-900 p-3 text-lg"
           value={city} onChange={e=>{rankingWindow.current=undefined;setRows([]);setMore(false);setOffset(0);setCity(e.target.value);setState(e.target.value?'loading':'ready');}}>
           <option value="">{t.city}</option>

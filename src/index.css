@@ -1317,3 +1317,12 @@ html[data-mb-presentation="mobile"][data-mb-forced-canvas="true"] {
     :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="search"] .mb-mobile-retro-banner .mb-retro-tv-controls span {height:14px;}
   }
 }
+
+/* The restaurant/bakery section title uses the available header space only. */
+#root .mb-topbar[data-restaurant-title] > div:first-child {flex:1 1 auto;min-width:0;}
+#root .mb-topbar[data-restaurant-title] > div:first-child > button,
+#root .mb-topbar[data-restaurant-title] > div:last-child {flex-shrink:0;}
+#root .mb-topbar[data-restaurant-title] .mb-page-title {flex:1 1 0;min-width:0;max-width:460px;container-type:inline-size;}
+#root .mb-topbar[data-restaurant-title] .mb-page-title > span:first-child {
+  font-size:14px;font-size:clamp(11px,6.65cqw,20px);white-space:nowrap;line-height:1.25;
+}

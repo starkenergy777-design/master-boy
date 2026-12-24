@@ -34,7 +34,7 @@ try{
  await cdp('Page.navigate',{url:origin});await wait('document.querySelector(".mb-home")');
  const report=[];
  const fill=async values=>evaluate(`(()=>{for(const [key,value]of Object.entries(${JSON.stringify(values)})){const e=document.querySelector('[data-screen=restaurant-registration] form [name='+key+']');if(!e)throw Error('Missing field '+key);const proto=e instanceof HTMLSelectElement?HTMLSelectElement.prototype:e instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}})()`);
- const labels={ka:{nav:'რესტორნები + საცხობები',register:'რესტორნის რეგისტრაცია',menu:'ჩვენი კერძები'},ru:{nav:'Рестораны + пекарни',register:'Регистрация ресторана',menu:'Наши блюда'},en:{nav:'Restaurants + Bakeries',register:'Register a restaurant',menu:'Our dishes'}};
+ const labels={ka:{nav:'რესტორნები + საცხობები',register:'რეგისტრაცია',owner:'კაბინეტი',title:'რესტორნები და საცხობები',search:'აირჩიე ქალაქი და მოძებნე',menu:'ჩვენი კერძები'},ru:{nav:'Рестораны + пекарни',register:'Регистрация',owner:'Кабинет',title:'Рестораны и пекарни',search:'Выберите город и найдите',menu:'Наши блюда'},en:{nav:'Restaurants + Bakeries',register:'Registration',owner:'Dashboard',title:'Restaurants and bakeries',search:'Choose a city and search',menu:'Our dishes'}};
  for(const [width,height]of [[390,844],[320,568],[1440,900]])for(const lang of ['ka','ru','en']){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});
   await cdp('Network.clearBrowserCookies');
@@ -52,6 +52,10 @@ try{
 
   await clickText(labels[lang].nav);
   await wait('document.querySelector("[data-screen=restaurants] select option[value=city1]")');
+  const copy=await evaluate(`(()=>{const t=document.querySelector('.mb-topbar[data-restaurant-title] .mb-page-title > span'),root=document.querySelector('.mb-restaurant-search'),r=t.getBoundingClientRect();return {title:t.textContent,owner:root.querySelector('.mb-restaurant-owner-entry').textContent,register:root.querySelector('.mb-restaurant-register-entry').textContent,search:root.querySelector('.mb-restaurant-city-heading').textContent,oldHeading:!!root.querySelector('h1'),cityFont:parseFloat(getComputedStyle(root.querySelector('.mb-restaurant-city-heading')).fontSize),titleFits:t.scrollWidth<=t.clientWidth+1,titleFont:parseFloat(getComputedStyle(t).fontSize),oneLine:r.height<=parseFloat(getComputedStyle(t).lineHeight)+1};})()`);
+  assert.deepEqual({title:copy.title,owner:copy.owner,register:copy.register,search:copy.search},{title:labels[lang].title,owner:labels[lang].owner,register:labels[lang].register,search:labels[lang].search});
+  assert.ok(copy.titleFits&&copy.oneLine&&copy.titleFont>=11&&!copy.oldHeading&&copy.cityFont>=20,JSON.stringify({width,lang,copy}));
+
   if(width<980){
     const visual=await evaluate("(()=>{const root=document.querySelector('.mb-restaurant-search'),s=root.querySelector('select'),ss=getComputedStyle(s),reg=getComputedStyle(root.querySelector('.mb-restaurant-register-entry')),owner=getComputedStyle(root.querySelector('.mb-restaurant-owner-entry')),r=s.getBoundingClientRect(),viewport=document.querySelector('[data-screen=restaurants]').getBoundingClientRect();return {height:r.height,left:r.left-viewport.left,right:viewport.right-r.right,appearance:ss.appearance,arrow:ss.backgroundImage,arrowSize:ss.backgroundSize,reg:reg.backgroundColor,owner:owner.backgroundColor,raised:[...root.querySelectorAll('button')].every(b=>getComputedStyle(b).boxShadow.includes('inset'))};})()");
     assert.ok(visual.height>=96&&visual.left>=0&&visual.left<=9&&visual.right>=0&&visual.right<=9&&visual.appearance==='none'&&visual.arrow.includes('data:image/svg+xml')&&visual.arrowSize==='32px 32px'&&visual.reg==='rgb(22, 101, 52)'&&visual.owner==='rgb(125, 211, 252)'&&visual.raised,JSON.stringify({width,lang,visual}));
@@ -217,7 +221,7 @@ try{
  assert.deepEqual(errors,[]);
  if(output)await fs.writeFile(path.join(output,'browser-report.json'),JSON.stringify(report,null,2));
  console.log('PASS browser: Georgian/Russian/English at 320×568, 390×844 and 1440×900; no extra home height, catalog/menu navigation, Maps, owner signup, dish create/delete, three-step registration, admin moderation panels and financial separation, no horizontal overflow or JS exceptions');
- await cdp('Browser.close');
+ // The owned browser is closed and cleaned up in finally.
 }finally{
  ws?.close();chrome.kill();await delay(700);
  const resolved=await fs.realpath(profile);

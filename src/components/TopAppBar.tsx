@@ -71,7 +71,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
       case 'restaurants':
       case 'restaurant-registration':
       case 'restaurant-cabinet':
-        return {title: lang==='ka'?'რესტორნები':lang==='ru'?'Рестораны':'Restaurants'};
+        return {title: lang==='ka'?'რესტორნები და საცხობები':lang==='ru'?'Рестораны и пекарни':'Restaurants and bakeries'};
       case 'tools':
         return {title: lang === 'ka' ? 'სასარგებლო ხელსაწყოები' : lang === 'ru' ? 'Полезные инструменты' : 'Useful tools'};
       case 'results':
@@ -134,9 +134,10 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
   };
 
   const { title, subtitle } = getScreenTitle();
+  const restaurantTitle = ['restaurants','restaurant-login','restaurant-registration','restaurant-cabinet'].includes(currentScreen);
 
   return localizeTree(lang, (
-    <div inert={inert} data-sa-topbar={desktopNavigation?true:undefined} data-mobile-home-menu={onToggleHomeMenu ? true : undefined} className="mb-topbar sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-3 py-2 flex items-center justify-between text-slate-100 shadow-md transition-all select-none min-h-[52px]">
+    <div inert={inert} data-restaurant-title={restaurantTitle?true:undefined} data-sa-topbar={desktopNavigation?true:undefined} data-mobile-home-menu={onToggleHomeMenu ? true : undefined} className="mb-topbar sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-3 py-2 flex items-center justify-between text-slate-100 shadow-md transition-all select-none min-h-[52px]">
       {/* Left side: Back Button or Brand Logo */}
       <div className="flex items-center gap-2">
         {!isRoot ? (
