@@ -1420,17 +1420,18 @@ html[data-mb-presentation="mobile"][data-mb-forced-canvas="true"] {
   }
 }
 
-/* The original television remains a single screen. Photos fit without crop;
-   text and sponsor name have a readable surface over the picture. */
-.mb-retro-tv-screen.mb-tv-picture {flex-direction:column; gap:6px; padding:8px; min-height:0;}
-.mb-retro-tv-screen .mb-tv-image {display:block; width:100%; min-height:0; max-height: min(42dvh, 300px); object-fit:contain; border-radius:8px;}
-.mb-retro-tv-screen.mb-tv-picture p {flex-shrink:0; max-width:100%; font-size:clamp(12px,3.6vw,17px);}
+/* The existing frame retains its responsive dimensions. The photograph is
+   fitted to the whole inner screen, rather than determining its height.
+   Centered cover preserves proportions; the frame clips excess edges. */
+.mb-retro-tv-screen.mb-tv-picture {flex-direction:column; gap:6px; padding:8px; min-height:92px; isolation:isolate;}
+.mb-retro-tv-screen .mb-tv-image {position:absolute; inset:0; display:block; width:100%; height:100%; min-height:0; max-height:none; object-fit:cover; object-position:center; border-radius:0; z-index:0;}
+.mb-retro-tv-screen.mb-tv-picture p {position:relative;z-index:1;flex-shrink:0;max-width:100%;font-size:clamp(12px,3.6vw,17px);margin-block:auto;padding:4px 6px;background:#102520e6;border-radius:6px;}
+.mb-retro-tv-screen.mb-tv-picture p:empty {display:none;}
 .mb-tv-sponsor {display:block;flex-shrink:0;max-width:100%;overflow-wrap:anywhere;color:#fff4be!important;background:#0d2923; padding:4px 6px;border-radius:6px;font-size:12px;text-align:center;}
 .mb-retro-tv-screen:has(.mb-tv-sponsor) {flex-direction:column;gap:6px;}
-/* Reserve room for the search, three category cards and the screen caption. */
-@media(max-width:979px), (any-pointer:coarse) {
- :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-tv-image {max-height:clamp(64px,calc(100dvh - 490px),270px);}
-}
+.mb-retro-tv-screen.mb-tv-picture .mb-tv-sponsor {position:relative;z-index:1;margin-top:auto;}
+/* Private previews also have a usable screen, independent of the input image. */
+.mb-tv-cabinet .mb-retro-tv-screen.mb-tv-picture {min-height:clamp(100px,24dvh,220px);}
 
 /* Cabinet-only TV layout. Use actual container width, not the device or
    viewport width. Never let a long action squeeze the source status. */
