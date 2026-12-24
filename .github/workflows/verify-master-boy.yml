@@ -49,8 +49,6 @@ jobs:
       - run: npm run audit
       - run: node --import tsx scripts/test-additional-professions.mjs
       - run: npm run test:restaurants
-      - run: npm run test:events
-      - run: MB_ONLY_ROLE_AUDIT=1 node scripts/test-mobile-swipe-browser.mjs
       - run: node --import tsx scripts/test-registration-sms-switches.mjs
       - run: node --import tsx scripts/test-browser-session.mjs
       - run: node scripts/test-home-nicknames.mjs
@@ -80,6 +78,23 @@ jobs:
         run: |
           docker build -t master-boy-seo-runtime .
           docker run --rm -e NODE_ENV=test --entrypoint node master-boy-seo-runtime --import tsx --input-type=module -e "await import('./server/seo.ts'); await import('./server/routes.ts'); console.log('SEO and application route runtime imports resolved');"
+
+  holiday-rental-regression:
+    name: Holiday rental regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:events
+      - run: MB_ONLY_ROLE_AUDIT=1 node scripts/test-mobile-swipe-browser.mjs
 
   referral-pilot:
     name: Referral pilot

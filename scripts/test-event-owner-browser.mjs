@@ -287,7 +287,13 @@ try{
   })()`);
   assert.equal(await evaluate('document.querySelector("[data-event-kind=organizer] textarea[aria-describedby]")'),null);
   await loadGallery(9);await wait(scopeText(reg,'The gallery can hold up to 8 photos.'));
-  await loadGallery(1);await wait('document.querySelector("[data-event-kind=organizer] img")?.naturalWidth===800');
+  await loadGallery(1);
+  const galleryPreview='[data-event-kind=organizer] ul img';
+  await wait('document.querySelector('+JSON.stringify(galleryPreview)+')');
+  // The preview is lazy-loaded and long rental forms extend below the viewport.
+  // Scroll just as the host would; then require a fully decoded 800×560 WebP.
+  await evaluate('document.querySelector('+JSON.stringify(galleryPreview)+').scrollIntoView({block:"center"})');
+  await wait('document.querySelector('+JSON.stringify(galleryPreview)+')?.naturalWidth===800&&document.querySelector('+JSON.stringify(galleryPreview)+')?.naturalHeight===560');
   await textButton(reg,'Continue');
   await wait('document.querySelector('+JSON.stringify(field('accountPhone'))+')');
   await wait(scopeText(reg,'Free registration'));
