@@ -71,7 +71,7 @@ class Database {
     { id: 'prof-demolition-drill', name: { ka: 'პერფერატორით დანგრევა', ru: 'Демонтаж перфоратором', en: 'Demolition with a hammer drill' } },
     { id: 'prof-waste-removal', name: { ka: 'ნაგვის გატანა', ru: 'Вывоз мусора', en: 'Waste removal' } },
     { id: 'prof-gas-water-heater', name: { ka: 'გაზის კალონკის ხელოსანი', ru: 'Мастер по газовым колонкам', en: 'Gas water heater technician' } },
-    { id: 'prof-sewer-cleaning', name: { ka: 'კანალიზაციის გაწმენდის სპეციალისტი', ru: 'Специалист по прочистке канализации', en: 'Sewer cleaning specialist' } },
+    { id: 'prof-sewer-cleaning', name: { ka: 'კანალიზაციის გაწმენდა', ru: 'Прочистка канализации', en: 'Sewer cleaning' } },
     { id: 'prof-drywall', name: { ka: 'გიფსოკარდონის ხელოსანი', ru: 'Мастер по гипсокартону', en: 'Drywall installer' } },
     { id: 'prof-stretch-ceiling', name: { ka: 'ფრანგული ჭერის ხელოსანი', ru: 'Мастер по натяжным потолкам', en: 'Stretch ceiling installer' } },
     { id: 'prof-plasterer', name: { ka: 'მლესავი', ru: 'Штукатур', en: 'Plasterer' } },

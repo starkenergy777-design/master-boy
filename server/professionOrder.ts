@@ -1,11 +1,11 @@
 const PROFESSION_DISPLAY_PRIORITY = [
   'prof-electrician',
   'prof-plumber',
+  'prof-sewer-cleaning',
   'prof-ac',
   'prof-gas-water-heater',
   'prof-heating',
   'prof-masonry',
-  'prof-sewer-cleaning',
   'prof-tiler',
   'prof-welder',
   'prof-carpenter',

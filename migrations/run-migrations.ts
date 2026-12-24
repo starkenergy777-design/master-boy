@@ -97,6 +97,7 @@ async function runMigrations() {
     '20261218000400_top15_card_colors.sql',
     '20261219000200_growth_analytics.sql',
     '20261220000100_craftsman_registration_tariffs.sql',
+    '20261225000100_sewer_cleaning_label.sql',
     ...(process.env.MB_TV_BANNER_MIGRATIONS==='true'&&process.env.NODE_ENV!=='production' ? ['20261224000200_television_partner_content.sql']:[]),
     ...(process.env.MB_EVENT_DIRECTORY_MIGRATIONS==='true'&&process.env.NODE_ENV!=='production' ? ['20261220000200_event_directory.sql','20261220000300_event_listing_revision.sql','20261220000400_event_create_intents.sql','20261220000500_event_staff_paging.sql','20261220000600_event_service_settings.sql','20261220000700_event_owner_accounts.sql','20261220000800_event_commerce.sql','20261220000900_event_top15_campaigns.sql','20261220001000_event_registration_city_tariffs.sql','20261220001300_event_organizer_logo.sql','20261220001400_event_organizer_gallery.sql','20261221000100_event_sms_policy_revision.sql','20261224000300_holiday_rentals.sql']:[]),
     ...(process.env.MB_RESTAURANT_MIGRATIONS==='true'&&process.env.NODE_ENV!=='production' ? [
