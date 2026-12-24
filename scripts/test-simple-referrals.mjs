@@ -149,10 +149,45 @@ try{
  const ordinary=await request('/admin/top15/members',undefined,{user:ordinaryAdmin});assert.ok(ordinary.every(m=>!Object.hasOwn(m,'referralInvitationActive')));
  await request('/admin/top15/members',undefined,{expected:401});
  pass('superadmin-only invitation badges, automatic eligible selection, free-offer mutual exclusion and exactly 14 concurrent invitation holders');
+ // All current campaign tariffs can become zero while its configured
+ // switch remains on. No new code, false 0.01-GEL quote or bonus is offered.
+ const tariff=(professionId,amountMinor)=>request('/admin/prices',{cityId:city,professionId,amountMinor},{user:admin,method:'PUT'});
+ await tariff(profession,0);
+ assert.equal((await request('/public/referral-campaign?cityId='+city+'&professionId='+profession)).active,false);
+ assert.equal((await request('/public/referral-campaign?cityId='+city+'&professionId='+otherProfession)).active,true);
+ let suspended=await request('/craftsmen/me/referrals',undefined,{user:owner.user});assert.equal(suspended.available,false);assert.equal(suspended.canShare,false);
+ assert.equal((await request('/public/referrals/'+group.code,undefined,{expected:409})).code,'REFERRAL_FREE_TARIFF');
+ await tariff(otherProfession,0);
+ assert.equal((await request('/public/referral-campaign')).active,false);
+ assert.equal((await simple.simpleReferralState(pool)).participants,0);
+ assert.equal((await simple.simpleReferralState(pool)).enabled,true);
+ assert.equal((await simple.simpleReferralState(pool)).pausedByFreeTariff,true);
+ assert.deepEqual(await simple.simpleReferralInviters(pool),[]);
+ const stale=await person('stale-free-link');stale.c.createdAt=iso(Date.now());
+ await transaction(sql=>ref.bindRegistrationReferral(sql,stale.user,stale.c,{code:group.code,phoneVerified:true}));
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM referral_bindings WHERE craftsman_id=$1',[stale.c.id])).rows[0].n,0);
+ const freeQuote=await pricing.quoteTop15(city,profession,stale.user.id);
+ assert.equal(freeQuote.amountMinor,0);assert.equal(freeQuote.referralDiscount,undefined);
+ await transaction(ref.maintainSimpleReferralInviters);
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM referral_groups WHERE invitation_active')).rows[0].n,14);
+ await tariff(profession,1000);await tariff(otherProfession,500);
+ assert.equal((await simple.simpleReferralState(pool)).participants,14);
+ assert.equal((await simple.simpleReferralState(pool)).pausedByFreeTariff,false);
+ const resumed=await request('/craftsmen/me/referrals',undefined,{user:owner.user});assert.equal(resumed.code,group.code);assert.equal(resumed.canShare,true);
+ const restoredPreview=await request('/public/referrals/'+group.code);assert.equal(restoredPreview.eligibleCategories.find(x=>x.professionId===profession).amountMinor,700);
+ pass('zero tariff hides new invites, disables copied codes and push recipients, accepts free registration without attribution, restores same 14 codes at paid tariffs');
  const invited=[];for(let n=0;n<3;n++){
   const p=await bindFixture(group.code,'simple-invite-'+n);invited.push(p);
   const q=await pricing.quoteTop15(city,profession,p.user.id);assert.equal(q.amountMinor,700);assert.equal(q.referralDiscount.percent,30);
  }
+ await tariff(profession,0);await tariff(otherProfession,0);
+ const priorBinding=await request('/craftsmen/me/referrals',undefined,{user:owner.user});
+ assert.equal(priorBinding.available,true);assert.equal(priorBinding.pausedByFreeTariff,true);assert.equal(priorBinding.canShare,false);
+ assert.equal((await pricing.quoteTop15(city,profession,invited[0].user.id)).amountMinor,0);
+ assert.equal((await pool.query('SELECT count(*)::int n FROM referral_bindings WHERE group_id=$1',[group.id])).rows[0].n,3);
+ await tariff(profession,1000);await tariff(otherProfession,500);
+ assert.equal((await pricing.quoteTop15(city,profession,invited[0].user.id)).amountMinor,700);
+ pass('existing accepted bindings survive a zero tariff and regain only their original paid discount');
  await pool.query("UPDATE top15_memberships SET expires_at=now()-interval '1 second' WHERE craftsman_id=$1",[owner.c.id]);
  assert.equal((await transaction(sql=>ref.ownReferralSummary(sql,owner.user.id,owner.c.id))).canShare,false);
  await assert.rejects(transaction(sql=>ref.previewReferral(sql,group.code)),e=>e.code==='REFERRAL_CODE_UNAVAILABLE');

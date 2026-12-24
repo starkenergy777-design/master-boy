@@ -8,10 +8,10 @@ import {createServer} from 'vite';
 const entryId=path.resolve('.audit-top15-buttons.tsx');
 const entry=`
 import React,{useState} from 'react';import {createRoot} from 'react-dom/client';import '/src/index.css';
-const qs=new URLSearchParams(location.search),mode=qs.get('mode'),active=mode==='active',full=mode==='full',open=mode==='open',future=new Date(Date.now()+180*86400000).toISOString();
+const qs=new URLSearchParams(location.search),mode=qs.get('mode'),active=mode==='active'||mode==='free-active',free=mode==='free-active',full=mode==='full',open=mode==='open',future=new Date(Date.now()+180*86400000).toISOString();
 const user={id:'synthetic-user',roles:['CRAFTSMAN'],phone:'+995555000000',status:'ACTIVE'};
 let craft={id:'synthetic-profile',userId:user.id,name:'Synthetic',phone:user.phone,phoneVisible:true,bankAccount:'GE29NB0000000101904917',status:'ACTIVE',cityId:'city-fixture',professionId:'prof-fixture',workingHours:{},photos:[]};
-const native=fetch.bind(window);window.__writes=[];window.__colorActive=true;
+const native=fetch.bind(window);window.__writes=[];window.__colorActive=true;window.__referralFree=free;
 window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(!url.includes('/api/v1/'))return native(input,init);
 const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.body):null,reply=x=>Promise.resolve(Response.json(x));
 if(p==='/cities')return reply([{id:'city-fixture',name:'Fixture City',isActive:true}]);
@@ -20,13 +20,13 @@ if(p==='/craftsmen/me'&&init?.method==='PUT'){window.__writes.push({p,body});cra
 if(p==='/craftsmen/me')return reply({registered:true,craftsman:craft,top15FocusRequired:full||open,additionalProfessions:[]});
 if(p==='/craftsmen/me/listing')return reply({status:'ACTIVE',expiresAt:future,secondsRemaining:15552000,price:{amountMinor:1000,currency:'GEL'}});
 if(p==='/top15/me/memberships')return reply(active?[{id:'membership',craftsmanId:craft.id,cityId:craft.cityId,professionId:craft.professionId,status:'ACTIVE',startsAt:new Date(Date.now()-86400000).toISOString(),expiresAt:new Date(Date.now()+29*86400000).toISOString(),highlightUntil:window.__colorActive?new Date(Date.now()+29*86400000).toISOString():undefined}]:[]);
-if(p==='/top15/price')return reply({amountMinor:1000,currency:'GEL',specialOffer:null});
+if(p==='/top15/price')return reply({amountMinor:free?0:1000,currency:'GEL',specialOffer:null});
 if(p==='/top15/availability')return reply({freeSlots:full?0:14,alreadyActive:active,amountMinor:1000,currency:'GEL',specialOffer:null});
 if(p==='/top15/providers')return reply([{id:'prov-bog',name:'BOG'}]);
 if(p==='/payments/bog/pending')return reply([]);
 if(p==='/craftsmen/me/guided-result')return reply({status:'NONE'});
 if(p==='/top15/reserve'){window.__writes.push({p,body});return Promise.resolve(Response.json({code:'ALREADY_ACTIVE',message:'Already active in this category'},{status:409}));}
-if(p==='/craftsmen/me/referrals')return reply({enabled:false});
+if(p==='/craftsmen/me/referrals')return reply(free?(window.__referralFree?{available:false,canShare:false,pausedByFreeTariff:true}:{available:true,canShare:true,program:'SIMPLE_V1',code:'ABCD2345',status:'RESERVED'}):{enabled:false});
 if(p==='/craftsmen/registration-price')return reply({amountMinor:1000,currency:'GEL'});
 return reply({enabled:false});};
 const {CraftsmanDashboard}=await import('/src/screens/CraftsmanDashboard.tsx');const {Top15Screen}=await import('/src/screens/Top15Screen.tsx');
@@ -58,6 +58,15 @@ try{
  await evaluate('window.__colorActive=true;window.dispatchEvent(new Event("mb-card-color-changed"))');
  await wait('document.querySelector("[data-top15-color=on]")');
  assert.equal(await evaluate('[...document.querySelectorAll("button")].some(b=>b.textContent.includes("Purchase Top 15 Slot"))'),false);
+ await cdp('Page.navigate',{url:origin+'/__presence?mode=free-active'});
+ await wait('document.querySelector("[data-top15-featured-status]")');
+ assert.ok(await evaluate('parseFloat(getComputedStyle(document.querySelector("[data-top15-featured-status]")).fontSize)>=16'));
+ assert.equal(await evaluate('!!document.querySelector(".mb-referral-panel")'),false);
+ await evaluate('window.__referralFree=false;window.dispatchEvent(new Event("focus"))');
+ await wait('document.querySelector(".mb-referral-panel")');
+ await evaluate('window.__referralFree=true;window.dispatchEvent(new Event("focus"))');
+ await wait('!document.querySelector(".mb-referral-panel")');
+ console.log('PASS: featured text enlarged; zero-tariff referral panel hidden and recalculated on focus');
  await cdp('Page.navigate',{url:origin+'/__presence?mode=active&screen=top'});
  await wait('document.body?.innerText.includes("You already have active TOP 15")');
  assert.equal(await evaluate('[...document.querySelectorAll("button")].some(b=>b.textContent.includes("Reserve Slot"))'),false);

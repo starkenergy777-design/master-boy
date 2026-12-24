@@ -5,7 +5,7 @@ import {storage} from './storage.js';
 import type {User} from './types.js';
 import {REFERRAL_TERMS,SIMPLE_REFERRAL_INVITER_LIMIT} from './referral-types.js';
 import {quoteTop15} from './top15-pricing.js';
-import {maintainSimpleReferralInviters,autoUseSimpleReferralRewards,incomingReferral,referralGroups,controlReferralGroup,topUpReferralBudget,compensateReferralWindow} from './referrals.js';
+import {publicReferralAvailability,maintainSimpleReferralInviters,autoUseSimpleReferralRewards,incomingReferral,referralGroups,controlReferralGroup,topUpReferralBudget,compensateReferralWindow} from './referrals.js';
 import {approveReferralIdentity,createReferralCampaign,joinReferralCampaign,listReferralCampaigns,ownReferralSummary,previewReferral,processReferralEvents,referralCampaignStatus,referralIdentityReady,referralIdentityReviews,referralSchema,ReferralError,useReferralReward} from './referrals.js';
 
 export async function reconcileReferralCampaign(){
@@ -36,14 +36,16 @@ export function mountReferralRoutes(router:Router,deps:{
   };
   router.get('/public/referral-campaign',async(req,res)=>{
     if(!limit(req,res,'public',30))return;
-    try{res.set('Cache-Control','no-store').json(await storage.readTop15OfferData(async sql=>({active:await referralSchema(sql)&&(await sql.query("SELECT 1 FROM public.referral_campaigns WHERE status='ACTIVE' AND starts_at<=now() AND ends_at>now() LIMIT 1")).rows.length>0}),{active:false}));}
+    try{const cityId=typeof req.query.cityId==='string'?req.query.cityId:'',professionId=typeof req.query.professionId==='string'?req.query.professionId:'';
+      const scope=cityId&&professionId?{cityId,professionId}:undefined;
+      res.set('Cache-Control','no-store').json(await storage.readTop15OfferData(sql=>publicReferralAvailability(sql,scope),{active:false,freeTariff:false}));}
     catch(error){failure(res,error);}
   });
   router.get('/public/referrals/:code',async(req,res)=>{
     if(!limit(req,res,'preview',20))return;
     try{res.set('Cache-Control','no-store').json(await storage.readTop15OfferData(async sql=>{
       const value=await previewReferral(sql,req.params.code),lang=req.query.lang==='ru'?'ru':req.query.lang==='en'?'en':'ka';
-      return {...value,eligibleCategories:value.eligibleCategories.map((s:{cityId:string;professionId:string})=>({...s,cityName:db.cities.find(c=>c.id===s.cityId)?.name[lang]||'',professionName:db.professions.find(p=>p.id===s.professionId)?.name[lang]||'',amountMinor:value.discountPercent===30?Math.max(1,Math.ceil((db.top15Prices.get(s.cityId+':'+s.professionId)?.amountMinor||0)*70/100)):db.top15Prices.get(s.cityId+':'+s.professionId)?.amountMinor}))};
+      return {...value,eligibleCategories:value.eligibleCategories.map((s:{cityId:string;professionId:string;amountMinor:number})=>({...s,cityName:db.cities.find(c=>c.id===s.cityId)?.name[lang]||'',professionName:db.professions.find(p=>p.id===s.professionId)?.name[lang]||'',amountMinor:s.amountMinor}))};
     },null));}
     catch(error){failure(res,error);}
   });

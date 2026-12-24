@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
-import {ReferralError,referralIdentityReady,maintainSimpleReferralInviters} from './referrals.js';
+import {ReferralError,referralIdentityReady,maintainSimpleReferralInviters,categoryPrices} from './referrals.js';
 import {SIMPLE_REFERRAL_INVITER_LIMIT} from './referral-types.js';
 import type {ReferralDiscount} from './types.js';
 type Sql=Pick<Pool|PoolClient,'query'>;
@@ -8,8 +8,8 @@ export const SIMPLE_REFERRAL='SIMPLE_V1';
 export async function simpleReferralReady(sql:Sql){return !!(await sql.query("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='referral_campaigns' AND column_name='program'")).rows.length;}
 export async function simpleReferralState(sql:Sql){
  if(!await simpleReferralReady(sql))return {ready:false,enabled:false,version:0,participants:0,limit:SIMPLE_REFERRAL_INVITER_LIMIT,discountPercent:30,rewardDays:30};
- const c=(await sql.query("SELECT status,version,group_limit FROM public.referral_campaigns WHERE program='SIMPLE_V1'")).rows[0];
- return {ready:true,enabled:c?.status==='ACTIVE',version:c?.version??0,participants:(await simpleReferralInviters(sql)).length,limit:c?.group_limit??SIMPLE_REFERRAL_INVITER_LIMIT,discountPercent:30,rewardDays:30};
+ const c=(await sql.query("SELECT status,version,group_limit,scopes FROM public.referral_campaigns WHERE program='SIMPLE_V1'")).rows[0];
+ return {ready:true,enabled:c?.status==='ACTIVE',pausedByFreeTariff:c?.status==='ACTIVE'&&(await categoryPrices(sql,c.scopes)).length===0,version:c?.version??0,participants:(await simpleReferralInviters(sql)).length,limit:c?.group_limit??SIMPLE_REFERRAL_INVITER_LIMIT,discountPercent:30,rewardDays:30};
 }
 // Private superadmin metadata. Never added to public craftsman profiles.
 export async function simpleReferralInviters(sql:Sql){
@@ -18,6 +18,7 @@ export async function simpleReferralInviters(sql:Sql){
   FROM public.referral_groups g JOIN public.referral_campaigns c ON c.id=g.campaign_id AND c.program='SIMPLE_V1' AND c.status='ACTIVE' AND c.starts_at<=now() AND c.ends_at>now()
   JOIN public.craftsmen p ON p.id=g.craftsman_id AND p.status='ACTIVE' AND p.city_id=g.city_id AND p.profession_id=g.profession_id
   JOIN public.users u ON u.id=p.user_id AND u.status='ACTIVE'
+  JOIN public.top15_prices price ON price.city_id=g.city_id AND price.profession_id=g.profession_id AND price.currency='GEL' AND price.amount_minor>0
   JOIN public.craftsman_listings l ON l.craftsman_id=p.id AND l.status='ACTIVE' AND l.expires_at>now()
   JOIN public.top15_memberships m ON m.id=g.invitation_membership_id AND m.craftsman_id=p.id AND m.city_id=g.city_id AND m.profession_id=g.profession_id AND m.status='ACTIVE' AND m.expires_at>now()
   WHERE g.invitation_active AND g.status IN ('RESERVED','AVAILABLE','USED') ORDER BY g.id`)).rows;
