@@ -29,6 +29,7 @@ jobs:
       - run: node --import tsx scripts/test-guided-registration.mjs
       - run: node --import tsx scripts/test-growth-analytics.mjs
       - run: node --import tsx scripts/test-growth-client.mjs
+      - run: node --import tsx scripts/test-external-banner.mjs
       - run: node scripts/test-guided-registration-browser.mjs
       - run: node scripts/test-mobile-light-theme-browser.mjs
       - run: node scripts/test-service-policies-browser.mjs

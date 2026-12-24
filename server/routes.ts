@@ -1,3 +1,4 @@
+import {validBannerText,validBannerRevision} from './external-banner.js';
 import {createAccountingRouter} from './accounting/http.js';
 import {AccountingError,isAccountant} from './accounting/model.js';
 import {audit as accountingAudit} from './accounting/repository.js';
@@ -5041,6 +5042,30 @@ apiRouter.put('/admin/config/backend-url', requireSuperAdmin, checkConfigLock, a
   }
 
   res.json(db.backendConfig);
+});
+
+// The mobile homepage receives only the intentionally public text.
+apiRouter.get('/public/external-banner',async(_req,res)=>{
+  res.set('Cache-Control','no-store');
+  try{const {text}=await storage.externalBanner.read();return res.json({text});}
+  catch{return res.status(503).json({code:'BANNER_UNAVAILABLE'});}
+});
+apiRouter.get('/admin/external-banner',requireSuperAdmin,async(_req,res)=>{
+  res.set('Cache-Control','no-store');
+  try{return res.json(await storage.externalBanner.read());}
+  catch{return res.status(503).json({code:'BANNER_UNAVAILABLE'});}
+});
+apiRouter.put('/admin/external-banner',requireSuperAdmin,async(req:AuthRequest,res)=>{
+  res.set('Cache-Control','no-store');
+  res.locals.runtimeSnapshotHandled=true;
+  const {text,expectedRevision}=req.body??{};
+  if(!validBannerText(text)||!validBannerRevision(expectedRevision))return res.status(400).json({code:'INVALID_BANNER'});
+  try{
+    await storage.assertDeploymentWriter();
+    const entry=await storage.externalBanner.write(text,expectedRevision);
+    if(!entry)return res.status(409).json({code:'BANNER_CHANGED'});
+    return res.json(entry);
+  }catch{return res.status(503).json({code:'BANNER_UNAVAILABLE'});}
 });
 
 apiRouter.get('/admin/operation-switches',requireSuperAdmin,async(_req,res)=>{

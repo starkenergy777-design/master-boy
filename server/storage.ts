@@ -1,3 +1,4 @@
+import {createExternalBannerStore} from './external-banner.js';
 import {createOperationSwitchStore} from './operation-switches.js';
 import {assertNicknameAvailable,isCraftsmanNickname} from './craftsman-nicknames.js';
 import {assertRegistrationTariff} from './registration-tariffs.js';
@@ -95,6 +96,7 @@ const date = (value: any): string => value instanceof Date ? value.toISOString()
 const local = (row: any) => ({ ka: row.name_ka, ru: row.name_ru, en: row.name_en });
 
 export class StorageService {
+  readonly externalBanner = createExternalBannerStore(() => process.env.NODE_ENV === 'production' ? this.db() : this.pool);
   readonly operationSwitches = createOperationSwitchStore(() =>
     process.env.NODE_ENV === 'production' ? this.db() : this.pool);
   private readonly deploymentWriter = new DeploymentWriter();

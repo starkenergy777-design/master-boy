@@ -21,6 +21,7 @@ const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.bo
 if(p==='/craftsmen/nicknames')return reply({names:['master123a','master548h','master777c']});
 if(p==='/public/home-top15'){const offset=(window.__featuredCalls++)*6;return reply({cards:qs.has('featured')?Array.from({length:6},(_,i)=>({...craft,id:'featured-'+(offset+i),name:'Master '+(offset+i),cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true})):[],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+(qs.has('rotate')?1100:3600000)).toISOString()});}
 if(p==='/public/registration-status')return reply({paused:false});
+if(p==='/public/external-banner')return reply({text:qs.get('banner')||''});
 if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true},...(qs.has('emptysearch')?[{id:'other-city',name:'ბათუმი',isActive:true}]:[])]);
 if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'},...(qs.has('presentation')?Array.from({length:30},(_,i)=>({id:'fixture-extra-'+i,name:'პროფესია '+(i+3),icon:'Briefcase'})):[])]);
 if(p==='/search'){if(qs.has('emptysearch')){const city=new URL(url,location.origin).searchParams.get('cityId');return reply({currentEpoch:1,top15:[],items:{content:city==='fixture-city'?[]:[{...craft,cityId:'other-city',cityName:'ბათუმი',professionName:'ელექტრიკოსი'}],totalPages:1,totalElements:city==='fixture-city'?0:1}});}return reply({content:[craft],totalPages:1,totalElements:1});}
@@ -75,7 +76,7 @@ if(view){
 await fs.mkdir('.audit-guided',{recursive:true});await fs.writeFile('.audit-guided/mobile-theme-ui.tsx',entry);
 const presentationHead=(await fs.readFile(new URL('../index.html',import.meta.url),'utf8')).match(/<meta name="viewport"[^>]+>\s*<link id="mb-desktop-styles"[^>]+>\s*<script src="\/desktop-mode\.js[^"]*"><\/script>/)?.[0];
 assert.ok(presentationHead,'Production presentation entry point');
-const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'guided-registration-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{if(!['','/','/__theme-ui'].includes((req.url||'').split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__theme-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script id="mb-public-page" type="application/json">{"screen":"wizard"}</script><div id="root"></div><script type="module" src="/.audit-guided/mobile-theme-ui.tsx"></script></body></html>'.replace('<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css">',new URL(req.url,'http://localhost').searchParams.has('presentation')?presentationHead:'<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css">').replace('{"screen":"wizard"}',JSON.stringify({screen:new URL(req.url,'http://localhost').searchParams.get('screen')||'main'}))));});}}]});
+const preview=await createServer({cacheDir:'.audit-guided/vite-mobile-cache',logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'guided-registration-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{if(!['','/','/__theme-ui'].includes((req.url||'').split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__theme-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><script id="mb-public-page" type="application/json">{"screen":"wizard"}</script><div id="root"></div><script type="module" src="/.audit-guided/mobile-theme-ui.tsx"></script></body></html>'.replace('<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css">',new URL(req.url,'http://localhost').searchParams.has('presentation')?presentationHead:'<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css">').replace('{"screen":"wizard"}',JSON.stringify({screen:new URL(req.url,'http://localhost').searchParams.get('screen')||'main'}))));});}}]});
 await preview.listen();const origin='http://127.0.0.1:'+preview.httpServer.address().port;
 const profile=await fs.mkdtemp(path.join(os.tmpdir(),'master-boy-guided-ui-'));
 const chrome=spawn(process.env.CHROME_BIN||'/usr/bin/google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-extensions','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
@@ -300,6 +301,32 @@ try{
       }
     }
     console.log('PASS: matching home buttons, localized artwork and navigation on mobile and desktop');
+    // The banner is a literal, live homepage text view only on mobile; no HTML or links are created.
+    for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[430,932,'en'],[1366,768,'ka']]){
+      const text='Master Boy — განცხადება <img src=x onerror=alert(1)>\n'+'გამარჯობა '.repeat(8);
+      await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});
+      await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
+      await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&lang='+lang+'&banner='+encodeURIComponent(text)});
+      await wait("document.querySelector('[data-testid=home-events]')");
+      if(width<980){
+        await wait("document.querySelector('[data-testid=mobile-retro-banner] .mb-retro-tv-screen p')?.textContent.includes('Master Boy')");
+        const state=await evaluate(`(()=>{const b=document.querySelector('[data-testid=mobile-retro-banner]'),p=b.querySelector('p'),event=document.querySelector('[data-testid=home-events]'),r=b.getBoundingClientRect(),e=event.getBoundingClientRect();return {text:p.textContent,children:p.children.length,top:r.top,eventBottom:e.bottom,width:r.width,overflow:b.scrollWidth>b.clientWidth,screen:p.scrollHeight>p.clientHeight};})()`);
+        assert.equal(state.text,text);assert.equal(state.children,0);assert.ok(state.top>=state.eventBottom-1&&state.width<=width&&!state.overflow&&!state.screen,JSON.stringify(state));
+        await screenshot('retro-banner-'+width+'-'+lang);
+        await tap('.mb-mobile-menu-button');assert.equal(await evaluate("!!document.querySelector('[data-testid=mobile-retro-banner]')"),false);
+      }else{assert.equal(await evaluate("!!document.querySelector('[data-testid=mobile-retro-banner]')"),false);assert.equal(await evaluate("window.__requests.some(r=>r.p==='/public/external-banner')"),false);}
+    }
+    console.log('PASS: mobile retro banner below Events, exact plain text, line wrap, desktop and menu isolation');
+    await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:864,deviceScaleFactor:1,mobile:true});
+    await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
+    await cdp('Page.navigate',{url:origin+'/__theme-ui?eventbuttons=1&featured=1&lang=ka&banner='+encodeURIComponent('Master Boy-ის სიახლეები')});
+    await wait("document.querySelector('[data-testid=mobile-retro-banner] .mb-retro-tv-screen p')?.textContent==='Master Boy-ის სიახლეები' && document.querySelectorAll('.mb-home-featured-card').length===6");
+    const tvPlacement=await evaluate(`(()=>{const b=document.querySelector('[data-testid=mobile-retro-banner]').getBoundingClientRect(),e=document.querySelector('[data-testid=home-events]').getBoundingClientRect();return {top:b.top,bottom:b.bottom,eventBottom:e.bottom,height:innerHeight};})()`);
+    assert.ok(tvPlacement.top>=tvPlacement.eventBottom-1&&tvPlacement.bottom<=tvPlacement.height+1,JSON.stringify(tvPlacement));
+    await screenshot('retro-banner-featured-390-ka');
+    console.log('PASS: screenshot-like phone layout with six public cards, Events and full TV frame in viewport');
+
+
     // Empty results are distinct from request failure; only a deliberate user action changes the city.
     await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
     await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
