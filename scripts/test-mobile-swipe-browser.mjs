@@ -29,12 +29,13 @@ window.fetch = (input, init) => {
   if (p==='/auth/me') return auth ? reply(user) : Promise.resolve(Response.json({}, {status:401}));
   if (p==='/auth/logout') {auth=false;return reply({ok:true});}
   if(rolesAudit){
-    const scope=p==='/accounting/own-account'?['ADMIN','ACCOUNTANT','SUPER_ADMIN']:p.startsWith('/accounting/')?['ACCOUNTANT','SUPER_ADMIN']:p==='/partner/ad'?['AD_PARTNER']:p.startsWith('/events/me')?['EVENT_OWNER']:p.startsWith('/restaurants/me')?['RESTAURANT_OWNER']:p.startsWith('/craftsmen/me')?['CRAFTSMAN']:p.startsWith('/admin/')?['ADMIN','SUPER_ADMIN']:null;
+    const scope=p==='/accounting/own-account'?['ADMIN','ACCOUNTANT','SUPER_ADMIN']:p.startsWith('/accounting/')?['ACCOUNTANT','SUPER_ADMIN']:p.startsWith('/partner/')?['AD_PARTNER']:p.startsWith('/events/me')?['EVENT_OWNER']:p.startsWith('/restaurants/me')?['RESTAURANT_OWNER']:p.startsWith('/craftsmen/me')?['CRAFTSMAN']:p.startsWith('/admin/')?['ADMIN','SUPER_ADMIN']:null;
     if(scope&&!scope.includes(role)){window.__roleAuditUnauthorized.push(p);return Promise.resolve(Response.json({code:'FORBIDDEN'},{status:403}));}
     if(p==='/events/availability'||p==='/events/owner/availability') return reply({enabled:true});
     if(p==='/events/listings')return reply({listings:[],hasMore:false,nextCursor:null});
     if(p==='/events/me')return reply({listings:[]});
-    if(p==='/partner/ad')return reply({ad:null});
+    if(p==='/partner/ad')return reply({ad:null,paymentAvailable:false});
+    if(p==='/partner/external-banner')return reply({text:'',photo:'',revision:null,sourceRevision:null,canEdit:false});
     if(p==='/accounting/report')return reply({periodState:'OPEN',recognizedRevenueMinor:0,recognizedExpenseMinor:0,provisionalProfitMinor:0,suggestedAccountantShareMinor:0,accountantShareMinor:null,observedReceipts:[],balances:[],payroll:[]});
     if(p==='/accounting/reconciliation')return reply(null);
     if(p==='/accounting/own-account')return reply({last4:null,owner:null,bank:null,version:null,verified:false,vaultReady:true});

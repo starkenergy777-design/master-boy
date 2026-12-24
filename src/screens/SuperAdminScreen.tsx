@@ -1521,11 +1521,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
                     </button>
                   </div>
 
-                  {adItem.image_url && (
-                    <div className="relative aspect-[16/6] w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-900 mt-1">
-                      <img src={adItem.image_url} alt={adItem.company_name} className="w-full h-full object-cover" />
-                    </div>
-                  )}
                 </div>
               );
             })}

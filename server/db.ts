@@ -24,7 +24,6 @@ import {
   ListingPrice,
   ListingPurgeLog,
   Advertisement,
-  AdvertisementPublic,
 } from './types.js';
 import { storage, SuperAdminPersistedConfig } from './storage.js';
 import { sortProfessionsByDemand } from './professionOrder.js';
@@ -279,23 +278,7 @@ class Database {
 
   }
 
-  getActiveAdvertisement(): Advertisement | null {
-    const now = new Date();
-    for (const ad of this.advertisements.values()) {
-      if (
-        ad.is_active &&
-        ad.payment_status === 'paid' &&
-        ad.company_name &&
-        ad.company_name.trim().length > 0 &&
-        ad.image_url &&
-        ad.image_url.trim().length > 0 &&
-        new Date(ad.expires_at) > now
-      ) {
-        return ad;
-      }
-    }
-    return null;
-  }
+
 
   // --- Localization helper ---
   getLocalizedName(item: { name: { ka: string; ru: string; en: string } }, lang: Language): string {

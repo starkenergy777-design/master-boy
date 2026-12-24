@@ -1,3 +1,4 @@
+import {reconcilePendingTelevisionOrders} from './server/television-bog.js';
 import {eventRegistrationJson} from './server/events/owner.js';
 import {reconcilePendingEventOrders} from './server/events/commerce-bog.js';
 import {photoUploadCspOrigin,startManagedPhotoCleanup} from './server/photos/http.js';
@@ -183,6 +184,7 @@ async function startServer() {
       await expireRestaurantRegistrations().catch(()=>console.warn('[MASTER_BOY] Restaurant registration cleanup will retry.'));
       await reconcilePendingBogOrders();await reconcilePendingRestaurantOrders();
       await reconcilePendingEventOrders().catch(()=>console.warn('[MASTER_BOY] Event order reconciliation will retry.'));
+      await reconcilePendingTelevisionOrders().catch(()=>console.warn('[MASTER_BOY] Advertising order reconciliation will retry.'));
       await reconcilePendingColors().catch(()=>console.warn('[MASTER_BOY] Card color reconciliation unavailable.'));
       // Optional additive campaign cannot prevent bank reconciliation.
       await reconcileReferralCampaign().catch(()=>console.warn('[MASTER_BOY] Referral reconciliation unavailable.'));

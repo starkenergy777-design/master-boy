@@ -1,10 +1,11 @@
 import {measure} from './growthAnalytics.js';
 import type {PublicJarvisQuota} from './publicJarvisRetention.js';
-import { Language, User, Advertisement, AdvertisementPublic, AdminTop15Member } from './types.js';
+import { Language, User, Advertisement, AdminTop15Member } from './types.js';
 import { localizeApiError } from './i18n.js';
 import type { PlatformInformation } from './platformInformation.js';
 import { FINANCIAL_TERMS_VERSION } from './financialTerms.js';
 
+export type TvOrder={id:string;state:'PENDING'|'ACTIVE'|'FAILED'|'REVIEW'|'REFUNDED';amountMinor:number;durationDays:number;currency:'GEL';redirectUrl?:string;expiresAt:string|null};
 export type AccessBlockMode = 'partial' | 'full';
 export type CraftsmanBlockReport = {
   schemaVersion:1;caseId:string;accountId:string;blockedAt:string|null;blockedBy:string|null;mode:AccessBlockMode;
@@ -633,10 +634,6 @@ class ApiClient {
   }
 
   // --- Advertisements & Partner System ---
-  getActiveAd() {
-    return this.request<{ ad: AdvertisementPublic | null }>('/advertisements/active');
-  }
-
   getAdminAds() {
     return this.request<Advertisement[]>('/admin/advertisements');
   }
@@ -662,16 +659,18 @@ class ApiClient {
   }
 
   getPartnerAd() {
-    return this.request<{ ad: Advertisement }>('/partner/ad');
+    return this.request<{ ad: Advertisement & {days_duration?:number;paidStartsAt?:string}; paymentAvailable?: boolean;orders?:TvOrder[];termsVersion?:string }>('/partner/ad');
   }
 
   acceptPartnerTerms() {
     return this.request('/partner/accept-terms', { method: 'POST' });
   }
 
-  payPartnerAd() {
-    const key = `adpay-${crypto.randomUUID()}`;
-    return this.request('/partner/pay', { method: 'POST', headers: { 'Idempotency-Key': key } });
+  payPartnerAd(payload:{requestKey:string;expectedAmountMinor:number;expectedDurationDays:number;termsVersion:string}) {
+    return this.request<TvOrder>('/partner/pay', { method: 'POST', body:JSON.stringify(payload) });
+  }
+  partnerPaymentStatus(id:string) {
+    return this.request<TvOrder>('/partner/pay/'+encodeURIComponent(id)+'/status',{method:'POST',body:'{}'});
   }
 
   updatePartnerAd(payload: { company_name?: string; image_url?: string; target_url?: string }) {

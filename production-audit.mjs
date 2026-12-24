@@ -52,9 +52,16 @@ check('super admin provisions ad credentials, price and duration', () => {
 check('ad validity starts after payment', () => assert.match(routes, /Validity starts only after a confirmed payment/));
 check('unpaid ads cannot be activated by admin', () => assert.match(routes, /PAYMENT_REQUIRED.*An advertisement cannot be activated/));
 check('real production payment is fail-closed until gateway exists', () => assert.match(routes, /PAYMENT_PROVIDER_NOT_READY/));
-check('partner payment uses idempotency', () => {
-  assert.match(routes, /IDEMPOTENCY_KEY_REQUIRED/);
-  assert.match(api, /adpay-\$\{crypto\.randomUUID\(\)\}/);
+check('partner payment uses durable idempotency and verified hosted checkout', () => {
+  const payment=read('server/television-commerce.ts'),gateway=read('server/television-bog.ts'),migration=read('migrations/20261224000200_television_partner_content.sql'),cabinet=read('src/screens/AdPartnerScreen.tsx');
+  assert.match(payment,/validTvOrderId\(input\.requestKey\)/);
+  assert.match(migration,/UNIQUE\(ad_id,owner_id,request_key\)/);
+  assert.match(migration,/CREATE UNIQUE INDEX tv_one_unresolved_order/);
+  assert.match(cabinet,/requestKey\.current\?\?=crypto\.randomUUID\(\)/);
+  assert.match(gateway,/paymentId:id,requestKey:id/);
+  assert.match(gateway,/readBogReceipt\(/);
+  assert.match(payment,/receipt\.settledMinor!==o\.amount_minor/);
+  assert.match(routes,/televisionBogCallback\(event\.externalOrderId,event\.bankPaymentId,environment\)/);
 });
 check('home commercial advertisement is fully removed', () => assert.doesNotMatch(main, /getActiveAd|activeAd|mb-ad-surface|mb-ad-placeholder/));
 check('no hardcoded Gorgia/default ad remains in home UI', () => assert.doesNotMatch(main, /ad-gorgia-1|გორგია|gorgia\.ge/));
@@ -187,8 +194,13 @@ check('Top15 payment verifies reservation ownership and payment-status ownership
   assert.match(routes, /reservation\.craftsmanId !== craftsman\.id/);
   assert.match(routes, /intent\.craftsmanId !== craftsman\.id/);
 });
-check('ad payment records do not misuse the craftsman foreign key', () => {
-  assert.match(routes, /reservationId: ad\.id,[\s\S]{0,100}craftsmanId: null,[\s\S]{0,100}providerId: paymentProvider\.id/);
+check('advertising payment ledger is independent of craftsman payment records', () => {
+  const payment=read('server/television-commerce.ts'),migration=read('migrations/20261224000200_television_partner_content.sql');
+  assert.match(payment,/INSERT INTO masterboy_tv\.orders/);
+  assert.doesNotMatch(payment,/payment_intents|craftsmanId|db\.paymentIntents/);
+  assert.match(migration,/owner_id text NOT NULL/);
+  assert.match(migration,/ALTER TABLE masterboy_tv\.orders FORCE ROW LEVEL SECURITY/);
+  assert.match(read('server/accounting/repository.ts'),/table:'masterboy_tv\.orders'/);
 });
 check('super admin can check BOG credentials and controls new orders separately from reconciliation', () => {
   assert.match(superAdmin, /Verify BOG authentication/);

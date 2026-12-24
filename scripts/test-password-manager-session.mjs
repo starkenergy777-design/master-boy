@@ -4,7 +4,7 @@ import {isRejectedSession} from '../src/sessionRestore.ts';
 
 for(const code of ['UNAUTHORIZED','SESSION_EXPIRED','INVALID_TOKEN','USER_NOT_FOUND','USER_DELETED'])
   assert.equal(isRejectedSession({status:401,code}),true);
-for(const code of ['USER_BLOCKED','ACCESS_RESTRICTED'])
+for(const code of ['USER_BLOCKED','ACCESS_RESTRICTED','AD_PARTNER_ACCESS_EXPIRED'])
   assert.equal(isRejectedSession({status:403,code}),true);
 for(const error of [new TypeError('offline'),{status:503},{status:500,code:'UNAUTHORIZED'},{status:429},{status:403},{status:401,code:'unrecognized-proxy-error'},null])
   assert.equal(isRejectedSession(error),false);
