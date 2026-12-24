@@ -1,5 +1,5 @@
 import {AdministratorAssistant} from '../components/AdministratorAssistant.js';
-import {rentalHasFutureNight} from '../../shared/holiday-rental.js';
+import {rentalHasFutureNight} from '../../server/shared/holiday-rental.js';
 import {EventOrganizerLogo} from './EventOrganizerLogo.js';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {api} from '../api.js';

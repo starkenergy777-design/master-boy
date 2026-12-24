@@ -4,7 +4,7 @@ import {storage} from './storage.js';
 import {agentSecrets,safeAgentValue} from './agent-context.js';
 import {activeEventOwnerSql,listEvents,publiclyAvailableSql} from './events/repository.js';
 import {eventOwnerModeEnabled} from './events/service-integration.js';
-import {rentalRegions,parseRentalSearch,rentalCost,rentalNights} from '../shared/holiday-rental.js';
+import {rentalRegions,parseRentalSearch,rentalCost,rentalNights} from './shared/holiday-rental.js';
 import type {Language,User} from './types.js';
 import type {EventKind} from './events/model.js';
 

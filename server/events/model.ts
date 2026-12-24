@@ -1,4 +1,4 @@
-import {parseRentalDetails,type RentalDetails} from '../../shared/holiday-rental.js';
+import {parseRentalDetails,type RentalDetails} from '../shared/holiday-rental.js';
 import {inspectWebP} from '../photos/webp.js';
 
 // Stable internal payment/SMS scopes: hall = holiday apartment; organizer = holiday house/cottage.

@@ -3,7 +3,7 @@ import {portalCopy} from '../restaurants/portalCopy.js';
 import {coordinatesFromMapsLink} from '../../server/restaurants/mapsLocation.js';
 import {restaurantDirections} from '../restaurants/catalog.js';
 import type {Language} from '../types.js';
-import {parseRentalDetails,rentalRegions,type RentalDetails} from '../../shared/holiday-rental.js';
+import {parseRentalDetails,rentalRegions,type RentalDetails} from '../../server/shared/holiday-rental.js';
 export type RentalDraft={region:string;settlement:string;latitude:string;longitude:string;mapsUrl:string;locationMode:'coords'|'map';nightly:string;oneTimeFee:string;deposit:string;openFrom:string;openUntil:string;blocked:string};
 export const rentalDraft=(r?:RentalDetails):RentalDraft=>({region:r?.region??'',settlement:r?.settlement??'',latitude:r?String(r.latitude):'',longitude:r?String(r.longitude):'',mapsUrl:'',locationMode:r?'coords':'map',nightly:r?String(r.nightlyMinor/100):'',oneTimeFee:r?String((r.oneTimeFeeMinor??0)/100):'0',deposit:r?String((r.depositMinor??0)/100):'0',openFrom:r?.openFrom??'',openUntil:r?.openUntil??'',blocked:r?.blockedDates?.join(', ')??''});
 export function prepareRental(d:RentalDraft) {

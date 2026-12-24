@@ -1,5 +1,5 @@
 import {rentalRegionContains} from './holiday-geo.js';
-import {coordinatesFromMapsLink} from '../server/restaurants/mapsLocation.js';
+import {coordinatesFromMapsLink} from '../restaurants/mapsLocation.js';
 // Rental listing metadata is separate from platform advertising/registration fees.
 export const rentalRegions = [
  ['tbilisi','თბილისი','Тбилиси','Tbilisi'],

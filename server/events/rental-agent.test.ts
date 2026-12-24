@@ -6,7 +6,7 @@ import {PGlite} from '@electric-sql/pglite';
 import express from 'express';
 import type {Pool} from 'pg';
 import type {User} from '../types.js';
-import {georgiaToday,rentalNights} from '../../shared/holiday-rental.js';
+import {georgiaToday,rentalNights} from '../shared/holiday-rental.js';
 
 test('rental Jarvis: real fixture visibility, all roles, multilingual semantic search, mounted assistant authorization and provider boundary',async()=>{
   for(const key of Object.keys(process.env))if(/DATABASE|SUPABASE|PGHOST|PGPASSWORD|GEMINI_API_KEY|OPENAI_API_KEY/.test(key))delete process.env[key];

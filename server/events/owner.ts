@@ -1,4 +1,4 @@
-import {parseRentalDetails} from '../../shared/holiday-rental.js';
+import {parseRentalDetails} from '../shared/holiday-rental.js';
 import type {PoolClient} from 'pg';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {json,Router,type Request,type Response,type RequestHandler} from 'express';

@@ -1,4 +1,4 @@
-import {parseRentalSearch,rentalMatches,type RentalDetails} from '../../shared/holiday-rental.js';
+import {parseRentalSearch,rentalMatches,type RentalDetails} from '../shared/holiday-rental.js';
 import {Router,type RequestHandler,type Response,type Request} from 'express';
 import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventCursor,parseEventInput,parseStaffEventCursor,type EventKind} from './model.js';
 import {eventSchemaReady,getStaffEvent,listEvents,listEventsForStaff,readPublicEventLogo,readPublicEventGalleryImage,saveEvent,setEventStatus,type EventPool} from './repository.js';

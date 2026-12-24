@@ -1,4 +1,4 @@
-import {type RentalDetails,type RentalSearch} from '../../shared/holiday-rental.js';
+import {type RentalDetails,type RentalSearch} from '../shared/holiday-rental.js';
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool, PoolClient} from 'pg';
 import {

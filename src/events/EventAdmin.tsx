@@ -1,4 +1,4 @@
-import {rentalHasFutureNight} from '../../shared/holiday-rental.js';
+import {rentalHasFutureNight} from '../../server/shared/holiday-rental.js';
 import {restaurantDirections} from '../restaurants/catalog.js';
 import {RentalFields,rentalDraft,prepareRental,rentalCopy,regionName,type RentalDraft} from './RentalFields.js';
 import {EventGalleryPicker,EventGalleryPreviews,eventGalleryCopy,isEventGalleryUpload} from './EventGalleryPicker.js';

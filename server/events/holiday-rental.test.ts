@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseRentalDetails,parseRentalSearch,rentalAvailable,rentalNights,rentalMatches,rentalRegions,georgiaToday,rentalHasFutureNight,rentalCost} from '../../shared/holiday-rental.js';
+import {parseRentalDetails,parseRentalSearch,rentalAvailable,rentalNights,rentalMatches,rentalRegions,georgiaToday,rentalHasFutureNight,rentalCost} from '../shared/holiday-rental.js';
 import {rentalFixture} from './rental-test-fixtures.js';
 test('holiday rental validation, precise location, currency and half-open overnight availability',()=>{
  const fixture=rentalFixture;

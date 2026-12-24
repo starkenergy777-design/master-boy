@@ -1,4 +1,4 @@
-import {parseRentalDetails,rentalHasFutureNight,type RentalDetails} from '../../shared/holiday-rental.js';
+import {parseRentalDetails,rentalHasFutureNight,type RentalDetails} from '../shared/holiday-rental.js';
 import {randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import type {EventPool} from './repository.js';

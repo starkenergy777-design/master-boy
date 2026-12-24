@@ -1,4 +1,4 @@
-import {rentalRegions,parseRentalDetails,parseRentalSearch,rentalNights,rentalCost,type RentalDetails,type RentalSearch} from '../../shared/holiday-rental.js';
+import {rentalRegions,parseRentalDetails,parseRentalSearch,rentalNights,rentalCost,type RentalDetails,type RentalSearch} from '../../server/shared/holiday-rental.js';
 import {restaurantDirections} from '../restaurants/catalog.js';
 import {rentalCopy,regionName} from './RentalFields.js';
 import {measure} from '../growthAnalytics.js';
