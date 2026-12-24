@@ -1,3 +1,4 @@
+import {rentalFixtureSchema} from './rental-test-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -16,6 +17,7 @@ test('event overview counts eligible promotions, reservations and verified live 
  for(const file of ['20261220000200_event_directory.sql','20261220000800_event_commerce.sql'])
    await db.exec(await readFile(new URL('../../migrations/'+file,import.meta.url),'utf8'));
  await db.exec('ALTER TABLE masterboy_events.businesses ADD COLUMN owner_user_id varchar(64);');
+ await db.exec(rentalFixtureSchema);
  const uuid=(n:number)=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
  await db.query("INSERT INTO masterboy_events.businesses(id,name,name_key,phone) VALUES($1,'Biz','biz','+995555333222')",[uuid(100)]);
  const entries=[
@@ -39,7 +41,7 @@ test('event overview counts eligible promotions, reservations and verified live 
  await db.exec('SET ROLE masterboy_app');
  const pool={query:db.query.bind(db)} as unknown as EventPool;
  const publicOverview=await readEventOverview(pool,'hall',30,false);
- assert.deepEqual(publicOverview.cities[0],{cityId:'kutaisi',profiles:5,top15Active:2,top15Free:1,top15Paid:1,slotsRemaining:10});
+ assert.deepEqual(publicOverview.cities[0],{cityId:'kutaisi',profiles:5,top15Active:2,top15Free:1,top15Paid:1,slotsRemaining:10,nonVisibleReserved:3});
  const finance=await readEventOverview(pool,'hall',30,true);
  assert.deepEqual(finance.cities[0].financial,{grossMinor:3500,refundedMinor:500,netMinor:3000,pending:0,review:1});
  assert.equal(finance.cities[1].financial?.grossMinor,850);

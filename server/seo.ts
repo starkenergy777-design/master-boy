@@ -49,11 +49,28 @@ export function seoRouter(templatePath: string) {
   router.get('/favicon.ico', (_req, res) => res.redirect(301, '/icons/icon-192.jpg'));
   router.get('/robots.txt', (_req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`));
   router.get('/sitemap.xml', (_req, res) => {
-    const directoryPaths = [...new Set([...db.professions.filter(p => professionSeo[p.id]).map(p => professionPath(p.id)), ...categories(), ...profiles().map(c => profilePath(c.id))])];
+    const directoryPaths = [...new Set([...db.professions.filter(p => professionSeo[p.id]).map(p => professionPath(p.id)), ...categories(), ...profiles().map(c => profilePath(c.id)),...(process.env.EVENTS_DIRECTORY_ENABLED==='true'?['/holiday-rentals']:[])])];
     const languageLinks = (path: string) => [...craftSeoLanguages.map(lang => `<xhtml:link rel="alternate" hreflang="${lang}" href="${escapeHtml(origin + localizedCraftPath(path, lang))}" />`), `<xhtml:link rel="alternate" hreflang="x-default" href="${escapeHtml(origin + path)}" />`].join('');
     const staticUrls = ['/', '/financial-terms', '/platform-info', '/tools'].map(path => `<url><loc>${escapeHtml(origin + path)}</loc></url>`).join('');
     const directoryUrls = directoryPaths.flatMap(path => craftSeoLanguages.map(lang => `<url><loc>${escapeHtml(origin + localizedCraftPath(path, lang))}</loc>${languageLinks(path)}</url>`)).join('');
     res.set('Cache-Control', 'no-cache').type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${staticUrls}${directoryUrls}</urlset>`);
+  });
+  const rentalSeo={
+    ka:{title:'ბინები დასასვენებლად',desc:'მოძებნე დღიურად გასაქირავებელი ბინები, კოტეჯები და სახლები საქართველოში. აირჩიე რეგიონი, თარიღები და ფასი; დაუკავშირდი გამქირავებელს პირდაპირ.'},
+    ru:{title:'Жильё для отдыха в Грузии',desc:'Найдите квартиры, коттеджи и дома посуточно в Грузии. Выберите регион, даты, цену и свяжитесь напрямую с хозяином.'},
+    en:{title:'Holiday rentals in Georgia',desc:'Find holiday apartments, cottages and homes in Georgia. Filter by region, dates and nightly price and contact the host directly.'},
+  } as const;
+  router.get(['/holiday-rentals','/ru/holiday-rentals','/en/holiday-rentals'],(req,res)=>{
+    if(process.env.EVENTS_DIRECTORY_ENABLED!=='true')return res.sendStatus(404);
+    const language:Language=req.path.startsWith('/ru/')?'ru':req.path.startsWith('/en/')?'en':'ka';
+    const copy=rentalSeo[language],title=copy.title+' | Master Boy',canonical=origin+localizedCraftPath('/holiday-rentals',language);
+    const links=craftSeoLanguages.map(l=>`<link rel="alternate" hreflang="${l}" href="${origin+localizedCraftPath('/holiday-rentals',l)}" />`).join('');
+    const nav=craftSeoLanguages.map(l=>`<a hreflang="${l}" href="${localizedCraftPath('/holiday-rentals',l)}">${rentalSeo[l].title}</a>`).join(' · ');
+    const content=`<main><a href="/">Master Boy</a><h1>${escapeHtml(copy.title)}</h1><p>${escapeHtml(copy.desc)}</p><nav>${nav}</nav></main>`;
+    const html=pageMetadata(template,title,copy.desc,canonical,origin+'/images/home-holiday-rentals.svg',[{'@type':'CollectionPage',name:copy.title,url:canonical,description:copy.desc}],language)
+      .replace('</head>',()=>links+`<link rel="alternate" hreflang="x-default" href="${origin}/holiday-rentals" /></head>`)
+      .replace(/<div id="root">[\s\S]*?<script src="\/app-bootstrap.js"><\/script>/,()=>`<div id="root">${content}</div><script type="application/json" id="mb-public-page">${json({screen:'events',title,language})}</script><script src="/app-bootstrap.js"></script>`);
+    return res.set('Cache-Control','no-cache').type('html').send(html);
   });
   router.get('/tools', (_req, res) => {
     const title = 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy';
@@ -82,14 +99,14 @@ export function seoRouter(templatePath: string) {
     const policy = servicePolicies.ka;
     const topic = (id: PolicyTopic, body: string) => `<details id="${id}" name="${platformTermsGroup}"><summary class="${platformTopicSummary}">${escapeHtml(policy[id])}</summary>${body}</details>`;
     const contactBlock = `<section><h2>${escapeHtml(copy.headings[1])}</h2>${contacts}</section>`;
-    const eventBody = (id: 'event-halls' | 'event-organizers') => paragraphs([
-      id === 'event-halls' ? policy.hall : policy.organizer, policy.eventOffer, policy.paymentHelp, policy.statutory, copy.usage[0],
+    const eventBody = (id: 'holiday-apartments' | 'holiday-homes') => paragraphs([
+      id === 'holiday-apartments' ? policy.hall : policy.organizer, policy.eventOffer, policy.paymentHelp, policy.statutory, copy.usage[0],
     ]) + contactBlock;
     const content = `<main style="max-width:720px;margin:auto;padding:16px;overflow-wrap:anywhere"><a href="/">Master Boy</a><h1>${escapeHtml(copy.title)}</h1>${
       topic('privacy', paragraphs([policy.sharedPrivacy, ...copy.privacy]) + contactBlock)
     }${topic('payments', paragraphs([policy.paymentSummary, policy.paymentHelp, policy.statutory, copy.usage[0]]) + contactBlock)}${
       topic('restaurants', restaurantBody + sharedUsage)
-    }${topic('event-halls', eventBody('event-halls'))}${topic('event-organizers', eventBody('event-organizers'))}${topic('craftsmen', craftsmenBody)}</main>`;
+    }${topic('holiday-apartments', eventBody('holiday-apartments'))}${topic('holiday-homes', eventBody('holiday-homes'))}${topic('craftsmen', craftsmenBody)}</main>`;
     const title = `${copy.title} | Master Boy`;
     const description = copy.about[0];
     const canonical = `${origin}/platform-info`;
@@ -196,7 +213,7 @@ export function seoRouter(templatePath: string) {
       if (req.path === '/') {
         // These same profession links remain available in MainScreen after React loads.
         const directory = `<nav aria-label="ხელოსნების პროფესიები"><details><summary>ყველა პროფესიის ნახვა</summary>${db.professions.filter(p => professionSeo[p.id]).map(p => `<p><a href="${professionPath(p.id)}">${escapeHtml(p.name.ka)}</a></p>`).join('')}</details></nav>`;
-        html = html.replace('<div id="mb-connection-notice"', () => `${directory}<a href="/platform-info">კომპანიის ინფორმაცია და პირობები</a><div id="mb-connection-notice"`)
+        html = html.replace('<div id="mb-connection-notice"', () => `${directory}${process.env.EVENTS_DIRECTORY_ENABLED==='true'?'<a href="/holiday-rentals">ბინები დასასვენებლად</a>':''}<a href="/platform-info">კომპანიის ინფორმაცია და პირობები</a><div id="mb-connection-notice"`)
           .replace('<script src="/app-bootstrap.js"></script>', () => `<script type="application/json" id="mb-public-page">${json(bootstrap)}</script><script src="/app-bootstrap.js"></script>`);
       } else {
         html = html.replace(/<div id="root">[\s\S]*?<script src="\/app-bootstrap.js"><\/script>/, () => `<div id="root">${content}</div><script type="application/json" id="mb-public-page">${json(bootstrap)}</script><script src="/app-bootstrap.js"></script>`);

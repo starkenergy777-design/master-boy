@@ -1,3 +1,5 @@
+> Historical pre-conversion recovery runbook. For the current holiday-rental module, use the same restricted schema backup and restore process, including rental_details, and do not restore an event-era archive into the active rental schema.
+
 # Event directory recovery in an isolated database
 
 An events-only archive is **not** a full Master Boy backup. It includes the

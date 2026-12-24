@@ -1,3 +1,4 @@
+import {parseRentalDetails,rentalHasFutureNight,type RentalDetails} from '../../shared/holiday-rental.js';
 import {randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import type {EventPool} from './repository.js';
@@ -6,10 +7,10 @@ import {resolveEventFees} from './settings.js';
 import {eventCampaignsReady,eventCampaignQuote,eventOrderCampaignId,recordEventCampaignClaim} from './campaigns.js';
 import type {BogEnvironment} from '../bank-gateway.js';
 
-export const EVENT_COMMERCE_TERMS_VERSION='2026-12-20-event-commerce-v1';
+export const EVENT_COMMERCE_TERMS_VERSION='2026-12-24-holiday-rental-commerce-v1';
 export type EventProduct='registration'|'top15'|'color';
 type Order={id:string;listing_id:string;kind:EventKind;city_id:string;product:EventProduct;request_key:string;amount_minor:number;environment:BogEnvironment|null;bank_id:string|null;redirect_url:string|null;state:'PENDING'|'ACTIVE'|'FAILED'|'REVIEW'|'REFUNDED';settled_minor:number;refunded_minor:number};
-type Listing={id:string;business_id:string;kind:EventKind;status:string;city_ids:string[];owner_user_id:string|null;owner_status:string|null};
+type Listing={id:string;business_id:string;kind:EventKind;status:string;city_ids:string[];owner_user_id:string|null;owner_status:string|null;rental_details:RentalDetails|null;owner_hidden:boolean;publication_consented_at:string|null};
 export type EventGateway={
  environment:BogEnvironment; available:()=>boolean;
  create:(id:string,amount:number)=>Promise<{bankId:string;redirectUrl:string}>;
@@ -20,7 +21,12 @@ export const isEventProduct=(v:unknown):v is EventProduct=>v==='registration'||v
 const display=(o:Order)=>({id:o.id,listingId:o.listing_id,kind:o.kind,cityId:o.city_id,product:o.product,amountMinor:o.amount_minor,currency:'GEL',state:o.state,redirectUrl:o.state==='PENDING'?o.redirect_url:undefined});
 async function tx<T>(pool:EventPool,fn:(c:PoolClient)=>Promise<T>){const c=await pool.connect();try{await c.query('BEGIN');const value=await fn(c);await c.query('COMMIT');return value;}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}}
 async function listing(c:Pick<PoolClient,'query'>,id:string,owner?:string,lock=false):Promise<Listing>{
- const {rows:[row]}=await c.query<Listing>(`SELECT l.id,l.business_id,l.kind,l.status,l.city_ids,b.owner_user_id,u.status AS owner_status FROM masterboy_events.listings l JOIN masterboy_events.businesses b ON b.id=l.business_id LEFT JOIN public.users u ON u.id=b.owner_user_id WHERE l.id=$1 ${lock?'FOR UPDATE OF l,b':''}`,[id]);
+ if(lock){
+  const {rows:[b]}=await c.query<{business_id:string}>('SELECT business_id FROM masterboy_events.listings WHERE id=$1',[id]);
+  if(!b)reject(404,'EVENT_LISTING_NOT_FOUND');
+  await c.query('SELECT id FROM masterboy_events.businesses WHERE id=$1 FOR UPDATE',[b.business_id]);
+ }
+ const {rows:[row]}=await c.query<Listing>(`SELECT l.id,l.business_id,l.kind,l.status,l.city_ids,l.rental_details,l.owner_hidden,l.publication_consented_at,b.owner_user_id,u.status AS owner_status FROM masterboy_events.listings l JOIN masterboy_events.businesses b ON b.id=l.business_id LEFT JOIN public.users u ON u.id=b.owner_user_id WHERE l.id=$1 ${lock?'FOR UPDATE OF l':''}`,[id]);
  if(!row||owner!==undefined&&(row.owner_user_id!==owner||row.owner_status!=='ACTIVE'))reject(404,'EVENT_LISTING_NOT_FOUND');
  return row;
 }
@@ -36,10 +42,12 @@ async function capacity(c:Pick<PoolClient,'query'>,kind:EventKind,city:string,id
  UNION SELECT listing_id FROM masterboy_events.orders WHERE kind=$1 AND city_id=$2 AND product='top15' AND state IN ('PENDING','REVIEW') AND ($3::uuid IS NULL OR id<>$3)
  ) a`,[kind,city,id??null]);return Number(r.rows[0]?.occupied??0);
 }
+function rentalPlacementAvailable(l:Listing){const rental=parseRentalDetails(l.rental_details);return l.status==='APPROVED'&&!l.owner_hidden&&!!l.publication_consented_at&&!!rental&&rentalHasFutureNight(rental);}
 async function eligible(c:PoolClient,l:Listing,city:string,product:EventProduct,excludeOrder?:string){
  if(l.status==='BLOCKED'||l.owner_status!=='ACTIVE')reject(409,'EVENT_COMMERCE_NOT_ELIGIBLE');
  if(product==='registration'){if(city!=='')reject(400,'EVENT_INVALID_CITY');return;}
  if(l.status!=='APPROVED'||!l.city_ids.includes(city)||!(await c.query('SELECT id FROM public.cities WHERE id=$1 AND is_active',[city])).rows.length)reject(409,'EVENT_COMMERCE_NOT_ELIGIBLE');
+ if(excludeOrder===undefined&&!rentalPlacementAvailable(l))reject(409,'RENTAL_PLACEMENT_UNAVAILABLE');
  if(!await eventRegistrationPaid(c,l.id))reject(409,'EVENT_REGISTRATION_REQUIRED');
  if(product==='top15'&&await capacity(c,l.kind,city,excludeOrder)>=15)reject(409,'EVENT_TOP15_FULL');
  if(product==='color'&&!await active(c,l.id,city,'top15'))reject(409,'EVENT_TOP15_REQUIRED');
@@ -67,14 +75,14 @@ export async function quoteEventCommerce(pool:EventPool,owner:string,id:string){
  const cities=await Promise.all(l.city_ids.filter(city=>activeCities.some(c=>c.id===city)).map(async cityId=>{
   const top=await active(pool,id,cityId,'top15');
   const cityFees=await resolveEventFees(pool,l.kind,cityId),occupied=await capacity(pool,l.kind,cityId);
-  const top15Campaign=campaignsReady&&registered&&l.status==='APPROVED'&&!top&&occupied<15&&cityFees.top15FeeTetri>0
+  const top15Campaign=campaignsReady&&registered&&rentalPlacementAvailable(l)&&!top&&occupied<15&&cityFees.top15FeeTetri>0
    ?await eventCampaignQuote(pool,l.kind,cityId,id):null;
   return {cityId,...cityFees,top15FeeTetri:top15Campaign?0:cityFees.top15FeeTetri,
    top15RegularFeeTetri:cityFees.top15FeeTetri,top15Campaign,occupied,top15ExpiresAt:top?.expires_at??null,
    colorExpiresAt:top?(await active(pool,id,cityId,'color'))?.expires_at??null:null};
  }));
  const orders=(await pool.query<Order>("SELECT * FROM masterboy_events.orders WHERE listing_id=$1 AND state IN ('PENDING','REVIEW') ORDER BY created_at DESC",[id])).rows.map(display);
- return {listingId:id,kind:l.kind,registrationFeeTetri:fees.registrationFeeTetri,registrationCityId,registrationCityAvailable,registered,registrationExpiresAt:null,cities,orders,termsVersion:EVENT_COMMERCE_TERMS_VERSION};
+ return {listingId:id,kind:l.kind,registrationFeeTetri:fees.registrationFeeTetri,registrationCityId,registrationCityAvailable,registered,registrationExpiresAt:null,placementAvailable:rentalPlacementAvailable(l),ownerHidden:l.owner_hidden,cities,orders,termsVersion:EVENT_COMMERCE_TERMS_VERSION};
 }
 export async function ownedEventOrder(pool:EventPool,owner:string,id:string,orderId:string){
  await listing(pool,id,owner);const o=await order(pool,orderId);if(!o||o.listing_id!==id)reject(404,'EVENT_ORDER_NOT_FOUND');return display(o);

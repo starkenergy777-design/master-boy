@@ -1,3 +1,4 @@
+import {rentalFixture,rentalFixtureSchema} from './rental-test-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -31,7 +32,9 @@ test('event directory: private writes, shared business, revision checks, approva
   await db.exec(await readFile(new URL('../../migrations/20261220001400_event_organizer_gallery.sql',import.meta.url),'utf8'));
   assert.deepEqual((await db.query('SELECT photos FROM masterboy_events.listings')).rows,
     [{photos:['https://photo.example.com/legacy.webp']}]);
-  await db.exec('DELETE FROM masterboy_events.listings; DELETE FROM masterboy_events.businesses; SET ROLE anon;');
+  await db.exec('DELETE FROM masterboy_events.listings; DELETE FROM masterboy_events.businesses;');
+  await db.exec(rentalFixtureSchema);
+  await db.exec('SET ROLE anon;');
   await assert.rejects(db.query('SELECT * FROM masterboy_events.listings'),{code:'42501'});
   await db.exec('RESET ROLE; SET ROLE authenticated;');
   await assert.rejects(db.query('SELECT * FROM masterboy_events.businesses'),{code:'42501'});
@@ -105,7 +108,7 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal((await call('/admin/listings','GET',undefined,'nonadmin')).response.status,403);
     const hall={kind:'hall',cityIds:['city-kutaisi'],businessName:'Example Events',title:'Hall A',
       description:'Trilingual-ready catalog record',phone:'+995 555 123 456',address:'Example Street 1',
-      capacity:39,eventTypes:['Training'],services:['Projector'],photos:['https://photo.example.com/hall.webp'],catering:true};
+      capacity:39,rentalDetails:rentalFixture,eventTypes:['Training'],services:['Projector'],photos:['https://photo.example.com/hall.webp'],catering:true};
     const intent=(n:number)=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
     assert.equal((await call('/admin/listings','POST',hall)).response.status,401);
     assert.equal((await call('/admin/listings','POST',hall,staff)).response.status,400);
@@ -133,7 +136,7 @@ test('event directory: private writes, shared business, revision checks, approva
     const second=await call('/admin/listings','POST',{...hall,title:'Hall B',idempotencyKey:intent(2),cityIds:['city-poti']},staff);
     assert.equal(second.body.listing.businessId,saved.businessId);
     const organizer={...hall,businessName:'example  events',title:'Events Organizer',kind:'organizer',idempotencyKey:intent(3),
-      cityIds:['city-kutaisi','city-poti'],address:undefined,capacity:undefined,logo:eventLogo,photos:[hall.photos[0],otherEventLogo]};
+      cityIds:['city-poti'],logo:eventLogo,photos:[hall.photos[0],otherEventLogo]};
     const o=await call('/admin/listings','POST',organizer,staff);
     assert.equal(o.response.status,201);
     assert.equal(o.body.listing.businessId,saved.businessId);
@@ -145,9 +148,9 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal((await call('/admin/listings','POST',{...organizer,idempotencyKey:intent(8),photos:Array(9).fill(eventLogo)},staff)).response.status,400);
     assert.equal((await call('/admin/listings','POST',organizer,staff)).response.status,200);
     assert.equal((await call('/admin/listings','POST',{...organizer,logo:otherEventLogo},staff)).body.code,'EVENT_CREATE_INTENT_CONFLICT');
-    assert.equal((await call('/admin/listings','POST',{...hall,idempotencyKey:intent(100),logo:eventLogo},staff)).response.status,400);
+    assert.equal((await call('/admin/listings','POST',{...hall,idempotencyKey:intent(100),logo:'data:image/png;base64,AAAA'},staff)).response.status,400);
     assert.deepEqual((await call('/listings?kind=organizer')).body.listings,[]);
-    assert.equal((await call('/admin/listings','POST',{...organizer,idempotencyKey:intent(4)},staff)).body.code,'EVENT_ORGANIZER_ALREADY_EXISTS');
+    assert.equal((await call('/admin/listings','POST',{...organizer,idempotencyKey:intent(4),cityIds:['city-poti','city-kutaisi']},staff)).response.status,400);
     assert.equal((await call('/admin/listings/'+saved.id+'/status','PATCH',{status:'APPROVED'},staff)).response.status,400);
     assert.equal((await call('/admin/listings/'+saved.id+'/status','PATCH',
       {status:'APPROVED',revision:saved.revision},staff)).body.code,'EVENT_PUBLICATION_CONFIRMATION_REQUIRED');
@@ -186,6 +189,10 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal(pub.response.headers.get('cache-control'),'no-store');
     assert.equal(pub.body.listings.length,1);
     assert.equal(pub.body.listings[0].id,saved.id);
+    assert.equal((await call('/listings?kind=hall&region=imereti&settlement=Test&guests=4&maxMinor=12500&from=2030-02-01&until=2030-02-03')).body.listings.length,1);
+    assert.equal((await call('/listings?kind=hall&from=2030-02-03&until=2030-02-04')).body.listings.length,0);
+    assert.equal((await call('/listings?kind=hall&maxMinor=12499')).body.listings.length,0);
+    assert.equal((await call('/listings?kind=hall&from=2030-02-03')).response.status,400);
     assert.equal('status' in pub.body.listings[0],false);
     assert.equal('revision' in pub.body.listings[0],false);
     assert.equal('businessId' in pub.body.listings[0],false);
@@ -205,7 +212,7 @@ test('event directory: private writes, shared business, revision checks, approva
       'EVENT_BUSINESS_DETAILS_CONFLICT');
     await db.exec("UPDATE public.cities SET is_active=false WHERE id='city-poti'");
     assert.deepEqual((await call('/listings?cityId=city-poti')).body.listings,[]);
-    assert.deepEqual((await call('/listings?kind=organizer')).body.listings[0].cityIds,['city-kutaisi']);
+    assert.deepEqual((await call('/listings?kind=organizer')).body.listings,[]);
     const savedEdit=await call('/admin/listings','POST',{...hall,id:saved.id,revision:approved.body.listing.revision,title:'Edited Hall'},staff);
     assert.equal(savedEdit.body.listing.status,'DRAFT');
     assert.equal(savedEdit.body.listing.revision,3);

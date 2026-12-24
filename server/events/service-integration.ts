@@ -10,9 +10,9 @@ export const eventOwnerModeEnabled=()=>process.env.EVENTS_DIRECTORY_ENABLED==='t
 
 export async function eventOwnerModeReady(pool:EventPool) {
   try{
-    await pool.query(`SELECT b.owner_user_id,s.sms_enabled,t.amount_minor,a.user_id,o.id,e.order_id
+    await pool.query(`SELECT b.owner_user_id,s.sms_enabled,t.amount_minor,a.user_id,o.id,e.order_id,l.rental_details
       FROM masterboy_events.businesses b,masterboy_events.service_settings s,masterboy_events.tariffs t,
-      masterboy_events.staff_scopes a,masterboy_events.orders o,masterboy_events.entitlements e LIMIT 0`);
+      masterboy_events.staff_scopes a,masterboy_events.orders o,masterboy_events.entitlements e,masterboy_events.listings l LIMIT 0`);
     return true;
   }catch{return false;}
 }
@@ -21,14 +21,15 @@ export async function eventKindsForStaff(pool:EventPool,user:User|undefined):Pro
   if(!user||user.status!=='ACTIVE')return [];
   if(user.roles.includes('SUPER_ADMIN'))return ['hall','organizer'];
   if(!user.roles.includes('ADMIN'))return [];
-  if(!eventOwnerModeEnabled()&&!await eventOwnerModeReady(pool))return ['hall','organizer']; // The older staff-only pilot has no staff scope schema.
+  // The rental module has no unrestricted legacy staff-only mode.
+  if(!await eventOwnerModeReady(pool))return [];
   const kinds:EventKind[]=['hall','organizer'];
   const permissions=await Promise.all(kinds.map(kind=>staffHasEventScope(pool,user.id,kind)));
   return kinds.filter((_kind,i)=>permissions[i]);
 }
 
 export async function mayPublishEventOwnerListing(pool:EventPool,id:string){
-  if(!eventOwnerModeEnabled()&&!await eventOwnerModeReady(pool))return true;
+  if(!await eventOwnerModeReady(pool))return false;
   const {rows:[row]}=await pool.query(`SELECT b.owner_user_id,u.status FROM masterboy_events.listings l
     JOIN masterboy_events.businesses b ON b.id=l.business_id
     LEFT JOIN public.users u ON u.id=b.owner_user_id WHERE l.id=$1`,[id]);

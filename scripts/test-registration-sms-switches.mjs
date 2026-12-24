@@ -1,3 +1,4 @@
+import {rentalFixture} from '../server/events/rental-test-fixtures.ts';
 // Exercise the actual API mount and database role on loopback; no network providers or live data.
 import assert from 'node:assert/strict';
 import {readdir,readFile} from 'node:fs/promises';
@@ -88,7 +89,7 @@ try{
  await setEvent('organizer',true);
  await req('/admin/restaurants/registration-sms',{method:'PUT',token:superToken,json:{enabled:true}});
  assert.deepEqual(await states(),[false,true,false,true,true]);
- const organizer={kind:'organizer',cityIds:[city],businessName:'Synthetic Organizer SMS Audit',title:'Synthetic Organizer',description:'Fixture registration',phone:'+995555010630'};
+ const organizer={address:'Test road',capacity:6,rentalDetails:rentalFixture,kind:'organizer',cityIds:[city],businessName:'Synthetic Organizer SMS Audit',title:'Synthetic Organizer',description:'Fixture registration',phone:'+995555010630'};
  const signup={accountPhone:'+995555010623',password:'synthetic-register-password',publicationConsent:true,listings:[organizer]};
  const noProof=await req('/auth/event-owner/register',{method:'POST',json:signup,status:428});
  assert.equal(noProof.code,'REGISTRATION_SMS_REQUIRED');

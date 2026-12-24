@@ -23,7 +23,7 @@ if(location.pathname==='/platform-info'){
   window.fetch=(input,opts)=>new URL(String(input),location.href).pathname.startsWith('/api/')?Promise.resolve(Response.json({}, {status:404})):oldFetch(input,opts);
   const {default:App}=await import('/src/App.tsx');
   root.render(<App/>);
-}else root.render(<><aside><ServicePolicyLinks lang={lang}/></aside><form onSubmit={event=>{event.preventDefault();document.body.dataset.submitted='true';}}><input aria-label="Draft" defaultValue="Must stay"/><ServicePolicyLinks lang={lang} topics={['event-halls','event-organizers']}/></form></>);
+}else root.render(<><aside><ServicePolicyLinks lang={lang}/></aside><form onSubmit={event=>{event.preventDefault();document.body.dataset.submitted='true';}}><input aria-label="Draft" defaultValue="Must stay"/><ServicePolicyLinks lang={lang} topics={['holiday-apartments','holiday-homes']}/></form></>);
 `;
 const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0,hmr:false},plugins:[{
   name:'service-policies-test',resolveId(id){if(id==='/__service-policies.tsx'||id===fixture)return fixture;},load(id){if(id===fixture)return entry;},
@@ -52,18 +52,18 @@ try {
  const evaluate=async expression=>{const result=await cdp('Runtime.evaluate',{expression,returnByValue:true});if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value;};
  const wait=async expression=>{for(let retry=0;retry<200;retry++){try{if(await evaluate(expression))return;}catch{}await pause(50);}throw Error('UI timeout: '+expression);};
  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Network.setBlockedURLs',{urls:['https://*']});
- const ids=['privacy','payments','craftsmen','restaurants','event-halls','event-organizers'];
- const labels={ka:'ღონისძიებების ორგანიზატორები',ru:'Организаторы мероприятий',en:'Event organizers'};
+ const ids=['privacy','payments','craftsmen','restaurants','holiday-apartments','holiday-homes'];
+ const labels={ka:'დასასვენებელი სახლები და კოტეჯები',ru:'Дома и коттеджи для отдыха',en:'Holiday homes and cottages'};
  for(const [lang,width] of [['ka',320],['ru',390],['en',1440]]){
    await cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:width<500});
    await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<500});
-   await cdp('Page.navigate',{url:origin+'/platform-info?lang='+lang+'#event-organizers'});
-   await wait('document.querySelector("#event-organizers[open]") && location.hash==="#event-organizers" && location.search===""');
-   assert.equal(await evaluate('document.querySelector("#event-organizers summary").textContent'),labels[lang]);
+   await cdp('Page.navigate',{url:origin+'/platform-info?lang='+lang+'#holiday-homes'});
+   await wait('document.querySelector("#holiday-homes[open]") && location.hash==="#holiday-homes" && location.search===""');
+   assert.equal(await evaluate('document.querySelector("#holiday-homes summary").textContent'),labels[lang]);
    for(const id of ids)assert.ok(await evaluate('Boolean(document.querySelector('+JSON.stringify('details#'+id+' > summary')+'))'),id);
    assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
    await evaluate('document.querySelector("#privacy summary").click()');
-   await wait('document.querySelector("#privacy[open]") && !document.querySelector("#event-organizers[open]")');
+   await wait('document.querySelector("#privacy[open]") && !document.querySelector("#holiday-homes[open]")');
    await wait('Boolean(document.querySelector("#privacy a[href=\'mailto:policy@example.invalid\']"))');
    const publicCopy=await evaluate('document.querySelector("#root").textContent');
    assert.doesNotMatch(publicCopy,/\b(?:Supabase|Render|OpenAI|Gemini|GoSMS|PostgreSQL|GitHub|Node\.js)\b/i,`${lang}: public policy copy must not name internal providers`);
@@ -75,7 +75,7 @@ try {
  await wait('document.querySelector("#craftsmen[open] #information-4 a[href=\'/financial-terms\']") && location.hash==="#information-4"');
  await cdp('Page.navigate',{url:origin+'/__service-policies'});
  await wait('Boolean(document.querySelector("form nav a"))');
- assert.deepEqual(await evaluate('[...document.querySelectorAll("form nav a")].map(a=>[a.getAttribute("href"),a.target,a.rel])'),['privacy','payments','event-halls','event-organizers'].map(id=>['/platform-info#'+id,'_blank','noopener noreferrer']));
+ assert.deepEqual(await evaluate('[...document.querySelectorAll("form nav a")].map(a=>[a.getAttribute("href"),a.target,a.rel])'),['privacy','payments','holiday-apartments','holiday-homes'].map(id=>['/platform-info#'+id,'_blank','noopener noreferrer']));
  assert.deepEqual(await evaluate('[...document.querySelectorAll("aside nav a")].map(a=>a.getAttribute("href"))'),['/platform-info#privacy']);
  await evaluate('document.querySelector("form nav a").click()');
  assert.equal(await evaluate('document.querySelector("form input").value'),'Must stay');

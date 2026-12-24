@@ -1,5 +1,5 @@
 import {reconcilePendingTelevisionOrders} from './server/television-bog.js';
-import {eventRegistrationJson} from './server/events/owner.js';
+import {eventRegistrationJson,rentalListingJson} from './server/events/owner.js';
 import {reconcilePendingEventOrders} from './server/events/commerce-bog.js';
 import {photoUploadCspOrigin,startManagedPhotoCleanup} from './server/photos/http.js';
 import {reconcileReferralCampaign} from './server/referral-routes.js';
@@ -52,6 +52,9 @@ async function startServer() {
   app.use(accessBlockGuard());
   app.use('/api/v1/payments/bog/callback', express.raw({ type: 'application/json', limit: '128kb', inflate: false }));
   app.post('/api/v1/auth/event-owner/register', eventRegistrationJson);
+  app.post('/api/v1/events/admin/listings', rentalListingJson);
+  app.post('/api/v1/events/me/listings', rentalListingJson);
+  app.patch('/api/v1/events/me/listings/:id', rentalListingJson);
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 

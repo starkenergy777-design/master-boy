@@ -14,7 +14,7 @@ const words={
  ru:['Период (дни)','Город','Карточки','Активные TOP 15','Бесплатные','Платные','Свободные места','Поступления','Возвраты','Чистая сумма','В ожидании','На проверке','Загрузка…','Не удалось загрузить данные','Повторить','Пока нет данных'],
  en:['Period (days)','City','Listings','Active TOP 15','Free','Paid','Slots remaining','Gross','Refunded','Net','Pending','In review','Loading…','Could not load these figures','Retry','No figures yet'],
 } as const;
-type Row={cityId:string;profiles:number;top15Active:number;top15Free:number;top15Paid:number;slotsRemaining:number;financial?:{grossMinor:number;refundedMinor:number;netMinor:number;pending:number;review:number}};
+type Row={cityId:string;profiles:number;top15Active:number;top15Free:number;top15Paid:number;slotsRemaining:number;nonVisibleReserved?:number;financial?:{grossMinor:number;refundedMinor:number;netMinor:number;pending:number;review:number}};
 export function EventOversight({lang,kind,superAdmin}:{lang:Language;kind:EventListingKind;superAdmin:boolean}){
  const t=words[lang];
  const [days,setDays]=useState(30);
@@ -39,6 +39,7 @@ export function EventOversight({lang,kind,superAdmin}:{lang:Language;kind:EventL
       <h3 className="break-words font-semibold">{result.names.get(r.cityId)??r.cityId}</h3>
       <dl className="grid grid-cols-[1fr_auto] gap-x-2 text-sm">
       {[r.profiles,r.top15Active,r.top15Free,r.top15Paid,r.slotsRemaining].map((v,i)=><Pair key={i} label={t[i+2]} value={v}/>)}
+      {typeof r.nonVisibleReserved==='number'&&<Pair label={lang==='ka'?'დაკავებული, მაგრამ საჯაროდ უხილავი/მოლოდინში':lang==='ru'?'Занятые, но скрытые/ожидающие':'Reserved but hidden/pending'} value={r.nonVisibleReserved}/>}
       {superAdmin&&r.financial&&[money.format(r.financial.grossMinor/100),money.format(r.financial.refundedMinor/100),money.format(r.financial.netMinor/100),r.financial.pending,r.financial.review].map((v,i)=><Pair key={i} label={t[i+7]} value={v}/>)}
       </dl>
     </li>)}</ul>}

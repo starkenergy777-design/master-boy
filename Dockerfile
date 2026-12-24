@@ -19,6 +19,7 @@ RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server ./server
+COPY --from=builder /app/shared ./shared
 COPY --from=builder /app/src/financialTerms.ts ./src/financialTerms.ts
 COPY --from=builder /app/src/platformInformation.ts ./src/platformInformation.ts
 COPY --from=builder /app/src/servicePolicies.ts ./src/servicePolicies.ts

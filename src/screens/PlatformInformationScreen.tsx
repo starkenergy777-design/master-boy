@@ -94,10 +94,10 @@ export const PlatformInformationScreen: React.FC<{ lang: Language; onBack: () =>
         </section>
       </div>
     </details>
-    {(['event-halls', 'event-organizers'] as const).map(id => <details key={id} {...topicProps(id)}>
+    {(['holiday-apartments', 'holiday-homes'] as const).map(id => <details key={id} {...topicProps(id)}>
       <summary className={platformTopicSummary} onClick={topicClick(id)}>{policy[id]}</summary>
       <section className={sectionClass + ' mt-3'}>
-        {paragraphs([id === 'event-halls' ? policy.hall : policy.organizer, policy.eventOffer, policy.paymentHelp, policy.statutory, copy.usage[0]])}
+        {paragraphs([id === 'holiday-apartments' ? policy.hall : policy.organizer, policy.eventOffer, policy.paymentHelp, policy.statutory, copy.usage[0]])}
         <h2 className="font-semibold text-amber-400">{copy.headings[1]}</h2>{contacts}
       </section>
     </details>)}

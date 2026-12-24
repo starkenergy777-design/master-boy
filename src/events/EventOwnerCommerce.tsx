@@ -13,7 +13,7 @@ export type EventCommerceOrder = {
   currency:'GEL'; state:EventOrderState;redirectUrl?:string;
 };
 export type EventCommerceQuote = {
-  listingId:string;kind:EventListingKind;registrationFeeTetri:number;registrationCityId?:string;registrationCityAvailable?:boolean;registered:boolean;registrationExpiresAt:string|null;
+  listingId:string;kind:EventListingKind;registrationFeeTetri:number;registrationCityId?:string;registrationCityAvailable?:boolean;registered:boolean;placementAvailable:boolean;ownerHidden?:boolean;registrationExpiresAt:string|null;
   cities:Array<{cityId:string;kind:EventListingKind;registrationFeeTetri:number;top15FeeTetri:number;colorFeeTetri:number;
     smsEnabled:boolean;occupied:number;top15ExpiresAt:string|null;colorExpiresAt:string|null;
     top15RegularFeeTetri?:number;top15Campaign?:{id:string;endsAt:string;remaining:number}|null}>;
@@ -93,7 +93,7 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
     void api.request<EventCommerceQuote>(endpoint,{signal:request.signal,cache:'no-store'}).then(data=>{
       if(request.signal.aborted)return;
       if(data?.listingId!==listingId||!validAmount(data.registrationFeeTetri)||typeof data.registered!=='boolean'||
-        typeof data.paidCheckoutAvailable!=='boolean'||typeof data.termsVersion!=='string'||!Array.isArray(data.cities)||
+        typeof data.placementAvailable!=='boolean'||typeof data.paidCheckoutAvailable!=='boolean'||typeof data.termsVersion!=='string'||!Array.isArray(data.cities)||
         data.cities.some(city=>!validAmount(city.top15FeeTetri)||!validAmount(city.colorFeeTetri)||typeof city.cityId!=='string'))
         throw new Error('Invalid commerce quote');
       const pendingOrders=Array.isArray(data.orders)?data.orders.filter(order=>uuid.test(order?.id)&&
@@ -114,7 +114,7 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
     return ()=>request.abort();
   },[endpoint,listingId]);
   function choose(product:EventCommerceProduct,amount:number,city?:string) {
-    if(!quote||pending||!validAmount(amount)||(amount>0&&!quote.paidCheckoutAvailable))return;
+    if(!quote||pending||product!=='registration'&&!quote.placementAvailable||!validAmount(amount)||(amount>0&&!quote.paidCheckoutAvailable))return;
     const campaignId=product==='top15'&&amount===0?campaign?.id:undefined;
     const registrationCityId=product==='registration'?quote.registrationCityId:undefined;
     const key=JSON.stringify([product,city,amount,quote.termsVersion,campaignId,registrationCityId]);
@@ -142,7 +142,7 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
     if(!confirm||!quote||activeRequest.current||(confirm.amount>0&&!accepted))return;
     activeRequest.current=true;setPending(true);setError(null);
     const growthAction=confirm.product==='registration'?'registration_purchase':confirm.product==='top15'?'top15_submit':'color_submit';
-    measure(`${quote.kind}_${growthAction}` as const);
+    measure(`${quote.kind==='hall'?'apartment':'holiday_home'}_${growthAction}` as const);
     try{
       const result=await api.request<EventCommerceOrder>(endpoint+'/orders',{method:'POST',body:JSON.stringify({
         product:confirm.product,cityId:confirm.cityId,requestKey:confirm.requestKey,expectedAmountMinor:confirm.amount,
@@ -172,7 +172,8 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
   }
 
   const openOrder=order?.state==='PENDING'||order?.state==='REVIEW';
-  const canFeature=status==='APPROVED'&&quote?.registered;
+  const canFeature=status==='APPROVED'&&quote?.registered&&quote.placementAvailable;
+  const rentalUnavailable=lang==='ka'?'განთავსება მიუწვდომელია: საცხოვრებელი დამალულია, დაუმტკიცებელია ან თავისუფალი ღამე აღარ აქვს. უკვე შეძენილი ადგილის ვადა ჩვეულებრივ გრძელდება; განაახლე კალენდარი ან ხილვადობა.':lang==='ru'?'Размещение недоступно: объявление скрыто, не одобрено или нет свободных ночей. Срок уже приобретённого размещения продолжается. Обновите календарь или видимость.':'Placement unavailable: the listing is hidden, unapproved, or has no available nights. Existing placement continues to expire normally. Update availability or visibility.';
   const orderMessage=order?.state==='ACTIVE'?c.active:order?.state==='FAILED'?c.failed:order?.state==='REVIEW'?c.review:
     order?.state==='REFUNDED'?c.refunded:t.pendingPayment;
   return <section className={surface} data-testid="event-owner-commerce">
@@ -206,10 +207,10 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
         {selected.top15ExpiresAt?<p>{c.top15} · {c.ends} {dateString(selected.top15ExpiresAt,lang)}</p>:
           <button type="button" className={button} disabled={!canFeature||selected.occupied>=15||pending||openOrder||(selected.top15FeeTetri>0&&!quote.paidCheckoutAvailable)}
             onClick={()=>choose('top15',selected.top15FeeTetri,cityId)}>{c.top15} · {money(selected.top15FeeTetri)}</button>}
-        {!canFeature&&<p>{c.approval}</p>}
+        {!canFeature&&<p>{quote.registered&&!quote.placementAvailable?rentalUnavailable:c.approval}</p>}
         {canFeature&&selected.occupied>=15&&!selected.top15ExpiresAt&&<p>{c.full}</p>}
         {selected.colorExpiresAt?<p>{c.color} · {c.ends} {dateString(selected.colorExpiresAt,lang)}</p>:
-          <button type="button" className={button} disabled={!selected.top15ExpiresAt||pending||openOrder||(selected.colorFeeTetri>0&&!quote.paidCheckoutAvailable)}
+          <button type="button" className={button} disabled={!canFeature||!selected.top15ExpiresAt||pending||openOrder||(selected.colorFeeTetri>0&&!quote.paidCheckoutAvailable)}
             onClick={()=>choose('color',selected.colorFeeTetri,cityId)}>{c.color} · {money(selected.colorFeeTetri)}</button>}
         {!selected.top15ExpiresAt&&<p>{c.colorNeedsTop}</p>}
       </>}
@@ -217,7 +218,7 @@ export function EventOwnerCommerce({lang,listingId,status,cities}:{
     {gateNotice&&<p role="alert" className="text-rose-300">{gateNotice}</p>}
     {confirm&&quote&&<form onSubmit={create} className={surface}>
       <p>{c[confirm.product]} · {money(confirm.amount)}</p>
-      <ServicePolicyLinks lang={lang} topics={[quote.kind === 'hall' ? 'event-halls' : 'event-organizers']} />
+      <ServicePolicyLinks lang={lang} topics={[quote.kind === 'hall' ? 'holiday-apartments' : 'holiday-homes']} />
       {confirm.amount>0&&<label className="inline-flex min-h-11 items-center gap-2">
         <input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)} disabled={pending}/>{t.paymentConsent}
       </label>}

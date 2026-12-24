@@ -49,9 +49,8 @@ jobs:
       - run: npm run audit
       - run: node --import tsx scripts/test-additional-professions.mjs
       - run: npm run test:restaurants
-      - run: node --import tsx scripts/test-event-admin-http.mjs
-      - run: node scripts/test-events-browser.mjs
-      - run: node scripts/test-event-owner-browser.mjs
+      - run: npm run test:events
+      - run: MB_ONLY_ROLE_AUDIT=1 node scripts/test-mobile-swipe-browser.mjs
       - run: node --import tsx scripts/test-registration-sms-switches.mjs
       - run: node --import tsx scripts/test-browser-session.mjs
       - run: node scripts/test-home-nicknames.mjs
@@ -80,7 +79,7 @@ jobs:
       - name: Verify SEO modules in production container
         run: |
           docker build -t master-boy-seo-runtime .
-          docker run --rm -e NODE_ENV=test --entrypoint node master-boy-seo-runtime --import tsx --input-type=module -e "await import('./server/seo.ts'); console.log('SEO runtime imports resolved');"
+          docker run --rm -e NODE_ENV=test --entrypoint node master-boy-seo-runtime --import tsx --input-type=module -e "await import('./server/seo.ts'); await import('./server/routes.ts'); console.log('SEO and application route runtime imports resolved');"
 
   referral-pilot:
     name: Referral pilot

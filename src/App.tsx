@@ -216,14 +216,14 @@ export default function App() {
       : activeScreen === 'results' && selectedCityId && selectedProfessionId
         ? `/xelosnebi/${encodeURIComponent(selectedCityId)}/${encodeURIComponent(selectedProfessionId)}`
         : activeScreen === 'results' && !selectedCityId && selectedProfessionId
-          ? `/profesiebi/${encodeURIComponent(selectedProfessionId)}` : activeScreen === 'tools' ? '/tools' : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : '/';
+          ? `/profesiebi/${encodeURIComponent(selectedProfessionId)}` : activeScreen === 'tools' ? '/tools' : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : activeScreen==='events'?'/holiday-rentals':'/';
     const publicPath = localizedCraftPath(basePublicPath, lang);
     // The staff chat consumes its notification link after its cabinet has loaded.
     const currentHash = window.location.hash;
     const policyHash = activeScreen === 'platform-info' && policyTopic(currentHash) ? currentHash : '';
     const navigationUrl = staffChatOpenedFromPush() ? `${publicPath}?open=staff-chat` : publicPath + policyHash;
     window.history.replaceState(window.history.state, '', navigationUrl);
-    const title = activeScreen === 'tools' ? 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy' : activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
+    const title = activeScreen==='events'?({ka:'ბინები დასასვენებლად',ru:'Жильё для отдыха',en:'Holiday rentals'}[lang]+' | Master Boy'):activeScreen === 'tools' ? 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy' : activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
       : activeScreen === 'financial-terms' ? `${termsFor('ka').title} | მასტერ ბოი` : activeScreen === 'detail' && selectedCraftsman
       ? `${selectedCraftsman.name} — ${selectedCraftsman.professionName}, ${selectedCraftsman.cityName} | მასტერ ბოი`
       : activeScreen === 'results' && publicPage.screen === 'results' && selectedCityId === publicPage.cityId && selectedProfessionId === publicPage.professionId
@@ -804,9 +804,9 @@ export default function App() {
           )&&<MemberPushPanel key={currentUser.id} lang={lang}/>}
           {activeScreen==='events'&&(eventsEnabled?<Suspense fallback={cabinetLoading}><EventDirectory key={browserEntryId.current??'events'} lang={lang} onBack={goBack} navigationEntryId={browserEntryId.current??undefined}
               onRegister={eventOwnersEnabled&&!currentUser?()=>pushScreen('event-owner-registration','craftsman'):undefined}
-              onCabinet={eventOwnersEnabled&&(!currentUser||currentUser.roles.includes('EVENT_OWNER'))?()=>pushScreen(currentUser?'event-owner-cabinet':'event-owner-login','craftsman'):undefined}/></Suspense>:<section className="space-y-3 p-4"><p role="status">{lang==='ka'?'ღონისძიებების განყოფილება დროებით მიუწვდომელია.':lang==='ru'?'Раздел мероприятий временно недоступен.':'The event directory is temporarily unavailable.'}</p><button type="button" onClick={goBack} className="min-h-11 rounded-lg border px-4">{lang==='ka'?'უკან':lang==='ru'?'Назад':'Back'}</button></section>)}
+              onCabinet={eventOwnersEnabled&&(!currentUser||currentUser.roles.includes('EVENT_OWNER'))?()=>pushScreen(currentUser?'event-owner-cabinet':'event-owner-login','craftsman'):undefined}/></Suspense>:<section className="space-y-3 p-4"><p role="status">{lang==='ka'?'დასასვენებელი საცხოვრებლების განყოფილება დროებით მიუწვდომელია.':lang==='ru'?'Раздел жилья для отдыха временно недоступен.':'The holiday rental directory is temporarily unavailable.'}</p><button type="button" onClick={goBack} className="min-h-11 rounded-lg border px-4">{lang==='ka'?'უკან':lang==='ru'?'Назад':'Back'}</button></section>)}
           {eventOwnersEnabled&&<Suspense fallback={cabinetLoading}>
-            {activeScreen==='event-owner-login'&&<LoginScreen lang={lang} titleOverride={lang==='ka'?'ღონისძიებების ბიზნესის შესვლა':lang==='ru'?'Вход для бизнеса мероприятий':'Event business sign in'} onBack={goBack} onLoginSuccess={handleLoginSuccess} onOpenRegister={()=>pushScreen('event-owner-registration','craftsman')}/>}
+            {activeScreen==='event-owner-login'&&<LoginScreen lang={lang} titleOverride={lang==='ka'?'გამქირავებლის კაბინეტში შესვლა':lang==='ru'?'Вход для арендодателя':'Host sign in'} onBack={goBack} onLoginSuccess={handleLoginSuccess} onOpenRegister={()=>pushScreen('event-owner-registration','craftsman')}/>}
             {activeScreen==='event-owner-registration'&&!currentUser&&<RegistrationAvailabilityGate lang={lang} onBack={goBack}><EventOwnerRegistration lang={lang} onBack={goBack} onRegistered={user=>handleLoginSuccess(user,false)} onLogin={()=>pushScreen('event-owner-login','craftsman')}/></RegistrationAvailabilityGate>}
             {activeScreen==='event-owner-cabinet'&&currentUser?.roles.includes('EVENT_OWNER')&&<EventOwnerCabinet key={currentUser.id} lang={lang} accountPhone={currentUser.phone} onBack={goBack} onLogout={handleLogout}/>}
           </Suspense>}

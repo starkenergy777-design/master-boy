@@ -1,3 +1,4 @@
+import {rentalFixtureSchema} from './rental-test-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -20,6 +21,7 @@ test('event campaign quota, checkout race, price reconfirmation, scope, RLS and 
   for(const migration of ['00200_event_directory','00300_event_listing_revision','00400_event_create_intents','00500_event_staff_paging','00600_event_service_settings','00700_event_owner_accounts','00800_event_commerce','00900_event_top15_campaigns']){
    await db.exec(await readFile(new URL('../../migrations/202612200'+migration+'.sql',import.meta.url),'utf8'));
   }
+  await db.exec(rentalFixtureSchema);
   let tail=Promise.resolve();
   async function acquire(){const before=tail;let release!:()=>void;tail=new Promise<void>(r=>release=r);await before;return release;}
   const pool={query:async(q:string,p?:unknown[])=>{const release=await acquire();try{return await db.query(q,p);}finally{release();}},

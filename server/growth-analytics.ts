@@ -1,3 +1,4 @@
+import {activeEventOwnerSql,publiclyAvailableSql} from './events/repository.js';
 import {createHash} from 'node:crypto';
 import type {Pool} from 'pg';
 import {growthEvents,growthSources,growthDevices,growthSteps,growthSearchEvents,type GrowthEvent} from './growth-events.js';
@@ -143,11 +144,8 @@ async function eventSupply(pool:Pool,since:number){
  const {rows}=await pool.query(`WITH eligible AS (
    SELECT l.id,l.kind,l.city_ids,l.created_at
    FROM masterboy_events.listings l JOIN masterboy_events.businesses b ON b.id=l.business_id
-   WHERE l.status='APPROVED' AND EXISTS(SELECT 1 FROM public.cities c WHERE c.is_active AND c.id=ANY(l.city_ids))
-   AND (b.owner_user_id IS NULL OR (
-     EXISTS(SELECT 1 FROM public.users u WHERE u.id=b.owner_user_id AND u.status='ACTIVE' AND 'EVENT_OWNER'=ANY(u.roles::text[]))
-     AND EXISTS(SELECT 1 FROM masterboy_events.entitlements e JOIN masterboy_events.listings paid ON paid.id=e.listing_id
-       WHERE paid.business_id=l.business_id AND paid.kind=l.kind AND e.product='registration' AND e.city_id='' AND e.expires_at>now())))
+   WHERE ${publiclyAvailableSql} AND EXISTS(SELECT 1 FROM public.cities c WHERE c.is_active AND c.id=ANY(l.city_ids))
+   AND ${activeEventOwnerSql}
  ), visible AS (
    SELECT e.kind,count(*)::int AS top15 FROM masterboy_events.entitlements e
    JOIN eligible l ON l.id=e.listing_id AND e.kind=l.kind AND e.city_id=ANY(l.city_ids)
@@ -164,7 +162,7 @@ async function eventSupply(pool:Pool,since:number){
 export type GrowthAccess={eventKinds:readonly ('hall'|'organizer')[];newFinancial:boolean;fullBreakdown?:boolean};
 export async function readGrowthSnapshot(pool:Pool,db:typeof runtimeDb,days:number,lang:Language,restaurantsEnabled:boolean,eventsEnabled=process.env.EVENTS_DIRECTORY_ENABLED==='true',access:GrowthAccess={eventKinds:['hall','organizer'],newFinancial:true}){
  const raw=await readGrowthAnalytics(pool,days,access.fullBreakdown===true);
- const allowed=(event:string)=>!event.startsWith('hall_')&&!event.startsWith('organizer_')||access.eventKinds.some(kind=>event.startsWith(kind+'_'));
+ const allowed=(event:string)=>!event.startsWith('apartment_')&&!event.startsWith('holiday_home_')||access.eventKinds.some(kind=>event.startsWith((kind==='hall'?'apartment':'holiday_home')+'_'));
  const data={...raw,counts:raw.counts.filter(r=>allowed(r.event)),breakdown:raw.breakdown.filter(r=>allowed(r.event)),trend:raw.trend.filter(r=>allowed(r.event)),sourceBreakdown:raw.sourceBreakdown.filter(r=>allowed(r.event))};
  // Real financial/source records are not deleted or hidden when anonymous usage resets.
  const cutoff=new Date();cutoff.setTime(cutoff.getTime()+4*3600000);cutoff.setUTCHours(0,0,0,0);

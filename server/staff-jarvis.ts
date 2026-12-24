@@ -1,3 +1,4 @@
+import {publicRentalSearchReply} from './rental-agent-context.js';
 import {intrusionReply} from './jarvis-consultation.js';
 import {priceReply} from './jarvis-prices.js';
 import {growthForStaff,growthAnalyticsIntent,growthAgentGuidance} from './growth-jarvis.js';
@@ -108,6 +109,8 @@ export function createStaffJarvis(dependencies:{
           registrationGuidance:await dependencies.guidance?.(lang),
           growthAnalytics:await dependencies.growth?.('ADMIN',conversation.question,lang),
         }),adminDiscussionInstructions(lang)+'\n'+growthAgentGuidance);
+        const rentalReply=await publicRentalSearchReply(raw,lang);
+        if(rentalReply){await dependencies.publish(invocation,rentalReply.slice(0,1800));return;}
         const reply=parseAdminDiscussionReply(raw);
         const answer=reply?.type==='access_denied'?adminAccessDenied[lang]
           :reply?.type==='craftsman_search'?publicCraftsmanSearchReply(raw,lang,includeStaffCraftsman)
@@ -120,6 +123,8 @@ export function createStaffJarvis(dependencies:{
       const {verifiedActor:_audience,...snapshot}=buildAgentContext(sharedAudience,conversation.question,[],new Set(),Date.now(),staffCraftsmanView);
       const input=JSON.stringify({verifiedCaller:{role:'SUPER_ADMIN',senderName:'Master boy'},question:filterSharedReply(conversation.question),currentDiscussion:history,sharedApplicationRecords:snapshot,growthAnalytics:await dependencies.growth?.('ADMIN',conversation.question,lang),registrationGuidance:await dependencies.guidance?.(lang)});
       const raw=await dependencies.generate(input,instructions(lang,preferences)+'\n'+growthAgentGuidance);
+      const rentalReply=await publicRentalSearchReply(raw,lang);
+      if(rentalReply){await dependencies.publish(invocation,rentalReply.slice(0,1800));return;}
       const contacts=publicCraftsmanSearchReply(raw,lang,includeStaffCraftsman);
       const answer=contacts??textReply(raw);
       if(!answer)throw Error('INVALID_JARVIS_REPLY');

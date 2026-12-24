@@ -166,7 +166,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const tariffsOpen = activeTab === 'tariffs' || activePricingSection;
   const phoneNavigation = useContext(MobileBack);
   const eventsOpen = Boolean(eventPanel) && activeTab==='events';
-  const eventsTitle = lang==='ka'?'ღონისძიებების მართვა':lang==='ru'?'Управление мероприятиями':'Event directory management';
+  const eventsTitle = lang==='ka'?'დასასვენებელი საცხოვრებლების მართვა':lang==='ru'?'Управление жильём для отдыха':'Holiday rental management';
   const eventsBack = lang==='ka'?'უკან':lang==='ru'?'Назад':'Back';
   const beforeEvents = useRef<typeof activeTab>('analytics');
   const closeEvents = useRef<()=>void>(()=>{});

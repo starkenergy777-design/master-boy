@@ -91,7 +91,7 @@ try {
   assert.match(informationHtml, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/platform-info"/);
   assert.match(informationHtml, /"screen":"platform-info"/);
   const topics = [...informationHtml.matchAll(/<details id="([^"]+)" name="platform-information-terms"><summary[^>]*>([^<]+)<\/summary>([\s\S]*?)<\/details>(?=<details id=|<\/main>)/g)];
-  assert.deepEqual(topics.map(topic => topic[1]), ['privacy','payments','restaurants','event-halls','event-organizers','craftsmen']);
+  assert.deepEqual(topics.map(topic => topic[1]), ['privacy','payments','restaurants','holiday-apartments','holiday-homes','craftsmen']);
   const bodies = Object.fromEntries(topics.map(topic => [topic[1],topic[3]]));
   assert.match(bodies.privacy, /SMS/);
   assert.match(bodies.payments, /CVV/);
@@ -100,8 +100,8 @@ try {
   assert.doesNotMatch(bodies.restaurants, /2026-11-23-unipay-v2|href="\/financial-terms"/);
   assert.match(bodies.craftsmen, /2026-11-23-unipay-v2/);
   assert.doesNotMatch(bodies.craftsmen, /restaurant-top15-2026-12-07/);
-  assert.match(bodies['event-halls'], /ტევადობა/);
-  assert.match(bodies['event-organizers'], /ლოგო/);
+  assert.match(bodies['holiday-apartments'], /სტუმრების რაოდენობა/);
+  assert.match(bodies['holiday-homes'], /ფოტოები/);
   for (const body of Object.values(bodies)) assert.match(body, /საკონტაქტო ინფორმაცია/);
   for (let i = 0; i < 7; i++) assert.match(informationHtml, new RegExp(`id="information-${i}"`));
   assert.match(informationHtml, /2026-11-23-unipay-v2/);
@@ -305,5 +305,23 @@ try {
       assert.ok(paintingSitemap.includes(`<loc>https://master-boy.onrender.com${localPath}</loc>`));
     }
   }
+  const previousRentalFlag=process.env.EVENTS_DIRECTORY_ENABLED;
+  try{
+    process.env.EVENTS_DIRECTORY_ENABLED='false';
+    assert.equal((await get('/holiday-rentals')).status,404);
+    process.env.EVENTS_DIRECTORY_ENABLED='true';
+    const map=await(await get('/sitemap.xml')).text();
+    for(const [language,prefix] of [['ka',''],['ru','/ru'],['en','/en']]){
+      const route=prefix+'/holiday-rentals';
+      const response=await get(route);assert.equal(response.status,200);
+      const body=await response.text();
+      assert.match(body,new RegExp('<html lang="'+language+'"'));
+      assert.ok(body.includes('href="https://master-boy.onrender.com'+route+'"'));
+      assert.ok(body.includes('"screen":"events"'));
+      assert.ok(map.includes('<loc>https://master-boy.onrender.com'+route+'</loc>'));
+      for(const l of ['ka','ru','en','x-default'])assert.ok(body.includes('hreflang="'+l+'"'));
+    }
+    assert.ok((await(await get('/')).text()).includes('href="/holiday-rentals"'));
+  }finally{if(previousRentalFlag===undefined)delete process.env.EVENTS_DIRECTORY_ENABLED;else process.env.EVENTS_DIRECTORY_ENABLED=previousRentalFlag;}
   console.log('SEO HTTP checks passed: home discovery, metadata, structured data, public TOP 15 profiles, membership expiry, privacy, sitemap, bootstrap, assets, verification, financial terms, 32 professions in three languages, reciprocal hreflang, translated canonical URLs, 404, escaping.');
 } finally { listener.close(); }

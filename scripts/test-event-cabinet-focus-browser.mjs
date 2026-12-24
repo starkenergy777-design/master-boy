@@ -76,9 +76,9 @@ try {
    await wait(visible(adjacent));
    await click(launch);
    const eventButton=label=>'Array.from(document.querySelectorAll('+JSON.stringify(panel+' button')+')).find(b=>b.getClientRects().length&&b.textContent.trim()==='+JSON.stringify(label)+')';
-   await wait(eventButton('Venues'));
-   if(role==='regular')assert.equal(await evaluate('Boolean('+eventButton('Event organizers')+')'),false);
-   await evaluate(eventButton('Venues')+'.click()');
+   await wait(eventButton('Apartments'));
+   if(role==='regular')assert.equal(await evaluate('Boolean('+eventButton('Holiday homes and cottages')+')'),false);
+   await evaluate(eventButton('Apartments')+'.click()');
    await wait(eventButton('Manage listings'));
    await evaluate(eventButton('Manage listings')+'.click()');
    await wait(visible(panel+' [data-testid="events-admin"]'));
@@ -92,7 +92,7 @@ try {
      await evaluate('history.back()');
      await wait(hidden(panel+' [data-testid="events-admin"]')+' && '+eventButton('Manage listings'));
      await evaluate('history.back()');
-     await wait(eventButton('Venues')+' && !('+eventButton('Manage listings')+')');
+     await wait(eventButton('Apartments')+' && !('+eventButton('Manage listings')+')');
      await evaluate('history.back()');
    }else await click('.mb-topbar button');
    await wait(visible(launch)+' && '+hidden(panel));

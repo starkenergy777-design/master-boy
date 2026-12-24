@@ -1,15 +1,17 @@
+import {rentalFixtureSchema} from './rental-test-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {listEvents,listPromotedEvents,type EventPool} from './repository.js';
+import {listEvents,listPromotedEvents,requireRentalContentChangeAllowed,type EventPool} from './repository.js';
 import {eventRegistrationPaid,quoteEventCommerce,startEventCommerce,reconcileEventOrder,EVENT_COMMERCE_TERMS_VERSION,type EventGateway} from './commerce.js';
 test('event registration, city-specific paid TOP15, color, isolated kinds, idempotence, refund and capacity',async()=>{
  const db=new PGlite();
  try{
  await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE masterboy_app;CREATE TYPE public.user_role AS ENUM ('ADMIN');CREATE TABLE public.users(id varchar(64) PRIMARY KEY,status text,roles public.user_role[] DEFAULT ARRAY['ADMIN']::public.user_role[]);CREATE TABLE public.cities(id varchar(64) PRIMARY KEY,is_active boolean NOT NULL);INSERT INTO cities VALUES('poti',true),('batumi',true);INSERT INTO users VALUES('owner','ACTIVE'),('other','ACTIVE');`);
  for(const file of ['20261220000200_event_directory.sql','20261220000300_event_listing_revision.sql','20261220000400_event_create_intents.sql','20261220000500_event_staff_paging.sql','20261220000600_event_service_settings.sql','20261220000700_event_owner_accounts.sql','20261220000800_event_commerce.sql','20261220001000_event_registration_city_tariffs.sql'])await db.exec(await readFile(new URL('../../migrations/'+file,import.meta.url),'utf8'));
+ await db.exec(rentalFixtureSchema);
  await db.exec("UPDATE users SET roles=ARRAY['EVENT_OWNER']::public.user_role[] WHERE id='owner'");
  const b=randomUUID(),other=randomUUID(),a=randomUUID(),h=randomUUID(),h2=randomUUID();
  await db.query("INSERT INTO masterboy_events.businesses(id,name,name_key,phone,owner_user_id) VALUES($1,'business','business','+995555123456','owner'),($2,'other','other','+995555123457','other')",[b,other]);
@@ -43,7 +45,7 @@ test('event registration, city-specific paid TOP15, color, isolated kinds, idemp
  await assert.rejects(buy(a,'color',500,'poti'),{code:'EVENT_TOP15_REQUIRED'});
  settled=2999;assert.equal((await reconcileEventOrder(pool,top.id,gateway))?.state,'REVIEW');assert.equal((await quoteEventCommerce(pool,'owner',a)).cities[0].top15ExpiresAt,null);
  // Independent city and kind capacity; reviewed order reserves its city until explicit reconciliation.
- settled=null;const bat=await buy(a,'top15',2000,'batumi');assert.equal(bat.state,'PENDING');assert.equal((await reconcileEventOrder(pool,bat.id,gateway))?.state,'ACTIVE');
+ settled=null;const bat=await buy(a,'top15',2000,'batumi');assert.equal(bat.state,'PENDING');await assert.rejects(requireRentalContentChangeAllowed(pool,a),{code:'RENTAL_EDIT_PAYMENT_PENDING'});await db.query('UPDATE masterboy_events.listings SET owner_hidden=true WHERE id=$1',[a]);assert.equal((await reconcileEventOrder(pool,bat.id,gateway))?.state,'ACTIVE');await db.query('UPDATE masterboy_events.listings SET owner_hidden=false WHERE id=$1',[a]);
  const color=await buy(a,'color',350,'batumi');assert.equal(color.state,'PENDING');assert.equal((await reconcileEventOrder(pool,color.id,gateway))?.state,'ACTIVE');
  const all=await quoteEventCommerce(pool,'owner',a);assert.ok(all.cities.find(c=>c.cityId==='batumi')?.colorExpiresAt);assert.equal(all.cities.find(c=>c.cityId==='poti')?.colorExpiresAt,null);
  assert.equal(String(all.cities.find(c=>c.cityId==='batumi')?.top15ExpiresAt),String(all.cities.find(c=>c.cityId==='batumi')?.colorExpiresAt));

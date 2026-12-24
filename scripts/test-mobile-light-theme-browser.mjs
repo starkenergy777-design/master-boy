@@ -277,7 +277,7 @@ try{
         await wait("document.querySelectorAll('.mb-category-card').length===3 && [...document.querySelectorAll('.mb-category-card img')].every(i=>i.complete&&i.naturalWidth>0)");
         const photos=await evaluate(`(()=>{const cards=[...document.querySelectorAll('.mb-category-card')];return cards.map(c=>{const r=c.getBoundingClientRect(),img=c.querySelector('img');return {kind:c.dataset.category,rect:r.toJSON(),src:img.currentSrc,overflow:c.scrollWidth-c.clientWidth};});})()`);
         assert.deepEqual(photos.map(x=>x.kind),['craftsmen','restaurants','events']);
-        assert.ok(photos.every(x=>Math.abs(x.rect.width-photos[0].rect.width)<=1&&Math.abs(x.rect.height-photos[0].rect.height)<=1&&Math.abs(x.rect.top-photos[0].rect.top)<=1&&x.overflow<=1&&x.src.endsWith('/'+x.kind+'.webp')),JSON.stringify(photos));
+        assert.ok(photos.every(x=>Math.abs(x.rect.width-photos[0].rect.width)<=1&&Math.abs(x.rect.height-photos[0].rect.height)<=1&&Math.abs(x.rect.top-photos[0].rect.top)<=1&&x.overflow<=1&&x.src.endsWith(x.kind==='events'?'/home-holiday-rentals.svg':'/'+x.kind+'.webp')),JSON.stringify(photos));
         assert.ok(photos[0].rect.right<=photos[1].rect.left&&photos[1].rect.right<=photos[2].rect.left);
         await evaluate("document.querySelector('[data-testid=home-events]').scrollIntoView({block:'center',behavior:'instant'})");
         await screenshot('home-buttons-'+width+'-'+lang);
@@ -287,7 +287,7 @@ try{
       }else{
         assert.ok(Math.abs(art.events.width-art.restaurant.width)<1&&Math.abs(art.events.height-art.restaurant.height)<1,JSON.stringify({width,lang,art}));
         assert.ok(art.events.height>=52&&!art.events.overflows&&!art.restaurant.overflows,JSON.stringify({width,lang,art}));
-        assert.match(art.events.art,/home-events-celebration/);assert.match(art.restaurant.art,/home-restaurant-place-setting\.svg\?v=2/);
+        assert.match(art.events.art,/home-holiday-rentals/);assert.match(art.restaurant.art,/home-restaurant-place-setting\.svg\?v=2/);
         assert.match(art.restaurant.art,/home-restaurant-wood/);
         assert.equal(art.events.color,'rgb(255, 220, 133)');assert.equal(art.events.font,17);assert.notEqual(art.events.shadow,'none');
         assert.equal(await evaluate("document.querySelector('.mb-home-business-entry').getBoundingClientRect().bottom<=document.querySelector('.mb-desktop-promotion').getBoundingClientRect().top"),true,'Business entry precedes promotion on desktop');

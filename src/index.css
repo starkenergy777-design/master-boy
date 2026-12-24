@@ -897,7 +897,7 @@
     margin-inline: 0;
     padding: 12px;
     background-color: #112339 !important;
-    background-image: url("/images/home-events-celebration.svg"), linear-gradient(180deg, #1d3551, #101e32 72%, #0c1729) !important;
+    background-image: url("/images/home-holiday-rentals.svg"), linear-gradient(180deg, #1d3551, #101e32 72%, #0c1729) !important;
     background-position: center;
     background-size: cover;
     background-repeat: no-repeat;
@@ -1126,7 +1126,7 @@
   }
   :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-screen-viewport[data-screen="main"] .mb-home:not(.mb-home-account-open) .mb-home-information > [data-testid="home-events"] {
     background-color: #112339;
-    background-image: url("/images/home-events-celebration.svg"), linear-gradient(180deg, #1d3551, #101e32 72%, #0c1729);
+    background-image: url("/images/home-holiday-rentals.svg"), linear-gradient(180deg, #1d3551, #101e32 72%, #0c1729);
     color: #ffdc85;
     border-color: #c5a358;
     font-size: 17px;
