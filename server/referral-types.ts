@@ -15,7 +15,7 @@ export type ReferralCampaign = ReferralCampaignInput & {
 export type ReferralRegistration = {code:string;phoneVerified:boolean};
 export type ReferralSummary = {
   program?:'LEGACY'|'SIMPLE_V1';
-  available:boolean;canJoin:boolean;campaignId?:string;code?:string;status?:string;rewardId?:string;canShare?:boolean;
+  available:boolean;canJoin:boolean;pausedByFreeTariff?:boolean;campaignId?:string;code?:string;status?:string;rewardId?:string;canShare?:boolean;
   history?:Array<{rewardId:string;code:string;status:string;progress:number;pending:number;rewardExpiresAt:string|null}>;
   progress?:number;pending?:number;rewardExpiresAt?:string|null;minimumNetMinor?:number;
   eligibleCategories?:ReferralScope[];deadline?:string;termsVersion?:string;

@@ -8,7 +8,7 @@ import {referralButton,referralField} from './ReferralPanel.js';
 
 type Review={id:string;name:string;phone:string;payment_id:string;net_minor:number};
 type Group={id:string;campaign_id:string;code:string;status:string;name:string;phone:string;reserve_minor:number;current_reserve_minor:number;earned_at?:string};
-type AdminData={simple?:{ready:boolean;enabled:boolean;participants:number;limit:number};migrationReady:boolean;identityReady:boolean;smsEnabled:boolean;campaigns:ReferralCampaign[];reviews:Review[];groups:Group[]};
+type AdminData={simple?:{ready:boolean;enabled:boolean;pausedByFreeTariff?:boolean;participants:number;limit:number};migrationReady:boolean;identityReady:boolean;smsEnabled:boolean;campaigns:ReferralCampaign[];reviews:Review[];groups:Group[]};
 const civil=(time:number)=>new Date(time+4*3600000).toISOString().slice(0,16);
 const toInstant=(civil:string)=>new Date(civil+':00+04:00').toISOString();
 const money=(v:string)=>{if(!/^\d+(?:\.\d{1,2})?$/.test(v))throw Error('INVALID');return Math.round(Number(v)*100);};

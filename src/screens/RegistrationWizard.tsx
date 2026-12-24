@@ -491,7 +491,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
         {/* Step 3: Subscription Payment (§3.11, §4.2, §24) */}
         {step === 3 && (
           <div className="mb-registration-subscription space-y-4">
-            <ReferralRegistrationField lang={lang} value={formData.referralCode} onChange={referralCode=>setFormData(previous=>({...previous,referralCode}))}/>
+            <ReferralRegistrationField lang={lang} cityId={formData.cityId} professionId={formData.professionId} value={formData.referralCode} onChange={referralCode=>setFormData(previous=>({...previous,referralCode}))}/>
             {priceError && <div className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-xs text-rose-300">{priceError}</div>}
             {isFreeRegistration && <div className="mb-registration-notice flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-950/30 p-3 text-xs text-sky-200">
               <ShieldCheck className="h-4 w-4 shrink-0" />

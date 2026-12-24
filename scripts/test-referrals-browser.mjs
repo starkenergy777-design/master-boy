@@ -21,7 +21,7 @@ let summary={available:true,canJoin:false,code:'ABCD2345',rewardId:'reward',stat
 const native=fetch.bind(window),reply=x=>Promise.resolve(Response.json(x));
 window.fetch=(input,init)=>{const url=String(input instanceof Request?input.url:input);if(!url.includes('/api/v1/'))return native(input,init);const p=url.split('/api/v1')[1].split('?')[0];if(init?.method&&init.method!=='GET')window.__posts.push({p,body:JSON.parse(init.body||'{}')});
 if(p==='/auth/csrf')return reply({csrfToken:'fixture-csrf'});
-if(p==='/public/referral-campaign')return reply({active:true});
+if(p==='/public/referral-campaign')return reply(view==='freecode'||view==='free-no-code'?{active:false,freeTariff:true}:{active:true});
 if(p.startsWith('/public/referrals/'))return reply({eligibleCategories:[{cityId:'city',professionId:'profession',cityName:cities[0].name,professionName:professions[0].name,amountMinor:1000}],deadline:'2027-01-15T12:00:00Z'});
 if(p==='/craftsmen/me/referrals')return reply(summary);
 if(p==='/craftsmen/me/referrals/reward/use'){summary={...summary,status:'USED'};return reply({membershipId:'member',expiresAt:'2027-03-01T12:00:00Z'});}
@@ -32,10 +32,10 @@ if(p==='/top15/providers')return reply([]);if(p==='/craftsmen/nicknames')return 
 if(p==='/auth/craftsman/guided/prepare')return reply({price:{amountMinor:0,currency:'GEL'},token:'a'.repeat(64),offer:null,termsVersion:'2026-11-23-unipay-v2',disclosureConfigured:true});
 if(p==='/auth/me')return Promise.resolve(Response.json({code:'UNAUTHORIZED'},{status:401}));
 return reply({enabled:false});};
-function Field(){const [value,setValue]=React.useState('ABCD2345');return <ReferralRegistrationField lang={lang} value={value} onChange={setValue}/>;}
-createRoot(document.getElementById('root')).render(<AndroidFrame><main className="mb-screen-viewport min-h-0 flex-1 overflow-y-auto p-3" data-screen="craftsman"><div className="mx-auto w-full max-w-4xl space-y-3">{view==='admin'?<ReferralAdminPanel lang={lang} cities={cities} professions={professions} locked={false}/>:view==='register'?<RegistrationWizard lang={lang} step={3} onOpenFinancialTerms={()=>{}} onCancel={()=>{}} onComplete={()=>{}}/>:view==='guided'?<GuidedRegistration lang={lang} step={8} onStep={()=>{}} onStandard={()=>{}} onComplete={()=>{}} onLogin={()=>{}}/>:view==='code'?<Field/>:<ReferralPanel lang={lang} onUsed={()=>{window.__used=true;}}/>}</div></main></AndroidFrame>);`;
+function Field(){const [value,setValue]=React.useState(view==='free-no-code'?'':'ABCD2345');return <ReferralRegistrationField lang={lang} cityId='city' professionId='profession' value={value} onChange={setValue}/>;}
+createRoot(document.getElementById('root')).render(<AndroidFrame><main className="mb-screen-viewport min-h-0 flex-1 overflow-y-auto p-3" data-screen="craftsman"><div className="mx-auto w-full max-w-4xl space-y-3">{view==='admin'?<ReferralAdminPanel lang={lang} cities={cities} professions={professions} locked={false}/>:view==='register'?<RegistrationWizard lang={lang} step={3} onOpenFinancialTerms={()=>{}} onCancel={()=>{}} onComplete={()=>{}}/>:view==='guided'?<GuidedRegistration lang={lang} step={8} onStep={()=>{}} onStandard={()=>{}} onComplete={()=>{}} onLogin={()=>{}}/>:['code','freecode','free-no-code'].includes(view)?<Field/>:<ReferralPanel lang={lang} onUsed={()=>{window.__used=true;}}/>}</div></main></AndroidFrame>);`;
 await fs.mkdir('.audit-referrals',{recursive:true});await fs.writeFile('.audit-referrals/ui.tsx',entry);
-const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0},plugins:[{name:'referral-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{
+const preview=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0,hmr:false,watch:null},plugins:[{name:'referral-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{
  if(!(req.url||'').startsWith('/__referrals-ui'))return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__referrals-ui','<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/desktop-business.css"></head><body><div id="root"></div><script type="module" src="/.audit-referrals/ui.tsx"></script></body></html>'));
 });}}]});
 await preview.listen();const origin='http://127.0.0.1:'+preview.httpServer.address().port;
@@ -67,6 +67,12 @@ try{
    const bounds=await evaluate("(()=>{const r=document.querySelector('dialog').getBoundingClientRect();return {top:r.top,bottom:r.bottom,h:innerHeight};})()");assert.ok(bounds.top>=0&&bounds.bottom<=bounds.h+1,'Dialog stays within the screen');
    if(width===390&&lang==='ka'){const shot=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile('.audit-referrals/code-mobile.png',Buffer.from(shot.data,'base64'));}
    await evaluate("document.querySelector('dialog').close()");await wait('!document.querySelector("dialog[open]")');
+   if(width===390){
+    await cdp('Page.navigate',{url:origin+'/__referrals-ui?view=freecode&lang='+lang});
+    await wait('document.querySelector("[data-referral-free-tariff]")');
+    assert.equal(await evaluate('!!document.querySelector(".mb-referral-registration button")'),false);
+   }
+
    for(const view of ['register','guided']){await cdp('Page.navigate',{url:origin+'/__referrals-ui?view='+view+'&lang='+lang+'&mb_ref=ABCD2345'});await wait('document.querySelector(".mb-referral-registration > button")');assert.ok(await evaluate('document.querySelector(".mb-referral-registration > button").textContent.includes("ABCD2345")'),'Invitation survives App URL normalization in '+view);await layout();await tap('.mb-referral-registration > button');await wait('document.querySelector("dialog[open]")');await layout();}
   }
   console.log('PASS: referral cabinet nesting, disabled unsafe campaign, reward action, both registration dialogs, bounded text/controls in all languages at '+width+'x'+height);

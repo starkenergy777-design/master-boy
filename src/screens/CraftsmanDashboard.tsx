@@ -481,7 +481,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
           <h3 id={top15Focus ? "craftsman-top15-focus-title" : undefined} className="text-sm font-black text-white">{t.top15Badge}</h3>
         </div>
         {primaryTop15Active ? (
-          <p className="text-xs text-emerald-400 leading-relaxed">
+          <p data-top15-featured-status className="text-base font-bold text-emerald-400 leading-relaxed break-words">
             {lang === 'ka' ? 'თქვენ რჩეული ხელოსნების სიაში ხართ' : lang === 'ru' ? 'Вы в списке избранных мастеров' : 'You are on the featured craftspeople list'}
           </p>
         ) : top15FocusRequired&&focusFreeSlots===0 ? (
