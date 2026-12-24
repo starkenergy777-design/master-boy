@@ -159,6 +159,8 @@ export default function App() {
   const [eventOwnersEnabled,setEventOwnersEnabled]=useState(false);
   const [returnEventOrder]=useState(()=>new URLSearchParams(location.search).get('event_order'));
   const eventReturnHandled=useRef(false);
+  const [returnTvOrder]=useState(()=>new URLSearchParams(location.search).get('tv_order'));
+  const tvReturnHandled=useRef(false);
   useEffect(()=>{
     const controller=new AbortController();
     void api.request<{enabled:boolean}>('/events/availability',{signal:controller.signal})
@@ -569,6 +571,11 @@ export default function App() {
       pushScreen('event-owner-cabinet','craftsman',undefined,currentUser);
     }
   },[eventOwnersEnabled,returnEventOrder,currentUser]);
+  useEffect(()=>{
+    if(returnTvOrder&&!tvReturnHandled.current&&currentUser?.roles.includes('AD_PARTNER')){
+      tvReturnHandled.current=true;pushScreen('adpartner','craftsman',undefined,currentUser);
+    }
+  },[returnTvOrder,currentUser]);
 
   const handleLanguageChange = (newLang: Language) => {
     if (/^\/(?:en\/|ru\/)?(?:profesiebi|xelosnebi|xelosani)\//.test(window.location.pathname)) {

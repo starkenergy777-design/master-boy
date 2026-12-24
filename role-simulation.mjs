@@ -514,6 +514,7 @@ try {
   // when old provider metadata says a provider is active. No gateway request is made.
   const previousNodeEnv = process.env.NODE_ENV;
   const readOperationSwitches = storage.operationSwitches.read;
+  const readTelevisionAccess = storage.externalBanner.read;
   const openOperationSwitches = async () => ({
     registration: { paused: false, revision: null },
     purchase: { paused: false, revision: null },
@@ -536,6 +537,8 @@ try {
     }
     // Simulate a successful switch read to test the independent gateway guard.
     storage.operationSwitches.read = openOperationSwitches;
+    // Independently simulate successful durable television access lookup.
+    storage.externalBanner.read = async () => ({text:'',photo:'',revision:null,mode:'ADMIN',partnerId:null,manualUntil:null,grants:{}});
     for (const [path, session] of blockedPaymentRoutes) {
       const result = await request(path, { method: 'POST', token: session.token, body: {} });
       check(`production payment stays disabled at ${path}`, result.status === 503 && result.body.code === 'PAYMENT_PROVIDER_NOT_READY');
@@ -551,6 +554,7 @@ try {
   } finally {
     process.env.NODE_ENV = previousNodeEnv;
     storage.operationSwitches.read = readOperationSwitches;
+    storage.externalBanner.read = readTelevisionAccess;
     db.providerConfig.payment.forEach((provider, index) => { provider.isActive = previousProviderStates[index]; });
   }
 
