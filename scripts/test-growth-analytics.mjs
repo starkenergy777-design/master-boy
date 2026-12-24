@@ -66,7 +66,7 @@ try{
  CREATE TABLE masterboy_card_color.orders(kind text,state text,created_at timestamptz,environment text,amount_minor int,gross_minor int,refunded_minor int,bank_id text);
  CREATE SCHEMA masterboy_events;
  CREATE TABLE masterboy_events.businesses(id text,owner_user_id text);
- CREATE TABLE masterboy_events.listings(id text,business_id text,kind text,status text,city_ids text[],created_at timestamptz);
+ CREATE TABLE masterboy_events.listings(id text,business_id text,kind text,status text,city_ids text[],created_at timestamptz,owner_hidden boolean NOT NULL DEFAULT false,publication_consented_at timestamptz DEFAULT now(),rental_details jsonb DEFAULT '{"region":"imereti","settlement":"Kutaisi","latitude":42.26,"longitude":42.72,"nightlyMinor":12500,"openFrom":"2030-01-01","openUntil":"2030-12-31","blockedDates":[]}'::jsonb);
  CREATE TABLE masterboy_events.orders(id text,kind text,product text,state text,created_at timestamptz,environment text,amount_minor int,settled_minor int,refunded_minor int,bank_id text);
  CREATE TABLE masterboy_events.entitlements(listing_id text,order_id text,kind text,city_id text,product text,expires_at timestamptz);
  GRANT USAGE ON SCHEMA masterboy_restaurant_top15,masterboy_card_color,masterboy_events TO masterboy_app;
@@ -79,7 +79,7 @@ try{
  INSERT INTO masterboy_restaurant_top15.registration_orders VALUES('ACTIVE',now(),'live',1000,1000,0,'private-bank'),('ACTIVE',now(),'sandbox',1000,1000,0,'sandbox'),('REVIEW',now(),'live',1000,1000,0,'review'),('REFUNDED',now(),'live',1000,1000,1000,'refunded');
  INSERT INTO masterboy_card_color.orders VALUES('craftsman','PAID',now(),'live',500,500,0,'color1'),('restaurant','PENDING',now(),'live',500,0,0,NULL);
  INSERT INTO masterboy_events.businesses VALUES('bh',NULL),('bo','event');
- INSERT INTO masterboy_events.listings VALUES('hall','bh','hall','APPROVED',ARRAY['fixture-city'],now()),('org','bo','organizer','APPROVED',ARRAY['fixture-city'],now()),('blocked','bo','organizer','BLOCKED',ARRAY['fixture-city'],now());
+ INSERT INTO masterboy_events.listings(id,business_id,kind,status,city_ids,created_at) VALUES('hall','bh','hall','APPROVED',ARRAY['fixture-city'],now()),('org','bo','organizer','APPROVED',ARRAY['fixture-city'],now()),('blocked','bo','organizer','BLOCKED',ARRAY['fixture-city'],now());
  INSERT INTO masterboy_events.orders VALUES('reg','organizer','registration','ACTIVE',now(),NULL,0,0,0,NULL),
  ('halltop','hall','top15','ACTIVE',now(),'live',3000,3000,0,'bank3'),('orgtop','organizer','top15','ACTIVE',now(),NULL,0,0,0,NULL),
  ('orgcolor','organizer','color','PENDING',now(),'live',500,0,0,NULL),('orgcolor2','organizer','color','ACTIVE',now(),'sandbox',500,500,0,'test2'),
@@ -222,23 +222,23 @@ try{
  assert.ok(!JSON.stringify(refreshed).includes('browser_id'));
  // New category telemetry accepts category-only dimensions and counts both
  // event registrations independently without counting the browser twice.
- for(const event of ['hall_search','hall_empty','hall_call','organizer_search','organizer_empty','organizer_call']){
+ for(const event of ['apartment_search','apartment_empty','apartment_call','holiday_home_search','holiday_home_empty','holiday_home_call']){
   assert.equal((await evt({id,event,city})).status,204);
  }
- for(const event of ['hall_registration_step','organizer_registration_step']){
+ for(const event of ['apartment_registration_step','holiday_home_registration_step']){
   await add(id,event,'1');await add(id,event,'3');
  }
- for(const event of ['hall_registration_submit','hall_registration_success','hall_registration_purchase','hall_top15_submit','hall_color_submit','organizer_registration_submit','organizer_registration_success','organizer_registration_purchase','organizer_top15_submit','organizer_color_submit','craft_color_submit','restaurant_color_submit','restaurant_registration_checkout']){
+ for(const event of ['apartment_registration_submit','apartment_registration_success','apartment_registration_purchase','apartment_top15_submit','apartment_color_submit','holiday_home_registration_submit','holiday_home_registration_success','holiday_home_registration_purchase','holiday_home_top15_submit','holiday_home_color_submit','craft_color_submit','restaurant_color_submit','restaurant_registration_checkout']){
   await add(id,event);
  }
- assert.equal((await evt({id,event:'hall_search',city,profession})).status,400);
+ assert.equal((await evt({id,event:'apartment_search',city,profession})).status,400);
  const measured=await g.readGrowthAnalytics(pool,1);
- for(const event of ['hall_search','organizer_search','hall_call','organizer_call']){
+ for(const event of ['apartment_search','holiday_home_search','apartment_call','holiday_home_call']){
   assert.equal(measured.counts.find(x=>x.event===event).n,1);
   assert.equal(measured.breakdown.find(x=>x.event===event).city,city);
   assert.ok(measured.trend.some(x=>x.event===event));
  }
- const both=await superFunnel(pool);assert.equal(both.today.registration_starts,2);assert.equal(both.today.hall_starts,1);assert.equal(both.today.organizer_starts,1);
+ const both=await superFunnel(pool);assert.equal(both.today.registration_starts,2);assert.equal(both.today.apartment_starts,1);assert.equal(both.today.holiday_home_starts,1);
 
  assert.equal(g.allowGrowthEvent('isolated-budget',Date.now()+120000),true);
  for(let i=1;i<40;i++)assert.equal(g.allowGrowthEvent('isolated-budget',Date.now()+120000),true);

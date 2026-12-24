@@ -110,7 +110,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
           subtitle: t.supportSubtitle,
         };
       case 'event-admin-focus':
-        return {title:lang==='ka'?'ღონისძიებების მართვა':lang==='ru'?'Управление мероприятиями':'Event management'};
+        return {title:lang==='ka'?'დასასვენებელი საცხოვრებლების მართვა':lang==='ru'?'Управление жильём для отдыха':'Holiday rental management'};
       case 'admin':
         return {
           title: lang === 'ka' ? 'ადმინისტრაცია' : lang === 'ru' ? 'Администрация' : 'Administration',

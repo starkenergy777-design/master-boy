@@ -200,7 +200,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   const togglePanel = (id:string) => setOpenPanel(current=>current===id ? null : id);
   const eventsAvailable = !!(eventPanel || eventPanelForAdmins);
   const eventsOpen = eventsAvailable && openPanel === 'events';
-  const eventsTitle = lang==='ka'?'ღონისძიებები':lang==='ru'?'Мероприятия':'Events';
+  const eventsTitle = lang==='ka'?'ბინები დასასვენებლად':lang==='ru'?'Жильё для отдыха':'Holiday rentals';
   const eventsBack = lang==='ka'?'უკან':lang==='ru'?'Назад':'Back';
   const closeEvents = useRef<()=>void>(()=>{});
   closeEvents.current = ()=>setOpenPanel(null);
@@ -421,7 +421,12 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   const loadAll = async (hydrateInputs = true) => {
     try {
       setLoading(true);
-      const [aiStat, recStat, lockStat, bootStat, backStat, provStat, adsStat, persistStat, agentStat, adminsStat] = await Promise.all([
+      // The rental staff-permissions picker must not depend on unrelated AI/payment configuration.
+      const adminsRequest=api.getAdmins().then(admins=>{
+        setManagedAdmins(admins);
+        setAdminError('');
+      }).catch(()=>setAdminError(adminCopy.loadFailed));
+      const [aiStat, recStat, lockStat, bootStat, backStat, provStat, adsStat, persistStat, agentStat] = await Promise.all([
         api.getAiProviderStatus(),
         api.getRecipientAccount(),
         api.getConfigLock(),
@@ -431,7 +436,6 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
         api.getAdminAds().catch(() => []),
         api.getPersistenceStatus().catch(() => null),
         api.getSuperAdminAgent().catch(() => null),
-        api.getAdmins().catch(() => null),
       ]);
       setGeminiStatus(aiStat);
       if (agentStat) {
@@ -450,12 +454,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       setPersistenceStatus(persistStat);
       setPaymentProviders(provStat || []);
       setAds(adsStat || []);
-      if (adminsStat) {
-        setManagedAdmins(adminsStat);
-        setAdminError('');
-      } else {
-        setAdminError(adminCopy.loadFailed);
-      }
+      await adminsRequest;
     } catch (err: any) {
       console.error(err);
       setErrorMsg(err.message);

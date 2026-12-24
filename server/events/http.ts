@@ -1,3 +1,4 @@
+import {parseRentalSearch,rentalMatches,type RentalDetails} from '../shared/holiday-rental.js';
 import {Router,type RequestHandler,type Response,type Request} from 'express';
 import {EventDirectoryError,isEventCityKey,isEventId,isEventKind,isEventRevision,isEventStatus,parseEventCursor,parseEventInput,parseStaffEventCursor,type EventKind} from './model.js';
 import {eventSchemaReady,getStaffEvent,listEvents,listEventsForStaff,readPublicEventLogo,readPublicEventGalleryImage,saveEvent,setEventStatus,type EventPool} from './repository.js';
@@ -15,7 +16,7 @@ type EventRouterOptions = {
 const reject = (res: Response) => res.status(400).json({code:'EVENT_INVALID_INPUT'});
 function handleFailure(res: Response, error: unknown) {
   if (error instanceof EventDirectoryError) return res.status(error.status).json({code:error.code});
-  console.warn('[MASTER_BOY] Event directory storage unavailable.');
+  console.warn('[MASTER_BOY] Holiday rental directory storage unavailable.');
   return res.status(503).json({code:'EVENT_STORAGE_UNAVAILABLE'});
 }
 function offsetParam(input: unknown): number | undefined {
@@ -38,7 +39,7 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled,ownerFilte
     return next();
   });
   const ready = async () => {
-    try { return await eventSchemaReady(pool()); }
+    try { return await eventSchemaReady(pool()) && (!ownerFilter || await ownerFilter()); }
     catch { return false; }
   };
   router.get('/availability',async (_req,res) => res.json({enabled:enabled() && await ready()}));
@@ -49,21 +50,23 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled,ownerFilte
   });
   router.get('/listings',async (req,res) => {
     const {kind,cityId,after} = req.query;
+    const search=parseRentalSearch(req.query);
+    if(!search)return reject(res);
     const cursor=after === undefined ? undefined : parseEventCursor(after);
     const offset=offsetParam(req.query.offset);
     if ((after !== undefined && (!cursor || req.query.offset !== undefined)) || offset === undefined || (kind !== undefined && !isEventKind(kind)) ||
         (cityId !== undefined && !isEventCityKey(cityId))) return reject(res);
     try {
       const page=await listEvents(pool(),{kind:isEventKind(kind)?kind:undefined,
-        cityId:isEventCityKey(cityId)?cityId:undefined,offset,after:cursor,ownerFilter:ownerFilter?await ownerFilter():false});
+        cityId:isEventCityKey(cityId)?cityId:undefined,offset,after:cursor,search,ownerFilter:Boolean(ownerFilter)});
       const featured=promoted&&isEventKind(kind)&&isEventCityKey(cityId)&&!cursor&&!offset?await promoted(kind,cityId):undefined;
-      return res.json(featured===undefined?page:{...page,promoted:featured});
+      return res.json(featured===undefined?page:{...page,promoted:featured.filter(value=>rentalMatches(value as {rentalDetails:RentalDetails;capacity?:number},search))});
     } catch (error) { return handleFailure(res,error); }
   });
   router.get('/listings/:id/logo',async (req,res)=>{
     if(!isEventId(req.params.id))return reject(res);
     try{
-      const bytes=await readPublicEventLogo(pool(),req.params.id,ownerFilter?await ownerFilter():false);
+      const bytes=await readPublicEventLogo(pool(),req.params.id,Boolean(ownerFilter));
       if(!bytes)return res.sendStatus(404);
       return res.set('X-Content-Type-Options','nosniff').type('image/webp').send(bytes);
     }catch(error){return handleFailure(res,error);}
@@ -72,7 +75,7 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled,ownerFilte
     const {id,revision,position}=req.params;
     if(!isEventId(id)||!/^\d{1,10}$/.test(revision)||!isEventRevision(Number(revision))||!/^([1-8])$/.test(position))return reject(res);
     try {
-      const bytes=await readPublicEventGalleryImage(pool(),id,Number(revision),Number(position),ownerFilter?await ownerFilter():false);
+      const bytes=await readPublicEventGalleryImage(pool(),id,Number(revision),Number(position),Boolean(ownerFilter));
       if(!bytes)return res.sendStatus(404);
       return res.set('X-Content-Type-Options','nosniff').type('image/webp').send(bytes);
     } catch(error){return handleFailure(res,error);}
@@ -93,7 +96,7 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled,ownerFilte
     try {
       const kinds=await permitted(req);
       if(!kinds.length||isEventKind(kind)&&!kinds.includes(kind))return noScope(res);
-      return res.json(await listEventsForStaff(pool(),offset,cursor,isEventKind(kind)?[kind]:kinds));
+      return res.json(await listEventsForStaff(pool(),offset,cursor,isEventKind(kind)?[kind]:kinds,Boolean(ownerFilter)));
     }
     catch (error) { return handleFailure(res,error); }
   });
@@ -102,7 +105,7 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled,ownerFilte
     try {
       const kinds=await permitted(req);
       if(!kinds.length)return noScope(res);
-      const listing=await getStaffEvent(pool(),req.params.id,kinds);
+      const listing=await getStaffEvent(pool(),req.params.id,kinds,Boolean(ownerFilter));
       return res.json({listing});
     }
     catch (error) { return handleFailure(res,error); }

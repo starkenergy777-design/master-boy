@@ -78,9 +78,9 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   const categoryHome = phoneLanding && !craftsmanCategoryOpen;
   const craftsmanCategory = phoneLanding && craftsmanCategoryOpen;
   const categoryLabels = {
-    ka:{heading:'მოძებნე ან გაყიდე',search:'მოძებნე ხელოსანი',craftsmen:'ხელოსნები',restaurants:'რესტორნები და საცხობები',events:'ღონისძიებების ორგანიზება'},
-    ru:{heading:'Найдите или предложите',search:'Найдите мастера',craftsmen:'Мастера',restaurants:'Рестораны и пекарни',events:'Организация мероприятий'},
-    en:{heading:'Find or offer',search:'Find a craftsman',craftsmen:'Craftsmen',restaurants:'Restaurants and bakeries',events:'Event organization'},
+    ka:{heading:'მოძებნე ან გაყიდე',search:'მოძებნე ხელოსანი',craftsmen:'ხელოსნები',restaurants:'რესტორნები და საცხობები',events:'ბინები დასასვენებლად'},
+    ru:{heading:'Найдите или предложите',search:'Найдите мастера',craftsmen:'Мастера',restaurants:'Рестораны и пекарни',events:'Жильё для отдыха'},
+    en:{heading:'Find or offer',search:'Find a craftsman',craftsmen:'Craftsmen',restaurants:'Restaurants and bakeries',events:'Holiday rentals'},
   }[lang];
   const [loading, setLoading] = useState(true);
   const [publicChatOpen,setPublicChatOpen]=useState(false);
@@ -247,7 +247,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
 
         {desktop&&!accountOpen&&(onOpenRestaurants||onOpenEvents)&&<div className="mb-home-information mb-home-business-entry">
           {onOpenRestaurants&&<div className="mb-restaurant-tools-group"><button type="button" onClick={onOpenRestaurants} className="mb-restaurant-link rounded-lg border border-emerald-500 text-emerald-300">{lang==='ka'?'რესტორნები + საცხობები':lang==='ru'?'Рестораны + пекарни':'Restaurants + Bakeries'}</button></div>}
-          {!accountOpen&&onOpenEvents&&<button type="button" data-testid="home-events" onClick={onOpenEvents} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ღონისძიებები':lang==='ru'?'Мероприятия':'Events'}</button>}
+          {!accountOpen&&onOpenEvents&&<button type="button" data-testid="home-events" onClick={onOpenEvents} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ბინები დასასვენებლად':lang==='ru'?'Жильё для отдыха':'Holiday rentals'}</button>}
         </div>}
 
         <DesktopHomeShowcase
@@ -312,7 +312,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
               ['restaurants',categoryLabels.restaurants,onOpenRestaurants],
               ['events',categoryLabels.events,onOpenEvents],
             ] as const).map(([kind,label,action])=>action?<button key={kind} type="button" className={'mb-category-card'+(kind==='restaurants'?' mb-restaurant-link':'')} data-category={kind} data-testid={kind==='events'?'home-events':undefined} onClick={action} aria-label={label}>
-                <img src={'/images/mobile-categories/'+kind+'.webp'} alt="" width={270} height={331} decoding="async" />
+                <img src={kind==='events'?'/images/home-holiday-rentals.svg':'/images/mobile-categories/'+kind+'.webp'} alt="" width={270} height={331} decoding="async" />
                 <span>{label}</span>
               </button>:null)}
           </div>
@@ -329,7 +329,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
           <a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>
         </div>:<a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>}
 
-        {!desktop&&!accountOpen&&onOpenEvents&&<button type="button" data-testid="home-events" onClick={onOpenEvents} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ღონისძიებები':lang==='ru'?'Мероприятия':'Events'}</button>}
+        {!desktop&&!accountOpen&&onOpenEvents&&<button type="button" data-testid="home-events" onClick={onOpenEvents} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ბინები დასასვენებლად':lang==='ru'?'Жильё для отдыха':'Holiday rentals'}</button>}
         {!desktop&&!accountOpen&&!homeMenuOpen&&<ExternalBanner lang={lang}/>}
         <a href="/platform-info" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenPlatformInformation(); } }} className="mx-3 sm:mx-4 mb-2 flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
           {informationFor(lang).button}

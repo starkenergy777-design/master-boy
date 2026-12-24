@@ -1,5 +1,7 @@
+import {parseRentalDetails,type RentalDetails} from '../shared/holiday-rental.js';
 import {inspectWebP} from '../photos/webp.js';
 
+// Stable internal payment/SMS scopes: hall = holiday apartment; organizer = holiday house/cottage.
 export type EventKind = 'hall' | 'organizer';
 export type EventStatus = 'DRAFT' | 'APPROVED' | 'BLOCKED';
 export type EventListing = {
@@ -19,8 +21,9 @@ export type EventListing = {
   logo?: string | null;
   logoUrl?: string;
   catering: boolean;
+  rentalDetails: RentalDetails;
 };
-export type StaffEventListing = EventListing & {businessId: string; status: EventStatus; revision: number};
+export type StaffEventListing = EventListing & {businessId: string; status: EventStatus; revision: number; ownerHidden?:boolean; photoCount?:number; publiclyVisible?:boolean; publicationConsentedAt?:string|null};
 export type EventInput = Omit<EventListing, 'id'|'logoUrl'> & {id?: string; businessId?: string; revision?: number; idempotencyKey?: string};
 
 export class EventDirectoryError extends Error {
@@ -50,7 +53,7 @@ const list = (input: unknown, max: number, parse: (value: unknown) => string): s
   if (!Array.isArray(input) || input.length > max) return invalid();
   return [...new Set(input.map(parse))];
 };
-const normalizePhone = (input: unknown) => {
+export const normalizeEventPhone = (input: unknown) => {
   const raw = str(input, 32, true);
   if (!/^\+?[0-9 ()-]+$/.test(raw)) return invalid();
   const digits = raw.replace(/\D/g, '');
@@ -81,8 +84,7 @@ export function eventGalleryImage(value: string | null | undefined): Buffer | nu
 
 function organizerLogo(kind: EventKind,value: unknown): string | null | undefined {
   if(value === undefined) return undefined;
-  if(kind !== 'organizer' && value !== null) return invalid();
-  if(value === null) return kind === 'organizer' ? null : undefined;
+  if(value === null) return null;
   if(typeof value !== 'string' || !value.startsWith(logoPrefix) ||
     value.length > logoPrefix.length + 4 * Math.ceil(maxLogoBytes / 3)) return invalid();
   const encoded=value.slice(logoPrefix.length);
@@ -95,6 +97,9 @@ function organizerLogo(kind: EventKind,value: unknown): string | null | undefine
   return value;
 }
 
+export function normalizeEventBusinessName(value:unknown):string {
+ const name=companyName(str(value,120,true));if(!name||name.length>120||businessKey(name).length>160)return invalid();return name;
+}
 export function parseEventInput(input: unknown): EventInput {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid();
   const row = input as Record<string, unknown>;
@@ -104,27 +109,29 @@ export function parseEventInput(input: unknown): EventInput {
       (id != null ? (!isEventRevision(revision) || idempotencyKey !== undefined) :
         (revision !== undefined || !isEventId(idempotencyKey)))) return invalid();
   const cityIds = list(row.cityIds, 64, value => isEventCityKey(value) ? value : invalid());
-  if (!cityIds.length || (kind === 'hall' && cityIds.length !== 1)) return invalid();
+  if (cityIds.length !== 1) return invalid();
   const capacity = row.capacity;
-  if (kind === 'hall' && (typeof capacity !== 'number' || !Number.isInteger(capacity) ||
-      capacity < 1 || capacity > 100000)) return invalid();
+  if ((typeof capacity !== 'number' || !Number.isInteger(capacity) ||
+      capacity < 1 || capacity > 100)) return invalid();
   if (row.catering != null && typeof row.catering !== 'boolean') return invalid();
-  const name = companyName(str(row.businessName, 120, true));
-  if (!name || name.length > 120 || businessKey(name).length > 160) return invalid();
+  const rentalDetails = parseRentalDetails(row.rentalDetails);
+  if (!rentalDetails) return invalid();
+  const name = normalizeEventBusinessName(row.businessName);
   return {
     id: isEventId(id) ? id.toLowerCase() : undefined,
     businessId: isEventId(businessId) ? businessId.toLowerCase() : undefined,
     revision: isEventRevision(revision) ? revision : undefined,
     idempotencyKey: isEventId(idempotencyKey) ? idempotencyKey.toLowerCase() : undefined,
     kind, cityIds, businessName: name, title: str(row.title, 120, true),
-    description: str(row.description, 2500), phone: normalizePhone(row.phone),
-    address: kind === 'hall' ? str(row.address, 240, true) : undefined,
-    capacity: kind === 'hall' && typeof capacity === 'number' ? capacity : undefined,
+    description: str(row.description, 2500, true), phone: normalizeEventPhone(row.phone),
+    address: str(row.address, 240, true),
+    capacity: typeof capacity === 'number' ? capacity : undefined,
     eventTypes: list(row.eventTypes, 12, value => str(value, 120, true)),
     services: list(row.services, 12, value => str(value, 120, true)),
-    priceText: str(row.priceText, 120) || undefined,
+    priceText: String(rentalDetails.nightlyMinor/100),
+    rentalDetails,
     photos: list(row.photos, 8, value => {
-      if (kind === 'organizer' && typeof value === 'string' && value.startsWith(logoPrefix)) {
+      if (typeof value === 'string' && value.startsWith(logoPrefix)) {
         if (!eventGalleryImage(value)) return invalid();
         return value;
       }

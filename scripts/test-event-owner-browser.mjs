@@ -13,11 +13,12 @@ const hallId='20000000-0000-0000-0000-000000000001';
 const organizerId='20000000-0000-0000-0000-000000000002';
 const registrationId='30000000-0000-0000-0000-000000000001';
 const topId='30000000-0000-0000-0000-000000000002';
+const paidRegistrationId='30000000-0000-0000-0000-000000000003';
 const campaignId='40000000-0000-0000-0000-000000000001';
 const cities=[{id:'kutaisi',name:'Kutaisi',isActive:true,lat:0,lng:0}];
 let signedIn=false,saved=[],registerBody,editBody,organizerEditBody,verified=false;
-let registered=false, topActive=false, promoActive=true;
-const smsRequests=[],orders=[],growthRecords=[];
+let registered=false, organizerRegistered=false, topActive=false, promoActive=true;
+const smsRequests=[],orders=[],growthRecords=[],createdListings=[],hostChats=[];
 const commerceOrder=(id,product,state,amountMinor=0)=>({
   id,listingId:hallId,kind:'hall',cityId:product==='registration'?null:'kutaisi',product,state,amountMinor,currency:'GEL'
 });
@@ -43,7 +44,7 @@ const mock={name:'event-owner-fixtures',configureServer(vite){
         assert.equal(url.searchParams.get('cityId'),'kutaisi');
         return json({settings:{kind,registrationFeeTetri:kind==='hall'?0:3000,top15FeeTetri:500,colorFeeTetri:0,smsEnabled:true}});
       }
-      if(target===e+'/auth/registration-sms')return json({enabled:url.searchParams.get('purpose')==='event-both'});
+      if(target===e+'/auth/registration-sms')return json({enabled:['event-both','event-hall'].includes(url.searchParams.get('purpose'))});
       if(target===e+'/auth/registration-sms/send'){
         smsRequests.push(await body());
         return json({challengeId:'fixture-sms-id'});
@@ -54,12 +55,35 @@ const mock={name:'event-owner-fixtures',configureServer(vite){
       }
       if(target===e+'/auth/event-owner/register'){
         registerBody=await body();
-        if(!verified||registerBody.registrationSmsProof!=='fixture-post-verification-proof')return json({code:'REGISTRATION_SMS_REQUIRED'},400);
+        if(registerBody.listings.some(row=>row.kind==='hall')&&(!verified||registerBody.registrationSmsProof!=='fixture-post-verification-proof'))return json({code:'REGISTRATION_SMS_REQUIRED'},400);
         saved=registerBody.listings.map(item=>({...item,id:item.kind==='hall'?hallId:organizerId,status:'DRAFT',revision:1}));
         signedIn=true;
         return json({sessionEstablished:true,user:owner,listings:saved},201);
       }
-      if(target===e+'/events/me')return signedIn?json({listings:saved}):json({code:'AUTH_REQUIRED'},401);
+      if(target===e+'/events/me'){
+        if(!signedIn)return json({code:'AUTH_REQUIRED'},401);
+        const offset=url.searchParams.get('after')==='fixture-next'?12:0;
+        const items=saved.slice(offset,offset+12),hasMore=saved.length>offset+12;
+        return json({listings:items.map(item=>({...item,photos:[],publiclyVisible:registered&&item.status==='APPROVED'&&!item.ownerHidden})),business:saved[0]?{businessName:saved[0].businessName,phone:saved[0].phone}:{businessName:'Fixture',phone:'+995555010500'},total:saved.length,kinds:[...new Set(saved.map(item=>item.kind))],blockedKinds:[],hasMore,nextCursor:hasMore?'fixture-next':null});
+      }
+      if(target===e+'/events/me/listings/'+hallId+'/availability'&&req.method==='PATCH'&&signedIn){
+        const value=await body();saved=saved.map(item=>item.id===hallId?{...item,rentalDetails:{...item.rentalDetails,openFrom:value.openFrom,openUntil:value.openUntil,blockedDates:value.blockedDates,nightlyMinor:value.nightlyMinor,oneTimeFeeMinor:value.oneTimeFeeMinor,depositMinor:value.depositMinor},revision:item.revision+1}:item);
+        return json({listing:saved.find(item=>item.id===hallId)});
+      }
+      if(target===e+'/events/me/listings/'+hallId+'/visibility'&&req.method==='PATCH'&&signedIn){
+        const value=await body();assert.equal(value.confirmed,true);saved=saved.map(item=>item.id===hallId?{...item,ownerHidden:value.hidden,revision:item.revision+1}:item);return json({listing:saved.find(item=>item.id===hallId)});
+      }
+      if(target===e+'/events/me/business'&&req.method==='PATCH'&&signedIn){
+        const value=await body();assert.equal(value.publicationConsent,true);saved=saved.map(item=>({...item,businessName:value.businessName,phone:value.phone,revision:item.revision+1}));return json({business:{businessName:value.businessName,phone:value.phone}});
+      }
+      if(target.startsWith(e+'/events/me/listings/')&&req.method==='GET'&&signedIn)return json({listing:saved.find(row=>row.id===target.split('/').at(-1))});
+      if(target===e+'/events/me/listings'&&req.method==='POST'&&signedIn){
+        const value=await body();assert.equal(value.publicationConsent,true);assert.match(value.idempotencyKey,/^[a-f0-9-]{36}$/);
+        const isFirstKind=!saved.some(row=>row.kind===value.kind);
+        if(isFirstKind&&value.kind==='hall'&&value.registrationSmsProof!=='fixture-post-verification-proof')return json({code:'REGISTRATION_SMS_REQUIRED'},400);
+        const listing={...value,id:'60000000-0000-4000-8000-'+String(createdListings.length+1).padStart(12,'0'),status:'DRAFT',revision:1};
+        saved.push(listing);createdListings.push(value);return json({listing},201);
+      }
       if(target===e+'/events/me/listings/'+hallId&&req.method==='PATCH'&&signedIn){
         editBody=await body();
         saved=saved.map(item=>item.id===hallId?{...item,...editBody,status:'DRAFT',revision:item.revision+1}:item);
@@ -70,7 +94,16 @@ const mock={name:'event-owner-fixtures',configureServer(vite){
         saved=saved.map(item=>item.id===organizerId?{...item,...organizerEditBody,status:'DRAFT',revision:item.revision+1}:item);
         return json({listing:saved.find(item=>item.id===organizerId)});
       }
-      if(target===e+'/events/owner/commerce/'+hallId&&signedIn)return json({listingId:hallId,kind:'hall',registered,
+      if(target===e+'/events/me/assistant/chat'&&req.method==='POST'&&signedIn){
+        const value=await body();hostChats.push(value);
+        return json({message:hostChats.length===1?'Your cottage registration is active.':'The verified registration remains active; contact support for further details.',role:'EVENT_OWNER'});
+      }
+      const paidOrder=()=>({id:paidRegistrationId,listingId:organizerId,kind:'organizer',cityId:null,product:'registration',state:organizerRegistered?'ACTIVE':'PENDING',amountMinor:3000,currency:'GEL'});
+      if(target===e+'/events/owner/commerce/'+organizerId&&signedIn)return json({listingId:organizerId,kind:'organizer',registered:organizerRegistered,placementAvailable:false,
+        registrationFeeTetri:3000,registrationExpiresAt:null,paidCheckoutAvailable:true,termsVersion:'test-terms-v1',cities:[{cityId:'kutaisi',kind:'organizer',top15FeeTetri:500,colorFeeTetri:0,smsEnabled:false,occupied:0,top15ExpiresAt:null,colorExpiresAt:null}]});
+      if(target===e+'/events/owner/commerce/'+organizerId+'/orders'&&req.method==='POST'&&signedIn){const value=await body();orders.push(value);return json(paidOrder());}
+      if(target===e+'/events/owner/commerce/'+organizerId+'/orders/'+paidRegistrationId+'/reconcile'&&req.method==='POST'&&signedIn){organizerRegistered=true;return json(paidOrder());}
+      if(target===e+'/events/owner/commerce/'+hallId&&signedIn)return json({listingId:hallId,kind:'hall',registered,placementAvailable:saved.find(row=>row.id===hallId)?.status==='APPROVED'&&!saved.find(row=>row.id===hallId)?.ownerHidden&&registered,
         registrationFeeTetri:0,registrationExpiresAt:null,paidCheckoutAvailable:true,termsVersion:'test-terms-v1',
         cities:[{cityId:'kutaisi',kind:'hall',registrationFeeTetri:0,top15FeeTetri:promoActive?0:500,top15RegularFeeTetri:500,
           top15Campaign:promoActive?{id:campaignId,endsAt:'2039-11-20T00:00:00Z',remaining:1}:null,colorFeeTetri:0,smsEnabled:true,
@@ -146,8 +179,10 @@ try{
   const reg='[data-testid="event-owner-registration"]';
   const dashboard='[data-testid="event-owner-cabinet"]';
   const panel='[data-testid="event-owner-commerce"]';
-  const textButton=(scope,label)=>evaluate('(()=>{const e=Array.from(document.querySelectorAll('+JSON.stringify(scope+' button')+
-    ')).find(x=>x.textContent.trim()==='+JSON.stringify(label)+');if(!e)throw Error("Button not found");e.click()})()');
+  const textButton=async(scope,label)=>{
+    const find='Array.from(document.querySelectorAll('+JSON.stringify(scope+' button')+')).find(x=>x.textContent.trim()==='+JSON.stringify(label)+'&&!x.disabled)';
+    await wait('(()=>{const button='+find+';if(!button)return false;button.click();return true;})()');
+  };
   const set=(selector,value)=>evaluate('(()=>{const e=document.querySelector('+JSON.stringify(selector)+'),p=e instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:e instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));})()');
   const home='[data-testid="home-events"]';
   const scopeText=(scope,value)=>'document.querySelector('+JSON.stringify(scope)+')?.innerText.includes('+JSON.stringify(value)+')';
@@ -188,7 +223,7 @@ try{
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:800,deviceScaleFactor:1,mobile:false});
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   await evaluate('localStorage.setItem("mb_lang","en")');await cdp('Page.navigate',{url:origin});await wait('document.querySelector('+JSON.stringify(home)+')');
-  await click(home);await wait(scopeText('.mb-event-directory','Add a business'));
+  await click(home);await wait(scopeText('.mb-event-directory','List your property'));
   const registrationPaint=()=>evaluate(`[...document.querySelectorAll('.mb-event-header-nav > button')].map(button=>{
     const style=getComputedStyle(button);
     return {register:button.classList.contains('mb-event-register'),background:style.backgroundImage,color:style.color};
@@ -216,7 +251,7 @@ try{
   await assertGreenRegister('22, 101, 52');
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:800,deviceScaleFactor:1,mobile:false});
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
-  await textButton('.mb-event-directory','Add a business');await wait('document.querySelector('+JSON.stringify(reg)+')');
+  await textButton('.mb-event-directory','List your property');await wait('document.querySelector('+JSON.stringify(reg)+')');
   await click(reg+' [value="both"]');
   await set(field('businessName'),'Synthetic Events Business');
   await set(field('contactPhone'),'+995 (32) 201-23-45');
@@ -226,6 +261,8 @@ try{
   await set(field('hall-address'),'Fixture street');
   await set(field('hall-capacity'),'75');
   await set(field('hall-description'),'Venue details');
+  const fillRental=async()=>{for(const [name,value] of Object.entries({region:'imereti',settlement:'Kutaisi',mapsUrl:'https://www.google.com/maps?q=42.26,42.72',nightly:'125',openFrom:'2030-01-01',openUntil:'2030-12-31'}))await set(field('rental-'+name),value);};
+  await fillRental();
   await textButton(reg,'Continue');await wait('document.querySelector('+JSON.stringify(field('organizer-title'))+')');
   assert.equal(await evaluate('matchMedia("(max-width:979px) and (hover:none) and (pointer:coarse)").matches'),true,'touch history fixture uses the app phone path');
   await evaluate('history.back()');await wait('document.querySelector('+JSON.stringify(field('hall-title'))+')');
@@ -233,9 +270,10 @@ try{
   await textButton(reg,'Continue');await wait('document.querySelector('+JSON.stringify(field('organizer-title'))+')');
   await set(field('organizer-title'),'Fixture Owner Organizer');
   await set(field('organizer-description'),'Organizer details');
-  await textButton(reg,'Continue');
-  await wait(scopeText(reg,'Select at least one service city.'));
-  await click(field('organizer-cities'));
+  await set(field('organizer-city'),'kutaisi');
+  await set(field('organizer-address'),'Fixture village road');
+  await set(field('organizer-capacity'),'5');
+  await fillRental();
   await assertUploadButton('Upload photos');
   const gallery='[data-testid="event-gallery-input"]';
   const loadGallery=(count,color='#bc3219')=>evaluate(`(async()=>{
@@ -249,7 +287,13 @@ try{
   })()`);
   assert.equal(await evaluate('document.querySelector("[data-event-kind=organizer] textarea[aria-describedby]")'),null);
   await loadGallery(9);await wait(scopeText(reg,'The gallery can hold up to 8 photos.'));
-  await loadGallery(1);await wait('document.querySelector("[data-event-kind=organizer] img")?.naturalWidth===800');
+  await loadGallery(1);
+  const galleryPreview='[data-event-kind=organizer] ul img';
+  await wait('document.querySelector('+JSON.stringify(galleryPreview)+')');
+  // The preview is lazy-loaded and long rental forms extend below the viewport.
+  // Scroll just as the host would; then require a fully decoded 800×560 WebP.
+  await evaluate('document.querySelector('+JSON.stringify(galleryPreview)+').scrollIntoView({block:"center"})');
+  await wait('document.querySelector('+JSON.stringify(galleryPreview)+')?.naturalWidth===800&&document.querySelector('+JSON.stringify(galleryPreview)+')?.naturalHeight===560');
   await textButton(reg,'Continue');
   await wait('document.querySelector('+JSON.stringify(field('accountPhone'))+')');
   await wait(scopeText(reg,'Free registration'));
@@ -295,9 +339,9 @@ try{
   assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(dashboard+' article[data-event-status=DRAFT]')+').length'),2);
   await textButton(dashboard+' article:first-of-type','Edit');
   await wait('document.querySelector('+JSON.stringify(dashboard+' [name="hall-title"]')+')');
-  assert.equal(await evaluate('document.querySelector("[data-testid=organizer-logo-input]")'),null,'hall editor never exposes the organizer logo picker');
+  assert.ok(await evaluate('!!document.querySelector("[data-testid=organizer-logo-input]")'),'both rental types support the host logo');
   await set(dashboard+' [name="hall-title"]','Fixture Owner Hall Updated');
-  await textButton(dashboard,'Save');await wait(scopeText(dashboard,'Fixture Owner Hall Updated'));
+  await click(dashboard+' [name="publicationConsent"]');await textButton(dashboard,'Save');await wait(scopeText(dashboard,'Fixture Owner Hall Updated'));
   assert.equal(editBody.revision,1);
   assert.equal(editBody.kind,'hall');
   await textButton(dashboard+' article:last-of-type','Edit');
@@ -322,7 +366,7 @@ try{
   })()`);
   assert.deepEqual(picture,{path:'data:image/webp;base64,',naturalHeight:256,top:0,center:255,left:255,bottom:0,width:64,height:64},'wide logo is contained, centered and not stretched');
   await set(dashboard+' [name="organizer-description"]','Editing after the logo upload');
-  await textButton(dashboard,'Save');
+  await click(dashboard+' [name="publicationConsent"]');await textButton(dashboard,'Save');
   await wait('!document.querySelector('+JSON.stringify(logoInput)+')');
   assert.ok(organizerEditBody.logo.startsWith('data:image/webp;base64,'));
   assert.ok(Buffer.from(organizerEditBody.logo.split(',')[1],'base64').length<=24*1024);
@@ -333,7 +377,7 @@ try{
   await wait('document.querySelector('+JSON.stringify(preview)+')?.naturalWidth===256');
   await loadGallery(1,'#073bcd');await wait('document.querySelectorAll("[data-event-kind=organizer] ul img").length===2');
   await click('[aria-label="Remove photo 1"]');
-  await textButton(dashboard,'Remove logo');await textButton(dashboard,'Save');
+  await textButton(dashboard,'Remove logo');await click(dashboard+' [name="publicationConsent"]');await textButton(dashboard,'Save');
   await wait('!document.querySelector('+JSON.stringify(logoInput)+')');
   assert.equal(organizerEditBody.logo,null,'remove is explicit');
   assert.equal(organizerEditBody.photos.length,1);
@@ -351,8 +395,8 @@ try{
   saved=saved.map(row=>row.id===hallId?{...row,status:'APPROVED'}:row);
   await cdp('Page.navigate',{url:origin});
   await wait('document.querySelector('+JSON.stringify(home)+')');
-  await click(home);await wait(scopeText('.mb-event-directory','Business dashboard'));
-  await textButton('.mb-event-directory','Business dashboard');await wait(scopeText(dashboard,'Published'));
+  await click(home);await wait(scopeText('.mb-event-directory','Host dashboard'));
+  await textButton('.mb-event-directory','Host dashboard');await wait(scopeText(dashboard,'Published'));
   await textButton(dashboard+' article:first-of-type','Registration and paid placement');
   await wait(scopeText(panel,'Free TOP 15 promotion'));
   await textButton(panel,'TOP 15 · GEL 0');
@@ -382,13 +426,142 @@ try{
   assert.ok(!/fixture-password-strong|fixture-post-verification-proof|Synthetic Events Business/.test(stored),'registration secrets never persisted');
   await pause(100);
   for(const kind of ['hall','organizer']){
-    for(const detail of ['1','2','3'])assert.ok(growthRecords.some(row=>row.event===kind+'_registration_step'&&row.detail===detail),'missing category step '+kind+detail);
-    for(const event of ['registration_submit','registration_success'])assert.ok(growthRecords.some(row=>row.event===kind+'_'+event),'missing category registration '+kind+'_'+event);
+    for(const detail of ['1','2','3'])assert.ok(growthRecords.some(row=>row.event===(kind==='hall'?'apartment':'holiday_home')+'_registration_step'&&row.detail===detail),'missing category step '+kind+detail);
+    for(const event of ['registration_submit','registration_success'])assert.ok(growthRecords.some(row=>row.event===(kind==='hall'?'apartment':'holiday_home')+'_'+event),'missing category registration '+kind+'_'+event);
   }
-  for(const event of ['hall_registration_purchase','hall_top15_submit'])assert.ok(growthRecords.some(row=>row.event===event),'missing commerce telemetry '+event);
+  for(const event of ['apartment_registration_purchase','apartment_top15_submit'])assert.ok(growthRecords.some(row=>row.event===event),'missing commerce telemetry '+event);
   assert.ok(growthRecords.every(row=>Object.keys(row).every(k=>['id','event','city','profession','detail'].includes(k))));
+  // Explicit quick actions preserve approved status and paid entitlement.
+  await textButton(dashboard+' article:first-of-type','Calendar and price');
+  await wait('document.querySelector("[name=rental-nightly]")');
+  await set('[name=rental-nightly]','135');await set('[name=rental-oneTimeFee]','12');await set('[name=rental-deposit]','50');
+  await textButton(dashboard,'Save');
+  await wait('!document.querySelector("[name=rental-nightly]")&&'+scopeText(dashboard,'Published'));
+  assert.equal(saved[0].status,'APPROVED');assert.equal(saved[0].rentalDetails.nightlyMinor,13500);assert.equal(saved[0].rentalDetails.oneTimeFeeMinor,1200);
+  await textButton(dashboard+' article:first-of-type','Hide listing');await wait(scopeText(dashboard,'Existing TOP 15 time continues to run.'));
+  await click(dashboard+' input[name=confirmed]');await textButton(dashboard,'Save');
+  await wait(scopeText(dashboard,'Hidden from public search'));assert.equal(saved[0].ownerHidden,true);
+  await textButton(dashboard+' article:first-of-type','Show listing');await click(dashboard+' input[name=confirmed]');await textButton(dashboard,'Save');
+  await wait(scopeText(dashboard,'Hide listing'));assert.equal(saved[0].ownerHidden,false);
+  registered=false;await cdp('Page.navigate',{url:origin});await wait('document.querySelector('+JSON.stringify(home)+')');await click(home);await wait(scopeText('.mb-event-directory','Host dashboard'));await textButton('.mb-event-directory','Host dashboard');
+  await wait(scopeText(dashboard,'Approved, not publicly visible'));assert.equal(await evaluate(scopeText(dashboard+' article:first-of-type','Published')),false);
+  registered=true;await cdp('Page.navigate',{url:origin});await wait('document.querySelector('+JSON.stringify(home)+')');await click(home);await wait(scopeText('.mb-event-directory','Host dashboard'));await textButton('.mb-event-directory','Host dashboard');await wait(scopeText(dashboard,'Published'));
+  console.log('PASS owner distinguishes approved but inactive listing from actual publication.');
+  await textButton(dashboard,'Edit contact details');await wait('document.querySelector("[name=businessName]")');await set('[name=businessName]','Updated test host');await set('[name=phone]','+995555010599');await click(dashboard+' input[name=consent]');await textButton(dashboard,'Save');
+  await wait(scopeText(dashboard,'Updated test host'));assert.ok(saved.every(row=>row.businessName==='Updated test host'&&row.phone==='+995555010599'));
+  saved=[...saved,...Array.from({length:12},(_,i)=>({...saved[1],id:'50000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),title:'Extra rental '+(i+1),status:'DRAFT'}))];
+  await cdp('Page.reload');await wait('document.querySelector('+JSON.stringify(home)+')');await click(home);await wait(scopeText('.mb-event-directory','Host dashboard'));await textButton('.mb-event-directory','Host dashboard');await wait(scopeText(dashboard,'Properties: 14'));
+  assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(dashboard+' article')+').length'),12);
+  await textButton(dashboard,'Next page');await wait(scopeText(dashboard,'Extra rental 12'));assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(dashboard+' article')+').length'),2);
+  await textButton(dashboard,'Previous page');await wait(scopeText(dashboard,'Fixture Owner Hall Updated'));
+  console.log('PASS owner calendar, fee/deposit, reversible visibility, contact consent, and pagination browser flow.');
+  // Independent signup paths: apartment alone (SMS on) and cottage alone
+  // (SMS off). Do not infer correctness from the combined signup path.
+  const registerButton=reg+' button[type=submit]';
+  for(const kind of ['hall','organizer']){
+    signedIn=false;verified=false;registerBody=undefined;saved=[];registered=false;topActive=false;
+    await cdp('Page.navigate',{url:origin});await wait('document.querySelector('+JSON.stringify(home)+')');
+    await click(home);await wait(scopeText('.mb-event-directory','List your property'));
+    await textButton('.mb-event-directory','List your property');await wait('document.querySelector('+JSON.stringify(reg)+')');
+    assert.equal(await evaluate('document.querySelector('+JSON.stringify(registerButton)+').disabled'),true,'type must be selected explicitly');
+    const growthStart=growthRecords.length;
+    await pause(100);
+    assert.ok(!growthRecords.slice(growthStart).some(row=>row.event==='apartment_registration_step'||row.event==='holiday_home_registration_step'),'viewing the type chooser alone never starts an unrelated category funnel');
+    await click(reg+' [value="'+kind+'"]');
+    await set(field('businessName'),'Single test host');await set(field('contactPhone'),'555010599');
+    await textButton(reg,'Continue');await wait('document.querySelector('+JSON.stringify(field(kind+'-title'))+')');
+    await set(field(kind+'-title'),'Single '+kind+' listing');await set(field(kind+'-city'),'kutaisi');
+    await set(field(kind+'-address'),'Fixture address');await set(field(kind+'-capacity'),'4');await set(field(kind+'-description'),'A rental for holidays');
+    await fillRental();await assertUploadButton('Upload photos');
+    if(kind==='hall'){
+      // Region and location mismatch is blocked before the account step.
+      await set(field('rental-mapsUrl'),'https://www.google.com/maps?q=51.50,-0.12');
+      await textButton(reg,'Continue');await wait(scopeText(reg,'Check that region and coordinates match'));
+      assert.equal(await evaluate('document.querySelector('+JSON.stringify(field('accountPhone'))+')'),null);
+      // Emulate a GPS fix in Kutaisi; no real device location is involved.
+      await cdp('Browser.grantPermissions',{origin,permissions:['geolocation']});
+      await cdp('Emulation.setGeolocationOverride',{latitude:42.26,longitude:42.72,accuracy:20});
+      await textButton(reg,'Use my current location');
+      await wait('document.querySelector('+JSON.stringify(field('rental-latitude'))+')?.value==="42.26"');
+      assert.equal(await evaluate('document.querySelector('+JSON.stringify(field('rental-longitude'))+').value'),'42.72');
+    }
+    await textButton(reg,'Continue');await wait('document.querySelector('+JSON.stringify(field('accountPhone'))+')');
+    await wait(scopeText(reg,'confirm activation. This step is required even on a free plan.'));
+    await wait(scopeText(reg,'At least 12 characters.'));
+    await set(field('accountPhone'),'555010500');await set(field('password'),'fixture-password-strong');await set(field('confirmation'),'fixture-password-wrong');
+    if(kind==='hall'){
+      await wait(scopeText(reg,'Send SMS code'));await textButton(reg,'Send SMS code');await wait('document.querySelector('+JSON.stringify(reg+' input[autocomplete="one-time-code"]')+')');
+      await set(reg+' input[autocomplete="one-time-code"]','123456');await textButton(reg,'Verify code');await wait(scopeText(reg,'Phone number verified'));assert.equal(smsRequests.at(-1).purpose,'event-hall');
+    }else{
+      await wait(scopeText(reg,'30,00'));assert.equal(await evaluate(scopeText(reg,'Send SMS code')),false);
+    }
+    assert.equal(await evaluate('document.querySelector('+JSON.stringify(registerButton)+').disabled'),true,'explicit publication consent is required in both individual paths');
+    await click(reg+' input[type="checkbox"]');await textButton(reg,'Register');await wait(scopeText(reg,'Passwords do not match.'));
+    assert.equal(registerBody,undefined,'mismatched password never reaches API');
+    await set(field('confirmation'),'fixture-password-strong');await textButton(reg,'Register');
+    await wait(scopeText(dashboard,'Single '+kind+' listing'));await wait(scopeText(dashboard,'only after registration activation and administrator approval'));
+    assert.equal(registerBody.listings.length,1);assert.equal(registerBody.listings[0].kind,kind);assert.equal(registerBody.publicationConsent,true);
+    assert.equal(registerBody.listings[0].rentalDetails.latitude,42.26);
+    assert.equal(registerBody.registrationSmsProof,kind==='hall'?'fixture-post-verification-proof':undefined);
+    await pause(100);
+    const events=growthRecords.slice(growthStart);
+    assert.ok(!events.some(row=>row.event===(kind==='hall'?'holiday_home_registration_step':'apartment_registration_step')),'single category must not count registration steps in the other category');
+    assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(dashboard+' article[data-event-status=DRAFT]')+').length'),1);
+    console.log('PASS individual '+kind+' signup, '+(kind==='hall'?'correct scoped SMS + simulated GPS':'SMS disabled')+', invalid input/consent gates and activation guidance.');
+  }
+  // Cottage signup quoted a positive registration fee. It is never active
+  // until a separate paid order is confirmed; cancel and consent gates are explicit.
+  await textButton(dashboard+' article:first-of-type','Registration and paid placement');
+  await wait(scopeText(panel,'Activate registration'));
+  assert.equal(await evaluate(scopeText(panel,'Registration active')),false);
+  await evaluate('Array.from(document.querySelectorAll('+JSON.stringify(panel+' button')+')).find(x=>x.textContent.startsWith("Activate registration")).click()');
+  await wait('document.querySelector('+JSON.stringify(panel+' form input[type=checkbox]')+')');
+  assert.equal(await evaluate('document.querySelector('+JSON.stringify(panel+' form button[type=submit]')+').disabled'),true);
+  const orderCount=orders.length;await textButton(panel,'Cancel');assert.equal(orders.length,orderCount);
+  await evaluate('Array.from(document.querySelectorAll('+JSON.stringify(panel+' button')+')).find(x=>x.textContent.startsWith("Activate registration")).click()');
+  await click(panel+' form input[type=checkbox]');await textButton(panel,'Continue to payment');
+  await wait('document.querySelector('+JSON.stringify(panel+' [data-event-order-state=PENDING]')+')');
+  assert.equal(orders.at(-1).product,'registration');assert.equal(orders.at(-1).expectedAmountMinor,3000);assert.equal(orders.at(-1).acceptedTermsVersion,'test-terms-v1');
+  assert.equal(await evaluate(scopeText(panel,'Registration active')),false,'pending bank receipt never activates registration');
+  await textButton(panel,'Check payment');await wait(scopeText(panel,'Registration active'));assert.equal(organizerRegistered,true);
+  assert.equal(saved[0].status,'DRAFT','verified payment is not administrator approval');
+  console.log('PASS paid cottage registration: quote, cancel, consent, pending and verified receipt; publication still requires approval.');
+  // Host-only assistant is visible and sends questions to the owner endpoint,
+  // retaining a bounded conversational history on follow-up.
+  const hostAssistant=dashboard+' [data-rental-assistant=true]';
+  await wait('document.querySelector('+JSON.stringify(hostAssistant)+')');
+  assert.equal(await evaluate('document.querySelector('+JSON.stringify(hostAssistant+' button[aria-expanded]')+').getAttribute("aria-expanded")'),'false');
+  await textButton(hostAssistant,'Chat with Jarvis');await set(hostAssistant+' textarea','Is my cottage registration active?');await textButton(hostAssistant,'Send');
+  await wait(scopeText(hostAssistant,'Your cottage registration is active.'));
+  assert.equal(hostChats[0].message,'Is my cottage registration active?');
+  await set(hostAssistant+' textarea','Does that change my listing approval?');await textButton(hostAssistant,'Send');
+  await wait(scopeText(hostAssistant,'The verified registration remains active'));
+  assert.equal(hostChats[1].message,'Does that change my listing approval?');
+  assert.deepEqual(hostChats[1].history,[{role:'user',content:'Is my cottage registration active?'},{role:'assistant',content:'Your cottage registration is active.'}]);
+  assert.equal(await evaluate('document.querySelector('+JSON.stringify(hostAssistant+' textarea')+').value'),'');
+  await textButton(hostAssistant,'Chat with Jarvis');
+  console.log('PASS rental owner Jarvis mount, authorized route, prompt + follow-up history, response and close.');
+  // A host initially registered as a cottage owner adds their first apartment
+  // and then another apartment. Only the new category needs fresh scoped SMS.
+  for(const firstKind of [true,false]){
+    await textButton(dashboard,'Add an apartment');await wait('document.querySelector("[name=hall-title]")');
+    const title='Added apartment '+(firstKind?'1':'2');
+    for(const [name,value] of Object.entries({'hall-title':title,'hall-city':'kutaisi','hall-address':'Fixture street','hall-capacity':'4','hall-description':'Family vacation apartment','rental-region':'imereti','rental-settlement':'Kutaisi','rental-mapsUrl':'https://www.google.com/maps?q=42.26,42.72','rental-nightly':'85','rental-openFrom':'2030-01-01','rental-openUntil':'2030-12-31'}))await set(dashboard+' [name="'+name+'"]',value);
+    await click(dashboard+' [name=publicationConsent]');
+    if(firstKind){
+      await wait(scopeText(dashboard,'Send SMS code'));assert.equal(await evaluate('document.querySelector('+JSON.stringify(dashboard+' button[type=submit]')+').disabled'),true);
+      await textButton(dashboard,'Send SMS code');await wait('document.querySelector('+JSON.stringify(dashboard+' input[autocomplete="one-time-code"]')+')');
+      await set(dashboard+' input[autocomplete="one-time-code"]','123456');await textButton(dashboard,'Verify code');await wait(scopeText(dashboard,'Phone number verified'));
+      assert.equal(smsRequests.at(-1).purpose,'event-hall');
+    }else assert.equal(await evaluate(scopeText(dashboard,'Send SMS code')),false);
+    await textButton(dashboard,'Save');await wait(scopeText(dashboard,title));
+    assert.equal(createdListings.at(-1).kind,'hall');assert.equal(createdListings.at(-1).registrationSmsProof,firstKind?'fixture-post-verification-proof':undefined);
+    assert.equal(createdListings.at(-1).phone,'+995555010599');
+  }
+  assert.notEqual(createdListings[0].idempotencyKey,createdListings[1].idempotencyKey,'separate intentional listings receive different request IDs');
+  console.log('PASS owner adds first and repeat property in another kind, correct per-kind SMS requirement, own contact and separate creation IDs.');
   assert.deepEqual(errors,[]);
-  console.log('Event owner browser checked: dual service registration, scoped SMS, distinct public/account phones, edits return to DRAFT, campaign expiry requires a fresh price and explicit consent, pending→verified payment, organizer-only square logo pick/validation/preview/removal, no credential persistence.');
+  console.log('Event owner browser checked: dual service registration, scoped SMS, distinct public/account phones, edits return to DRAFT, campaign expiry requires a fresh price and explicit consent, pending→verified payment, shared host square logo pick/validation/preview/removal, no credential persistence.');
 }finally{
   ws?.close();
   if(chrome&&chrome.exitCode===null){

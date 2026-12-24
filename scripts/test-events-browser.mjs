@@ -10,7 +10,7 @@ const profile=await mkdtemp(path.join(tmpdir(),'master-boy-events-'));
 const cities=['kutaisi','batumi'].map(id=>({id,name:id,isActive:true,lat:0,lng:0}));
 const record=(id,kind,cityIds,extra={})=>({
   id,kind,cityIds,businessName:'Test Business',title:'Fixture '+id.replace('-', ' '),description:'Sample listing only.',
-  phone:'+995 555 010 500',eventTypes:['Conference'],services:['Projector'],photos:[],...extra,
+  phone:'+995 555 010 500',capacity:5,address:'Test Address',rentalDetails:{region:'imereti',settlement:'Kutaisi',latitude:42.26,longitude:42.72,nightlyMinor:12500,openFrom:'2030-01-01',openUntil:'2030-12-31',blockedDates:[]},eventTypes:['Conference'],services:['Projector'],photos:[],...extra,
 });
 const photo=(suffix)=>'/api/v1/photos/00000000-0000-0000-0000-00000000000'+suffix;
 const logo='/api/v1/events/listings/Organizer/logo';
@@ -27,14 +27,15 @@ const cursorToken='fixture cursor +/';
 let cursorMode=false, unpublishPrevious=false;
 const cursorRequests=[];
 const growthRecords=[];
+const rentalQueries=[];
 let localeMode=false, showFeatured=false;
 const localized={
   ka:{
     city:'ახალქალაქი — სამცხე-ჯავახეთი',place:'საქართველო',capacity:'1 სტუმარი',
     title:'სამცხე-ჯავახეთის მთიანი მხარის საკონფერენციო დარბაზი «მზიანი ეზო»',
-    business:'ახალქალაქის კულტურისა და საზოგადოებრივი ღონისძიებების ცენტრი',
+    business:'ახალქალაქის კულტურისა და საზოგადოებრივი ბინები დასასვენებლადს ცენტრი',
     address:'შოთა რუსთაველის ქუჩა № 22 & პირველი შესასვლელი',
-    description:'პირველი სართული · სტუმრების შეხვედრა\nმეორე დარბაზი — კულტურული ღონისძიებები',
+    description:'პირველი სართული · სტუმრების შეხვედრა\nმეორე დარბაზი — კულტურული ბინები დასასვენებლად',
     photo:'ფოტო 2, სულ 2',
   },
   ru:{
@@ -93,6 +94,7 @@ const mock={name:'events-browser-fixtures',configureServer(vite){
         if(badListings)return json({listings:{},hasMore:false});
         if(fail>0){fail--;return json({code:'FIXTURE_UNAVAILABLE'},503);}
         const kind=url.searchParams.get('kind'),place=url.searchParams.get('cityId');
+        rentalQueries.push(Object.fromEntries(url.searchParams));
         if(localeMode){
           localeQueries.push({language,place});
           return json({listings:kind==='hall'&&(!place||place==='akhalkalaki')?[record('Locale','hall',['akhalkalaki'],{
@@ -203,15 +205,15 @@ try{
   assert.equal(await evaluate('Boolean('+homeEl+')'),false,'feature flag off keeps homepage unchanged');
   enabled=true;
   const labels={
-    ka:['ღონისძიებები','ღონისძიების ორგანიზატორები','ამ არჩევანით დარბაზი ვერ მოიძებნა.'],
-    ru:['Мероприятия','Организаторы мероприятий','По выбранным условиям залов нет.'],
-    en:['Events','Event organizers','No venues match your selection.'],
+    ka:['ბინები დასასვენებლად','დასასვენებელი სახლები და კოტეჯები','ამ არჩევანით ბინა ვერ მოიძებნა.'],
+    ru:['Жильё для отдыха','Дома и коттеджи для отдыха','По выбранным условиям квартир нет.'],
+    en:['Holiday rentals','Holiday homes and cottages','No apartments match your selection.'],
   };
   for(const [lang,[title,organizerLabel,emptyLabel]] of Object.entries(labels))for(const width of [320,390,430,768,1440]){
     await cdp('Emulation.setDeviceMetricsOverride',{width,height:width<500?760:900,deviceScaleFactor:1,mobile:width<500});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<500});await cdp('Emulation.setUserAgentOverride',{userAgent:width<500?'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36'});
     await evaluate('localStorage.setItem("mb_lang",'+JSON.stringify(lang)+')');
     await navigate();
-    await wait(homeEl+'?.textContent.trim()==='+JSON.stringify(width<500?{ka:'ღონისძიებების ორგანიზება',ru:'Организация мероприятий',en:'Event organization'}[lang]:title));
+    await wait(homeEl+'?.textContent.trim()==='+JSON.stringify(width<500?{ka:'ბინები დასასვენებლად',ru:'Жильё для отдыха',en:'Holiday rentals'}[lang]:title));
     await click(home);await wait(has('Fixture Hall'));
     await wait(root+'?.querySelector("option[value=batumi]")');
     assert.equal(await evaluate(root+'.querySelector("h1").textContent'),title);
@@ -230,7 +232,7 @@ try{
     assert.deepEqual(await evaluate(`(()=>{const e=${logoElement},b=e.getBoundingClientRect();return [e.naturalHeight,b.width,b.height,e.getAttribute('src')];})()`),[256,64,64,logo]);
 
     assert.equal(await evaluate(root+'.querySelector(".mb-event-city select").value'),'batumi');
-    assert.equal(await evaluate('Boolean('+root+'.querySelector('+JSON.stringify('a[href*="google.com/maps"]')+'))'),false,'organizer has no venue directions');
+    assert.equal(await evaluate('Boolean('+root+'.querySelector('+JSON.stringify('a[href*="google.com/maps"]')+'))'),true,'holiday homes have directions');
     await evaluate('(()=>{const a=document.querySelector(".mb-event-card a.mb-event-primary");a.addEventListener("click",e=>e.preventDefault(),{once:true});a.click();})()');
 
     await click('.mb-event-header-nav button:first-child');await wait('!'+root);
@@ -323,15 +325,15 @@ try{
     await navigate();await wait(homeEl);await click(home);
     await wait(has(local.title));
     const mapSelector='a[href*="google.com/maps"]';
-    assert.equal(await evaluate('Boolean('+root+'.querySelector('+JSON.stringify(mapSelector)+'))'),false,
-      'do not send patrons to an ambiguous street while city metadata loads');
+    assert.equal(await evaluate('Boolean('+root+'.querySelector('+JSON.stringify(mapSelector)+'))'),true,
+      'rental address includes its explicit settlement and region independently of tariff-city lookup');
     await wait(root+'.querySelector("option[value=akhalkalaki]")?.textContent==='+JSON.stringify(local.city));
     await fillCity('akhalkalaki');await wait(has(local.title));
     assert.ok(localeQueries.some(query=>query.language===lang&&query.place==='akhalkalaki'),'unfamiliar city id remains stable across languages');
-    const content=await evaluate('(()=>{const e='+root+',a=e.querySelector('+JSON.stringify(mapSelector)+'),r=e.querySelector(".mb-event-card");return {title:r.querySelector("h2").textContent,description:r.querySelector(".mb-event-description").textContent,phone:r.querySelector("a.mb-event-primary").getAttribute("href"),directionName:a.getAttribute("aria-label"),address:new URL(a.href).searchParams.get("query"),width:e.clientWidth,scroll:e.scrollWidth};})()');
+    const content=await evaluate('(()=>{const e='+root+',a=e.querySelector('+JSON.stringify(mapSelector)+'),r=e.querySelector(".mb-event-card");return {title:r.querySelector("h2").textContent,description:r.querySelector(".mb-event-description").textContent,phone:r.querySelector("a.mb-event-primary").getAttribute("href"),directionName:a.getAttribute("aria-label"),address:new URL(a.href).searchParams.get("destination"),width:e.clientWidth,scroll:e.scrollWidth};})()');
     assert.equal(content.title,local.title);
     assert.equal(content.description,local.description);
-    assert.equal(content.address,[local.address,local.city,local.place].join(', '));
+    assert.equal(content.address,'42.26,42.72');
     assert.ok(content.directionName.includes(local.title));
     assert.equal(content.phone,'tel:+995322012345');
     assert.ok(await evaluate('Array.from('+root+'.querySelectorAll("dd")).some(e=>e.textContent==='+JSON.stringify(local.capacity)+')'));
@@ -352,7 +354,13 @@ try{
   await click(more);await wait(has('Fixture Second Hall'));
   assert.equal(await evaluate(root+'.querySelectorAll("article").length'),2,'featured dedup does not alter normal paging');
   await evaluate('(()=>{const a=document.querySelector(".mb-event-card a.mb-event-primary");a.addEventListener("click",e=>e.preventDefault(),{once:true});a.click();})()');await pause(100);
-  for(const event of ['hall_search','hall_empty','hall_search_error','organizer_search','organizer_call','hall_call'])assert.ok(growthRecords.some(row=>row.event===event),'missing telemetry '+event);
+  // Complete a real date/guest/price search form and verify its API request.
+  await evaluate(`(()=>{const form=document.querySelector('.mb-event-filters form');const fields=form.querySelectorAll('input');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;for(const [index,value] of [[0,'Kutaisi'],[1,'2030-02-01'],[2,'2030-02-03'],[3,'4'],[4,'125']]){setter.call(fields[index],value);fields[index].dispatchEvent(new Event('input',{bubbles:true}));fields[index].dispatchEvent(new Event('change',{bubbles:true}));}})()`);
+  await click('.mb-event-filters form button[type=submit]');
+  await wait(has('Total accommodation price'));
+  assert.ok(rentalQueries.some(q=>q.from==='2030-02-01'&&q.until==='2030-02-03'&&q.guests==='4'&&q.maxMinor==='12500'&&q.settlement==='Kutaisi'));
+  assert.ok(await evaluate(has('250.00 ₾')),'two nights price is calculated without floating-point drift');
+  for(const event of ['apartment_search','apartment_empty','apartment_search_error','holiday_home_search','holiday_home_call','apartment_call'])assert.ok(growthRecords.some(row=>row.event===event),'missing telemetry '+event);
   assert.ok(growthRecords.every(row=>Object.keys(row).every(k=>['id','event','city','profession','detail'].includes(k))));
   assert.deepEqual(errors,[]);
   console.log('Events browser checked: cursor after unpublish, feature flag, navigation, filtering, contact, retry, request ordering, keyboard/gallery/fallback, payload validation, Back/Forward history and scroll, mobile text contrast, localized names/maps/phones/gallery, 3 languages × 5 viewport widths.');

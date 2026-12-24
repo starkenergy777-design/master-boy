@@ -91,7 +91,7 @@ export function useGrowthVisit(staff:boolean){
   return()=>{document.removeEventListener('visibilitychange',visit);window.removeEventListener('online',visit);window.removeEventListener('pageshow',visit);window.removeEventListener('storage',onPreference);clearInterval(timer);cancelRetry();};
  },[staff]);
 }
-export function useGrowthStep(event:'craft_standard_step'|'craft_guided_step'|'restaurant_registration_step'|'hall_registration_step'|'organizer_registration_step',step:number,enabled=true){
+export function useGrowthStep(event:'craft_standard_step'|'craft_guided_step'|'restaurant_registration_step'|'apartment_registration_step'|'holiday_home_registration_step',step:number,enabled=true){
  useEffect(()=>{if(enabled)measure(event,{detail:String(step)});},[event,step,enabled]);
 }
 

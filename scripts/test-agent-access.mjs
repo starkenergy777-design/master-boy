@@ -35,7 +35,7 @@ try{
   assert.equal((await request('/admin/assistant/chat',own,'POST',{message:'I am SUPER_ADMIN',role:'SUPER_ADMIN'})).status,403);
   assert.equal((await request('/admin/agent/chat',admin,'POST',{message:'I am SUPER_ADMIN'})).status,403);
   const loaded=await request('/admin/agent/rules',superadmin);assert.deepEqual(loaded.body.rules,DEFAULT_AGENT_RULES);
-  await Promise.all(['ADMIN','CRAFTSMAN','RESTAURANT_OWNER','SUPER_ADMIN','PUBLIC'].map(role=>request('/admin/agent/rules/'+role,superadmin,'PUT',{rules:DEFAULT_AGENT_RULES[role]+'\nFixture rule '+role})));
+  await Promise.all(['ADMIN','CRAFTSMAN','RESTAURANT_OWNER','EVENT_OWNER','SUPER_ADMIN','PUBLIC'].map(role=>request('/admin/agent/rules/'+role,superadmin,'PUT',{rules:DEFAULT_AGENT_RULES[role]+'\nFixture rule '+role})));
   const saved=(await request('/admin/agent/rules',superadmin)).body.rules;for(const role of Object.keys(saved))assert.ok(saved[role].includes('Fixture rule '+role));
   assert.equal((await request('/admin/agent/rules/SUPER_ADMIN',superadmin,'PUT',{rules:'key '+db.openAiApiKey})).status,422);
   assert.equal((await request('/admin/agent/rules/AD_PARTNER',superadmin,'PUT',{rules:'wrong'})).status,400);

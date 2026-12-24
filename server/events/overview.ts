@@ -1,12 +1,12 @@
 import {Router,type Request,type RequestHandler} from 'express';
 import {isEventKind,type EventKind} from './model.js';
-import type {EventPool} from './repository.js';
+import {activeEventOwnerSql,publiclyAvailableSql,type EventPool} from './repository.js';
 
 type StaffRequest=Request&{user?:{roles:string[]}};
 type Options={pool:()=>EventPool;requireAdmin:RequestHandler;enabled:()=>boolean|Promise<boolean>;
   allowedKinds:(req:StaffRequest)=>EventKind[]|Promise<EventKind[]>};
 type Days=7|30|90;
-type Row={cityId:string;profiles:number;top15Active:number;top15Free:number;top15Paid:number;slotsRemaining:number};
+type Row={cityId:string;profiles:number;top15Active:number;top15Free:number;top15Paid:number;slotsRemaining:number;nonVisibleReserved:number};
 type Finance={cityId:string;grossMinor:number;refundedMinor:number;pending:number;review:number};
 type OverviewRow=Row & {financial?:Omit<Finance,'cityId'> & {netMinor:number}};
 
@@ -15,14 +15,7 @@ export async function readEventOverview(pool:EventPool,kind:EventKind,days:Days,
     WITH eligible AS (
       SELECT l.id,l.city_ids
       FROM masterboy_events.listings l JOIN masterboy_events.businesses b ON b.id=l.business_id
-      WHERE l.kind=$1 AND l.status='APPROVED' AND (
-        b.owner_user_id IS NULL OR (
-          EXISTS(SELECT 1 FROM public.users u WHERE u.id=b.owner_user_id AND u.status='ACTIVE' AND 'EVENT_OWNER'=ANY(u.roles::text[]))
-          AND EXISTS(SELECT 1 FROM masterboy_events.entitlements e
-            JOIN masterboy_events.listings paid ON paid.id=e.listing_id
-            WHERE paid.business_id=l.business_id AND paid.kind=l.kind AND e.product='registration' AND e.city_id='' AND e.expires_at>now())
-        )
-      )
+      WHERE l.kind=$1 AND ${publiclyAvailableSql} AND ${activeEventOwnerSql}
     ), profile_counts AS (
       SELECT city.id AS city_id,count(DISTINCT l.id)::int AS profiles
       FROM eligible l JOIN public.cities city ON city.id=ANY(l.city_ids) AND city.is_active GROUP BY city.id
@@ -43,7 +36,7 @@ export async function readEventOverview(pool:EventPool,kind:EventKind,days:Days,
       ) slots GROUP BY city_id
     )
     SELECT city.id AS "cityId",COALESCE(p.profiles,0) AS profiles,COALESCE(v.active,0) AS "top15Active",
-      COALESCE(v.free,0) AS "top15Free",COALESCE(v.paid,0) AS "top15Paid",GREATEST(15-COALESCE(r.occupied,0),0) AS "slotsRemaining"
+      COALESCE(v.free,0) AS "top15Free",COALESCE(v.paid,0) AS "top15Paid",GREATEST(15-COALESCE(r.occupied,0),0) AS "slotsRemaining",GREATEST(COALESCE(r.occupied,0)-COALESCE(v.active,0),0) AS "nonVisibleReserved"
     FROM public.cities city LEFT JOIN profile_counts p ON p.city_id=city.id
       LEFT JOIN visible v ON v.city_id=city.id LEFT JOIN reserved r ON r.city_id=city.id
     WHERE city.is_active ORDER BY city.id`,[kind]);

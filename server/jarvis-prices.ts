@@ -1,3 +1,4 @@
+import {rentalIntent} from './rental-agent-policy.js';
 import {db} from './db.js';
 import {storage} from './storage.js';
 import {quoteTop15} from './top15-pricing.js';
@@ -22,6 +23,7 @@ export async function highlightFees(){
 const gel=(row?:{currency:string;amountMinor:number})=>row?.currency==='GEL'?exactFee([row.amountMinor]):null;
 
 export async function priceReply(message:string,lang:Language,owner?:Owner,previous=''){
+  if(rentalIntent(message)||rentalIntent(previous)&&!venueWords.test(message)&&!craftWords.test(message))return null;
   if(/refund|dispute|charged|დამექვითა|ჩამომაჭრ|დამიბრუნ|დაბრუნებ|возврат|списали/i.test(message))return null;
   const cities=db.cities.filter(c=>c.isActive);
   const namedCities=matchNames(cities,message),namedJobs=matchNames(db.professions,message);

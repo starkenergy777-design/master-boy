@@ -33,7 +33,7 @@ window.fetch = (input, init) => {
     if(scope&&!scope.includes(role)){window.__roleAuditUnauthorized.push(p);return Promise.resolve(Response.json({code:'FORBIDDEN'},{status:403}));}
     if(p==='/events/availability'||p==='/events/owner/availability') return reply({enabled:true});
     if(p==='/events/listings')return reply({listings:[],hasMore:false,nextCursor:null});
-    if(p==='/events/me')return reply({listings:[]});
+    if(p==='/events/me')return reply({listings:[],business:{businessName:'Fixture host',phone:'+995555010500'},total:0,kinds:[],blockedKinds:[],hasMore:false,nextCursor:null});
     if(p==='/partner/ad')return reply({ad:null,paymentAvailable:false});
     if(p==='/partner/external-banner')return reply({text:'',photo:'',revision:null,sourceRevision:null,canEdit:false});
     if(p==='/accounting/report')return reply({periodState:'OPEN',recognizedRevenueMinor:0,recognizedExpenseMinor:0,provisionalProfitMinor:0,suggestedAccountantShareMinor:0,accountantShareMinor:null,observedReceipts:[],balances:[],payroll:[]});
@@ -369,7 +369,7 @@ try {
     if(role==='RESTAURANT_OWNER'){await click('.mb-restaurant-owner-entry');await wait(screen('restaurant-cabinet'));await wait("document.querySelector('#restaurant-owner-heading')");await native('back');await wait(screen('restaurants'));}
     await native('back');await wait(home('search'));
     await click('[data-category=events]');await wait(screen('events'));await wait("document.querySelector('.mb-event-directory')");
-    if(role==='EVENT_OWNER'){await clickText('Business dashboard');await wait(screen('event-owner-cabinet'));await wait("document.querySelector('[data-testid=event-owner-cabinet]')");await native('back');await wait(screen('events'));}
+    if(role==='EVENT_OWNER'){await clickText('Host dashboard');await wait(screen('event-owner-cabinet'));await wait("document.querySelector('[data-testid=event-owner-cabinet]')");await native('back');await wait(screen('events'));}
     await native('back');await wait(home('search'));
     if(role){
       const [expected,marker]=roleScreens[role];

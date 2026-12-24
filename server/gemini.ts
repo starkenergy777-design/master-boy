@@ -1,3 +1,4 @@
+import {publicRentalSearchReply} from './rental-agent-context.js';
 import {retryTransientChat} from './ai-chat-retry.js';
 import {providerInput,providerText} from './agent-provider-privacy.js';
 import { GoogleGenAI, ThinkingLevel, HarmCategory, HarmBlockThreshold } from '@google/genai';
@@ -346,7 +347,7 @@ export async function generateSupportReply(
       const raw=await generateAIText(JSON.stringify({message:redactAgentText(userMessage,secrets),snapshot,
         paymentAvailable:isBogCheckoutAvailable(),financialDispute:isFinancialDispute,registrationGuidance:await registrationGuidance(lang,{...actor,roles:['CRAFTSMAN']},userMessage)}),instructions,true,{reliableChat:true});
       let parsed:any;try{parsed=JSON.parse(raw);}catch{parsed=null;}
-      replyText=publicCraftsmanSearchReply(raw,lang)??filterAgentReply(typeof parsed?.message==='string'?parsed.message:raw,{...actor,roles:['CRAFTSMAN']}).slice(0,4000);
+      replyText=await publicRentalSearchReply(raw,lang)??publicCraftsmanSearchReply(raw,lang)??filterAgentReply(typeof parsed?.message==='string'?parsed.message:raw,{...actor,roles:['CRAFTSMAN']}).slice(0,4000);
     } catch {
       console.warn('Configured AI provider failed, using the built-in support reply.');
     }

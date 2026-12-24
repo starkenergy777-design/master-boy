@@ -16,12 +16,12 @@ const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 const retry=async()=>{assert.ok(timer);const scheduled=timer;now+=scheduled.delay;timer=null;scheduled.callback();await settle();};
 try{
  values.set('mb_growth_daily',JSON.stringify({day:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tbilisi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),id:'corrupt-legacy-id',source:'direct',device:'mobile'}));
- measure('organizer_call',{city:'abc'});measure('organizer_call',{city:'abc'});await settle();
+ measure('holiday_home_call',{city:'abc'});measure('holiday_home_call',{city:'abc'});await settle();
  assert.equal(requests.length,1);assert.match(requests[0].body.id,/^[a-f0-9-]{36}$/);await retry();assert.equal(requests.length,2);await retry();
  assert.equal(requests.length,3);assert.deepEqual(requests.map(r=>r.body),Array(3).fill(requests[0].body));
- measure('organizer_call',{city:'abc'});await settle();assert.equal(requests.length,3,'accepted event is not sent again');
- statuses=[503];measure('hall_call',{city:'abc'});await settle();assert.ok(timer);
- assert.equal(setGrowthOptOut(true),true);assert.equal(timer,null);measure('hall_call',{city:'xyz'});await settle();assert.equal(requests.length,4);
+ measure('holiday_home_call',{city:'abc'});await settle();assert.equal(requests.length,3,'accepted event is not sent again');
+ statuses=[503];measure('apartment_call',{city:'abc'});await settle();assert.ok(timer);
+ assert.equal(setGrowthOptOut(true),true);assert.equal(timer,null);measure('apartment_call',{city:'xyz'});await settle();assert.equal(requests.length,4);
  setGrowthOptOut(false);document.visibilityState='hidden';measure('visit');await settle();assert.equal(requests.length,4);
  document.visibilityState='visible';navigator.doNotTrack='1';measure('visit');await settle();assert.equal(requests.length,4);
  navigator.doNotTrack='0';measure('visit');await settle();assert.equal(requests.length,5);

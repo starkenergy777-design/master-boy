@@ -1,3 +1,5 @@
+import {parseRentalDetails} from '../shared/holiday-rental.js';
+import type {PoolClient} from 'pg';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {json,Router,type Request,type Response,type RequestHandler} from 'express';
 import {db,hashPassword} from '../db.js';
@@ -6,11 +8,12 @@ import {canonicalRestaurantPhone} from '../restaurants/http.js';
 import {issueSession} from '../browser-session.js';
 import {RegistrationSmsError} from '../registration-sms.js';
 import type {User} from '../types.js';
-import {businessKey,EventDirectoryError,isEventKind,parseEventInput,type EventKind} from './model.js';
-import {getStaffEvent,writeEventLogo} from './repository.js';
+import {businessKey,EventDirectoryError,isEventKind,isEventId,isEventRevision,normalizeEventBusinessName,normalizeEventPhone,parseEventInput,parseStaffEventCursor,type EventKind} from './model.js';
+import {creationFingerprint,getOwnedRental,getStaffEvent,ownerRentalPage,rentalContentUnchanged,requireRentalCityChangeAllowed,requireRentalContentChangeAllowed,writeEventLogo} from './repository.js';
 
-// Eight 100 KB organizer photos expand to 1,066,688 bytes in base64, before listing fields.
-export const eventRegistrationJson=json({limit:'1200kb'});
+// Up to two listings, each with eight 100 KB WebP uploads. Only rental routes receive these bounded parsers.
+export const eventRegistrationJson=json({limit:'2400kb'});
+export const rentalListingJson=json({limit:'1200kb'});
 
 type EventPurpose = 'event-hall' | 'event-organizer' | 'event-both';
 const purposeFor = (kinds: EventKind[]):EventPurpose => kinds.length===2?'event-both':kinds[0]==='hall'?'event-hall':'event-organizer';
@@ -43,6 +46,7 @@ export function createEventOwnerRouter(deps:Dependencies) {
     const phone=canonicalRestaurantPhone(req.body?.accountPhone);
     const password=req.body?.password;
     const listings=req.body?.listings;
+    if(req.body?.publicationConsent!==true)return res.status(400).json({code:'RENTAL_PUBLICATION_CONSENT_REQUIRED'});
     if(!phone||typeof password!=='string'||password.length<12||password.length>128||!Array.isArray(listings)||listings.length<1||listings.length>2){
       return res.status(400).json({code:'EVENT_INVALID_INPUT'});
     }
@@ -80,8 +84,8 @@ export function createEventOwnerRouter(deps:Dependencies) {
           const saved=[];
           for(const data of parsed){
             const id=randomUUID();
-            await client.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,description,address,capacity,event_types,services,price_text,photos,catering)
-              VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,[id,businessId,data.kind,data.cityIds,data.title,data.description,data.address??null,data.capacity??null,data.eventTypes,data.services,data.priceText??null,data.photos,data.catering]);
+            await client.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,description,address,capacity,event_types,services,price_text,photos,catering,rental_details,publication_consented_at)
+              VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now())`,[id,businessId,data.kind,data.cityIds,data.title,data.description,data.address??null,data.capacity??null,data.eventTypes,data.services,data.priceText??null,data.photos,data.catering,JSON.stringify(data.rentalDetails)]);
             await writeEventLogo(client,id,data.logo);
             saved.push(await getStaffEvent(client,id));
           }
@@ -99,10 +103,60 @@ export function createEventOwnerRouter(deps:Dependencies) {
   router.get('/events/me',gate,deps.requireAuth,async(req:AuthRequest,res)=>{
     if(!req.user?.roles.includes('EVENT_OWNER')) return res.status(403).json({code:'EVENT_OWNER_REQUIRED'});
     try{
-      const pool=storage.extensionDatabase();
-      const ids=await pool.query(`SELECT l.id FROM masterboy_events.listings l JOIN masterboy_events.businesses b ON b.id=l.business_id
-        WHERE b.owner_user_id=$1 ORDER BY l.kind,l.id LIMIT 50`,[req.user.id]);
-      return res.json({listings:await Promise.all(ids.rows.map(row=>getStaffEvent(pool,row.id)))});
+      const after=req.query.after===undefined?undefined:parseStaffEventCursor(req.query.after);
+      if(req.query.after!==undefined&&!after)return res.status(400).json({code:'EVENT_INVALID_INPUT'});
+      return res.json(await ownerRentalPage(storage.extensionDatabase(),req.user.id,after));
+    }catch(error){return handle(res,error);}
+  });
+  router.get('/events/me/listings/:id',gate,deps.requireAuth,async(req:AuthRequest,res)=>{
+    if(!req.user?.roles.includes('EVENT_OWNER'))return res.status(403).json({code:'EVENT_OWNER_REQUIRED'});
+    if(!isEventId(req.params.id))return res.status(400).json({code:'EVENT_INVALID_INPUT'});
+    try{return res.json({listing:await getOwnedRental(storage.extensionDatabase(),req.user.id,req.params.id)});}catch(error){return handle(res,error);}
+  });
+  // Calendar, pricing and host-requested visibility can change without altering moderator approval.
+  const quickEdit:RequestHandler=async(req:AuthRequest,res)=>{
+    if(!req.user?.roles.includes('EVENT_OWNER'))return res.status(403).json({code:'EVENT_OWNER_REQUIRED'});
+    if(!isEventId(req.params.id)||!isEventRevision(req.body?.revision))return res.status(400).json({code:'EVENT_INVALID_INPUT'});
+    if(!deps.rateLimit('event-owner-save:'+req.user.id,45,60_000))return res.sendStatus(429);
+    let client:PoolClient|undefined;
+    try{
+      client=await storage.extensionDatabase().connect();
+      await client.query('BEGIN');
+      const {rows:[row]}=await client.query(`SELECT l.id,l.revision,l.status,l.rental_details,l.owner_hidden FROM masterboy_events.listings l
+        JOIN masterboy_events.businesses b ON b.id=l.business_id JOIN public.users u ON u.id=b.owner_user_id
+        WHERE l.id=$1 AND b.owner_user_id=$2 AND u.status='ACTIVE' AND 'EVENT_OWNER'=ANY(u.roles) FOR UPDATE OF l`,[req.params.id,req.user.id]);
+      if(!row)throw new EventDirectoryError(404,'EVENT_NOT_FOUND');
+      if(row.revision!==req.body.revision||row.status==='BLOCKED')throw new EventDirectoryError(409,'EVENT_REVISION_CONFLICT');
+      if(req.path.endsWith('/visibility')){
+        if(typeof req.body.hidden!=='boolean'||req.body.confirmed!==true||row.status!=='APPROVED')throw new EventDirectoryError(400,'EVENT_INVALID_INPUT');
+        await client.query('UPDATE masterboy_events.listings SET owner_hidden=$2,revision=revision+1,updated_at=now() WHERE id=$1',[row.id,req.body.hidden]);
+      }else{
+        const details=parseRentalDetails({...row.rental_details,openFrom:req.body.openFrom,openUntil:req.body.openUntil,blockedDates:req.body.blockedDates,nightlyMinor:req.body.nightlyMinor,oneTimeFeeMinor:req.body.oneTimeFeeMinor??0,depositMinor:req.body.depositMinor??0});
+        if(!details)throw new EventDirectoryError(400,'EVENT_INVALID_INPUT');
+        await client.query('UPDATE masterboy_events.listings SET rental_details=$2,price_text=$3,revision=revision+1,updated_at=now() WHERE id=$1',[row.id,JSON.stringify(details),String(details.nightlyMinor/100)]);
+      }
+      const listing=await getStaffEvent(client,row.id);await client.query('COMMIT');return res.json({listing});
+    }catch(error){await client?.query('ROLLBACK').catch(()=>{});return handle(res,error);}finally{client?.release();}
+  };
+  router.patch('/events/me/listings/:id/availability',gate,deps.requireAuth,quickEdit);
+  router.patch('/events/me/listings/:id/visibility',gate,deps.requireAuth,quickEdit);
+  router.patch('/events/me/business',gate,deps.requireAuth,async(req:AuthRequest,res)=>{
+    if(!req.user?.roles.includes('EVENT_OWNER'))return res.status(403).json({code:'EVENT_OWNER_REQUIRED'});
+    if(req.body?.publicationConsent!==true)return res.status(400).json({code:'RENTAL_PUBLICATION_CONSENT_REQUIRED'});
+    if(!deps.rateLimit('event-owner-save:'+req.user.id,45,60_000))return res.sendStatus(429);
+    try{
+      const name=normalizeEventBusinessName(req.body.businessName),phone=normalizeEventPhone(req.body.phone);
+      const pool=storage.extensionDatabase(),client=await pool.connect();
+      try{
+        await client.query('BEGIN');
+        const {rows:[business]}=await client.query(`SELECT b.id,b.name,b.phone FROM masterboy_events.businesses b JOIN public.users u ON u.id=b.owner_user_id
+         WHERE b.owner_user_id=$1 AND u.status='ACTIVE' AND 'EVENT_OWNER'=ANY(u.roles) FOR UPDATE OF b,u`,[req.user.id]);
+        if(!business)throw new EventDirectoryError(404,'EVENT_BUSINESS_NOT_FOUND');
+        if(business.name!==req.body.expectedName||business.phone!==req.body.expectedPhone)throw new EventDirectoryError(409,'EVENT_REVISION_CONFLICT');
+        await client.query('UPDATE masterboy_events.businesses SET name=$2,name_key=$3,phone=$4 WHERE id=$1',[business.id,name,businessKey(name),phone]);
+        await client.query('UPDATE masterboy_events.listings SET revision=revision+1,publication_consented_at=now(),updated_at=now() WHERE business_id=$1',[business.id]);
+        await client.query('COMMIT');return res.json({business:{businessName:name,phone}});
+      }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
     }catch(error){return handle(res,error);}
   });
   const save:RequestHandler=async(req:AuthRequest,res)=>{
@@ -110,8 +164,9 @@ export function createEventOwnerRouter(deps:Dependencies) {
     if(!deps.rateLimit('event-owner-save:'+req.user.id,45,60_000))return res.sendStatus(429);
     try{
       const editing=typeof req.params.id==='string';
+      if(req.body?.publicationConsent!==true)return res.status(400).json({code:'RENTAL_PUBLICATION_CONSENT_REQUIRED'});
       const input=parseEventInput({...req.body,id:editing?req.params.id:undefined,businessId:undefined,
-        idempotencyKey:editing?undefined:randomUUID()});
+        idempotencyKey:editing?undefined:req.body?.idempotencyKey});
       const pool=storage.extensionDatabase();
       if(!editing){
         const existing=await pool.query(`SELECT 1 FROM masterboy_events.listings l JOIN masterboy_events.businesses b ON b.id=l.business_id WHERE b.owner_user_id=$1 AND l.kind=$2 LIMIT 1`,[req.user.id,input.kind]);
@@ -127,25 +182,38 @@ export function createEventOwnerRouter(deps:Dependencies) {
         if(!business)throw new EventDirectoryError(404,'EVENT_BUSINESS_NOT_FOUND');
         if(business.name_key!==businessKey(input.businessName)||business.phone!==input.phone)throw new EventDirectoryError(409,'EVENT_BUSINESS_CONFLICT');
         const id=input.id??randomUUID();
+        let nextStatus:'DRAFT'|'APPROVED'='DRAFT';
         if(editing){
-          const rows=await client.query(`SELECT kind,revision,status FROM masterboy_events.listings
+          const rows=await client.query(`SELECT kind,revision,status,city_ids FROM masterboy_events.listings
             WHERE id=$1 AND business_id=$2 FOR UPDATE`,[id,business.id]);
           const old=rows.rows[0];
           if(!old)throw new EventDirectoryError(404,'EVENT_NOT_FOUND');
           if(old.kind!==input.kind||old.revision!==input.revision||old.status==='BLOCKED')throw new EventDirectoryError(409,'EVENT_REVISION_CONFLICT');
+          await requireRentalCityChangeAllowed(client,id,old.city_ids,input.cityIds);
+          const previous=await getStaffEvent(client,id);
+          if(old.status==='APPROVED'&&rentalContentUnchanged(previous,input))nextStatus='APPROVED';else if(old.status==='APPROVED')await requireRentalContentChangeAllowed(client,id);
         }else{
+          if(!input.idempotencyKey)throw new EventDirectoryError(400,'EVENT_INVALID_INPUT');
+          const fingerprint=creationFingerprint({...input,businessId:business.id});
+          const {rows:reserved}=await client.query(`INSERT INTO masterboy_events.create_intents(idempotency_key,fingerprint,listing_id)
+            VALUES($1,$2,$3) ON CONFLICT(idempotency_key) DO NOTHING RETURNING listing_id`,[input.idempotencyKey,fingerprint,id]);
+          if(!reserved.length){
+            const {rows:[existing]}=await client.query<{fingerprint:string;listing_id:string}>(`SELECT i.fingerprint,i.listing_id FROM masterboy_events.create_intents i JOIN masterboy_events.listings l ON l.id=i.listing_id WHERE i.idempotency_key=$1 AND l.business_id=$2`,[input.idempotencyKey,business.id]);
+            if(existing?.fingerprint!==fingerprint)throw new EventDirectoryError(409,'EVENT_CREATE_INTENT_CONFLICT');
+            const listing=await getStaffEvent(client,existing.listing_id);await client.query('COMMIT');return res.status(200).json({listing,replayed:true});
+          }
           const existing=await client.query(`SELECT kind,status FROM masterboy_events.listings WHERE business_id=$1 LIMIT 50`,[business.id]);
-          if(existing.rows.length>=50 || (input.kind==='organizer'&&existing.rows.some(row=>row.kind==='organizer')) ||
+          if(existing.rows.length>=50 ||
              existing.rows.some(row=>row.kind===input.kind&&row.status==='BLOCKED'))throw new EventDirectoryError(409,'EVENT_LISTING_LIMIT');
         }
         const cities=await client.query('SELECT id FROM public.cities WHERE is_active AND id=ANY($1::varchar[])',[input.cityIds]);
         if(cities.rows.length!==input.cityIds.length)throw new EventDirectoryError(400,'EVENT_INVALID_CITY');
-        const values=[id,business.id,input.kind,input.cityIds,input.title,input.description,input.address??null,input.capacity??null,input.eventTypes,input.services,input.priceText??null,input.photos,input.catering];
+        const values=[id,business.id,input.kind,input.cityIds,input.title,input.description,input.address??null,input.capacity??null,input.eventTypes,input.services,input.priceText??null,input.photos,input.catering,JSON.stringify(input.rentalDetails)];
         if(editing) await client.query(`UPDATE masterboy_events.listings SET city_ids=$4,title=$5,description=$6,address=$7,capacity=$8,event_types=$9,
-          services=$10,price_text=$11,photos=$12,catering=$13,status='DRAFT',revision=revision+1,updated_at=now()
-          WHERE id=$1 AND business_id=$2 AND kind=$3`,values);
-        else await client.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,description,address,capacity,event_types,services,price_text,photos,catering)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,values);
+          services=$10,price_text=$11,photos=$12,catering=$13,rental_details=$14,status=$15,publication_consented_at=now(),revision=revision+1,updated_at=now()
+          WHERE id=$1 AND business_id=$2 AND kind=$3`,[...values,nextStatus]);
+        else await client.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,description,address,capacity,event_types,services,price_text,photos,catering,rental_details,publication_consented_at)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now())`,values);
         await writeEventLogo(client,id,input.logo);
         const listing=await getStaffEvent(client,id);
         await client.query('COMMIT');
