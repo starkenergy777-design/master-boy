@@ -1431,3 +1431,56 @@ html[data-mb-presentation="mobile"][data-mb-forced-canvas="true"] {
 @media(max-width:979px), (any-pointer:coarse) {
  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-tv-image {max-height:clamp(64px,calc(100dvh - 490px),270px);}
 }
+
+/* Cabinet-only TV layout. Use actual container width, not the device or
+   viewport width. Never let a long action squeeze the source status. */
+.mb-tv-cabinet {
+  container: mb-tv-cabinet / inline-size;
+  width:100%; min-width:0; max-width:100%;
+}
+.mb-tv-cabinet .mb-tv-source-panel {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:12px;
+  min-width:0; padding:12px;
+}
+.mb-tv-cabinet .mb-tv-source-header,
+.mb-tv-cabinet .mb-tv-source-options,
+.mb-tv-cabinet .mb-tv-grant-controls,
+.mb-tv-cabinet .mb-tv-dates,
+.mb-tv-cabinet .mb-tv-partner-details {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:8px;
+  min-width:0; align-items:start;
+}
+.mb-tv-cabinet .mb-tv-source-status {
+  min-width:0; max-width:100%; margin:0; line-height:1.4;
+  overflow-wrap:break-word; word-break:normal;
+}
+.mb-tv-cabinet .mb-tv-source-status > span {display:block;font-size:.875rem;font-weight:500;}
+.mb-tv-cabinet .mb-tv-source-status > strong {display:block;font-weight:700;margin-top:3px;font-size:1rem;}
+.mb-tv-cabinet .mb-tv-source-header > button {justify-self:start;}
+.mb-tv-cabinet :is(.mb-tv-source-options,.mb-tv-grant-controls) > *,
+.mb-tv-cabinet .mb-tv-partner-choice,
+.mb-tv-cabinet .mb-tv-editor > label {min-width:0;max-width:100%;}
+.mb-tv-cabinet :is(.mb-tv-source-options,.mb-tv-grant-controls) button {
+  width:100%; min-width:0; white-space:normal; word-break:normal;
+  overflow-wrap:break-word; line-height:1.3;
+}
+.mb-tv-cabinet .mb-tv-partner-choice {display:grid;gap:4px;}
+.mb-tv-cabinet .mb-tv-partner-choice select {width:100%;max-width:100%;min-width:0;}
+.mb-tv-cabinet .mb-tv-partner-details {
+  border-top:1px solid #94a3b866; padding-top:10px;
+}
+.mb-tv-cabinet :is(.mb-tv-dates,.mb-tv-current-period) span {display:block;font-size:.75rem;}
+.mb-tv-cabinet :is(.mb-tv-dates,.mb-tv-current-period) strong {display:block;font-size:.875rem;line-height:1.4;}
+.mb-tv-cabinet .mb-tv-payment-status {color:inherit;font-weight:600;overflow-wrap:break-word;}
+.mb-tv-cabinet .mb-tv-actions {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
+  gap:8px;max-width:28rem;min-width:0;
+}
+.mb-tv-cabinet .mb-tv-actions button {width:100%;min-width:0;white-space:normal;overflow-wrap:break-word;word-break:normal;padding-inline:8px;font-size:.9rem;line-height:1.3;}
+.mb-tv-cabinet .mb-tv-editor input[type="file"] {display:block;width:100%;max-width:100%;min-width:0;font-size:.875rem;}
+@container mb-tv-cabinet (min-width:32rem) {
+  .mb-tv-cabinet .mb-tv-source-options {grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;}
+  .mb-tv-cabinet .mb-tv-grant-controls {grid-template-columns:minmax(0,10rem) minmax(0,1fr);align-items:end;}
+  .mb-tv-cabinet .mb-tv-dates {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .mb-tv-cabinet .mb-tv-source-header {grid-template-columns:minmax(0,1fr) auto;align-items:start;}
+}

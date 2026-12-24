@@ -367,6 +367,8 @@ try {
   await wait("document.querySelector('#superadmin-external-banner-toggle')");
   await tap('#superadmin-external-banner-toggle',mobile);
   await wait("document.querySelector('[data-banner-edit]')");
+  const bannerLayout=await evaluate(`(()=>{const panel=document.querySelector('[data-external-banner-admin]'),status=panel.querySelector('[data-tv-current-source]'),r=status.getBoundingClientRect(),h=status.parentElement.getBoundingClientRect(),box=panel.getBoundingClientRect();return {width:r.width,height:r.height,header:h.width,scroll:panel.scrollWidth-panel.clientWidth,controls:[...panel.querySelectorAll('button,select')].every(el=>{const b=el.getBoundingClientRect();return b.left>=box.left-1&&b.right<=box.right+1})};})()`);
+  assert.ok(bannerLayout.width>=bannerLayout.header*(mobile?.9:.55)&&bannerLayout.height<=120&&bannerLayout.scroll<=1&&bannerLayout.controls,JSON.stringify({mobile,bannerLayout}));
   await tap('[data-banner-edit]',mobile);
   const fill=async value=>evaluate("(()=>{const n=document.querySelector('#external-banner-message');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(n,"+JSON.stringify(value)+");n.dispatchEvent(new Event('input',{bubbles:true}));})()");
   const msg='ახალი ამბავი <img>!';
