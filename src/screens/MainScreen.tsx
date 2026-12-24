@@ -73,6 +73,15 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   const [cityPickerOpen, setCityPickerOpen] = usePhoneView('home-city-picker', false, {closeAtInitial: true, transient: true});
   const [selectedProfessionId, setSelectedProfessionId] = useState<string | null>(null);
   const [directoryOpen, setDirectoryOpen, phone] = usePhoneView('home-profession-directory',false,{closeAtInitial:true});
+  const [craftsmanCategoryOpen, setCraftsmanCategoryOpen] = usePhoneView('home-craftsman-category', false, {closeAtInitial:true});
+  const phoneLanding = mobile && !desktop && document.documentElement.dataset.mbPresentation !== 'desktop' && !accountOpen && !homeMenuOpen;
+  const categoryHome = phoneLanding && !craftsmanCategoryOpen;
+  const craftsmanCategory = phoneLanding && craftsmanCategoryOpen;
+  const categoryLabels = {
+    ka:{heading:'მოძებნე ან გაყიდე',search:'მოძებნე ხელოსანი',craftsmen:'ხელოსნები',restaurants:'რესტორნები და საცხობები',events:'ღონისძიებების ორგანიზება'},
+    ru:{heading:'Найдите или предложите',search:'Найдите мастера',craftsmen:'Мастера',restaurants:'Рестораны и пекарни',events:'Организация мероприятий'},
+    en:{heading:'Find or offer',search:'Find a craftsman',craftsmen:'Craftsmen',restaurants:'Restaurants and bakeries',events:'Event organization'},
+  }[lang];
   const [loading, setLoading] = useState(true);
   const [publicChatOpen,setPublicChatOpen]=useState(false);
   const [loadError, setLoadError] = useState('');
@@ -123,7 +132,8 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   };
 
   return localizeTree(lang, (
-    <div id="mb-home-content" data-mobile-home-view={accountOpen ? undefined : homeMenuOpen ? 'menu' : 'search'} className={`mb-home ${accountOpen ? 'mb-home-account-open' : ''} flex-1 flex flex-col p-3 sm:p-4 pb-0 animate-fade-in text-slate-100 min-h-0`}>
+    <div id="mb-home-content" data-mobile-home-view={accountOpen ? undefined : homeMenuOpen ? 'menu' : craftsmanCategory ? 'craftsmen' : 'search'} data-category-home={categoryHome ? 'true' : undefined} className={`mb-home ${accountOpen ? 'mb-home-account-open' : ''} flex-1 flex flex-col p-3 sm:p-4 pb-0 animate-fade-in text-slate-100 min-h-0`}>
+      {craftsmanCategory&&<div className="mb-craftsman-category-heading"><button type="button" onClick={()=>setCraftsmanCategoryOpen(false)} className="mb-category-back" aria-label={t.back}>← {t.back}</button><h2>{categoryLabels.craftsmen}</h2></div>}
       {/* Top Banner & Search Controls grouped */}
       <div hidden={accountOpen} className="mb-home-search space-y-3 [@media(max-height:640px)]:space-y-1 shrink-0">
         {/* Unified welcome and search panel */}
@@ -131,7 +141,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
         {/* Top Banner / Welcome - compact */}
         <div className="mb-home-intro">
           <h1 lang={lang} className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight">
-            {t.tagline}
+            {phoneLanding ? categoryLabels.search : t.tagline}
           </h1>
           <p className="text-[10px] sm:text-[11px] text-slate-400 leading-snug hidden sm:block mt-0.5">
             {lang === 'ka'
@@ -292,7 +302,25 @@ export const MainScreen: React.FC<MainScreenProps> = ({
       <div hidden={accountOpen} className="mb-home-details-container">{informationPanel}</div>
 
       <PublicJarvisChat key={lang} lang={lang} open={publicChatOpen} onClose={()=>setPublicChatOpen(false)} />
-      {!registrationOpen&&<div className="mb-home-information -mx-3 sm:-mx-4 mt-2">
+      {categoryHome&&<div className="mb-home-information mb-category-home-content">
+        <JarvisChatLauncher lang={lang} onOpen={()=>setPublicChatOpen(true)} className="mb-jarvis-mobile-launcher" />
+        <section className="mb-category-directory" aria-label={categoryLabels.heading}>
+          <h2>{categoryLabels.heading}</h2>
+          <div className="mb-category-grid">
+            {([
+              ['craftsmen',categoryLabels.craftsmen,()=>setCraftsmanCategoryOpen(true)],
+              ['restaurants',categoryLabels.restaurants,onOpenRestaurants],
+              ['events',categoryLabels.events,onOpenEvents],
+            ] as const).map(([kind,label,action])=>action?<button key={kind} type="button" className={'mb-category-card'+(kind==='restaurants'?' mb-restaurant-link':'')} data-category={kind} data-testid={kind==='events'?'home-events':undefined} onClick={action} aria-label={label}>
+                <img src={'/images/mobile-categories/'+kind+'.webp'} alt="" width={270} height={331} decoding="async" />
+                <span>{label}</span>
+              </button>:null)}
+          </div>
+        </section>
+        <ExternalBanner lang={lang}/>
+      </div>}
+      {craftsmanCategory&&<div className="mb-home-information mb-craftsman-category-content"><MobileHomeTop15 lang={lang} onSelect={onSelectCraftsman}/></div>}
+      {!categoryHome&&!craftsmanCategory&&!registrationOpen&&<div className="mb-home-information -mx-3 sm:-mx-4 mt-2">
         {!accountOpen&&<JarvisChatLauncher lang={lang} onOpen={()=>setPublicChatOpen(true)} className="mb-jarvis-mobile-launcher" />}
         {!accountOpen&&onMobileLogin&&<button type="button" className="mb-mobile-home-login rounded-xl" onClick={onMobileLogin}>{t.craftsmanLogin}</button>}
         {mobile&&!accountOpen&&!homeMenuOpen&&<MobileHomeTop15 lang={lang} onSelect={onSelectCraftsman}/>}

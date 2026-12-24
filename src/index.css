@@ -1326,3 +1326,96 @@ html[data-mb-presentation="mobile"][data-mb-forced-canvas="true"] {
 #root .mb-topbar[data-restaurant-title] .mb-page-title > span:first-child {
   font-size:14px;font-size:clamp(11px,6.65cqw,20px);white-space:nowrap;line-height:1.25;
 }
+
+/* Three photo-based category entrances on the phone homepage only.
+   All actions still use the existing screen and authorization handlers. */
+@media (max-width: 979px) and (hover: none) and (pointer: coarse), (any-pointer: coarse) and (hover: none) and (pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] {
+    gap: 6px; padding: 6px 8px 4px;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-home-hero {
+    padding: 10px 12px; gap: 8px;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-home-intro h1 {
+    font-size: clamp(21px,5.7vw,27px); line-height: 1.25;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-category-home-content {
+    display: flex; flex-direction: column; flex: 1 0 auto; gap: 8px; margin: 0; padding: 0; min-width: 0;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-category-home-content > .mb-jarvis-mobile-launcher {
+    flex: 0 0 auto; width: 100%; min-height: 44px; font-size: clamp(14px,4.7vw,19px);
+    background: #07517e !important; color: white !important;
+    background-image: linear-gradient(135deg,#0d638e,#063754) !important;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-directory { width: 100%; min-width: 0; flex: 0 0 auto; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-directory h2 {
+    margin: 4px 0 9px; color: #fff !important; text-align: center; font-size: clamp(19px,5.3vw,26px); font-weight: 800; line-height: 1.2;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; align-items: stretch; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-grid > .mb-category-card {
+    display: flex; flex-direction: column; width: 100%; min-width: 0; margin: 0; padding: 3px;
+    border: 2px solid #f7fbff !important; border-radius: 11px; overflow: hidden;
+    background-color: #eef5fb !important; background-image: none !important;
+    color: #111827 !important; text-align: center; box-shadow: 0 3px 8px #0a243a5c;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-card img {
+    width: 100%; height: auto; aspect-ratio: 270 / 331; object-fit: cover; border-radius: 6px 6px 0 0; display: block;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-card > span {
+    flex: 1; min-height: 39px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: clamp(11px,3.2vw,15px); line-height: 1.21; font-weight: 800; overflow-wrap: anywhere; padding: 3px 1px; color: #101827 !important;
+    background: linear-gradient(115deg,#f9fbfd,#e5ebf0,#f4e4d8); border-radius: 0 0 6px 6px;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-card small { font-size: 10px; font-weight: 500; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-card:focus-visible { outline: 3px solid #f8d580; outline-offset: 2px; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-mobile-retro-banner {
+    display: flex; flex: 1 0 auto; min-height: 160px; width: 100%; padding: 0;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-mobile-retro-banner .mb-retro-tv {
+    width: 100%; flex: 1; min-height: 160px;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-retro-tv-screen {
+    min-height: 115px;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-craftsman-category-heading {
+    display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-craftsman-category-heading h2 {
+    flex: 1; min-width: 0; text-align: center; font-weight: 800; font-size: 20px; color: #fff !important;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-back {
+    min-height: 44px; padding: 7px 10px; border-radius: 10px; font-weight: 700;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="craftsmen"] .mb-home-account-actions > .mb-home-login-trigger {
+    display: flex; min-height: 44px;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="craftsmen"] .mb-home-account-trigger { min-height: 44px; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="craftsmen"] :is(.mb-home-share,.mb-home-intro > p,.mb-home-payment-disclosure,.mb-home-details-container) { display: none; }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="craftsmen"] .mb-craftsman-category-content { display: block; padding: 2px 0; }
+  @media(max-height: 680px) {
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] { gap: 3px; padding-block: 3px; }
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-home-hero { padding: 6px 8px; gap: 4px; }
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-category-home-content { gap: 4px; }
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-card img { aspect-ratio: 1 / 1; }
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-directory h2 { margin: 2px 0 4px; }
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-mobile-retro-banner,
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-mobile-retro-banner .mb-retro-tv { min-height: 100px; }
+    :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-retro-tv-screen { min-height: 70px; }
+  }
+}
+@media (max-width: 979px) and (hover: none) and (pointer: coarse), (any-pointer: coarse) and (hover: none) and (pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-grid:has(> :only-child) { grid-template-columns: minmax(0,1fr); }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-grid:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-category-grid:not(:has(> :nth-child(3))) .mb-category-card img { max-height: 140px; }
+}
+@media (max-width: 979px) and (hover: none) and (pointer: coarse), (any-pointer: coarse) and (hover: none) and (pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-category-home="true"] .mb-home-account { display: none !important; }
+}
+@media (max-width: 979px) and (hover: none) and (pointer: coarse), (any-pointer: coarse) and (hover: none) and (pointer: coarse) {
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="craftsmen"] .mb-home-search > :is(p,details) {
+    padding: 6px 9px; border-radius: 9px; background: #f7fbff; color: #111827 !important;
+  }
+  :where(html:not([data-mb-presentation="desktop"])) #root .mb-home[data-mobile-home-view="craftsmen"] .mb-home-search > details :is(summary,a) {
+    color: #174366 !important;
+  }
+}

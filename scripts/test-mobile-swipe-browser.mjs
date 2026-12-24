@@ -11,7 +11,8 @@ import React from 'react';
 import {createRoot} from 'react-dom/client';
 import '/src/index.css';
 const query = new URLSearchParams(location.search);
-const role = query.get('role'), lang = query.get('lang') || 'en';
+const role = query.get('role'), lang = query.get('lang') || 'en', rolesAudit=query.has('rolesAudit');
+window.__roleAuditUnauthorized=[];
 localStorage.clear();
 if(role)localStorage.setItem('mb_browser_session','1');
 localStorage.setItem('mb_lang',lang);
@@ -27,6 +28,20 @@ window.fetch = (input, init) => {
   const p = url.split('/api/v1')[1].split('?')[0];
   if (p==='/auth/me') return auth ? reply(user) : Promise.resolve(Response.json({}, {status:401}));
   if (p==='/auth/logout') {auth=false;return reply({ok:true});}
+  if(rolesAudit){
+    const scope=p==='/accounting/own-account'?['ADMIN','ACCOUNTANT','SUPER_ADMIN']:p.startsWith('/accounting/')?['ACCOUNTANT','SUPER_ADMIN']:p==='/partner/ad'?['AD_PARTNER']:p.startsWith('/events/me')?['EVENT_OWNER']:p.startsWith('/restaurants/me')?['RESTAURANT_OWNER']:p.startsWith('/craftsmen/me')?['CRAFTSMAN']:p.startsWith('/admin/')?['ADMIN','SUPER_ADMIN']:null;
+    if(scope&&!scope.includes(role)){window.__roleAuditUnauthorized.push(p);return Promise.resolve(Response.json({code:'FORBIDDEN'},{status:403}));}
+    if(p==='/events/availability'||p==='/events/owner/availability') return reply({enabled:true});
+    if(p==='/events/listings')return reply({listings:[],hasMore:false,nextCursor:null});
+    if(p==='/events/me')return reply({listings:[]});
+    if(p==='/partner/ad')return reply({ad:null});
+    if(p==='/accounting/report')return reply({periodState:'OPEN',recognizedRevenueMinor:0,recognizedExpenseMinor:0,provisionalProfitMinor:0,suggestedAccountantShareMinor:0,accountantShareMinor:null,observedReceipts:[],balances:[],payroll:[]});
+    if(p==='/accounting/reconciliation')return reply(null);
+    if(p==='/accounting/own-account')return reply({last4:null,owner:null,bank:null,version:null,verified:false,vaultReady:true});
+    if(p.startsWith('/accounting/'))return reply([]);
+    if(p==='/professions')return reply([{id:'fixture-profession',name:'Plumber',isActive:true}]);
+    if(p==='/search')return reply({top15:[],items:{content:[],totalPages:1,totalElements:0},currentEpoch:'fixture'});
+  }
   if (p==='/cities') return reply([city]);
   if (p==='/public/tools/cities') return reply([]);
   if (p.startsWith('/public/tools/')) return Promise.resolve(Response.json({}, {status:503}));
@@ -148,6 +163,7 @@ try {
   await cdp('Network.setBlockedURLs',{urls:['https://*']});
 
 
+  if(!process.env.MB_ONLY_ROLE_AUDIT){
   // Use real, visible homepage targets, not the neutral overlay used below.
   // A tap on the same button must keep working after swiping is supported.
   const homePoint=async selector=>{
@@ -226,11 +242,11 @@ try {
   await wait('document.body.innerText.includes("Fixture dish")');
   console.log('PASS: restaurant dish list restores one step Back and Forward');
   await open(390);
-  await click('.mb-home-register-trigger');await wait('document.querySelector("[data-home-account=register]")');
+  await click('[data-category=craftsmen]');await wait(home('craftsmen'));await click('.mb-home-register-trigger');await wait('document.querySelector("[data-home-account=register]")');
   await pad();await unchanged(()=>swipe('right'),'Craftsman/Jarvis registration blocks both directions');
   await unchanged(()=>swipe('left'),'Craftsman/Jarvis registration cannot open menu');
-  await native('back');await wait(home('search'));
-  await click('.mb-mobile-home-login');await wait('document.querySelector("[data-home-account=login]")');
+  await native('back');await wait(home('craftsmen'));
+  await click('.mb-home-login-trigger');await wait('document.querySelector("[data-home-account=login]")');
   await pad();await unchanged(()=>swipe('right'),'Craftsman login blocks swipe');
   console.log('PASS: standard/guided registration surface and craftsman login are protected');
 
@@ -291,7 +307,7 @@ try {
   await pad();await unchanged(()=>swipe('right'),'Venue form blocks swipe');
   await click('#restaurant-owner-heading ~ nav > button:nth-child(2)');await wait('document.querySelector("#restaurant-owner-heading ~ form")?.hidden');
   await pad();await unchanged(()=>swipe('right'),'A closed form does not block, but the adjacent venue form is protected');
-  await clickText('Add dish');
+  await clickText('Add item');
   await wait('[...document.querySelectorAll(".mb-screen-viewport form")].filter(f=>f.getClientRects().length).length===1');
   await pad();await unchanged(()=>swipe('right'),'Dish editor preserves data by blocking swipe');
   await clickText('Cancel');
@@ -316,6 +332,64 @@ try {
   await open(1200,'',true);
   await pad();await unchanged(()=>swipe('left'),'Touch-enabled desktop stays unchanged');
   console.log('PASS: carousel, vertical pull-to-refresh in place, and desktop touch are unaffected');
+  }
+  // Audit every current application role on the new mobile landing and unchanged desktop.
+  // Role switching is simulated locally; the fixture actively rejects private API reads from the wrong role.
+  const roleScreens={
+    CRAFTSMAN:['dashboard','.craftsman-dashboard'],
+    RESTAURANT_OWNER:['restaurant-cabinet','#restaurant-owner-heading'],
+    EVENT_OWNER:['event-owner-cabinet','[data-testid=event-owner-cabinet]'],
+    ADMIN:['admin','.admin-console-tabs'],SUPER_ADMIN:['superadmin','#superadmin-administrators-toggle'],
+    ACCOUNTANT:['accounting','.acct-header'],AD_PARTNER:['adpartner','.adpartner-dashboard']
+  };
+  for(const role of [null,...Object.keys(roleScreens)]){
+    const query='rolesAudit=1'+(role?'&role='+role:'');
+    await open(390,query);
+    await wait("document.querySelectorAll('.mb-category-card').length===3");
+    if(role)await wait("document.querySelector('.mb-home-logout')");
+    assert.equal(await evaluate("!!document.querySelector('.mb-home-account-trigger')?.getClientRects().length"),false,'No duplicate legacy cabinet/registration on mobile landing');
+    await click('[data-category=craftsmen]');await wait(home('craftsmen'));
+    if(role){
+      const [expected,marker]=roleScreens[role];
+      await click('.mb-home-account-trigger');await wait(screen(expected));await wait('document.querySelector('+JSON.stringify(marker)+')?.getClientRects().length');
+      assert.equal(await evaluate("document.querySelector('.mb-screen-viewport').scrollWidth<=document.querySelector('.mb-screen-viewport').clientWidth+1"),true,role+' cabinet horizontal fit');
+      await native('back');await wait(home('craftsmen'));
+      assert.equal(await evaluate("localStorage.getItem('mb_browser_session')"),'1',role+' session remains signed in on Back');
+    }else{
+      await click('.mb-home-login-trigger');await wait("document.querySelector('[data-home-account=login]')");await native('back');await wait(home('craftsmen'));
+      await click('.mb-home-register-trigger');await wait("document.querySelector('[data-home-account=register]')");await native('back');await wait(home('craftsmen'));
+    }
+    // Public craftsmen search remains available to all roles.
+    await click('.mb-home-controls button[aria-haspopup=dialog]');await wait("document.querySelector('.mb-city-options button:last-child')");await click('.mb-city-options button:last-child');
+    await click('.mb-home-controls button[aria-haspopup=listbox]');await wait("document.querySelector('.mb-profession-dialog [role=option]:last-child')");await click('.mb-profession-dialog [role=option]:last-child');
+    await wait(screen('results'));await wait("document.querySelector('[data-empty-craftsman-search]')");await native('back');await wait(home('craftsmen'));
+    await click('.mb-category-back');await wait(home('search'));
+    await click('[data-category=restaurants]');await wait(screen('restaurants'));await wait("document.querySelector('.mb-restaurant-city-picker select option[value=fixture-city]')");
+    if(role==='RESTAURANT_OWNER'){await click('.mb-restaurant-owner-entry');await wait(screen('restaurant-cabinet'));await wait("document.querySelector('#restaurant-owner-heading')");await native('back');await wait(screen('restaurants'));}
+    await native('back');await wait(home('search'));
+    await click('[data-category=events]');await wait(screen('events'));await wait("document.querySelector('.mb-event-directory')");
+    if(role==='EVENT_OWNER'){await clickText('Business dashboard');await wait(screen('event-owner-cabinet'));await wait("document.querySelector('[data-testid=event-owner-cabinet]')");await native('back');await wait(screen('events'));}
+    await native('back');await wait(home('search'));
+    if(role){
+      const [expected,marker]=roleScreens[role];
+      await click('.mb-mobile-menu-button');await wait(home('menu'));await click('.mb-home-account-trigger');await wait(screen(expected));await wait('document.querySelector('+JSON.stringify(marker)+')');
+      await native('back');await wait(home('menu'));await native('back');await wait(home('search'));
+    }
+    assert.deepEqual(await evaluate("window.__roleAuditUnauthorized"),[],(role||'PUBLIC')+' must not access another role’s private APIs');
+    console.log('ROLE AUDIT PASS mobile '+(role||'PUBLIC')+' — public category routing, cabinet authorization and native Back');
+    await open(1440,query,false);
+    assert.equal(await evaluate("document.querySelectorAll('.mb-category-card').length"),0,'Desktop unchanged');
+    if(role){
+      await wait("document.querySelector('.mb-home-logout')");const [expected,marker]=roleScreens[role];
+      await click('.mb-home-account-trigger');await wait(screen(expected));await wait('document.querySelector('+JSON.stringify(marker)+')');
+      await native('back');await wait(home('search'));
+    }else{
+      await click('.mb-home-login-trigger');await wait("document.querySelector('[data-home-account=login]')");await native('back');await wait(home('search'));
+    }
+    assert.deepEqual(await evaluate("window.__roleAuditUnauthorized"),[]);
+    console.log('ROLE AUDIT PASS desktop '+(role||'PUBLIC'));
+  }
+
 } finally {
   ws?.close();chrome.kill();await vite.close();
   if(chrome.exitCode===null && chrome.signalCode===null && chrome.pid)await new Promise(resolve=>chrome.once('exit',resolve));
