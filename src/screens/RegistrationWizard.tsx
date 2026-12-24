@@ -13,7 +13,7 @@ import { translations } from '../i18n.js';
 import { Language, City, Profession } from '../types.js';
 import { api } from '../api.js';
 import { ProfessionPicker } from '../components/ProfessionPicker.js';
-import { photoPreviewUrl } from '../photo-url.js';
+import {RegistrationProfilePhoto} from '../components/RegistrationProfilePhoto.js';
 import { FINANCIAL_TERMS_VERSION } from '../financialTerms.js';
 import { getBogRegistrationProof, redirectToBog } from '../bogCheckout.js';
 import {GuidedRegistration} from '../components/GuidedRegistration.js';
@@ -57,6 +57,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showPassword, setShowPassword] = useState(true);
+  const [photoPending,setPhotoPending]=useState(false);
   const [registrationPrice, setRegistrationPrice] = useState<{ amountMinor: number; currency: string; scope: string } | null>(null);
   const [priceLoading, setPriceLoading] = useState(true);
   const [priceError, setPriceError] = useState('');
@@ -75,15 +76,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
     professionId: '',
     phoneVisible: true,
     photoUrl: '',
-    workingHours: {
-      monday: '09:00-18:00',
-      tuesday: '09:00-18:00',
-      wednesday: '09:00-18:00',
-      thursday: '09:00-18:00',
-      friday: '09:00-18:00',
-      saturday: '10:00-15:00',
-      sunday: null,
-    },
+    workingHours: {} as Record<string,string|null>,
     ...transferableRegistrationFields(initialData),
   });
 
@@ -97,6 +90,11 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
     ? `${(selectedPrice.amountMinor / 100).toFixed(2)} ${selectedPrice.currency}`
     : '—';
 
+  const quoteCopy={
+    ka:{price:'რეგისტრაცია (180 დღე)',duration:'180 დღე',loading:'ფასი მოწმდება…',choose:'ფასი: —',error:'ფასი ვერ ჩაიტვირთა',free:'უფასო',later:'სამუშაო საათებს მოგვიანებით კაბინეტში მიუთითებთ.'},
+    ru:{price:'Регистрация (180 дней)',duration:'180 дней',loading:'Проверяем цену…',choose:'Цена: —',error:'Цена недоступна',free:'Бесплатно',later:'Рабочие часы можно указать позже в кабинете.'},
+    en:{price:'Registration (180 days)',duration:'180 days',loading:'Checking price…',choose:'Price: —',error:'Price unavailable',free:'Free',later:'Set working hours later in your account.'}
+  }[lang];
   const [accountPhone,setAccountPhone]=useState('');
   const smsPhone=accountPhone||formData.phone;
   const sms=useRegistrationSms(smsPhone);
@@ -213,6 +211,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
       }
     }
 
+    if(photoPending)return;
     const nextStep = step + 1;
     if(step===1)setFormData(details);
     setStep(nextStep);
@@ -220,7 +219,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
   };
 
   const handleSubmit = async () => {
-    if (loading) return;
+    if (loading||photoPending) return;
     setErrorMsg('');
     if (sms.enabled && !sms.proof) return;
     if (!selectedPrice || priceLoading) {
@@ -417,11 +416,17 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
             </div>
 
             <div className="mb-registration-profession">
+              <div className="mb-registration-quote-row flex items-center justify-between gap-1 px-1">
+                <label className="text-sm font-medium text-slate-300">{t.profession} *</label>
+                <span data-registration-quote className="text-xs font-semibold" role="status" aria-label={quoteCopy.price}>
+                  {!cityId||!professionId?quoteCopy.choose:priceError?quoteCopy.error:priceLoading||!selectedPrice?quoteCopy.loading:
+                    `${registrationPriceLabel} · ${quoteCopy.duration}`}
+                </span>
+              </div>
               <ProfessionPicker
                 professions={professions}
                 value={formData.professionId}
                 onChange={(professionId) => setFormData((prev) => ({ ...prev, professionId }))}
-                label={`${t.profession} *`}
                 ariaLabel={t.profession}
                 placeholder={t.selectProfession}
                 allLabel={t.allProfessions}
@@ -431,6 +436,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
                 labelClassName="px-1 text-sm font-medium text-slate-300"
                 buttonClassName="min-h-14 rounded-xl border-slate-700 bg-slate-900 px-3 py-2.5 text-lg"
               />
+
             </div>
 
             <div className="space-y-1.5">
@@ -446,23 +452,8 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
               />
             </div>
 
-            <div className="mb-registration-photo space-y-1.5">
-              <label className="text-[11px] font-medium text-slate-400 px-1 flex items-center justify-between">
-                <span>პროფილის ფოტოს URL</span>
-                <span className="text-amber-400 font-bold text-[10px]">მაქსიმუმ 1 ფოტო</span>
-              </label>
-              <input
-                type="url"
-                value={formData.photoUrl}
-                onChange={(e) => setFormData({ ...formData, photoUrl: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2 text-xs text-white focus:outline-none focus:border-amber-500 font-mono"
-              />
-              {formData.photoUrl.trim() && (
-                <div className="w-16 h-16 rounded-xl overflow-hidden border border-slate-700 mt-2">
-                  <img src={photoPreviewUrl(formData.photoUrl)} alt="Preview" className="w-full h-full object-cover" />
-                </div>
-              )}
-            </div>
+            <RegistrationProfilePhoto lang={lang} value={formData.photoUrl} pending={photoPending} onPending={setPhotoPending} change={photoUrl=>setFormData(prev=>({...prev,photoUrl}))}/>
+
           </div>
         )}
 
@@ -493,21 +484,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
               </button>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-[11px] font-medium text-slate-400 px-1">
-                {t.workingHours}
-              </label>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl">
-                  <span className="text-slate-400 block text-[10px]">ორშაბათი - პარასკევი</span>
-                  <span className="font-semibold text-white">09:00 - 18:00</span>
-                </div>
-                <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl">
-                  <span className="text-slate-400 block text-[10px]">შაბათი</span>
-                  <span className="font-semibold text-white">10:00 - 15:00</span>
-                </div>
-              </div>
-            </div>
+            <p className="rounded-xl border border-slate-700 p-3 text-sm text-slate-300">{quoteCopy.later}</p>
           </div>
         )}
 
@@ -581,6 +558,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
           <button
             type="button"
             onClick={handleNext}
+            disabled={photoPending}
             className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold py-3.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 text-sm transition-all active:scale-[0.98]"
           >
             <span>{t.next}</span>

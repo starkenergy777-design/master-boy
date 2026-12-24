@@ -38,6 +38,14 @@ interface MainScreenProps {
   onMobileLogin?:()=>void;
 }
 
+const desktopHomepage=()=>window.matchMedia('(min-width: 980px)').matches&&document.documentElement.dataset.mbPresentation!=='mobile';
+function subscribeDesktopHomepage(notify:()=>void){
+ const query=window.matchMedia('(min-width: 980px)');
+ query.addEventListener('change',notify);
+ window.addEventListener('mb-presentation-change',notify);
+ return()=>{query.removeEventListener('change',notify);window.removeEventListener('mb-presentation-change',notify);};
+}
+
 export const MainScreen: React.FC<MainScreenProps> = ({
   lang,
   onSearch,
@@ -55,6 +63,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   onSelectCraftsman,
 }) => {
   const mobile=usePhoneBackEnabled();
+  const desktop=React.useSyncExternalStore(subscribeDesktopHomepage,desktopHomepage,()=>false);
   const t = translations[lang] || translations.ka;
   const refreshVersion = usePageRefresh();
   const [cities, setCities] = useState<City[]>([]);
@@ -225,6 +234,11 @@ export const MainScreen: React.FC<MainScreenProps> = ({
         </div>
         </div>
 
+        {desktop&&!accountOpen&&(onOpenRestaurants||onOpenEvents)&&<div className="mb-home-information mb-home-business-entry">
+          {onOpenRestaurants&&<div className="mb-restaurant-tools-group"><button type="button" onClick={onOpenRestaurants} className="mb-restaurant-link rounded-lg border border-emerald-500 text-emerald-300">{lang==='ka'?'რესტორნები + საცხობები':lang==='ru'?'Рестораны + пекарни':'Restaurants + Bakeries'}</button></div>}
+          {!accountOpen&&onOpenEvents&&<button type="button" data-testid="home-events" onClick={onOpenEvents} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ღონისძიებები':lang==='ru'?'Мероприятия':'Events'}</button>}
+        </div>}
+
         <DesktopHomeShowcase
           lang={lang}
           professions={professions}
@@ -281,12 +295,12 @@ export const MainScreen: React.FC<MainScreenProps> = ({
         {!accountOpen&&<JarvisChatLauncher lang={lang} onOpen={()=>setPublicChatOpen(true)} className="mb-jarvis-mobile-launcher" />}
         {!accountOpen&&onMobileLogin&&<button type="button" className="mb-mobile-home-login rounded-xl" onClick={onMobileLogin}>{t.craftsmanLogin}</button>}
         {mobile&&!accountOpen&&!homeMenuOpen&&<MobileHomeTop15 lang={lang} onSelect={onSelectCraftsman}/>}
-        {onOpenRestaurants?<div className="mb-restaurant-tools-group">
+        {(!desktop||accountOpen)&&onOpenRestaurants?<div className="mb-restaurant-tools-group">
           <button type="button" onClick={onOpenRestaurants} className="mb-restaurant-link rounded-lg border border-emerald-500 text-emerald-300">{lang==='ka'?'რესტორნები + საცხობები':lang==='ru'?'Рестораны + пекарни':'Restaurants + Bakeries'}</button>
           <a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>
         </div>:<a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>}
 
-        {!accountOpen&&onOpenEvents&&<button type="button" data-testid="home-events" onClick={onOpenEvents} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ღონისძიებები':lang==='ru'?'Мероприятия':'Events'}</button>}
+        {!desktop&&!accountOpen&&onOpenEvents&&<button type="button" data-testid="home-events" onClick={onOpenEvents} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ღონისძიებები':lang==='ru'?'Мероприятия':'Events'}</button>}
         <a href="/platform-info" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenPlatformInformation(); } }} className="mx-3 sm:mx-4 mb-2 flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
           {informationFor(lang).button}
         </a>
