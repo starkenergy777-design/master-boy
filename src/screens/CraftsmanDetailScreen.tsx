@@ -62,7 +62,10 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
   ];
 
   // Calculate if the craftsman is currently open
+  const hoursUnspecified=!!craftsman.workingHours&&Object.keys(craftsman.workingHours).length===0;
+  const hoursUnknownLabel=lang==='ka'?'სამუშაო საათები არ არის მითითებული':lang==='ru'?'Часы работы не указаны':'Working hours not specified';
   const getOpenStatus = (): { isOpen: boolean; label: string } => {
+    if(hoursUnspecified)return {isOpen:false,label:hoursUnknownLabel};
     if (!craftsman.workingHours) {
       return { isOpen: true, label: t.openNow };
     }
@@ -166,7 +169,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
           </span>
           <span
             className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${
-              openStatus.isOpen
+              hoursUnspecified?'bg-slate-500/10 text-slate-400 border-slate-500/30':openStatus.isOpen
                 ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                 : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
             }`}
@@ -224,12 +227,12 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
           <div className="absolute top-3 right-3">
             <span
               className={`px-2.5 py-1 rounded-full text-[11px] font-bold shadow-md flex items-center gap-1.5 backdrop-blur-md ${
-                openStatus.isOpen
+                hoursUnspecified?'bg-slate-950/80 text-slate-300 border-slate-700/60':openStatus.isOpen
                   ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-700/60'
                   : 'bg-slate-950/80 text-rose-400 border border-rose-800/60'
               }`}
             >
-              <span className={`w-2 h-2 rounded-full ${openStatus.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}`} />
+              <span className={`w-2 h-2 rounded-full ${hoursUnspecified?'bg-slate-400':openStatus.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}`} />
               <span>{openStatus.label}</span>
             </span>
           </div>
@@ -335,7 +338,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
         </h3>
 
         <div className="space-y-1 text-xs">
-          {daysOfWeek.map((day) => {
+          {hoursUnspecified?<p className="text-slate-400">{hoursUnknownLabel}</p>:daysOfWeek.map((day) => {
             const hours = (craftsman.workingHours as any)?.[day.key];
             const isClosed = !hours;
             const dayName = (day as any)[lang] || day.ka;

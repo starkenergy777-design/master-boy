@@ -8,6 +8,7 @@ process.env.REGISTRATION_SMS_ENCRYPTION_KEY=Buffer.alloc(32,41).toString('base64
 const source=process.env.GUIDED_COMPILED?'../.audit-guided/':'../',ext=process.env.GUIDED_COMPILED?'.js':'.ts';
 const [{default:express},{apiRouter},{db},{storage},{durableApiResponses},{FINANCIAL_TERMS_VERSION},guided,copy]=await Promise.all([
   import('express'),...['server/routes','server/db','server/storage','server/deployment-lifecycle','server/financial','server/guided-registration','src/guidedRegistration'].map(file=>import(source+file+ext))]);
+const {eventLogo,nonSquareEventLogo}=await import('../server/events/logo-test-fixtures.ts');
 const pg=await PGlite.create();let tail=Promise.resolve(),failActivation=false,failReceipt=false,lastSqlError='';
 async function connect(){const previous=tail;let release;tail=new Promise(r=>release=r);await previous;return {query:async(sql,args)=>{
   if(failActivation&&sql.startsWith('INSERT INTO public.top15_memberships'))throw Error('Synthetic activation failure');
@@ -168,12 +169,16 @@ try{
   const positive=await prepare();assert.equal(positive.price.amountMinor,3000);assert.ok(positive.token);assert.equal(positive.paymentAvailable,true);
   for(const state of ['rejected','completed']){
     const checkoutProof=(state==='completed'?'b':'c').repeat(64);
-    const order=await request('/auth/craftsman/register',{...fields(),paid:true,bankAccount:'GE29NB0000000101904917',providerId:'prov-bog',checkoutProof,financialTermsAccepted:true},{expected:202});
+    const order=await request('/auth/craftsman/register',{...fields(),photos:[{url:eventLogo}],paid:true,bankAccount:'GE29NB0000000101904917',providerId:'prov-bog',checkoutProof,financialTermsAccepted:true},{expected:202});
     assert.equal(order.status,'PENDING');assert.equal((await pool.query('SELECT count(*)::int AS n FROM top15_memberships')).rows[0].n,0);
     const intent=db.paymentIntents.get(order.paymentIntentId);states.set(intent.bankPaymentId,state);
     const settled=await request('/payments/bog/'+intent.id+'/status',{checkoutProof});assert.equal(settled.status,state==='completed'?'SUCCEEDED':'FAILED');
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM top15_memberships')).rows[0].n,0);
     assert.equal((await pool.query('SELECT used_count FROM top15_offers WHERE id=$1',[offerId])).rows[0].used_count,0);
+    const savedPhoto=await pool.query('SELECT url FROM craftsman_photos WHERE craftsman_id=$1',[intent.providerCheckout.registration.craftsman.id]);
+    assert.equal(savedPhoto.rows.length,state==='completed'?1:0);
+    if(state==='completed')assert.equal(savedPhoto.rows[0].url,eventLogo);
+
   }
   pass('paid ordinary registration with free offer/capacity: pending, rejected and successful sandbox settlement never activate automatic TOP 15 or consume quota');
   const guidedPaidFields=()=>({...fields(),paid:true,bankAccount:'GE29NB0000000101904917',providerId:'prov-bog',checkoutProof:'z'.repeat(64),financialTermsAccepted:true});
@@ -263,5 +268,24 @@ try{
   assert.deepEqual(competing.map(r=>r.status).sort(),[201,409]);assert.equal((await pool.query("SELECT count(*)::int n FROM craftsmen WHERE lower(name)='master559race'")).rows[0].n,1);
   const loser=competing.findIndex(r=>r.status===409);assert.equal(competing[loser].body.code,'NICKNAME_TAKEN');await register(nicknameTickets[loser],{...nicknameData[loser],name:'master560retry'});
   pass('nickname reservation covers bank checkout retries/settlement without a second charge; simultaneous free registrations create one nickname, roll back the losing account, and allow correction/retry');
+  const photoData={...fields(),top15TermsAccepted:false,photos:[{url:eventLogo}]};
+  for(const invalid of ['data:image/webp;base64,AAAA',nonSquareEventLogo,'data:image/svg+xml;base64,AAAA','data:image/webp;base64,'+'A'.repeat(33000)]){
+    await request('/auth/craftsman/register',{...fields(),photos:[{url:invalid}]},{expected:422});
+  }
+  const photoRegistration=await request('/auth/craftsman/register',photoData,{expected:201});
+  const c=db.craftsmen.get(photoRegistration.craftsman.id),path='/craftsmen/'+c.id+'/profile-photo/'+c.photos[0].id;
+  assert.deepEqual(c.workingHours,{});
+  assert.equal((await pool.query('SELECT url FROM craftsman_photos WHERE craftsman_id=$1',[c.id])).rows[0].url,eventLogo);
+  const publicProfile=db.toPublicCraftsman(c,'ka');
+  assert.equal(publicProfile.primaryPhotoUrl,'/api/v1'+path);
+  assert.equal(publicProfile.photos[0].url,'/api/v1'+path);
+  assert.ok(!JSON.stringify(publicProfile).includes('data:image'));
+  const imageRes=await nativeFetch(base+path);
+  assert.equal(imageRes.status,200);assert.match(imageRes.headers.get('content-type'),/^image\/webp/);
+  assert.deepEqual(Buffer.from(await imageRes.arrayBuffer()),Buffer.from(eventLogo.split(',')[1],'base64'));
+  const user=db.users.get(c.userId);user.status='BLOCKED';assert.equal((await nativeFetch(base+path)).status,404);user.status='ACTIVE';
+  assert.equal((await nativeFetch(base+path+'-missing')).status,404);
+  assert.equal(copy.transferableRegistrationFields({photoUrl:eventLogo}).photoUrl,eventLogo);
+  pass('optional direct photo stored in free and settled paid registration, bounded WebP validation, public image bytes, blocked and missing profiles, no raw image in directory JSON');
   console.log('ALL GUIDED REGISTRATION DATABASE AND HTTP CHECKS PASSED');
 }catch(error){console.error(error.message,lastSqlError);process.exitCode=1;}finally{globalThis.fetch=nativeFetch;if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await pg.close();}

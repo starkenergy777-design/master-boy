@@ -61,6 +61,13 @@ try{
   const tap=async selector=>{await delay(130);const rect=await evaluate(`(async()=>{const b=document.querySelector(${JSON.stringify(selector)});if(!b)throw Error('Missing element');b.scrollIntoView({block:'center',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);await cdp('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...rect});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...rect});await delay(45);};
   const tapText=async text=>{await evaluate(`(()=>{document.getElementById('fixture-action')?.removeAttribute('id');const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&b.getClientRects().length);if(!b)throw Error('Missing button '+${JSON.stringify(text)});b.id='fixture-action';})()`);await tap('#fixture-action');};
   const fill=async(selector,value)=>{await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});const set=Object.getOwnPropertyDescriptor(e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set;set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);await delay(30);};
+  const selectPhoto=async(selector)=>{
+    const {root}=await cdp('DOM.getDocument');
+    const {nodeId}=await cdp('DOM.querySelector',{nodeId:root.nodeId,selector});
+    assert.ok(nodeId);
+    await cdp('DOM.setFileInputFiles',{nodeId,files:[path.resolve('public/icons/icon-512.jpg')]});
+    await wait(`!!document.querySelector(${JSON.stringify(selector.replace(' input[type=file]','')+' img')})?.src.startsWith('data:image/webp;base64,')`);
+  };
   const assertRegistrationHeader=async()=>{
     assert.equal(await evaluate("!document.querySelector('.mb-home-portal-shortcut') && !document.querySelector('.mb-home-account-trigger')"),true,'Registration must hide both login shortcuts and the registration trigger');
     assert.equal(await evaluate("document.querySelectorAll('.mb-home-account-actions > button').length"),1,'The existing close control remains available');
@@ -107,12 +114,17 @@ try{
     assert.equal(await evaluate('document.querySelectorAll(".mb-registration-fields input,.mb-registration-fields select,.mb-registration-fields textarea").length'),6,'Keep every existing field');
     assert.equal(await evaluate("document.querySelector('.mb-standard-registration input[type=text]').placeholder.includes('გიორგი ბერიძე')"),false);
     await tap('.mb-standard-registration .mb-name-choice-trigger');await wait("document.querySelector('.mb-name-choices[open] button')?.textContent==='master123a'");await tap('.mb-name-choices[open] button');await wait("!document.querySelector('.mb-name-choices[open]')");assert.equal(await evaluate("document.querySelector('.mb-standard-registration input[type=text]').value"),'master123a');
-    await fill('.mb-standard-registration input[type=text]','Test Craftsman');await fill('.mb-standard-registration input[type=tel]','+995555123123');await fill('.mb-standard-registration input[minlength]','Synthetic password 123');await fill('.mb-standard-registration textarea','Synthetic experience');await fill('.mb-standard-registration input[type=url]',origin+'/icons/icon-192.jpg');
+    await fill('.mb-standard-registration input[type=text]','Test Craftsman');await fill('.mb-standard-registration input[type=tel]','+995555123123');await fill('.mb-standard-registration input[minlength]','Synthetic password 123');await fill('.mb-standard-registration textarea','Synthetic experience');await selectPhoto('.mb-standard-registration .mb-registration-upload input[type=file]');
     const eye='button[aria-controls="craftsman-register-password"]';
     assert.equal(await evaluate('document.querySelector('+JSON.stringify(eye)+').getBoundingClientRect().width>=48'),true);
     await tap(eye);assert.equal(await evaluate('document.getElementById("craftsman-register-password").type'),'password');
     await tap(eye);assert.equal(await evaluate('document.getElementById("craftsman-register-password").value'),'Synthetic password 123');
     await tap('.mb-registration-profession button[aria-haspopup=listbox]');await wait('document.querySelector(".mb-profession-dialog [role=option]")');await tap('.mb-profession-dialog [role=option]:last-child');await wait('!document.querySelector(".mb-profession-dialog")');
+    await wait(`document.querySelector('[data-registration-quote]').textContent.includes('${paid?'30.00':'0.00'}')`);
+    assert.equal(await evaluate("document.querySelector('[data-registration-quote]').textContent.includes('180')"),true);
+    assert.equal(await evaluate("!!document.querySelector('.mb-standard-registration input[type=url]')"),false);
+    const uploadStyle=await evaluate("(()=>{const s=getComputedStyle(document.querySelector('.mb-registration-upload-button'));return [s.color,s.backgroundColor,s.backgroundImage];})()");
+    assert.equal(uploadStyle[0],'rgb(255, 255, 255)');assert.equal(uploadStyle[1],'rgb(22, 101, 52)');assert.match(uploadStyle[2],/rgb\(21, 128, 61\)/);
     await assertStandardFits(width+' '+lang+' completed step 1 with long profession and photo');
     await assertMobileReadability(width,height);
     if(width===320&&lang==='ka')await fs.writeFile('.audit-guided/standard-compact-320.png',Buffer.from((await cdp('Page.captureScreenshot',{format:'png'})).data,'base64'));
@@ -150,7 +162,16 @@ try{
     assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/auth/craftsman/register').length"),0,'Visibility controls do not submit the form');
     await tapText(c.next);await wait(title(3));
     await tap('.mb-guided-registration [aria-pressed]');await tapText(c.next);await wait(title(4));await tap('.mb-guided-registration [aria-pressed]');await tapText(c.next);await wait(title(5));
-    await tapText(c.skip);await wait(title(6));await tapText(c.next);await wait(title(7));await tapText(c.next);await wait(title(8));
+    if(!lost){await selectPhoto('.mb-guided-registration .mb-registration-upload input[type=file]');await tapText(c.next);}
+    else await tapText(c.skip);
+    await wait(title(6));
+    assert.equal(await evaluate("document.querySelectorAll('.mb-guided-registration input[type=time]').length"),0);
+    // Explicitly opt into and out of the optional schedule.
+    await evaluate("document.querySelectorAll('.mb-guided-registration fieldset input[type=checkbox]')[1].click()");
+    await wait("document.querySelectorAll('.mb-guided-registration input[type=time]').length===12");
+    await evaluate("document.querySelectorAll('.mb-guided-registration fieldset input[type=checkbox]')[1].click()");
+    await wait("document.querySelectorAll('.mb-guided-registration input[type=time]').length===0");
+    await tapText(c.next);await wait(title(7));await tapText(c.next);await wait(title(8));
     await wait("document.querySelector('.mb-guided-registration input[type=checkbox]')");
     await assertRegistrationHeader();
     assert.equal(await evaluate('document.querySelector(".mb-guided-registration").scrollWidth<=document.querySelector(".mb-guided-registration").clientWidth'),true,'No horizontal clipping');
@@ -165,6 +186,10 @@ try{
     assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/member-push/enable').length"),0);
     assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/auth/craftsman/register').length"),1);
     assert.equal(await evaluate("window.__requests.find(r=>r.p==='/auth/craftsman/register').body.password"),'Synthetic password 123','Silent autofill survives step navigation');
+    assert.deepEqual(await evaluate("window.__requests.find(r=>r.p==='/auth/craftsman/register').body.workingHours"),{});
+    const photos=await evaluate("window.__requests.find(r=>r.p==='/auth/craftsman/register').body.photos");
+    if(lost)assert.equal(photos.length,0);else{assert.equal(photos.length,1);assert.ok(photos[0].url.startsWith('data:image/webp;base64,')&&photos[0].url.length<=32791);}
+
     assert.equal(await evaluate("window.__requests.filter(r=>r.p==='/public/jarvis/chat').length"),1,'Only the explicitly typed question invokes AI; registration never does');
     assert.equal(await evaluate("JSON.stringify(history.state).includes('Synthetic')"),false);
     console.log('PASS: complete App registration, help/native Back, editing, real Jarvis help with private form isolation, double-click protection and '+(lost?'lost-response recovery':'cabinet entry')+' at '+width+'x'+height+' '+lang);

@@ -71,6 +71,7 @@ import { BankApiError, verifyBogCallback, verifyBogCredentials } from './bank-ga
 import { BogCheckoutError, checkoutResponse, findPendingBogOrder, hasPendingBogRegistration, isBogCheckoutAvailable, openBogCheckout, reconcileBogPayment, registrationProofHash } from './bog-checkout-flow.js';
 import { coversTop15Term, FINANCIAL_TERMS_VERSION, unusedTimeRefundMinor } from './financial.js';
 import { classifyPhotoLink, isPublicDriveImage, photoDisplayUrl } from './photo-link-classifier.js';
+import {craftsmanRegistrationImage} from './craftsman-registration-photo.js';
 import {
   AIProviderError,
   aiProviderFailureCode,
@@ -1316,6 +1317,16 @@ apiRouter.get('/craftsmen/registration-price', async (req, res) => {
   catch { return res.status(503).json({ code: 'REGISTRATION_PRICE_UNAVAILABLE' }); }
 });
 
+// Uploaded registration photos remain bounded in the existing photo record.
+apiRouter.get('/craftsmen/:id/profile-photo/:photoId',(req,res)=>{
+  const c=db.craftsmen.get(req.params.id);
+  if(!c||!db.isPublicCraftsmanEligible(c)||!db.professions.some(p=>db.hasActiveProfession(c,p.id)))return res.sendStatus(404);
+  const row=c.photos.find(p=>p.id===req.params.photoId);
+  const bytes=craftsmanRegistrationImage(row?.url);
+  if(!bytes)return res.sendStatus(404);
+  return res.set('Cache-Control','no-store').type('image/webp').send(bytes);
+});
+
 // GET /craftsmen/:id (and /craftsman/:id alias)
 apiRouter.get(['/craftsmen/:id', '/craftsman/:id'], async (req, res, next) => {
   if (req.params.id === 'me' || req.params.id === 'register') {
@@ -1689,6 +1700,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
     const photoUrlValue = typeof photo === 'string'
       ? photo
       : photo && typeof photo === 'object' && typeof photo.url === 'string' ? photo.url : '';
+    if(craftsmanRegistrationImage(photoUrlValue)){photoUrls.push(photoUrlValue);continue;}
     const link = classifyPhotoLink(photoUrlValue);
     const displayUrl = photoDisplayUrl(link);
     if (!displayUrl || (link.kind === 'google_drive' && !await isPublicDriveImage(link.fileId))) {
@@ -2044,6 +2056,7 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
   const photoUrls: string[] = [];
   for (const photo of incomingPhotos) {
     const input = typeof photo === 'string' ? photo : photo && typeof photo.url === 'string' ? photo.url : '';
+    if(craftsmanRegistrationImage(input)){photoUrls.push(input);continue;}
     const link = classifyPhotoLink(input);
     const displayUrl = photoDisplayUrl(link);
     if (!displayUrl || (link.kind === 'google_drive' && !await isPublicDriveImage(link.fileId))) {

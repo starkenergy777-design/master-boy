@@ -325,6 +325,16 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
         </div>
       ) : (
         <div className="space-y-5">
+          {top15.length===0&&allCraftsmen.length===0&&<div data-empty-craftsman-search className="rounded-xl border border-slate-700 p-4 text-sm space-y-3">
+            <p role="status" className="font-semibold">{lang==='ka'?'არჩეულ ქალაქსა და პროფესიაში ხელოსანი ამჟამად არ მოიძებნა.':lang==='ru'?'В выбранном городе по этой профессии сейчас нет мастеров.':'No craftsmen are currently listed for this city and profession.'}</p>
+            <label className="block">{lang==='ka'?'შეცვალეთ ქალაქი და იგივე პროფესიით გააგრძელეთ ძიება':lang==='ru'?'Выберите другой город для той же профессии':'Choose another city for the same profession'}
+              <select aria-label={lang==='ka'?'სხვა ქალაქი':lang==='ru'?'Другой город':'Another city'} value="" onChange={e=>{if(e.target.value)handleFilterChange(e.target.value,professionId);}} className="mt-2 block w-full rounded-lg border border-slate-600 bg-slate-900 p-3">
+                <option value="">{t.selectCity}</option>
+                {cities.filter(c=>c.id!==cityId&&c.isActive).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+            <button type="button" onClick={()=>handleFilterChange('',professionId)} className="rounded-lg border border-emerald-600 bg-emerald-700 px-3 py-2 font-bold text-white">{lang==='ka'?'მოძებნე ყველა ქალაქში':lang==='ru'?'Искать во всех городах':'Search all cities'}</button>
+          </div>}
           {/* ⭐ TOP 15 Block (Strictly filtered to this City + Profession) */}
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1">
@@ -341,7 +351,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
 
             {top15.length === 0 ? (
               <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-4 text-center text-xs text-slate-400">
-                {lang === 'ka'
+                {allCraftsmen.length===0 ? (lang==='ka'?'რჩეული ხელოსანი ამჟამად არ მოიძებნა.':lang==='ru'?'Рекомендованных мастеров пока нет.':'No featured craftsmen are currently listed.') : lang === 'ka'
                   ? 'ამ კატეგორიაში Top 15 სლოტი ჯერ თავისუფალია (ხელოსნებს შეუძლიათ ადგილის შეძენა).'
                   : 'Top 15 slots in this category are currently available for purchase.'}
               </div>

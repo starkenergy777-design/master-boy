@@ -1,3 +1,4 @@
+import {publicCraftsmanPhotoUrl} from './craftsman-registration-photo.js';
 import crypto from 'crypto';
 import {
   City,
@@ -370,8 +371,8 @@ class Database {
       professionId,
       professionName: prof ? this.getLocalizedName(prof, lang) : '',
       status: professionId !== c.professionId && this.hasActiveProfession(c,professionId) ? 'ACTIVE' : c.status,
-      photos: c.photos,
-      primaryPhotoUrl: primary ? primary.url : undefined,
+      photos: c.photos.map(photo=>({...photo,url:publicCraftsmanPhotoUrl(photo.url,c.id,photo.id)})),
+      primaryPhotoUrl: primary ? publicCraftsmanPhotoUrl(primary.url,c.id,primary.id) : undefined,
       isTop15,
     };
   }

@@ -12,6 +12,7 @@ import {RegistrationSmsControl,registrationSmsError,useRegistrationSms} from './
 import {FINANCIAL_TERMS_VERSION,termsFor} from '../financialTerms.js';
 import {guidedCopy,registrationDefaults,transferableRegistrationFields,type RegistrationFields} from '../guidedRegistration.js';
 import {usePhoneView} from '../mobileBack.js';
+import {RegistrationProfilePhoto,registrationPhotoCopy} from './RegistrationProfilePhoto.js';
 import {PublicJarvisChat} from './PublicJarvisChat.js';
 
 type Preparation={price:{amountMinor:number;currency:string};token:string|null;offer:Top15OfferSnapshot|null;termsVersion:string;disclosureConfigured?:boolean;paymentAvailable?:boolean};
@@ -28,6 +29,19 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
     en:{iban:'Bank account number (IBAN)',pay:'Pay and register',unavailable:'Payment is currently unavailable. No account was created.',changed:'The registration price changed. Review and confirm the current price.',failed:'Payment was not confirmed. Try again.',pending:'Waiting for bank confirmation. Check the result again.',review:'Payment requires review. Contact support.'}
   }[lang];
   const [data,setData]=useState<RegistrationFields>(()=>({...registrationDefaults(),referralCode:initialReferralCode()}));
+  const [photoPending,setPhotoPending]=useState(false);
+  const [earlyPrice,setEarlyPrice]=useState<{scope:string;amountMinor:number;currency:string}|null>(null);
+  const [earlyPriceFailed,setEarlyPriceFailed]=useState(false);
+  const priceScope=JSON.stringify([data.cityId,data.professionId]);
+  const quote=earlyPrice?.scope===priceScope?earlyPrice:null;
+  useEffect(()=>{
+    setEarlyPriceFailed(false);
+    if(!data.cityId||!data.professionId)return;
+    let active=true;
+    api.getCraftsmanRegistrationPrice(data.cityId,data.professionId).then(v=>{if(active)setEarlyPrice({...v,scope:priceScope});})
+     .catch(()=>{if(active){setEarlyPrice(null);setEarlyPriceFailed(true);}});
+    return()=>{active=false;};
+  },[priceScope]);
   const [repeat,setRepeat]=useState('');
   const [bankAccount,setBankAccount]=useState('');
   const [cities,setCities]=useState<City[]>([]),[professions,setProfessions]=useState<Profession[]>([]);
@@ -80,8 +94,9 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
   }
   useEffect(()=>{if(step===8&&!uncertain&&!registered)void prepare();return()=>{requestVersion.current++;};},[step,data.cityId,data.professionId]);
   const update=<K extends keyof RegistrationFields>(key:K,value:RegistrationFields[K])=>{if(key==='name')setNicknameError('');setData(prev=>({...prev,[key]:value}));};
-  const valid=(s:number)=>s===0?!!data.name.trim()&&data.name.length<=150:s===1?/^\+[1-9]\d{7,14}$/.test(data.phone.trim()):s===2?data.password.length>=12&&data.password.length<=128&&data.password===repeat:s===3?cities.some(x=>x.id===data.cityId):s===4?professions.some(x=>x.id===data.professionId):s===5?data.description.length<=4000&&(!data.photoUrl||/^https:\/\//i.test(data.photoUrl)):s===7?smsStatus!==null&&(!(smsStatus||sms.enabled)||!!sms.proof):true;
+  const valid=(s:number)=>s===0?!!data.name.trim()&&data.name.length<=150:s===1?/^\+[1-9]\d{7,14}$/.test(data.phone.trim()):s===2?data.password.length>=12&&data.password.length<=128&&data.password===repeat:s===3?cities.some(x=>x.id===data.cityId):s===4?professions.some(x=>x.id===data.professionId):s===5?data.description.length<=4000:s===7?smsStatus!==null&&(!(smsStatus||sms.enabled)||!!sms.proof):true;
   const next=()=>{
+    if(photoPending)return;
     if(step===1){
       const phone=container.current?.querySelector<HTMLInputElement>('#guided-account-phone')?.value??data.phone;
       update('phone',phone);
@@ -96,7 +111,7 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
       onStep(3);return;
     }
     if(!valid(step)){setError(step===2&&data.password!==repeat?c.mismatch:c.required);return;}onStep(step+1);};
-  const normal=()=>{if(lock.current||uncertain||registered)return;onStandard(transferableRegistrationFields(data));};
+  const normal=()=>{if(lock.current||uncertain||registered||photoPending)return;onStandard(transferableRegistrationFields(data));};
   async function handlePayment(payment:Payment){
     if(payment.status==='PENDING'){
       setUncertain(true);
@@ -167,13 +182,14 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
         {(step===3||step===4)&&<>
           {catalogLoading?<p role="status">{c.busy}</p>:catalogError?<button type="button" className={button} onClick={()=>void loadCatalog()}>{c.retry}</button>:<div role="group" aria-label={c.steps[step]} className="grid grid-cols-1 gap-2 sm:grid-cols-2">{(step===3?cities:professions).map(item=><button key={item.id} type="button" aria-pressed={(step===3?data.cityId:data.professionId)===item.id} className={`${button} text-left aria-pressed:border-cyan-300 aria-pressed:bg-cyan-950`} onClick={()=>update(step===3?'cityId':'professionId',item.id)}>{item.name}</button>)}</div>}
         </>}
-        {step===5&&<><label className="block">{c.description}<textarea className={field} value={data.description} maxLength={4000} onChange={e=>update('description',e.target.value)}/></label><label className="block">{c.photo}<input className={field} type="url" value={data.photoUrl} onChange={e=>update('photoUrl',e.target.value)}/></label></>}
-        {step===6&&<><label className="flex items-center gap-3"><input type="checkbox" checked={data.phoneVisible} onChange={e=>update('phoneVisible',e.target.checked)}/>{c.visible}</label>{Object.entries(data.workingHours).map(([day,hours],i)=><div key={day} className="space-y-2 rounded-xl border border-slate-700 p-2"><label className="flex items-center gap-2"><input type="checkbox" checked={hours!==null} onChange={e=>update('workingHours',{...data.workingHours,[day]:e.target.checked?'09:00-18:00':null})}/>{c.days[i]}{hours===null&&` · ${c.closed}`}</label>{hours!==null&&<div className="grid grid-cols-2 gap-2"><input aria-label={`${c.days[i]} ${c.hours} 1`} type="time" className={field} value={hours.slice(0,5)} onChange={e=>update('workingHours',{...data.workingHours,[day]:e.target.value+'-'+hours.slice(6)})}/><input aria-label={`${c.days[i]} ${c.hours} 2`} type="time" className={field} value={hours.slice(6)} onChange={e=>update('workingHours',{...data.workingHours,[day]:hours.slice(0,5)+'-'+e.target.value})}/></div>}</div>)}</>}
+        {step===4&&data.cityId&&data.professionId&&<p role="status" className="text-sm font-bold" data-registration-quote>{earlyPriceFailed?c.unavailable:quote?`${c.price} (${lang==='ka'?'180 დღე':lang==='ru'?'180 дней':'180 days'}): ${(quote.amountMinor/100).toFixed(2)} ${quote.currency}`:c.busy}</p>}
+        {step===5&&<><label className="block">{c.description}<textarea className={field} value={data.description} maxLength={4000} onChange={e=>update('description',e.target.value)}/></label><RegistrationProfilePhoto lang={lang} value={data.photoUrl} change={value=>update('photoUrl',value)} pending={photoPending} onPending={setPhotoPending}/></>}
+        {step===6&&<><label className="flex items-center gap-3"><input type="checkbox" checked={data.phoneVisible} onChange={e=>update('phoneVisible',e.target.checked)}/>{c.visible}</label><p>{lang==='ka'?'სამუშაო საათებს მოგვიანებით კაბინეტში მიუთითებთ.':lang==='ru'?'Рабочие часы можно указать позже в кабинете.':'Set working hours later in your account.'}</p><label className="flex items-center gap-3"><input type="checkbox" checked={Object.keys(data.workingHours).length>0} onChange={e=>update('workingHours',e.target.checked?{monday:'09:00-18:00',tuesday:'09:00-18:00',wednesday:'09:00-18:00',thursday:'09:00-18:00',friday:'09:00-18:00',saturday:'10:00-15:00',sunday:null}:{})}/>{lang==='ka'?'სამუშაო საათების ახლავე მითითება':lang==='ru'?'Указать часы работы сейчас':'Set working hours now'}</label>{Object.entries(data.workingHours).map(([day,hours],i)=><div key={day} className="space-y-2 rounded-xl border border-slate-700 p-2"><label className="flex items-center gap-2"><input type="checkbox" checked={hours!==null} onChange={e=>update('workingHours',{...data.workingHours,[day]:e.target.checked?'09:00-18:00':null})}/>{c.days[i]}{hours===null&&` · ${c.closed}`}</label>{hours!==null&&<div className="grid grid-cols-2 gap-2"><input aria-label={`${c.days[i]} ${c.hours} 1`} type="time" className={field} value={hours.slice(0,5)} onChange={e=>update('workingHours',{...data.workingHours,[day]:e.target.value+'-'+hours.slice(6)})}/><input aria-label={`${c.days[i]} ${c.hours} 2`} type="time" className={field} value={hours.slice(6)} onChange={e=>update('workingHours',{...data.workingHours,[day]:hours.slice(0,5)+'-'+e.target.value})}/></div>}</div>)}</>}
         {step===7&&(smsStatus===null?<><p>{c.unavailable}</p><button type="button" className={button} onClick={()=>void loadSms()}>{c.retry}</button></>:(smsStatus||sms.enabled)?<RegistrationSmsControl key={data.phone} lang={lang} phone={data.phone} purpose="craftsman" proof={sms.proof} onProof={sms.setProof} disabled={busy}/>:<p>{c.smsOff}</p>)}
         {step===8&&<>
           <ReferralRegistrationField lang={lang} value={data.referralCode} onChange={value=>update('referralCode',value)}/>
           <ServicePolicyLinks lang={lang} topics={['craftsmen']} />
-          <div className="space-y-2">{c.steps.slice(0,8).map((label,i)=><div key={label} className="flex min-w-0 items-start justify-between gap-2 border-b border-slate-700 pb-2"><div className="min-w-0"><p className="font-semibold">{label}</p><p className="break-words text-sm text-slate-300">{i===0?data.name:i===1?data.phone:i===2?'••••••••••••':i===3?cities.find(x=>x.id===data.cityId)?.name:i===4?professions.find(x=>x.id===data.professionId)?.name:i===5?`${data.description} ${data.photoUrl}`:i===6?Object.values(data.workingHours).map((v,j)=>`${c.days[j]}: ${v||c.closed}`).join(' · '):'✓'}</p></div><button type="button" className={button} onClick={()=>edit(i)}>{c.edit}</button></div>)}</div>
+          <div className="space-y-2">{c.steps.slice(0,8).map((label,i)=><div key={label} className="flex min-w-0 items-start justify-between gap-2 border-b border-slate-700 pb-2"><div className="min-w-0"><p className="font-semibold">{label}</p><p className="break-words text-sm text-slate-300">{i===0?data.name:i===1?data.phone:i===2?'••••••••••••':i===3?cities.find(x=>x.id===data.cityId)?.name:i===4?professions.find(x=>x.id===data.professionId)?.name:i===5?`${data.description} ${data.photoUrl?registrationPhotoCopy[lang].selected:''}`:i===6?`${data.phoneVisible?c.visible:(lang==='ka'?'ტელეფონი დამალულია':lang==='ru'?'Телефон скрыт':'Phone hidden')} ${Object.values(data.workingHours).map((v,j)=>`${c.days[j]}: ${v||c.closed}`).join(' · ')}`:'✓'}</p></div><button type="button" className={button} onClick={()=>edit(i)}>{c.edit}</button></div>)}</div>
           {preparing?<p role="status">{c.busy}</p>:preparation?<>
             <p className="font-bold">{c.price}: {(preparation.price.amountMinor/100).toFixed(2)} {preparation.price.currency}</p>
             {preparation.price.amountMinor>0?<><p>{c.paid}</p><label className="block">{paymentCopy.iban}<input id="guided-bank-account" name="bankAccount" aria-label={paymentCopy.iban} className={field} autoCapitalize="characters" autoComplete="off" spellCheck={false} value={bankAccount} maxLength={32} onChange={e=>updateBankAccount(e.target.value)}/></label>{(!preparation.paymentAvailable||!preparation.disclosureConfigured)&&<p role="alert">{paymentCopy.unavailable}</p>}</>:<p>{c.automatic}</p>}
@@ -184,11 +200,11 @@ export function GuidedRegistration({lang,step,onStep,onStandard,onComplete,onLog
         </>}
       </fieldset>
       {(uncertain||registered)?<div className="grid gap-2"><button type="button" className={button} disabled={busy} onClick={()=>void checkResult()}>{c.retry}</button><button type="button" className={button} onClick={onLogin}>{c.login}</button></div>:<div className="grid gap-2">
-        {step<8?<button type="button" className={`${button} bg-emerald-700`} onClick={next}>{c.next}</button>:<button type="button" className={`${button} bg-emerald-700`} aria-busy={busy} disabled={busy||preparing||!preparation?.token||!accepted||(preparation.price.amountMinor>0&&(!preparation.paymentAvailable||!preparation.disclosureConfigured||!/^GE\d{2}[A-Z0-9]{18}$/.test(bankAccount)))||(sms.enabled&&!sms.proof)} onClick={()=>void submit()}>{busy?c.busy:preparation&&preparation.price.amountMinor>0?paymentCopy.pay:c.finish}</button>}
-        {step===5&&<button type="button" className={button} onClick={()=>{update('description','');update('photoUrl','');onStep(6);}}>{c.skip}</button>}
+        {step<8?<button type="button" className={`${button} bg-emerald-700`} disabled={photoPending} onClick={next}>{c.next}</button>:<button type="button" className={`${button} bg-emerald-700`} aria-busy={busy} disabled={busy||preparing||!preparation?.token||!accepted||(preparation.price.amountMinor>0&&(!preparation.paymentAvailable||!preparation.disclosureConfigured||!/^GE\d{2}[A-Z0-9]{18}$/.test(bankAccount)))||(sms.enabled&&!sms.proof)} onClick={()=>void submit()}>{busy?c.busy:preparation&&preparation.price.amountMinor>0?paymentCopy.pay:c.finish}</button>}
+        {step===5&&<button type="button" className={button} disabled={photoPending} onClick={()=>{update('description','');update('photoUrl','');onStep(6);}}>{c.skip}</button>}
         <button type="button" className={button} disabled={busy} onClick={()=>step>0?onStep(step-1):normal()}>{c.back}</button>
       </div>}
     </>}
-    <div className="grid gap-2 sm:grid-cols-2"><button type="button" className={button} disabled={busy} onClick={()=>setHelp(true)}>{c.help}</button><button type="button" className={button} disabled={busy||uncertain||registered} onClick={normal}>{c.normal}</button></div>
+    <div className="grid gap-2 sm:grid-cols-2"><button type="button" className={button} disabled={busy} onClick={()=>setHelp(true)}>{c.help}</button><button type="button" className={button} disabled={busy||uncertain||registered||photoPending} onClick={normal}>{c.normal}</button></div>
   </section>;
 }

@@ -21,9 +21,9 @@ const p=url.split('/api/v1')[1].split('?')[0],body=init?.body?JSON.parse(init.bo
 if(p==='/craftsmen/nicknames')return reply({names:['master123a','master548h','master777c']});
 if(p==='/public/home-top15'){const offset=(window.__featuredCalls++)*6;return reply({cards:qs.has('featured')?Array.from({length:6},(_,i)=>({...craft,id:'featured-'+(offset+i),name:'Master '+(offset+i),cityName:'თბილისი',professionName:'ელექტრიკოსი',isTop15:true})):[],serverNow:new Date().toISOString(),refreshAt:new Date(Date.now()+(qs.has('rotate')?1100:3600000)).toISOString()});}
 if(p==='/public/registration-status')return reply({paused:false});
-if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true}]);
+if(p==='/cities')return reply([{id:'fixture-city',name:'თბილისი',isActive:true},...(qs.has('emptysearch')?[{id:'other-city',name:'ბათუმი',isActive:true}]:[])]);
 if(p==='/professions')return reply([{id:'fixture-prof',name:'ელექტრიკოსი',icon:'Zap'},{id:'fixture-long-prof',name:'დალაგება სახლის, რემონტის შემდეგ დალაგება',icon:'Brush'},...(qs.has('presentation')?Array.from({length:30},(_,i)=>({id:'fixture-extra-'+i,name:'პროფესია '+(i+3),icon:'Briefcase'})):[])]);
-if(p==='/search')return reply({content:[craft],totalPages:1,totalElements:1});
+if(p==='/search'){if(qs.has('emptysearch')){const city=new URL(url,location.origin).searchParams.get('cityId');return reply({currentEpoch:1,top15:[],items:{content:city==='fixture-city'?[]:[{...craft,cityId:'other-city',cityName:'ბათუმი',professionName:'ელექტრიკოსი'}],totalPages:1,totalElements:city==='fixture-city'?0:1}});}return reply({content:[craft],totalPages:1,totalElements:1});}
 if(p==='/platform-information')return reply({merchant:{legalName:'Synthetic merchant',identificationCode:'000000000',address:'Synthetic address',phone:'+995555123123',email:'fixture@example.invalid'},listing:{amountMinor:0,currency:'GEL'},top15:[{city:'თბილისი',profession:'ელექტრიკოსი',amountMinor:1000,currency:'GEL'}]});
 if(p==='/merchant-disclosure')return reply({legalName:'Synthetic merchant',identificationCode:'000000000',address:'Synthetic address',phone:'+995555123123',email:'fixture@example.invalid',configured:true});
 if(p==='/restaurants/availability')return reply({enabled:true});
@@ -236,7 +236,7 @@ try{
     for(const [width,height] of [[980,600],[1036,606],[1366,768],[1920,1080]])for(const lang of ['ka','ru','en']){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
       await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&lang='+lang});await wait("document.querySelector('.mb-home-details-container')");await evaluate('document.fonts.ready');await delay(150);
-      const boxes=await evaluate("(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};};return {search:rect('.mb-home-search'),details:rect('.mb-home-details-container'),footer:rect('.mb-home-information'),last:rect('.mb-home-search > details'),horizontal:document.querySelector('.mb-screen-viewport').scrollWidth-document.querySelector('.mb-screen-viewport').clientWidth};})()");
+      const boxes=await evaluate("(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};};return {search:rect('.mb-home-search'),details:rect('.mb-home-details-container'),footer:rect('.mb-home > .mb-home-information'),last:rect('.mb-home-search > details'),horizontal:document.querySelector('.mb-screen-viewport').scrollWidth-document.querySelector('.mb-screen-viewport').clientWidth};})()");
       assert.ok(boxes.search.bottom<=boxes.details.top+1,JSON.stringify({width,height,lang,boxes}));assert.ok(boxes.last.bottom<=boxes.details.top+1,'Search content must not cover lower-left text');assert.ok(boxes.details.bottom<=boxes.footer.top+1,'About and footer text do not overlap');assert.ok(boxes.horizontal<=1,'No horizontal overflow');
     }
     console.log('PASS: desktop search, about and footer do not overlap at four sizes in three languages');
@@ -289,6 +289,9 @@ try{
         assert.match(art.events.art,/home-events-celebration/);assert.match(art.restaurant.art,/home-restaurant-place-setting\.svg\?v=2/);
         assert.match(art.restaurant.art,/home-restaurant-wood/);
         assert.equal(art.events.color,'rgb(255, 220, 133)');assert.equal(art.events.font,17);assert.notEqual(art.events.shadow,'none');
+        assert.equal(await evaluate("document.querySelector('.mb-home-business-entry').getBoundingClientRect().bottom<=document.querySelector('.mb-desktop-promotion').getBoundingClientRect().top"),true,'Business entry precedes promotion on desktop');
+        const boxes=await evaluate(`(()=>{const r=s=>document.querySelector(s).getBoundingClientRect().toJSON();return {hero:r('.mb-home-hero'),header:r('.mb-home-intro h1'),controls:r('.mb-home-controls'),entry:r('.mb-home-business-entry'),promotion:r('.mb-desktop-promotion')};})()`);
+        assert.ok(boxes.header.top>=boxes.hero.top-1&&boxes.controls.bottom<=boxes.hero.bottom+1&&boxes.hero.bottom<=boxes.entry.top+1,JSON.stringify({width,lang,boxes}));
         await evaluate("document.querySelector('[data-testid=home-events]').scrollIntoView({block:'center',behavior:'instant'})");
         await screenshot('desktop-home-buttons-'+width+'-'+lang);
         await tap('[data-testid=home-events]');await wait("document.querySelector('[data-screen=events]')");
@@ -297,6 +300,21 @@ try{
       }
     }
     console.log('PASS: matching home buttons, localized artwork and navigation on mobile and desktop');
+    // Empty results are distinct from request failure; only a deliberate user action changes the city.
+    await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
+    await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&lang=ka&emptysearch=1'});
+    await wait("document.querySelector('.mb-home-controls button[aria-haspopup=dialog]')");
+    await tap('.mb-home-controls button[aria-haspopup=dialog]');await wait("document.querySelectorAll('.mb-city-options button').length===3");
+    await tap('.mb-city-options button:nth-child(2)');
+    await tap('.mb-home-controls button[aria-haspopup=listbox]');await wait("document.querySelectorAll('.mb-profession-dialog [role=option]').length>1");
+    await tap('.mb-profession-dialog [role=option]:nth-child(2)');
+    await wait("document.querySelector('[data-empty-craftsman-search]')");
+    assert.equal(await evaluate("document.querySelectorAll('.mb-craftsman-card').length"),0);
+    await tap('[data-empty-craftsman-search] button');await wait("!document.querySelector('[data-empty-craftsman-search]')&&document.querySelectorAll('.mb-craftsman-card').length===1");
+    assert.equal(await evaluate("document.querySelector('.mb-results-filters select').value"),'');
+    console.log('PASS: honest empty-search notice and user-selected all-cities alternative preserve profession and show actual fixture results only');
+
 
     for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[1366,768,'en']]){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<980});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<980});
