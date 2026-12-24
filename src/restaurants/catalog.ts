@@ -1,7 +1,9 @@
+import type {RestaurantBusinessKind} from '../../server/restaurants/business-kind.js';
 import { api } from '../api.js';
 
 export interface Restaurant {
   id: string;
+  businessKind?:RestaurantBusinessKind|null;
   cityId: string;
   name: string;
   address: string;

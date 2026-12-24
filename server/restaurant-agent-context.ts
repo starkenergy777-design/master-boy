@@ -30,7 +30,7 @@ export async function readRestaurantAgentContext(pool:Pool,actor:User|null,reque
       (SELECT count(*)::int FROM masterboy_restaurant_top15.orders o WHERE o.city_id=c.city_id AND
         ((o.state='ACTIVE' AND o.ends_at>clock_timestamp()) OR (o.state='PENDING' AND (o.bank_id IS NOT NULL OR o.created_at>clock_timestamp()-interval '15 minutes')))) AS occupied
       FROM masterboy_restaurant_top15.city_config c JOIN public.cities city ON city.id=c.city_id WHERE city.is_active=true ORDER BY c.city_id LIMIT 100`);
-    const venues=await client.query(`SELECT r.id,r.city_id,r.name,r.address,r.phone,left(r.description,500) AS description,r.status,r.owner_user_id,u.phone AS owner_phone,
+    const venues=await client.query(`SELECT r.id,r.city_id,r.name,r.address,r.phone,r.business_kind,left(r.description,500) AS description,r.status,r.owner_user_id,u.phone AS owner_phone,
       EXISTS(SELECT 1 FROM masterboy_restaurant_top15.orders o WHERE o.restaurant_id=r.id AND o.city_id=r.city_id AND o.state='ACTIVE' AND o.ends_at>clock_timestamp()) AS is_top15,
       count(*) OVER()::int AS total
       FROM public.restaurants r JOIN public.users u ON u.id=r.owner_user_id JOIN public.cities c ON c.id=r.city_id
@@ -56,7 +56,7 @@ export async function readRestaurantAgentContext(pool:Pool,actor:User|null,reque
       pricing:pricing.rows.map(r=>({cityId:r.city_id,amountMinor:r.amount_minor,currency:'GEL',durationDays:30,
         freeCampaign:{availableActivations:r.campaign_available,startsAt:r.campaign_starts_at,endsAt:r.campaign_ends_at},
         occupied:r.occupied,freeSlots:Math.max(0,15-r.occupied)})),
-      restaurants:{items:rows.map(r=>({id:r.id,cityId:r.city_id,name:r.name,address:r.address,description:r.description,status:r.status,isTop15:r.is_top15,
+      restaurants:{items:rows.map(r=>({id:r.id,cityId:r.city_id,name:r.name,businessKind:r.business_kind??null,address:r.address,description:r.description,status:r.status,isTop15:r.is_top15,
         ...(scope!=='PUBLIC'?{phone:r.phone,ownerUserId:r.owner_user_id,...(scope==='SUPER_ADMIN'?{ownerPhone:r.owner_phone}:{})}:{}),
         menu:dishes.rows.slice(0,50).filter(d=>d.restaurant_id===r.id).map(d=>({name:d.name,description:d.description,priceTetri:d.price_tetri,isAvailable:d.is_available}))})),
         page,pageSize:25,total:venues.rows[0]?.total??0,hasMore:venues.rows.length>25,menuHasMore:dishes.rows.length>50,

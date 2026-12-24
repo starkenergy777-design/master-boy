@@ -252,7 +252,7 @@ export async function listRankedRestaurants(pool: Pool, cityId: string, offset=0
   // list on a stale window instead of silently duplicating/skipping the prefix.
   const current=Math.floor(Date.now()/1_800_000);
   if(rankingWindow!==undefined&&rankingWindow!==current) fail(409,'RESTAURANT_RANKING_WINDOW_CHANGED');
-  const r=await pool.query(`SELECT r.id,r.city_id,r.name,r.address,r.phone,r.latitude,r.longitude,r.description,
+  const r=await pool.query(`SELECT r.id,r.city_id,r.name,r.address,r.phone,r.latitude,r.longitude,r.description,r.business_kind,
     o.id::text AS membership_id,o.ends_at AS membership_end,o.id IS NOT NULL AS is_top15,COALESCE(o.amount_minor>0,false) AS is_paid_placement
     FROM public.restaurants r JOIN public.cities c ON c.id=r.city_id JOIN public.users u ON u.id=r.owner_user_id
     LEFT JOIN ${table} o ON o.restaurant_id=r.id AND o.city_id=r.city_id AND o.state='ACTIVE' AND o.ends_at>clock_timestamp()
@@ -261,7 +261,7 @@ export async function listRankedRestaurants(pool: Pool, cityId: string, offset=0
     LIMIT 51 OFFSET $2`,[cityId,offset,current]);
   const highlights=await highlightedIds(pool,'restaurant',r.rows.slice(0,50).map(row=>row.membership_id).filter(Boolean));
   return {restaurants:r.rows.slice(0,50).map(row=>({id:row.id,cityId:row.city_id,name:row.name,address:row.address,
-    phone:row.phone,latitude:Number(row.latitude),longitude:Number(row.longitude),description:row.description,
+    phone:row.phone,latitude:Number(row.latitude),longitude:Number(row.longitude),description:row.description,businessKind:row.business_kind??null,
     isTop15:row.is_top15,isPaidPlacement:row.is_paid_placement,...(row.is_top15&&highlights.has(row.membership_id)?{highlightUntil:new Date(row.membership_end).toISOString()}:{})})),hasMore:r.rows.length>50,rankingWindow:current};
 }
 

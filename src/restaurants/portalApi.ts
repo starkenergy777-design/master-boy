@@ -1,11 +1,12 @@
+import type {RestaurantBusinessKind} from '../../server/restaurants/business-kind.js';
 import { api } from '../api.js';
 import type { User } from '../types.js';
 export type Venue = {
-  id: string; cityId: string; name: string; address: string; phone: string;
+  id: string; cityId: string; name: string; address: string; phone: string; businessKind?:RestaurantBusinessKind|null;
   latitude: number; longitude: number; description: string; status: 'ACTIVE' | 'DRAFT' | 'BLOCKED';
 };
 export type VenueInput = Pick<Venue, 'cityId' | 'name' | 'address' | 'phone' | 'description'> &
-  ({latitude: number; longitude: number} | {mapsUrl: string});
+  ({latitude: number; longitude: number} | {mapsUrl: string}) & {businessKind:RestaurantBusinessKind};
 export type Dish = {
   id: string; name: string; description: string; priceTetri: number;
   isAvailable: boolean; displayOrder: number; photoObjectKey: string | null;

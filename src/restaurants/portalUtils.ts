@@ -29,6 +29,7 @@ export function apiError(error: unknown, t: PortalCopy): string {
   switch(detail?.code){
     case 'INVALID_RESTAURANT_LOCATION': return t.invalidLocation;
     case 'INVALID_RESTAURANT_CREDENTIALS': return t.invalidCredential;
+    case 'INVALID_RESTAURANT_BUSINESS_KIND': return t.invalidBusinessKind;
     case 'INVALID_RESTAURANT': return t.invalidVenue;
     case 'INVALID_RESTAURANT_DISH': return t.invalidDish;
     case 'INVALID_RESTAURANT_CITY': return t.cityInvalid;

@@ -99,7 +99,7 @@ async function runMigrations() {
     '20261220000100_craftsman_registration_tariffs.sql',
     ...(process.env.MB_EVENT_DIRECTORY_MIGRATIONS==='true'&&process.env.NODE_ENV!=='production' ? ['20261220000200_event_directory.sql','20261220000300_event_listing_revision.sql','20261220000400_event_create_intents.sql','20261220000500_event_staff_paging.sql','20261220000600_event_service_settings.sql','20261220000700_event_owner_accounts.sql','20261220000800_event_commerce.sql','20261220000900_event_top15_campaigns.sql']:[]),
     ...(process.env.MB_RESTAURANT_MIGRATIONS==='true'&&process.env.NODE_ENV!=='production' ? [
-      '20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql','20261207144500_managed_photos.sql','20261218000300_restaurant_staff_management.sql','20261218000500_restaurant_registration_grace.sql','20261219000100_restaurant_bank_accounts.sql',
+      '20261207143001_restaurant_owners.sql','20261207143100_restaurant_top15.sql','20261207144500_managed_photos.sql','20261218000300_restaurant_staff_management.sql','20261218000500_restaurant_registration_grace.sql','20261219000100_restaurant_bank_accounts.sql','20261224000100_restaurant_business_kind.sql',
     ]:[]),
   ];
 

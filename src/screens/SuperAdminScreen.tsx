@@ -857,7 +857,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
           className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300">
           <Building2 aria-hidden="true" className="h-5 w-5"/><span className="min-w-0 flex-1 break-words">{eventsTitle}</span><ChevronDown aria-hidden="true" className="h-5 w-5"/>
         </button>}
-        {restaurantPanel&&<CabinetPanel lang={lang} id="restaurants" title={lang==='ka'?'რესტორნები':lang==='ru'?'Рестораны':'Restaurants'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='restaurants'} onToggle={()=>togglePanel('restaurants')}>{restaurantPanel}</CabinetPanel>}
+        {restaurantPanel&&<CabinetPanel lang={lang} id="restaurants" title={lang==='ka'?'რესტორნები და საცხობები':lang==='ru'?'Рестораны и пекарни':'Restaurants and bakeries'} icon={<Building2 className="h-5 w-5"/>} open={openPanel==='restaurants'} onToggle={()=>togglePanel('restaurants')}>{restaurantPanel}</CabinetPanel>}
       <button data-sa-home-action="craftsmen" type="button" onClick={onOpenAdminTools} style={{minHeight:'5rem'}} className="flex w-full items-center gap-3 rounded-2xl px-5 py-5 text-left text-base font-bold">
         <Settings2 className="h-5 w-5" /><span className="min-w-0 flex-1 break-words">{aiCopy.adminTools}</span>
       </button>

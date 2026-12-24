@@ -64,7 +64,7 @@ export async function prepareRestaurantRegistration(pool:Pool,input:{venue:Resta
   AND (bank_id IS NOT NULL OR created_at>=clock_timestamp()-interval '30 minutes')`,[input.phone])).rows[0]:undefined;
  if(previous){
   if(input.purchasesPaused)return fail(503,'GLOBAL_PURCHASE_PAUSED');
-  if(!verifyPassword(input.password,previous.password_hash??undefined)||previous.city_id!==input.venue.cityId)return fail(409,'RESTAURANT_REGISTRATION_PENDING');
+  if(!verifyPassword(input.password,previous.password_hash??undefined)||previous.city_id!==input.venue.cityId||(previous.venue?.businessKind!=null&&previous.venue.businessKind!==input.venue.businessKind))return fail(409,'RESTAURANT_REGISTRATION_PENDING');
   return {order:previous};
  }
  const preview=await restaurantRegistrationFee(pool,input.venue.cityId);
@@ -83,7 +83,7 @@ export async function prepareRestaurantRegistration(pool:Pool,input:{venue:Resta
    const previous=(await c.query<Order>(`SELECT * FROM ${orders} WHERE account_phone=$1 AND state='PENDING'`,[input.phone])).rows[0];
    if(previous){
     if(input.purchasesPaused)return fail(503,'GLOBAL_PURCHASE_PAUSED');
-    if(!verifyPassword(input.password,previous.password_hash??undefined)||previous.city_id!==input.venue.cityId)fail(409,'RESTAURANT_REGISTRATION_PENDING');
+    if(!verifyPassword(input.password,previous.password_hash??undefined)||previous.city_id!==input.venue.cityId||(previous.venue?.businessKind!=null&&previous.venue.businessKind!==input.venue.businessKind))fail(409,'RESTAURANT_REGISTRATION_PENDING');
     return {order:previous};
    }
   }
