@@ -123,6 +123,23 @@ try{
  assert.equal((await call('/admin/external-banner/source','PUT','super',{mode:'PARTNER',partnerId:'ad-d',manualDays:1,expectedRevision:grantD.data.revision})).data.code,'TV_PAID_PACKAGE_EXISTS');
  const breakD=await call('/admin/external-banner/source','PUT','super',{mode:'ADMIN',expectedRevision:grantD.data.revision});assert.equal(breakD.status,200);
  const resumeD=await call('/admin/external-banner/source','PUT','super',{mode:'PARTNER',partnerId:'ad-d',expectedRevision:breakD.data.revision});assert.equal(resumeD.status,200);assert.equal(resumeD.data.manualUntil,grantD.data.manualUntil);
+ // Restore a redirect lost after a verified bank ID was already saved.
+ const repair=await buy('d');assert.equal(repair.data.state,'PENDING');
+ const oldCount=createCalls;
+ await pg.query('UPDATE masterboy_tv.orders SET redirect_url=NULL WHERE id=$1',[repair.data.id]);
+ const recovered=await status(repair.data.id,'d');
+ assert.equal(recovered.data.id,repair.data.id);assert.ok(recovered.data.redirectUrl);assert.equal(createCalls,oldCount+1);
+ assert.equal((await pg.query('SELECT count(*)::int n FROM masterboy_tv.orders WHERE id=$1',[repair.data.id])).rows[0].n,1);
+ // Never expose a stale sandbox checkout URL after moving to live settings.
+ process.env.BOG_PAYMENT_ENV='live';
+ const cross=(await call('/partner/ad','GET','d')).data.orders.find(o=>o.id===repair.data.id);
+ assert.equal(cross.resumable,false);assert.equal(cross.redirectUrl,undefined);
+ const crossStatus=await status(repair.data.id,'d');assert.equal(crossStatus.data.resumable,false);assert.equal(crossStatus.data.redirectUrl,undefined);
+ process.env.BOG_PAYMENT_ENV='sandbox';
+ // A completed receipt that already contains a refund is not full settlement.
+ const inconsistent=sandboxOrder(repair.data.id);inconsistent.status='completed';inconsistent.settled=50;inconsistent.refund=1;
+ assert.equal((await status(repair.data.id,'d')).data.state,'REVIEW');
+ console.log('PASS: lost redirect recovery, environment isolation, and inconsistent refunded receipt review');
  await pg.exec('SET ROLE anon');await assert.rejects(pg.query('SELECT * FROM masterboy_tv.orders'),{code:'42501'});await pg.exec('RESET ROLE');
  console.log('PASS: actual hosted bank checkout with synthetic sandbox, global purchase gate, consent and quote, concurrent idempotency, unsigned callback/receipt mismatch rejection, full settlement, free-to-paid display, renewal, refund isolation, underpayment review, retry and RLS');
 }finally{globalThis.fetch=nativeFetch;server.closeAllConnections();await new Promise(r=>server.close(r));await pg.close();}

@@ -35,7 +35,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
   const [paying, setPaying] = useState(false);
   const [paymentAvailable, setPaymentAvailable] = useState(false);
   const [orders,setOrders]=useState<TvOrder[]>([]),[paymentTerms,setPaymentTerms]=useState(''),[acceptPayment,setAcceptPayment]=useState(false),[merchant,setMerchant]=useState<{legalName?:string;identificationCode?:string;address?:string;phone?:string;email?:string;configured?:boolean}|null>(null);
-  const loadSerial=useRef(0),payLock=useRef(false),requestKey=useRef<string|null>(null);
+  const loadSerial=useRef(0),payLock=useRef(false),requestKey=useRef<string|null>(null),quoteRef=useRef<string|null>(null);
   const words={
    ka:{accept:'ვეთანხმები აღნიშნულ ფასს და ვადას. თანხა ჩამოიჭრება მხოლოდ ბანკის გვერდზე ჩემი დადასტურების შემდეგ, ავტომატური განახლების გარეშე. რეკლამა გამოჩნდება მხოლოდ სუპერ ადმინისტრატორის მიერ ჩემთვის გამოყოფილ ეკრანზე.',pending:'გადახდა დადასტურების მოლოდინშია.',active:'ბანკმა დაადასტურა გადახდა. პაკეტის ვადა შენახულია.',review:'გადახდას სჭირდება დამატებითი შემოწმება. ხელახლა ნუ გადაიხდით.',failed:'გადახდა არ დასრულდა.',refunded:'გადახდა დაბრუნებულია/ნაწილობრივ დაბრუნებულია.',check:'სტატუსის შემოწმება',resume:'გადახდის გაგრძელება',starts:'ფასიანი ვადის დასაწყისი',scheduled:'ფასიანი ვადა დაგეგმილია',expired:'ფასიანი ვადა ამოიწურა',contact:'მომსახურების ან თანხის დაბრუნების საკითხებზე დაუკავშირდით კომპანიას.'},
    ru:{accept:'Согласен с ценой и сроком. Оплата только после подтверждения на странице банка, без автопродления. Реклама показывается только на экране, выделенном суперадминистратором.',pending:'Ожидается подтверждение оплаты.',active:'Банк подтвердил оплату. Срок пакета сохранён.',review:'Требуется проверка оплаты. Не платите повторно.',failed:'Оплата не завершена.',refunded:'Оплата возвращена полностью или частично.',check:'Проверить статус',resume:'Продолжить оплату',starts:'Начало оплаченного срока',scheduled:'Оплаченный срок запланирован',expired:'Оплаченный срок истёк',contact:'По вопросам услуги и возврата обращайтесь в компанию.'},
@@ -60,6 +60,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
       if(serial!==loadSerial.current)return;
       setMerchant(disclosure);setPaymentAvailable(res?.paymentAvailable===true&&disclosure?.configured===true);
       setOrders(res.orders??[]);setPaymentTerms(res.termsVersion??'');
+      const quote=JSON.stringify([res.ad?.price_gel,res.ad?.days_duration,res.termsVersion]);if(quoteRef.current!==null&&quoteRef.current!==quote){setAcceptPayment(false);requestKey.current=null;}quoteRef.current=quote;
       if (res?.ad) {
         setAd(res.ad);
         if (hydrateInputs) {
@@ -70,7 +71,8 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
       }
     } catch (err: any) {
       if(serial!==loadSerial.current)return;
-      if(err?.code==='AD_PARTNER_ACCESS_EXPIRED')setAccessExpired(true);
+      setPaymentAvailable(false);
+      if(['AD_PARTNER_ACCESS_EXPIRED','USER_BLOCKED','INVALID_TOKEN','SESSION_EXPIRED','TV_PARTNER_NOT_PROVISIONED'].includes(err?.code))setAccessExpired(true);
       setErrorMsg(err.message || 'ვერ მოხერხდა სარეკლამო პროფილის ჩატვირთვა');
     } finally {
       if(serial===loadSerial.current)setLoading(false);
@@ -82,7 +84,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
   }, []);
   useEffect(()=>{
     let active=true;
-    const verify=()=>{if(document.visibilityState==='visible')void api.getMe().catch(error=>{if(active&&error?.code==='AD_PARTNER_ACCESS_EXPIRED')setAccessExpired(true);});};
+    const verify=()=>{if(document.visibilityState==='visible')void api.getMe().catch(error=>{if(active&&['AD_PARTNER_ACCESS_EXPIRED','USER_BLOCKED','INVALID_TOKEN','SESSION_EXPIRED','TV_PARTNER_NOT_PROVISIONED'].includes(error?.code))setAccessExpired(true);});};
     const timer=setInterval(verify,30000);document.addEventListener('visibilitychange',verify);
     return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',verify);};
   },[]);
@@ -151,14 +153,14 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
       const order=await api.payPartnerAd({requestKey:requestKey.current,expectedAmountMinor:Math.round(Number(ad.price_gel??50)*100),expectedDurationDays:Number(ad.days_duration??30),termsVersion:paymentTerms});
       if(order.state==='PENDING'&&order.redirectUrl){redirectToBank(order);return;}
       await reportOrder(order);
-    }catch(err:any){if(err?.code==='AD_PARTNER_ACCESS_EXPIRED')setAccessExpired(true);else {if(err?.code==='TV_PRICE_CHANGED'){requestKey.current=null;setAcceptPayment(false);await loadAd(false);}setErrorMsg(err.message||words.failed);}}
+    }catch(err:any){if(err?.code==='AD_PARTNER_ACCESS_EXPIRED')setAccessExpired(true);else {if(err?.code==='TV_PRICE_CHANGED'){requestKey.current=null;setAcceptPayment(false);}await loadAd(false);setErrorMsg(err.message||words.failed);}}
     finally{payLock.current=false;setPaying(false);}
   };
 
   // Handle Content Save
   const handleSaveContent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!companyName.trim()) {
+    if (!companyName.trim()||companyName.trim().length>255) {
       setErrorMsg('კომპანიის/ბრენდის ოფიციალური იურიდიული სახელწოდება სავალდებულოა!');
       return;
     }
@@ -174,6 +176,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
       if (res?.ad) {
         setAd(res.ad);
       }
+      await loadAd(false);
       setSuccessMsg('სარეკლამო ბანერის მონაცემები წარმატებით განახლდა!');
     } catch (err: any) {
       setErrorMsg(err.message || 'მონაცემების შენახვა ვერ მოხერხდა');
@@ -323,7 +326,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
         </div>
 
         {merchant?.configured&&<div className="text-xs space-y-1"><p>{merchant.legalName} · {merchant.identificationCode}</p><p>{merchant.address}</p><p>{merchant.phone} · {merchant.email}</p><p>{words.contact}</p></div>}
-        {orders.map(o=><div key={o.id} className="rounded-xl border p-3 space-y-2 text-sm" data-tv-payment-order={o.state}><p>{o.state==='REVIEW'?words.review:words.pending} · {(o.amountMinor/100).toFixed(2)} GEL</p><div className="flex flex-wrap gap-2"><button type="button" disabled={paying} onClick={()=>void checkOrder(o.id)} className="rounded-xl border px-3 py-2">{words.check}</button>{o.state==='PENDING'&&paymentAvailable&&<button type="button" disabled={paying} onClick={()=>void checkOrder(o.id,true)} className="rounded-xl border px-3 py-2">{words.resume}</button>}</div></div>)}
+        {orders.map(o=><div key={o.id} className="rounded-xl border p-3 space-y-2 text-sm" data-tv-payment-order={o.state}><p>{o.state==='REVIEW'?words.review:words.pending} · {(o.amountMinor/100).toFixed(2)} GEL</p><div className="flex flex-wrap gap-2"><button type="button" disabled={paying} onClick={()=>void checkOrder(o.id)} className="rounded-xl border px-3 py-2">{words.check}</button>{o.state==='PENDING'&&paymentAvailable&&o.resumable!==false&&<button type="button" disabled={paying} onClick={()=>void checkOrder(o.id,true)} className="rounded-xl border px-3 py-2">{words.resume}</button>}</div></div>)}
         {paymentAvailable&&!orders.length&&<label className="flex gap-2 text-xs items-start"><input data-tv-payment-terms type="checkbox" checked={acceptPayment} onChange={e=>setAcceptPayment(e.target.checked)} disabled={paying||!termsAccepted}/><span>{words.accept}</span></label>}
         <button data-tv-pay type="button"
           onClick={handlePay}
@@ -356,7 +359,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
         </button>
       </div>
 
-      {/* 3. Content Management (Only available when paid & active) */}
+      {/* 3. Profile details are independent of advertising allocation. */}
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3.5 shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
           <div className="flex items-center gap-2">
@@ -366,24 +369,9 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
               <p className="text-[10px] text-slate-400">იურიდიული სახელი და ბმული</p>
             </div>
           </div>
-          {!isPaidAndActive && (
-            <span className="text-[10px] bg-rose-500/20 text-rose-300 px-2 py-0.5 rounded-full font-bold border border-rose-500/30">
-              დაბლოკილია
-            </span>
-          )}
         </div>
 
-        {!isPaidAndActive ? (
-          <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 text-center space-y-2">
-            <AlertCircle className="w-6 h-6 text-amber-400 mx-auto" />
-            <p className="text-xs text-slate-300 font-semibold">
-              იურიდიული სახელისა და ბმულის შეცვლა ხელმისაწვდომია გადახდილი და აქტიური პაკეტის დროს.
-            </p>
-            <p className="text-[11px] text-slate-500">
-              უფასო ვადით გამოყოფილი ეკრანის ტექსტი და ფოტო მართეთ ქვემოთ.
-            </p>
-          </div>
-        ) : (
+        {ad ? (
           <form onSubmit={handleSaveContent} className="space-y-3.5 text-xs">
             {/* Company Name (Mandatory) */}
             <div className="space-y-1">
@@ -393,7 +381,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
               </label>
               <input
                 type="text"
-                required
+                required maxLength={255}
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
                 placeholder="მაგ: შპს „ელიტ ელექტრონიქსი“ (Elit Electronics)"
@@ -410,7 +398,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
                 {lang === 'ka' ? 'სამიზნე ბმული (URL)' : lang === 'ru' ? 'Целевая ссылка (URL)' : 'Destination URL'}
               </label>
               <input
-                type="url"
+                type="url" maxLength={2048}
                 value={targetUrl}
                 onChange={(e) => setTargetUrl(e.target.value)}
                 placeholder="https://yourbrand.ge"
@@ -427,7 +415,7 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
               <span>კომპანიის მონაცემების შენახვა</span>
             </button>
           </form>
-        )}
+        ):null}
       </div>
       <ExternalBannerPartnerPanel lang={lang} key={String(termsAccepted)}/>
     </div>

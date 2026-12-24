@@ -91,6 +91,7 @@ try {
     SUPER_ADMIN: addSession('SUPER_ADMIN'),
     AD_PARTNER: addSession('AD_PARTNER'),
   };
+  db.advertisements.set('audit-ad-partner', {id:'audit-ad-partner', company_name:'Audit sponsor', phone_number:roles.AD_PARTNER.user.phone, expires_at:new Date(Date.now()-1000).toISOString(), image_url:'', target_url:'', is_active:false, payment_status:'pending', terms_accepted:false, price_gel:50, days_duration:30});
   roles.CRAFTSMAN.user.password = hashPassword('Audit-only-password-123');
 
   const listingStart = Date.now() - 86400_000;

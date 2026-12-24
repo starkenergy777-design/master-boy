@@ -30,6 +30,7 @@ jobs:
       - run: node --import tsx scripts/test-growth-analytics.mjs
       - run: node --import tsx scripts/test-growth-client.mjs
       - run: node --import tsx scripts/test-external-banner.mjs
+      - run: node --import tsx scripts/test-television-partner-audit.mjs
       - run: node --import tsx scripts/test-television-payment.mjs
       - run: node --import tsx scripts/test-television-browser.mjs
       - run: node scripts/test-guided-registration-browser.mjs

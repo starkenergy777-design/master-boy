@@ -68,6 +68,11 @@ export function createExternalBannerStore(getPool:()=>Pick<Pool,'query'>|null){
  }
  return {
   read,
+  clearLocalPartner(adId:string,revision:string){
+   if(getPool())return;
+   if(partners.has(adId))partners.set(adId,{text:'',photo:'',revision});
+   if(memory.partnerId===adId)memory={...memory,mode:'ADMIN',partnerId:null,manualUntil:null,revision};
+  },
   async write(text:string,expected:string|null,photo?:string):Promise<ExternalBannerEntry|null>{
    if(!validBannerText(text)||!validBannerRevision(expected)||(photo!==undefined&&!validBannerPhoto(photo)))throw Error('Invalid banner edit');
    const current=await read();
@@ -102,7 +107,7 @@ export function createExternalBannerStore(getPool:()=>Pick<Pool,'query'>|null){
    const value={text:text.trim(),photo,revision:randomUUID()};
    const pool=getPool();
    if(!pool){
-    if(memory.mode!=='PARTNER'||memory.partnerId!==adId||memory.revision!==sourceRevision||(!paidEntitled&&memory.manualUntil!==null&&Date.parse(memory.manualUntil)<=Date.now())||(partners.get(adId)?.revision??null)!==expected)return null;
+    if(memory.mode!=='PARTNER'||memory.partnerId!==adId||memory.revision!==sourceRevision||(!paidEntitled&&!(memory.manualUntil!==null&&Date.parse(memory.manualUntil)>Date.now()))||(partners.get(adId)?.revision??null)!==expected)return null;
     partners.set(adId,value);return value;
    }
    // The shared control row is locked before editing; a concurrent switch or

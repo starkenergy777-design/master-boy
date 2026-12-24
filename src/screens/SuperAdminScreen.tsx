@@ -389,6 +389,8 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   // Commercial Advertisements (§Task 10)
   const [ads, setAds] = useState<Advertisement[]>([]);
   const [showCreateAdModal, setShowCreateAdModal] = useState(false);
+  const [adCreating,setAdCreating]=useState(false),[adFormError,setAdFormError]=useState(''),[bannerRefresh,setBannerRefresh]=useState(0),[createdAdId,setCreatedAdId]=useState<string|null>(null);
+  const adCreateLock=useRef(false);
   const [deleteConfirmAd, setDeleteConfirmAd] = useState<Advertisement | null>(null);
   const [newAdCompany, setNewAdCompany] = useState('');
   const [newAdPhone, setNewAdPhone] = useState('+9955');
@@ -404,7 +406,9 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
   const [managedAdmins, setManagedAdmins] = useState<User[]>([]);
   usePhoneDismiss(showLockConfirmModal, () => setShowLockConfirmModal(false));
   usePhoneDismiss(!!editingProvider, () => setEditingProvider(null));
-  usePhoneDismiss(showCreateAdModal, () => setShowCreateAdModal(false));
+  const closeCreateAd=()=>{if(adCreateLock.current)return;setShowCreateAdModal(false);setNewAdPassword('');setAdFormError('');};
+  const openCreateAd=()=>{setAdFormError('');setShowCreateAdModal(true);};
+  usePhoneDismiss(showCreateAdModal,closeCreateAd);
   usePhoneDismiss(!!deleteConfirmAd, () => setDeleteConfirmAd(null));
   const [showCreateAdmin, setShowCreateAdmin] = usePhoneView('superadmin-create-admin',false,{closeAtInitial:true});
   const [newAdminPhone, setNewAdminPhone] = useState('');
@@ -758,30 +762,23 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
     }
   };
 
-  const handleCreateAd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      setLoading(true);
-      setErrorMsg('');
-      setSuccessMsg('');
-      await api.createAdminAd({
-        company_name: newAdCompany.trim(),
-        phone_number: newAdPhone.trim(),
-        password: newAdPassword.trim(),
-        days: parseInt(newAdDays || '30', 10),
-        price_gel: parseFloat(newAdPrice || '50'),
-      });
-      setSuccessMsg('სარეკლამო პარტნიორი წარმატებით შეიქმნა!');
-      setNewAdCompany('');
-      setNewAdPhone('+9955');
-      setNewAdPassword('');
-      setShowCreateAdModal(false);
-      loadAll();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'შექმნა ვერ მოხერხდა');
-    } finally {
-      setLoading(false);
+  const handleCreateAd = async (e:React.FormEvent)=>{
+    e.preventDefault();if(adCreateLock.current)return;
+    const company=newAdCompany.trim(),phone=newAdPhone.trim(),days=Number(newAdDays),price=Number(newAdPrice);
+    if(!company||company.length>255||!/^\+[1-9]\d{7,14}$/.test(phone)||newAdPassword.trim().length<12||newAdPassword.length>128||!newAdDays||!Number.isInteger(days)||days<1||days>3650||!newAdPrice.trim()||!Number.isFinite(price)||price<0||price>1000000||Math.abs(price*100-Math.round(price*100))>1e-7){
+      setAdFormError(lang==='ka'?'შეამოწმეთ კომპანიის სახელი, ნომერი, პაროლი, ფასი და ვადა.':lang==='ru'?'Проверьте название, телефон, пароль, цену и срок.':'Check company name, phone, password, price and duration.');return;
     }
+    adCreateLock.current=true;setAdCreating(true);setAdFormError('');setErrorMsg('');setSuccessMsg('');
+    try{
+      const result=await api.createAdminAd({company_name:company,phone_number:phone,password:newAdPassword,days,price_gel:price});
+      if(result?.success!==true||typeof result.advertisement?.id!=='string')throw Error(lang==='ka'?'შექმნა ვერ დადასტურდა; განაახლეთ სია.':lang==='ru'?'Создание не подтверждено; обновите список.':'Creation not confirmed; refresh the list.');
+      setAds(previous=>[...previous.filter(a=>a.id!==result.advertisement.id),result.advertisement]);
+      setCreatedAdId(result.advertisement.id);setBannerRefresh(n=>n+1);
+      setSuccessMsg('სარეკლამო პარტნიორი წარმატებით შეიქმნა!');
+      setNewAdCompany('');setNewAdPhone('+9955');setNewAdPassword('');setNewAdDays('30');setNewAdPrice('50');
+      setShowCreateAdModal(false);if(openPanel!=='external-banner')setOpenPanel('external-banner');
+    }catch(err:any){setAdFormError(err.message||'შექმნა ვერ მოხერხდა');}
+    finally{adCreateLock.current=false;setAdCreating(false);}
   };
 
   const removeAdmin = async (admin: User) => {
@@ -865,7 +862,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       <div data-sa-sessions hidden={administratorsExpanded || adviserExpanded} style={{display:administratorsExpanded || adviserExpanded ? 'none' : 'contents'}}>
         <SuperAdminLiveSessions lang={lang} />
       </div>
-      {!administratorsExpanded&&!adviserExpanded&&<CabinetPanel lang={lang} id="external-banner" title={externalBannerTitle[lang]} icon={<Megaphone className="h-5 w-5"/>} open={openPanel==='external-banner'} onToggle={()=>togglePanel('external-banner')}>{openPanel==='external-banner'&&<ExternalBannerAdminPanel lang={lang}/>}</CabinetPanel>}
+      {!administratorsExpanded&&!adviserExpanded&&<CabinetPanel lang={lang} id="external-banner" title={externalBannerTitle[lang]} icon={<Megaphone className="h-5 w-5"/>} open={openPanel==='external-banner'} onToggle={()=>togglePanel('external-banner')}>{openPanel==='external-banner'&&<ExternalBannerAdminPanel lang={lang} onCreatePartner={openCreateAd} refreshKey={bannerRefresh} preferredPartner={createdAdId} onPreferredConsumed={()=>setCreatedAdId(null)}/>}</CabinetPanel>}
       {!administratorsExpanded&&!adviserExpanded&&<CabinetPanel lang={lang} id="growth-analytics" title={growthTitle[lang]} icon={<CheckCircle className="h-5 w-5"/>} open={openPanel==='growth-analytics'} onToggle={()=>setOpenPanel(openPanel==='growth-analytics'?null:'growth-analytics')}>{openPanel==='growth-analytics'&&<><MemberPushAdminPanel lang={lang}/><GrowthAnalyticsPanel lang={lang}/></>}</CabinetPanel>}
       <div hidden={adviserExpanded} style={{display:adviserExpanded ? 'none' : 'contents'}}>
       <CabinetPanel lang={lang} id="administrators" title={adminCopy.admins} icon={<ShieldAlert className="h-5 w-5" />} open={administratorsExpanded} onToggle={()=>setOpenPanel(administratorsExpanded ? null : 'administrators')}>
@@ -1466,7 +1463,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
             </div>
           </div>
           <button
-            onClick={() => setShowCreateAdModal(true)}
+            onClick={openCreateAd} data-ad-create="true"
             disabled={loading}
             className="text-[11px] font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-xl transition-colors shadow-sm"
           >
@@ -1779,7 +1776,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
       {/* Create Ad Partner Modal */}
       {showCreateAdModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 max-w-sm w-full max-h-[85dvh] overflow-y-auto space-y-4 shadow-2xl animate-scale-up">
+          <div role="dialog" aria-modal="true" aria-label="ახალი სარეკლამო პარტნიორი" data-tv-create-dialog className="bg-slate-900 border border-slate-800 rounded-3xl p-5 max-w-sm w-full max-h-[85dvh] overflow-y-auto space-y-4 shadow-2xl animate-scale-up">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <div className="flex items-center gap-2">
                 <Megaphone className="w-5 h-5 text-amber-400" />
@@ -1787,7 +1784,7 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setShowCreateAdModal(false)}
+                onClick={closeCreateAd} disabled={adCreating}
                 className="text-slate-400 hover:text-white p-1"
               >
                 <X className="w-4 h-4" />
@@ -1795,10 +1792,11 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
             </div>
 
             <form onSubmit={handleCreateAd} className="space-y-3 text-xs">
+              {adFormError&&<p role="alert" className="font-semibold text-rose-400">{adFormError}</p>}
               <div className="space-y-1">
-                <label className="text-[10px] text-slate-400">კომპანიის იურიდიული დასახელება (სურვილისამებრ, პარტნიორსაც შეუძლია შეავსოს)</label>
+                <label htmlFor="tv-ad-company" className="text-[10px] text-slate-400">კომპანიის იურიდიული დასახელება *</label>
                 <input
-                  type="text"
+                  type="text" required maxLength={255} id="tv-ad-company"
                   value={newAdCompany}
                   onChange={(e) => setNewAdCompany(e.target.value)}
                   placeholder="მაგ: შპს „ელიტ ელექტრონიქსი“"
@@ -1807,9 +1805,9 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-slate-400">ტელეფონის ნომერი (შესასვლელად) *</label>
+                <label htmlFor="tv-ad-phone" className="text-[10px] text-slate-400">ტელეფონის ნომერი (შესასვლელად) *</label>
                 <input
-                  type="tel"
+                  type="tel" id="tv-ad-phone" maxLength={16}
                   required
                   value={newAdPhone}
                   onChange={(e) => setNewAdPhone(e.target.value)}
@@ -1819,9 +1817,9 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-slate-400">პაროლი *</label>
+                <label htmlFor="tv-ad-password" className="text-[10px] text-slate-400">პაროლი *</label>
                 <input
-                  type="text"
+                  type="password" autoComplete="new-password" minLength={12} maxLength={128} id="tv-ad-password"
                   required
                   value={newAdPassword}
                   onChange={(e) => setNewAdPassword(e.target.value)}
@@ -1832,44 +1830,41 @@ export const SuperAdminScreen: React.FC<SuperAdminScreenProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-[10px] text-slate-400">ვადა (დღეები)</label>
+                  <label htmlFor="tv-ad-days" className="text-[10px] text-slate-400">ვადა (დღეები)</label>
                   <input
                     type="number"
-                    min="1"
+                    min="1" max="3650" step="1" required id="tv-ad-days"
                     value={newAdDays}
                     onChange={(e) => setNewAdDays(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-amber-400"
                   />
                 </div>
-                  {editingProvider.id === 'prov-stripe' && (
                 <div className="space-y-1">
-                  <label className="text-[10px] text-slate-400">თანხა (GEL)</label>
+                  <label htmlFor="tv-ad-price" className="text-[10px] text-slate-400">თანხა (GEL)</label>
                   <input
                     type="number"
-                    min="1"
-                    step="1"
+                    min="0" max="1000000" step="0.01" required id="tv-ad-price"
                     value={newAdPrice}
                     onChange={(e) => setNewAdPrice(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-amber-400"
                   />
                 </div>
-                  )}
               </div>
 
               <div className="pt-2 flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowCreateAdModal(false)}
+                  onClick={closeCreateAd} disabled={adCreating}
                   className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold"
                 >
                   გაუქმება
                 </button>
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={adCreating}
                   className="flex-1 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 rounded-xl text-xs font-bold disabled:opacity-50"
                 >
-                  {loading ? '...' : 'პარტნიორის შექმნა'}
+                  {adCreating ? '...' : 'პარტნიორის შექმნა'}
                 </button>
               </div>
             </form>
