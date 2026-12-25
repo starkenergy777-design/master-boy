@@ -56,6 +56,12 @@ try{
  assert.equal((await evt({id,event:'craft_standard_step',detail:'99'})).status,400);
  // Verify positive LIVE order counts, sandbox/free and refunds excluded, and restaurant data aggregation.
  await pg.exec(`RESET ROLE;
+ CREATE TABLE public.top15_offer_uses(id text,membership_id text,status text,snapshot jsonb,starts_at timestamptz);
+ CREATE TABLE public.audit_logs(id text,target_id text,action text,created_at timestamptz);
+ GRANT SELECT ON public.top15_offer_uses,public.audit_logs TO masterboy_app;
+ INSERT INTO public.top15_offer_uses SELECT 'offer-'||i,'m-'||i,'ACTIVATED','{"amountMinor":0}',now() FROM generate_series(1,18) i;
+ INSERT INTO public.top15_offer_uses VALUES ('extra','paid','ACTIVATED','{"amountMinor":500}',now()),('hold',null,'HELD','{"amountMinor":0}',now()),('old','old','ACTIVATED','{"amountMinor":0}',now()-interval '31 days');
+ INSERT INTO public.audit_logs VALUES ('base','base','TOP15_FREE_BASE_ACTIVATED',now()),('duplicate','m-1','TOP15_FREE_BASE_ACTIVATED',now());
  CREATE TABLE public.users(id text,status text,roles text[]);
  CREATE TABLE public.cities(id text,is_active boolean);
  CREATE TABLE public.restaurants(id text,city_id text,owner_user_id text,status text,created_at timestamptz);
@@ -110,6 +116,7 @@ try{
  assert.equal(stats('ORGANIZER_COLOR').created,1);
  assert.equal(stats('ORGANIZER_COLOR').pending,1);
  assert.deepEqual(actual.unavailable,[]);
+ assert.equal(actual.craftOrders.find(o=>o.kind==='TOP15').free,19);
  const scoped=await g.readGrowthSnapshot(pool,db,7,'en',true,true,{eventKinds:['hall'],newFinancial:false});
  assert.deepEqual(scoped.events.map(x=>x.kind),['hall']);
  assert.equal(scoped.extraOrders.length,0,'ordinary admin has no newly introduced financial data');
@@ -176,6 +183,10 @@ try{
     assert.ok(!JSON.stringify(input.payload).includes('browser_id'));
    }
    assert.equal(modelCalls.length,phrasings.length);
+   for(let i=phrasings.length;i<7;i++)assert.equal((await askCall('super',question)).status,200);
+   assert.equal(fixtureSettings.messages.length,14);
+   assert.equal(fixtureSettings.messages[0].content,question);
+   assert.equal(modelCalls.at(-1).payload.recentConversation.length,10);
  }finally{
    globalThis.fetch=originalFetch;db.providerConfig.ai=originalAI;db.openAiApiKey=originalKey;
    storage.loadSuperAdminAgentSettings=originalLoad;storage.patchSuperAdminAgentSettings=originalPatch;storage.agentAdministratorAliases=originalAliases;storage.checkDatabaseHealth=originalHealth;
@@ -284,7 +295,16 @@ try{
  // Verify a superadmin can see every observed combination, whereas the
  // ordinary dashboard remains bounded to the original 100 rows.
  await pg.query("INSERT INTO masterboy_growth.daily_events(day,browser_id,event,city_id,profession_id) SELECT (now() AT TIME ZONE 'Asia/Tbilisi')::date,$1,'craft_search','fixture-city-'||i,'fixture-profession' FROM generate_series(1,105) i",['f'.repeat(64)]);
- assert.equal((await g.readGrowthAnalytics(pool,1)).breakdown.length,100);
+ const limited=await g.readGrowthAnalytics(pool,1);
+ assert.equal(limited.breakdown.length,100);
+ await pg.query("INSERT INTO masterboy_growth.daily_events(day,browser_id,event,city_id) SELECT (now() AT TIME ZONE 'Asia/Tbilisi')::date,$1,'holiday_home_search','new-city-'||i FROM generate_series(1,9) i",['f'.repeat(64)]);
+ await pg.query("INSERT INTO masterboy_growth.daily_events(day,browser_id,event,city_id) SELECT (now() AT TIME ZONE 'Asia/Tbilisi')::date,$1,'holiday_home_empty','new-city-'||i FROM generate_series(1,4) i",['f'.repeat(64)]);
+ const combos=(await g.readGrowthAnalytics(pool,1)).searchCombinations.find(r=>r.event==='holiday_home_search');
+ const prior=limited.searchCombinations.find(r=>r.event==='holiday_home_search');
+ assert.equal(combos.searches-(prior?.searches||0),9);
+ assert.equal(combos.empty-(prior?.empty||0),4);
+ assert.ok(limited.searchCombinations.find(r=>r.event==='craft_search').searches>=105);
+ assert.ok(limited.counts.find(r=>r.event==='craft_search').n<105);
  assert.ok((await g.readGrowthAnalytics(pool,1,true)).breakdown.length>100);
  const comprehensive=await j.growthForStaff('SUPER_ADMIN','რას ფიქრობ?', 'ka',undefined,14);
  assert.equal(comprehensive.days,14);assert.ok(comprehensive.breakdown.length>100);

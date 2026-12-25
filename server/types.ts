@@ -120,6 +120,7 @@ export interface Craftsman {
 }
 
 export interface CraftsmanPublic {
+  isAdditionalProfession?: boolean;
   id: string;
   name: string;
   fullName?: string;

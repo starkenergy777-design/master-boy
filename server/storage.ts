@@ -255,11 +255,19 @@ export class StorageService {
     return result.rows[0] || null;
   }
 
+  async unresolvedCaseOwners(ids:string[]) {
+    const result=await this.db().query(`SELECT DISTINCT craftsman_id FROM public.financial_cases
+      WHERE craftsman_id=ANY($1::text[]) AND status IN ('OPEN','REVIEWING','AWAITING_PROVIDER','APPROVED')`,[ids]);
+    return new Set<string>(result.rows.map(row=>row.craftsman_id));
+  }
+
   async createFinancialCase(input: { id: string; craftsmanId: string; paymentIntentId: string; reason: string; description: string }): Promise<any> {
     const result = await this.db().query(
-      'INSERT INTO public.financial_cases(id,craftsman_id,payment_intent_id,reason,description) VALUES($1,$2,$3,$4,$5) RETURNING *',
+      `INSERT INTO public.financial_cases(id,craftsman_id,payment_intent_id,reason,description)
+       SELECT $1,id,$3,$4,$5 FROM public.craftsmen WHERE id=$2 FOR KEY SHARE RETURNING *`,
       [input.id, input.craftsmanId, input.paymentIntentId, input.reason, input.description],
     );
+    if (!result.rows.length) throw new Error('CRAFTSMAN_NOT_FOUND');
     return result.rows[0];
   }
 
@@ -1050,6 +1058,13 @@ export class StorageService {
       const client = await this.db().connect();
       try {
         await client.query('BEGIN');
+        if (craftsmanIds.length) {
+          // Coordinate with case creation before detaching a payment from its profile.
+          await client.query('SELECT id FROM public.craftsmen WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE', [craftsmanIds]);
+          const pending = await client.query(`SELECT 1 FROM public.financial_cases
+            WHERE craftsman_id=ANY($1::text[]) AND status IN ('OPEN','REVIEWING','AWAITING_PROVIDER','APPROVED') LIMIT 1`,[craftsmanIds]);
+          if (pending.rows.length) throw Object.assign(new Error('Unresolved financial case'), {code:'OPEN_FINANCIAL_CASE'});
+        }
         await client.query('DELETE FROM public.ai_reports WHERE craftsman_id=ANY($1::text[])', [craftsmanIds]);
         await client.query('DELETE FROM public.craftsmen WHERE id=ANY($1::text[])', [craftsmanIds]);
         await client.query('DELETE FROM public.craftsman_drafts WHERE user_id=ANY($1::text[])', [userIds]);

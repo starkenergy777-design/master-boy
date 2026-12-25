@@ -10,12 +10,13 @@ import { Language, CraftsmanPublic, City, Profession } from '../types.js';
 import { api } from '../api.js';
 import { getProfessionDisplayNumber, ProfessionPicker } from '../components/ProfessionPicker.js';
 import { getProfessionSeo } from '../../server/professionSeoLocales.js';
-import { localizedCraftPath, craftSeoCopy, craftSeoLanguages, craftSeoCities, sewerCleaningIntro } from '../craftSeo.js';
+import { profilePath, localizedCraftPath, craftSeoCopy, craftSeoLanguages, craftSeoCities, sewerCleaningIntro } from '../craftSeo.js';
 
 interface SearchResultsScreenProps {
   lang: Language;
   initialCityId?: string;
   initialProfessionId?: string;
+  onFiltersChange?: (cityId?:string,professionId?:string)=>void;
   onBack: () => void;
   onSelectCraftsman: (craftsman: CraftsmanPublic) => void;
   onCall: (craftsman: CraftsmanPublic) => void;
@@ -25,6 +26,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   lang,
   initialCityId,
   initialProfessionId,
+  onFiltersChange,
   onBack,
   onSelectCraftsman,
   onCall,
@@ -136,6 +138,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   }, [initialCityId, initialProfessionId]);
 
   const handleFilterChange = (newCityId: string, newProfId: string) => {
+    onFiltersChange?.(newCityId||undefined,newProfId||undefined);
     setCityId(newCityId);
     setProfessionId(newProfId);
     setShowOtherCraftsmen(false); // Reset on filter change
@@ -154,7 +157,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
       }`}
     >
       <a
-        href={localizedCraftPath(`/xelosani/${encodeURIComponent(c.id)}`, lang)}
+        href={localizedCraftPath(profilePath(c), lang)}
         onClick={(event) => {
           if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
           event.preventDefault(); onSelectCraftsman(c);

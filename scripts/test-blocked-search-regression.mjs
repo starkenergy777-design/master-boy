@@ -75,6 +75,8 @@ for (const professionId of [primary, secondary]) {
 }
 const app = express();
 app.use('/api/v1', apiRouter);
+const {storage}=await import('../server/storage.ts');
+const readCases=storage.unresolvedCaseOwners;
 const server = app.listen(0, '127.0.0.1');
 try {
   await once(server, 'listening');
@@ -99,6 +101,16 @@ try {
 
   assert.equal(db.getActiveTop15Count(city, secondary), 1);
   assert.equal(db.getActiveTop15Count(city, primary), 1);
+  // No database is used by this HTTP fixture. Model each ledger outcome explicitly.
+  storage.unresolvedCaseOwners=async()=>{throw new Error('ledger unavailable');};
+  await search(secondary);
+  assert.equal(expiredPublic.listing.status,'EXPIRED');
+  assert.equal(db.craftsmen.get(expiredPublic.c.id),expiredPublic.c);
+  storage.unresolvedCaseOwners=async()=>new Set([expiredPublic.c.id]);
+  await search(secondary);
+  assert.equal(expiredPublic.listing.status,'EXPIRED');
+  assert.equal(db.craftsmen.get(expiredPublic.c.id),expiredPublic.c);
+  storage.unresolvedCaseOwners=async()=>new Set();
   const secondaryResult = await search(secondary);
   assert.deepEqual(secondaryResult.top15.map(c => c.id), [secondaryPublic.c.id]);
   assert.equal(secondaryResult.data.length, 0);
@@ -162,6 +174,7 @@ try {
   assert.ok(orders.size > 1, 'regular results must reshuffle across epochs');
   console.log('PASS: public detail aliases and search exclude blocked profile/account, TOP15 counts exclude blocks, expiry/grace retained without deletion, existing admin permissions, own-category membership availability and normal purge preserved; ' + orders.size + ' distinct regular orders across 48 epochs with stable paging.');
 } finally {
+  storage.unresolvedCaseOwners=readCases;
   Date.now = clock;
   await new Promise(resolve => server.close(resolve));
 }

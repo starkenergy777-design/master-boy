@@ -352,6 +352,7 @@ class Database {
       cityId: c.cityId,
       cityName: city ? this.getLocalizedName(city, lang) : '',
       professionId,
+      ...(professionId !== c.professionId ? {isAdditionalProfession:true} : {}),
       professionName: prof ? this.getLocalizedName(prof, lang) : '',
       status: professionId !== c.professionId && this.hasActiveProfession(c,professionId) ? 'ACTIVE' : c.status,
       photos: c.photos.map(photo=>({...photo,url:publicCraftsmanPhotoUrl(photo.url,c.id,photo.id)})),
@@ -380,9 +381,20 @@ class Database {
   }
 
   // Worker logic: hourly ExpiryWorker and daily PurgeWorker (§7.8)
-  runListingWorkers(): void {
+  async runListingWorkers(): Promise<void> {
     const nowTime = Date.now();
     const nowIso = new Date(nowTime).toISOString();
+    // Only consult the case ledger for profiles reaching the end of their grace period.
+    const due=[...this.craftsmanListings.values()].filter(l=>
+      (l.status==='EXPIRED' && l.graceEndsAt && Date.parse(l.graceEndsAt)<=nowTime) ||
+      (l.status==='ACTIVE' && l.expiresAt && Date.parse(l.expiresAt)+30*86400000<=nowTime)
+    ).map(l=>l.craftsmanId);
+    const eligibleForPurge=new Set(due);
+    if(due.length){
+      try{
+        for(const id of await storage.unresolvedCaseOwners(due))eligibleForPurge.delete(id);
+      }catch{eligibleForPurge.clear();} // Defer removal when the ledger is unavailable.
+    }
 
     for (const [craftsmanId, listing] of this.craftsmanListings.entries()) {
       const cm = this.craftsmen.get(craftsmanId);
@@ -416,7 +428,7 @@ class Database {
           .some(extra => extra.craftsmanId === craftsmanId && extra.status === 'ACTIVE' && Date.parse(extra.expiresAt || '') > nowTime);
         const pendingAdditionalProfession = [...this.paymentIntents.values()].some(payment => payment.craftsmanId === craftsmanId &&
           payment.status === 'PENDING' && payment.providerCheckout?.kind === 'ADDITIONAL_PROFESSION');
-        if (!hasActiveTop15 && !hasAdditionalProfession && !pendingAdditionalProfession) {
+        if (eligibleForPurge.has(craftsmanId) && !hasActiveTop15 && !hasAdditionalProfession && !pendingAdditionalProfession) {
           listing.status = 'PURGED';
           listing.updatedAt = nowIso;
           this.listingPurgeLog.push({

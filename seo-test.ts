@@ -159,7 +159,18 @@ try {
   const missing = await get('/xelosani/nonexistent');
   assert.equal(missing.status, 404);
   assert.equal(missing.headers.get('x-robots-tag'), 'noindex');
-  assert.equal((await get('/xelosnebi/city-tbilisi/prof-plumber')).status, 404);
+  for(const lang of ['', '/en', '/ru']){
+    const empty=await get(lang+'/xelosnebi/city-tbilisi/prof-plumber');
+    assert.equal(empty.status,200);
+    assert.equal(empty.headers.get('x-robots-tag'),'noindex');
+    const html=await empty.text();
+    assert.match(html,/"screen":"results"/);
+    assert.match(html,/"cityId":"city-tbilisi"/);
+    assert.match(html,/"professionId":"prof-plumber"/);
+    assert.doesNotMatch(html,/content="index, follow/);
+  }
+  assert.equal((await get('/xelosnebi/unknown/prof-plumber')).status,404);
+  assert.equal((await get('/xelosnebi/city-tbilisi/unknown')).status,404);
   assert.match(await (await get('/robots.txt')).text(), /Sitemap:/);
   assert.equal(escapeHtml('<script>"&'), '&lt;script&gt;&quot;&amp;');
   // Synthetic public records only: prove TOP 15 discovery and privacy filtering.

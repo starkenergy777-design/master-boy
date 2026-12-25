@@ -94,6 +94,8 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
     ad && ad.is_active && ad.payment_status === 'paid' && new Date(ad.expires_at) > new Date()
   );
 
+  const scheduled=ad?.paidStartsAt && Date.parse(ad.paidStartsAt)>Date.now();
+  const paidDate=scheduled?ad?.paidStartsAt:ad?.expires_at;
   const daysRemaining = ad?.expires_at
     ? Math.max(0, Math.ceil((new Date(ad.expires_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
     : 0;
@@ -237,10 +239,12 @@ export const AdPartnerScreen: React.FC<AdPartnerScreenProps> = ({
             </div>
             <div>
               <span className="text-xs font-bold text-white block">
-                {isPaidAndActive ? 'აქტიური სარეკლამო პაკეტი' : ad?.payment_status==='paid'?(ad.paidStartsAt&&Date.parse(ad.paidStartsAt)>Date.now()?words.scheduled:words.expired):'გადახდა მოლოდინის რეჟიმში'}
+                {isPaidAndActive ? 'აქტიური სარეკლამო პაკეტი' : ad?.payment_status==='paid'?(scheduled?words.scheduled:words.expired):'გადახდა მოლოდინის რეჟიმში'}
               </span>
               <span className="text-[11px] text-slate-400 block font-mono">
-                {isPaidAndActive ? `ვადა: ${daysRemaining} დღე (აქტიურია ${formatLocalizedDate(lang, ad!.expires_at)}-მდე)` : 'ფასიანი პაკეტის გააქტიურება მოლოდინშია'}
+                {isPaidAndActive ? `ვადა: ${daysRemaining} დღე (აქტიურია ${formatLocalizedDate(lang, ad!.expires_at)}-მდე)` : ad?.payment_status==='paid'
+                  ? (paidDate?formatLocalizedDate(lang,paidDate):'')
+                  : 'ფასიანი პაკეტის გააქტიურება მოლოდინშია'}
               </span>
             </div>
           </div>

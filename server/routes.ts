@@ -9,6 +9,7 @@ import {AccountingError,isAccountant} from './accounting/model.js';
 import {audit as accountingAudit} from './accounting/repository.js';
 import {isOperation,operationGate} from './operation-switches.js';
 import { RegistrationTariffError, MAX_TARIFF_MINOR, listRegistrationTariffs, readRegistrationTariffs, registrationTariffAmount, writeRegistrationTariff } from './registration-tariffs.js';
+import {craftsmanIban,validWorkHours} from './shared/craftsman-input.js';
 import {superFunnel,superInstructions,readSuperDailyMetrics} from './super-jarvis.js';
 import {priceReply} from './jarvis-prices.js';
 import {intrusionReply,privateMetrics} from './jarvis-consultation.js';
@@ -1226,7 +1227,7 @@ apiRouter.get('/search', async (req, res) => {
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const size = Number.isSafeInteger(requestedSize) && requestedSize > 0 ? Math.min(requestedSize, 50) : 20;
 
-  db.runListingWorkers();
+  await db.runListingWorkers();
   let activeCraftsmen = Array.from(db.craftsmen.values()).filter(c => {
     if (!db.isPublicCraftsmanEligible(c)) return false;
     return professionId ? db.hasActiveProfession(c, professionId) : db.hasActiveProfession(c,c.professionId) ||
@@ -1273,6 +1274,10 @@ apiRouter.get('/search', async (req, res) => {
       regularList.push(pub);
     }
   }
+
+  // Preserve the category ranking rather than the profile insertion order.
+  const positions = new Map([...top15CraftsmanIds].map((id, index) => [id,index]));
+  top15List.sort((a,b) => positions.get(a.id)! - positions.get(b.id)!);
 
   // User Rule: Other craftsmen ordering reshuffles randomly every 30 minutes!
   const epoch30Min = Math.floor(Date.now() / (30 * 60 * 1000));
@@ -1350,7 +1355,7 @@ apiRouter.get(['/craftsmen/:id', '/craftsman/:id'], async (req, res, next) => {
   }
   const visibleProfession = [c.professionId,...[...db.additionalProfessionListings.values()]
     .filter(extra=>extra.craftsmanId===c.id).map(extra=>extra.professionId)]
-    .find(professionId=>db.hasActiveProfession(c,professionId));
+    .find(professionId=>(req.query.professionId===undefined || req.query.professionId===professionId) && db.hasActiveProfession(c,professionId));
   if(!visibleProfession)return res.status(404).json({code:'NOT_FOUND',message:'Craftsman not found'});
   res.set('Cache-Control','no-store');
   const pub = db.toPublicCraftsman(c, lang, visibleProfession);
@@ -1697,8 +1702,8 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
   if (phoneVisible !== undefined && typeof phoneVisible !== 'boolean') {
     return res.status(400).json({ code: 'INVALID_PHONE_VISIBILITY', message: 'phoneVisible must be a boolean.' });
   }
-  if (workingHours !== undefined && (!workingHours || typeof workingHours !== 'object' || Array.isArray(workingHours))) {
-    return res.status(400).json({ code: 'INVALID_WORKING_HOURS', message: 'workingHours must be an object.' });
+  if (workingHours !== undefined && !validWorkHours(workingHours)) {
+    return res.status(400).json({ code: 'INVALID_WORKING_HOURS', message: 'Invalid work schedule.' });
   }
 
   const incomingPhotos = photos === undefined ? (photoUrl ? [photoUrl] : []) : photos;
@@ -1730,7 +1735,7 @@ apiRouter.post(['/auth/craftsman/register', '/auth/register'], async (req, res) 
   }
   const isFree = price.amountMinor === 0;
   if(!isFree&&res.locals.operationSwitches?.purchase.paused)return res.status(503).json({code:'GLOBAL_PURCHASE_PAUSED'});
-  if(!isFree&&!/^GE\d{2}[A-Z0-9]{18}$/.test(normalizedBankAccount.toUpperCase().replace(/\s/g,'')))return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED',message:'ფასიან რეგისტრაციამდე მიუთითეთ საქართველოში არსებული ნებისმიერი ბანკის ანგარიშის ნომერი (IBAN).'});
+  if(!isFree&&!craftsmanIban(normalizedBankAccount))return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED',message:'ფასიან რეგისტრაციამდე მიუთითეთ საქართველოში არსებული ნებისმიერი ბანკის ანგარიშის ნომერი (IBAN).'});
   // The quote binds the user's reviewed price; paid guided registration can only use real BOG.
   if(guided&&!isFree&&(!isBogCheckoutAvailable()||providerId!=='prov-bog'))return res.status(503).json({code:'PAYMENT_PROVIDER_NOT_READY'});
   const isPaid = isFree || paid === true;
@@ -2055,8 +2060,9 @@ apiRouter.post('/craftsmen/register', requireCraftsman, async (req: AuthRequest,
   if ((price.requiresScopedConfirmation || data.expectedAmountMinor !== undefined) && data.expectedAmountMinor !== price.amountMinor) {
     return res.status(409).json({code:'REGISTRATION_PRICE_CHANGED'});
   }
+  if(data.workingHours!==undefined && !validWorkHours(data.workingHours))return res.status(422).json({code:'INVALID_WORKING_HOURS'});
   const bankAccount = typeof data.bankAccount === 'string' ? data.bankAccount.trim() : '';
-  if(price.amountMinor>0&&!/^GE\d{2}[A-Z0-9]{18}$/.test(bankAccount.toUpperCase().replace(/\s/g,'')))return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED'});
+  if(price.amountMinor>0&&!craftsmanIban(bankAccount))return res.status(422).json({code:'BANK_ACCOUNT_REQUIRED'});
   if(accessBlocksEnabled()&&accessBlockIndex.matchesBank(bankAccount))return denyBlockedAccess(res);
 
   const incomingPhotos = data.photos === undefined ? (data.photoUrl ? [data.photoUrl] : []) : data.photos;
@@ -2270,6 +2276,7 @@ apiRouter.put(['/craftsmen/me', '/craftsman/profile', '/craftsman/phone-visibili
   const { name, description, workingHours, phoneVisible, isPhoneHidden, bankAccount } = req.body;
   if(accessBlocksEnabled()&&accessBlockIndex.matchesBank(bankAccount))return denyBlockedAccess(res);
 
+  if (workingHours !== undefined && !validWorkHours(workingHours)) return res.status(422).json({code:'INVALID_WORKING_HOURS'});
   const patch = {
     ...(name !== undefined ? { name } : {}),
     ...(description !== undefined ? { description } : {}),
@@ -2465,13 +2472,13 @@ apiRouter.post('/craftsmen/me/professions/pay', requireCraftsman, async (req: Au
 });
 
 // GET /craftsmen/me/listing
-apiRouter.get('/craftsmen/me/listing', requireCraftsman, (req: AuthRequest, res) => {
+apiRouter.get('/craftsmen/me/listing', requireCraftsman, async (req: AuthRequest, res) => {
   const c = getMyCraftsman(req.user!.id);
   if (!c) {
     return res.status(404).json({ code: 'NOT_FOUND', message: 'Craftsman profile not found' });
   }
 
-  db.runListingWorkers();
+  await db.runListingWorkers();
   let listing = db.getCraftsmanListing(c.id);
   if (!listing) {
     return res.json({
@@ -2618,7 +2625,7 @@ apiRouter.post('/craftsmen/me/listing/renew', requireCraftsman, async (req: Auth
     return res.status(404).json({ code: 'NOT_FOUND', message: 'Craftsman not found' });
   }
 
-  db.runListingWorkers();
+  await db.runListingWorkers();
   let listing = db.getCraftsmanListing(c.id);
   if (!listing) {
     return res.status(404).json({ code: 'LISTING_NOT_FOUND', message: 'Listing not found' });
@@ -2758,7 +2765,7 @@ apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res)
   if (findPendingBogOrder(c.id, 'TOP15')) return res.status(409).json({ code: 'BOG_CHECKOUT_PENDING' });
 
   // Prerequisite: Top 15 requires ACTIVE listing (§24.3, §24.7)
-  db.runListingWorkers();
+  await db.runListingWorkers();
   const listing = db.getProfessionListing(c,category.professionId);
   if (!listing || listing.status !== 'ACTIVE') {
     return res.status(403).json({
@@ -2787,7 +2794,7 @@ apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res)
   if (db.getActiveTop15Memberships(cityId, professionId).some(membership => membership.craftsmanId === c.id)) {
     return res.status(409).json({
       code: 'ALREADY_ACTIVE',
-      message: 'თქვენ უკვე გაქვთ აქტიური Top 15 ადგილი ამ განყოფილებაში (მოქმედებს 30 დღე).',
+      message: 'თქვენ უკვე გაქვთ აქტიური Top 15 ადგილი ამ განყოფილებაში.',
     });
   }
 
@@ -2799,16 +2806,16 @@ apiRouter.post('/top15/reserve', requireCraftsman, async (req: AuthRequest, res)
   if (freeSlots <= 0) {
     return res.status(409).json({
       code: 'TOP15_FULL',
-      message: 'Top 15 სავსეა (ყველა 15 ადგილი დაკავებულია). ადგილის შეძენის უფლება გექნებათ, როდესაც ვინმეს გაუვა 30 დღიანი ვადა.',
+      message: 'Top 15 სავსეა (ყველა 15 ადგილი დაკავებულია). ადგილის შეძენის უფლება გექნებათ, როდესაც ადგილი გათავისუფლდება.',
     });
   }
 
-  if (price.amountMinor > 0 && !c.bankAccount?.trim()) {
+  if (price.amountMinor > 0 && !craftsmanIban(c.bankAccount)) {
     const bankAccount = typeof req.body.bankAccount === 'string'
       ? req.body.bankAccount.toUpperCase().replace(/\s/g, '')
       : '';
     if(accessBlocksEnabled()&&accessBlockIndex.matchesBank(bankAccount))return denyBlockedAccess(res);
-    if (!bankAccount || bankAccount.length > 64) {
+    if (!craftsmanIban(bankAccount)) {
       return res.status(422).json({ code: 'BANK_ACCOUNT_REQUIRED', message: 'ფასიანი Top 15-ისთვის მიუთითეთ საბანკო ანგარიშის ნომერი (IBAN).' });
     }
     const updatedAt = new Date().toISOString();
@@ -2926,7 +2933,7 @@ apiRouter.post(['/top15/pay', '/top15/purchase'], requireCraftsman, async (req: 
   if (!reservation || reservation.craftsmanId !== craftsman.id) {
     return res.status(404).json({ code: 'RESERVATION_NOT_FOUND', message: 'Reservation not found' });
   }
-  if (reservation.amountMinor > 0 && !craftsman.bankAccount?.trim()) {
+  if (reservation.amountMinor > 0 && !craftsmanIban(craftsman.bankAccount)) {
     return res.status(422).json({ code: 'BANK_ACCOUNT_REQUIRED', message: 'ფასიანი Top 15-ისთვის მიუთითეთ საბანკო ანგარიშის ნომერი (IBAN).' });
   }
   if (reservation.specialOffer && !realBog) return res.status(503).json({code:'PAYMENT_PROVIDER_NOT_READY'});
@@ -3217,7 +3224,7 @@ apiRouter.get('/admin/financial/cases', requireAdmin, async (_req, res) => {
           refundEstimateMinor = unusedTimeRefundMinor(payment.amountMinor, Date.parse(payment.serviceStartsAt), Date.parse(payment.serviceEndsAt), Date.now());
         }
       }
-      return { ...item, refund_estimate_minor: refundEstimateMinor };
+      return { ...item, profileMissing: !db.craftsmen.has(item.craftsman_id), refund_estimate_minor: refundEstimateMinor };
     }));
   }
   catch { return res.status(503).json({ code: 'FINANCIAL_CASE_STORAGE_UNAVAILABLE' }); }
@@ -3382,7 +3389,7 @@ apiRouter.get('/admin/craftsmen/access-block-warnings',requireAdmin,async(req:Au
 
 // GET /admin/craftsmen?query=&status=&page= (§6.5)
 apiRouter.get('/admin/craftsmen', requireAdmin, async (req: AuthRequest, res) => {
-  db.runListingWorkers();
+  await db.runListingWorkers();
   const query = (req.query.query as string)?.toLowerCase() || '';
   const status = req.query.status as string;
   const page = parseInt(req.query.page as string) || 1;
@@ -3762,7 +3769,7 @@ async function deleteManagedAccount(req: AuthRequest, res: Response) {
         db.auditLog.unshift(auditEntry);
       });
     } catch (error: any) {
-      if (error.code === 'BOG_ACCOUNT_PAYMENT_PENDING') return res.status(409).json({ code: error.code });
+      if (error.code === 'BOG_ACCOUNT_PAYMENT_PENDING' || error.code === 'OPEN_FINANCIAL_CASE') return res.status(409).json({ code: error.code });
       return res.status(503).json({ code: 'ADMIN_MUTATION_NOT_PERSISTED', message: 'The database did not save this change. Refresh the page and try again.' });
     }
   } else if (user) {
@@ -4379,7 +4386,7 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     const requestLanguage = getLang(req);
     responseLanguage = requestLanguage;
     const userMessage = {role:'user' as const,content:redactAgentText(message,secrets),createdAt:new Date().toISOString()};
-    const conversation = [...settings.messages.slice(-10).map(item=>({...item,content:redactAgentText(item.content,secrets)})),userMessage];
+    const conversation = [...settings.messages.map(item=>({...item,content:redactAgentText(item.content,secrets)})),userMessage];
     failedTranscript = conversation;
     if(directReply!==null){
       const updated = await storage.patchSuperAdminAgentSettings({
@@ -4389,7 +4396,7 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     }
     // providerInput deliberately drops 'content' on every record. Project only
     // the authorized conversation here; keep the global privacy filter intact.
-    const prior=conversation.slice(0,-1);
+    const prior=conversation.slice(-11,-1);
     // All ordinary questions reach the model with current complete statistics.
     // No keyword router, limited period or pre-written question determines what it can answer.
     const [growthAnalytics,funnel,superDailyMetrics]=await Promise.all([
@@ -4419,7 +4426,7 @@ apiRouter.post('/admin/agent/chat', requireSuperAdmin, async (req: AuthRequest, 
     // Tool selection is semantic and model-driven. The private data never goes
     // back to the model; the server validates the scope and authenticated role.
     const localResult=plan?.type==='private_contact_lookup'?localCraftsmanContactSelection(verifiedActor,plan,message,responseLanguage):null;
-    const referralResult=plan?.type==='referral_consultation'?await consultReferralAgent(userId,message,responseLanguage,false,conversation,undefined,true):null;
+    const referralResult=plan?.type==='referral_consultation'?await consultReferralAgent(userId,message,responseLanguage,false,conversation.slice(-11),undefined,true):null;
     if(!sessionStillValid())return res.status(401).json({code:'SESSION_EXPIRED',message:'Session expired'});
     const currentActor=db.users.get(userId);
     if(currentActor?.status!=='ACTIVE'||!currentActor.roles.includes('SUPER_ADMIN'))return res.status(403).json({code:'FORBIDDEN',message:'Super Admin access required'});

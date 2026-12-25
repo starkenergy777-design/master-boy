@@ -1,3 +1,4 @@
+import {craftsmanIban} from '../../server/shared/craftsman-input.js';
 import { ServicePolicyLinks } from '../components/ServicePolicyLinks.js';
 import { useOnPageRefresh } from '../pageRefresh.js';
 import {ReferralPurchaseNotice} from '../components/ReferralPanel.js';
@@ -52,7 +53,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
   const [bankAccount, setBankAccount] = useState('');
   const [bankAccountRequired, setBankAccountRequired] = useState(false);
   const needsBankAccount = (availability?.amountMinor ?? 0) > 0
-    && (bankAccountRequired || (craftsmanProfile && !craftsmanProfile.bankAccount?.trim()));
+    && (bankAccountRequired || (craftsmanProfile && !craftsmanIban(craftsmanProfile.bankAccount)));
   const bankAccountMessage = lang === 'ka' ? 'ფასიანი TOP 15-ის ადგილის შესაძენად მიუთითეთ თქვენი ანგარიშის ნომერი (IBAN). შეგიძლიათ გამოიყენოთ საქართველოში მოქმედი ნებისმიერი ბანკის ანგარიში.'
     : lang === 'ru' ? 'Для покупки места в Top 15 укажите номер своего банковского счёта (IBAN). Подойдёт счёт в любом банке, действующем в Грузии.'
     : 'To buy a Top 15 spot, enter your bank account number (IBAN). You can use an account with any bank operating in Georgia.';
@@ -150,7 +151,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
   // Reserve Slot (§4.2 step 3 & 4)
   const handleReserve = async () => {
     if (loading || !availability || availability.alreadyActive || availability.freeSlots<=0) return;
-    if (needsBankAccount && !bankAccount.trim()) { setErrorMsg(bankAccountMessage); return; }
+    if (needsBankAccount && !craftsmanIban(bankAccount)) { setErrorMsg(bankAccountMessage); return; }
     setErrorMsg('');
     try {
       setLoading(true);
@@ -260,9 +261,7 @@ export const Top15Screen: React.FC<Top15ScreenProps> = ({
           {lang === 'ka' ? 'გილოცავთ! TOP 15 გააქტიურებულია' : 'Success! Top 15 Activated'}
         </h2>
         <p className="text-xs text-slate-300 max-w-xs leading-relaxed">
-          {freeMembership ? offerText.free : lang === 'ka'
-            ? 'თქვენი პროფილი გამოჩნდება რჩეულთა სიაში პრიორიტეტულად მომდევნო 30 დღის განმავლობაში.'
-            : 'Your craftsman profile will be prioritized in the Top 15 block for the next 30 days.'}
+          {freeMembership ? offerText.free : <>{offerText.active} · {period(displayedOffer)}</>}
         </p>
 
         {freeMembership&&<div className="space-y-1 text-xs text-slate-200"><p>{offerText.active}</p><p>{offerText.start}: {formatLocalizedDateTime(lang,freeMembership.startsAt)}</p><p>{offerText.end}: {formatLocalizedDateTime(lang,freeMembership.expiresAt)}</p></div>}

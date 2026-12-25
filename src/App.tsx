@@ -5,7 +5,7 @@ import {CabinetPreviewGate} from './cabinetPreview/CabinetPreviewGate.js';
 import {ColorPaymentReturn,getColorReturn} from './components/CardColor.js';
 import { isRejectedSession } from './sessionRestore.js';
 import {forgetCraftsmanAutoSignIn,getRememberedCraftsmanCredential,rememberedCraftsman} from './craftsmanAutoSignIn.js';
-import { localizedCraftPath } from './craftSeo.js';
+import { profilePath, localizedCraftPath } from './craftSeo.js';
 import {disableStaffPush, staffChatOpenedFromPush} from './staffChatPush.js';
 import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { AndroidFrame } from './components/AndroidFrame.js';
@@ -108,7 +108,12 @@ export default function App() {
   const [bogOrderId, setBogOrderId] = useState(currentBogOrder);
   const [colorReturn,setColorReturn]=useState(getColorReturn);
   const closeColorReturn=()=>{setColorReturn(null);const url=new URL(window.location.href);url.searchParams.delete("color_order");url.searchParams.delete("color_kind");window.history.replaceState(window.history.state,"",url);};
+  const pendingMemberPush=useRef(new URLSearchParams(location.search).get('open')==='member-updates');
   const [publicPage] = useState(() => {
+    const params=new URLSearchParams(location.search);
+    if(location.pathname==='/' && params.get('search')==='1'){
+      return {screen:'results',cityId:params.get('cityId')||undefined,title:'Master Boy'};
+    }
     try { return JSON.parse(document.getElementById('mb-public-page')?.textContent || '{}'); }
     catch { return {}; }
   });
@@ -212,11 +217,13 @@ export default function App() {
 
   useEffect(() => {
     const basePublicPath = activeScreen === 'detail' && selectedCraftsman
-      ? `/xelosani/${encodeURIComponent(selectedCraftsman.id)}`
+      ? profilePath(selectedCraftsman)
       : activeScreen === 'results' && selectedCityId && selectedProfessionId
         ? `/xelosnebi/${encodeURIComponent(selectedCityId)}/${encodeURIComponent(selectedProfessionId)}`
         : activeScreen === 'results' && !selectedCityId && selectedProfessionId
-          ? `/profesiebi/${encodeURIComponent(selectedProfessionId)}` : activeScreen === 'tools' ? '/tools' : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : activeScreen==='events'?'/holiday-rentals':'/';
+          ? `/profesiebi/${encodeURIComponent(selectedProfessionId)}` : activeScreen === 'results'
+          ? '/?search=1'+(selectedCityId?'&cityId='+encodeURIComponent(selectedCityId):'')
+          : activeScreen === 'tools' ? '/tools' : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : activeScreen==='events'?'/holiday-rentals':'/';
     const publicPath = localizedCraftPath(basePublicPath, lang);
     // The staff chat consumes its notification link after its cabinet has loaded.
     const currentHash = window.location.hash;
@@ -224,7 +231,7 @@ export default function App() {
     const navigationUrl = staffChatOpenedFromPush() ? `${publicPath}?open=staff-chat` : publicPath + policyHash;
     window.history.replaceState(window.history.state, '', navigationUrl);
     const title = activeScreen==='events'?({ka:'ბინები დასასვენებლად',ru:'Жильё для отдыха',en:'Holiday rentals'}[lang]+' | Master Boy'):activeScreen === 'tools' ? 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy' : activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
-      : activeScreen === 'financial-terms' ? `${termsFor('ka').title} | მასტერ ბოი` : activeScreen === 'detail' && selectedCraftsman
+      : activeScreen === 'financial-terms' ? `${termsFor(lang).title} | მასტერ ბოი` : activeScreen === 'detail' && selectedCraftsman
       ? `${selectedCraftsman.name} — ${selectedCraftsman.professionName}, ${selectedCraftsman.cityName} | მასტერ ბოი`
       : activeScreen === 'results' && publicPage.screen === 'results' && selectedCityId === publicPage.cityId && selectedProfessionId === publicPage.professionId
         ? publicPage.title : 'Master Boy | მასტერ ბოი — ხელოსნები და რესტორნები საქართველოში';
@@ -238,8 +245,8 @@ export default function App() {
     setRefreshNotice(true);
     if (activeScreen === 'detail' && selectedCraftsman) {
       const id = selectedCraftsman.id;
-      void api.getCraftsman(id).then((craftsman: CraftsmanPublic) => {
-        if (craftsman?.id === id) setSelectedCraftsman(old => old?.id === id ? craftsman : old);
+      void api.getCraftsman(id,selectedCraftsman.isAdditionalProfession?selectedCraftsman.professionId:undefined).then((craftsman: CraftsmanPublic) => {
+        if (craftsman?.id === id) setSelectedCraftsman(old => old?.id === id && old.professionId===selectedCraftsman.professionId ? craftsman : old);
       }).catch(() => {/* Keep the current profile visible on a transient refresh failure. */});
     }
   });
@@ -561,7 +568,7 @@ export default function App() {
       staffNavigation.current(screen,'craftsman',undefined,currentUser);
     };
     const click=(e:MessageEvent)=>{if(e.data?.type==='masterboy-open-member-updates')openMember();};
-    if(new URLSearchParams(location.search).get('open')==='member-updates')openMember();
+    if(pendingMemberPush.current && currentUser){pendingMemberPush.current=false;openMember();}
     navigator.serviceWorker?.addEventListener('message',click);
     return ()=>navigator.serviceWorker?.removeEventListener('message',click);
   },[currentUser]);
@@ -580,7 +587,7 @@ export default function App() {
   const handleLanguageChange = (newLang: Language) => {
     if (/^\/(?:en\/|ru\/)?(?:profesiebi|xelosnebi|xelosani)\//.test(window.location.pathname)) {
       api.setLanguage(newLang);
-      window.location.assign(localizedCraftPath(window.location.pathname, newLang));
+      window.location.assign(localizedCraftPath(window.location.pathname, newLang)+window.location.search);
       return;
     }
     setLang(newLang);
@@ -821,6 +828,7 @@ export default function App() {
               lang={lang}
               initialCityId={selectedCityId}
               initialProfessionId={selectedProfessionId}
+              onFiltersChange={(city,profession)=>{setSelectedCityId(city);setSelectedProfessionId(profession);}}
               onBack={goBack}
               onSelectCraftsman={handleSelectCraftsman}
               onCall={handleCall}

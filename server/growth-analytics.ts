@@ -67,7 +67,16 @@ export async function readGrowthAnalytics(pool:Pool,days:number,fullBreakdown=fa
  const window=meta.rows[0];
  if(!window)throw Error('NO_MEASUREMENT_WINDOW');
  const args=[days,window.cycle_day,window.today];
- const [counts,breakdown,trend,sourceBreakdown]=await Promise.all([
+ const [searchCombinations,counts,breakdown,trend,sourceBreakdown]=await Promise.all([
+  pool.query(`SELECT event,count(*)::int AS searches,count(*) FILTER (WHERE empty)::int AS empty
+    FROM (
+      SELECT regexp_replace(event,'_empty$','_search') AS event, bool_or(event LIKE '%_empty') AS empty
+      FROM masterboy_growth.daily_events
+      WHERE day BETWEEN GREATEST($2::date,$3::date - ($1::int-1)) AND $3::date
+        AND event=ANY($4::text[])
+      GROUP BY day,browser_id,city_id,profession_id,regexp_replace(event,'_empty$','_search')
+      HAVING bool_or(event LIKE '%_search')
+    ) combinations GROUP BY event ORDER BY event`,[...args,[...growthSearchEvents].filter(e=>/_(search|empty)$/.test(e))]),
   pool.query(`SELECT event,detail,count(DISTINCT (day,browser_id))::int AS n FROM masterboy_growth.daily_events
    WHERE day BETWEEN GREATEST($2::date,$3::date - ($1::int-1)) AND $3::date GROUP BY event,detail ORDER BY event,detail`,args),
   pool.query(`SELECT event,city_id AS city,profession_id AS profession,count(*)::int AS n FROM masterboy_growth.daily_events
@@ -84,7 +93,7 @@ export async function readGrowthAnalytics(pool:Pool,days:number,fullBreakdown=fa
  ]);
  return {startedAt:window.started_at,resetAt:window.reset_at,observedThrough:window.today,days,
    todayObserved:trend.rows.find(r=>r.day===window.today&&r.event==='visit')?.n??0,
-   counts:counts.rows,breakdown:breakdown.rows,trend:trend.rows,sourceBreakdown:sourceBreakdown.rows};
+   searchCombinations:searchCombinations.rows,counts:counts.rows,breakdown:breakdown.rows,trend:trend.rows,sourceBreakdown:sourceBreakdown.rows};
 }
 // Independent, bounded budget: anonymous analytics cannot exhaust auth/SMS buckets.
 let windowStart=0,globalEvents=0;const perIp=new Map<string,number>();
@@ -163,20 +172,12 @@ export type GrowthAccess={eventKinds:readonly ('hall'|'organizer')[];newFinancia
 export async function readGrowthSnapshot(pool:Pool,db:typeof runtimeDb,days:number,lang:Language,restaurantsEnabled:boolean,eventsEnabled=process.env.EVENTS_DIRECTORY_ENABLED==='true',access:GrowthAccess={eventKinds:['hall','organizer'],newFinancial:true}){
  const raw=await readGrowthAnalytics(pool,days,access.fullBreakdown===true);
  const allowed=(event:string)=>!event.startsWith('apartment_')&&!event.startsWith('holiday_home_')||access.eventKinds.some(kind=>event.startsWith((kind==='hall'?'apartment':'holiday_home')+'_'));
- const data={...raw,counts:raw.counts.filter(r=>allowed(r.event)),breakdown:raw.breakdown.filter(r=>allowed(r.event)),trend:raw.trend.filter(r=>allowed(r.event)),sourceBreakdown:raw.sourceBreakdown.filter(r=>allowed(r.event))};
+ const data={...raw,searchCombinations:raw.searchCombinations.filter(r=>allowed(r.event)),counts:raw.counts.filter(r=>allowed(r.event)),breakdown:raw.breakdown.filter(r=>allowed(r.event)),trend:raw.trend.filter(r=>allowed(r.event)),sourceBreakdown:raw.sourceBreakdown.filter(r=>allowed(r.event))};
  // Real financial/source records are not deleted or hidden when anonymous usage resets.
  const cutoff=new Date();cutoff.setTime(cutoff.getTime()+4*3600000);cutoff.setUTCHours(0,0,0,0);
  cutoff.setUTCDate(cutoff.getUTCDate()-days+1);const since=cutoff.getTime()-4*3600000;
  const payments=Array.from(db.paymentIntents.values()).filter(p=>p.createdAt&&Date.parse(p.createdAt)>=since&&p.amountMinor>0&&p.providerCheckout?.environment==='live');
  const kinds=['REGISTRATION','GUIDED_REGISTRATION','LISTING','TOP15','ADDITIONAL_PROFESSION'] as const;
- const craftOrders=kinds.map(kind=>{
-  const orders=payments.filter(p=>kind==='GUIDED_REGISTRATION'
-    ?p.providerCheckout?.kind==='REGISTRATION'&&!!p.providerCheckout.guidedRegistrationId
-    :p.providerCheckout?.kind===kind&&(kind!=='REGISTRATION'||!p.providerCheckout.guidedRegistrationId));
-  return datedOrderTotals(kind,orders.map(p=>({day:new Date(Date.parse(p.createdAt)+4*3600000).toISOString().slice(0,10),n:1,bucket:p.providerCheckout?.needsReview?'review':
-    (p.providerCheckout?.verifiedRefundMinor??0)>0?'refunded':p.status==='SUCCEEDED'?'confirmed':
-    p.status==='PENDING'?'pending':p.status==='FAILED'?'failed':'other'})),access.fullBreakdown===true);
- });
  const cities=new Set(db.cities.filter(c=>c.isActive).map(c=>c.id));
  const activeCraftsmen=Array.from(db.craftsmen.values()).filter(c=>cities.has(c.cityId)&&db.isPublicCraftsmanEligible(c)&&db.professions.some(p=>db.hasActiveProfession(c,p.id)));
  const combinations=new Set<string>();
@@ -187,6 +188,30 @@ export async function readGrowthSnapshot(pool:Pool,db:typeof runtimeDb,days:numb
  const read=async<T>(key:string,action:()=>Promise<T>):Promise<T|null>=>{
    try{return await action();}catch{unavailable.push(key);return null;}
  };
+ // Free activations do not create paid checkout intents. Count each membership once.
+ const freeTop15=await read('craft_free_top15',async()=>{
+   const result=await pool.query<DatedBucket>(`WITH activations AS (
+     SELECT coalesce(membership_id::text,id::text) AS membership,starts_at AS activated
+       FROM public.top15_offer_uses
+       WHERE status='ACTIVATED' AND snapshot->>'amountMinor'='0' AND starts_at>=to_timestamp($1/1000.0) AND starts_at<=now()
+     UNION ALL
+     SELECT coalesce(target_id::text,id::text),created_at FROM public.audit_logs
+       WHERE action='TOP15_FREE_BASE_ACTIVATED' AND created_at>=to_timestamp($1/1000.0) AND created_at<=now()
+   ), unique_activations AS (SELECT min(activated) AS activated FROM activations GROUP BY membership)
+   SELECT (activated AT TIME ZONE 'Asia/Tbilisi')::date::text AS day,'free' AS bucket,count(*)::int AS n
+     FROM unique_activations GROUP BY day ORDER BY day`,[since]);
+   return result.rows;
+ });
+ const craftOrders=kinds.map(kind=>{
+  const orders=payments.filter(p=>kind==='GUIDED_REGISTRATION'
+    ?p.providerCheckout?.kind==='REGISTRATION'&&!!p.providerCheckout.guidedRegistrationId
+    :p.providerCheckout?.kind===kind&&(kind!=='REGISTRATION'||!p.providerCheckout.guidedRegistrationId));
+  const rows=orders.map(p=>({day:new Date(Date.parse(p.createdAt)+4*3600000).toISOString().slice(0,10),n:1,bucket:p.providerCheckout?.needsReview?'review':
+    (p.providerCheckout?.verifiedRefundMinor??0)>0?'refunded':p.status==='SUCCEEDED'?'confirmed':
+    p.status==='PENDING'?'pending':p.status==='FAILED'?'failed':'other' }));
+  if(kind==='TOP15' && freeTop15)rows.push(...freeTop15);
+  return datedOrderTotals(kind,rows,access.fullBreakdown===true);
+ });
  const [restaurantSupply,restaurantTop,restaurantReg,colors,events,eventOrders]=await Promise.all([
    restaurantsEnabled?read('restaurant_supply',async()=>{
      const rr=await pool.query(`WITH visible AS (
