@@ -56,9 +56,9 @@ export function seoRouter(templatePath: string) {
     res.set('Cache-Control', 'no-cache').type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${staticUrls}${directoryUrls}</urlset>`);
   });
   const rentalSeo={
-    ka:{title:'ბინები დასასვენებლად',desc:'მოძებნე დღიურად გასაქირავებელი ბინები, კოტეჯები და სახლები საქართველოში. აირჩიე რეგიონი, თარიღები და ფასი; დაუკავშირდი გამქირავებელს პირდაპირ.'},
-    ru:{title:'Жильё для отдыха в Грузии',desc:'Найдите квартиры, коттеджи и дома посуточно в Грузии. Выберите регион, даты, цену и свяжитесь напрямую с хозяином.'},
-    en:{title:'Holiday rentals in Georgia',desc:'Find holiday apartments, cottages and homes in Georgia. Filter by region, dates and nightly price and contact the host directly.'},
+    ka:{title:'ბინები დასასვენებლად',desc:'მოძებნე დღიურად გასაქირავებელი ბინები, კოტეჯები და სახლები საქართველოში ქალაქის მიხედვით ან ჯარვისით. აქირავებ საცხოვრებელს? დაამატე განცხადება.'},
+    ru:{title:'Жильё для отдыха в Грузии',desc:'Найдите квартиры, коттеджи и дома посуточно в Грузии по городу или с помощью Джарвиса. Сдаёте жильё? Добавьте объявление.'},
+    en:{title:'Holiday rentals in Georgia',desc:'Find holiday apartments, cottages and homes in Georgia by city or with Jarvis. Renting out a property? Add your listing.'},
   } as const;
   router.get(['/holiday-rentals','/ru/holiday-rentals','/en/holiday-rentals'],(req,res)=>{
     if(process.env.EVENTS_DIRECTORY_ENABLED!=='true')return res.sendStatus(404);
