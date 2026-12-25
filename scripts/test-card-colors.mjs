@@ -40,6 +40,7 @@ try{
  GRANT SELECT ON public.users,public.cities,public.craftsmen,public.top15_memberships,public.craftsman_listings,public.craftsman_additional_professions TO masterboy_app;`);
  await db.exec((await readFile(new URL('../migrations/20261207143001_restaurant_owners.sql',import.meta.url),'utf8')).split('-- Requires the additive')[0]);
  await migration('20261207143100_restaurant_top15.sql');
+ await migration('20261225000200_restaurant_zero_top15.sql');
  await migration('20261218000400_top15_card_colors.sql');
  await migration('20261220001200_restaurant_color_city_tariffs.sql');
  await migration('20261224000100_restaurant_business_kind.sql');
@@ -99,6 +100,15 @@ try{
  for(const row of (await restaurantBulkTariffs(pool,'super')).cities)assert.deepEqual([row.registration,row.top15,row.color],[0,1000,900]);
 
 
+ const snapshot=(await restaurantBulkTariffs(pool,'super')).cities;
+ const freeBulk={cityId:'*',registration:200,top15:0,expected:snapshot};
+ await pool.query("UPDATE masterboy_restaurant_top15.city_config SET campaign_id='12345678-1234-4999-8111-123456789012',campaign_limit=3,campaign_starts_at=now(),campaign_ends_at=now()+interval '2 days' WHERE city_id='city'");
+ const preview=await saveRestaurantBulkTariffs(pool,'super',freeBulk).catch(e=>e);
+ assert.equal(preview.code,'RESTAURANT_TOP15_CONFIRM_PAUSE');
+ assert.deepEqual((await restaurantBulkTariffs(pool,'super')).cities,snapshot,'No partial tariff update');
+ await saveRestaurantBulkTariffs(pool,'super',{...freeBulk,confirmPause:preview.details.conflicts});
+ for(const row of (await restaurantBulkTariffs(pool,'super')).cities)assert.deepEqual([row.registration,row.top15,row.color],[200,0,900]);
+ await saveRestaurantBulkTariffs(pool,'super',{cityId:'*',registration:0,top15:1000,expected:(await restaurantBulkTariffs(pool,'super')).cities});
  await catchCode(colorQuote(pool,'craftsman','mca','b'),'COLOR_NOT_ELIGIBLE');
  await catchCode(setColorGrant(pool,'admin','craftsman','mca',true),'COLOR_FORBIDDEN');
  await catchCode(setColorGrant(pool,'super','craftsman','nonexistent',true),'COLOR_NOT_ELIGIBLE');

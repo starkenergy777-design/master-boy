@@ -212,7 +212,7 @@ async function mutate(pool:EventPool,kind:EventKind,revision:number,
     return snapshot(client,kind,rows[0]);
   });
 }
-async function setFee(sql:Sql,kind:EventKind,cityId:string,product:Product,amount:number|null) {
+export async function setFee(sql:Sql,kind:EventKind,cityId:string,product:Product,amount:number|null) {
   if (amount===null) {
     await sql.query('DELETE FROM masterboy_events.tariffs WHERE kind=$1 AND city_id=$2 AND product=$3',[kind,cityId,product]);
     return;

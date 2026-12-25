@@ -1,12 +1,12 @@
 import type {Pool,PoolClient} from 'pg';
 import {Router,type RequestHandler,type Request} from 'express';
-import {lockRestaurantTop15Tariffs} from './top15.js';
+import {lockRestaurantTop15Tariffs,resolveRestaurantCampaigns,RestaurantTop15Error} from './top15.js';
 
 const registration='masterboy_restaurant_top15.registration_tariffs',top='masterboy_restaurant_top15.city_config';
 const color='masterboy_card_color.restaurant_city_prices',globalColor='masterboy_card_color.prices';
 type Query=Pick<Pool|PoolClient,'query'>;
 type PriceRow={cityId:string;registration:number;top15:number|null;color:number|null;registrationOverride:boolean;colorOverride:boolean};
-type Patch={cityId:string;registration?:number;top15?:number;color?:number|null;expected?:PriceRow[]};
+type Patch={cityId:string;registration?:number;top15?:number;color?:number|null;expected?:PriceRow[];confirmPause?:unknown};
 const own=(p:object,k:string)=>Object.prototype.hasOwnProperty.call(p,k);
 class TariffError extends Error{constructor(readonly status:number,readonly code:string){super(code)}}
 const fail=(status:number,code:string):never=>{throw new TariffError(status,code)};
@@ -16,12 +16,12 @@ function parse(raw:unknown):Patch{
  const p=raw as Patch;
  if(typeof p.cityId!=='string'||!/^([a-z0-9_-]{1,64}|\*)$/i.test(p.cityId)||
     !['registration','top15','color'].some(k=>own(p,k)) ||
-    Object.keys(p).some(k=>!['cityId','registration','top15','color','expected'].includes(k)) ||
-    (own(p,'registration')&&!price(p.registration,0)) || (own(p,'top15')&&!price(p.top15,1)) ||
+    Object.keys(p).some(k=>!['cityId','registration','top15','color','expected','confirmPause'].includes(k)) ||
+    (own(p,'registration')&&!price(p.registration,0)) || (own(p,'top15')&&!price(p.top15,0)) ||
     (own(p,'color')&&p.color!==null&&!price(p.color,1)) ||
-    (p.cityId==='*'&&(!Array.isArray(p.expected)||p.expected.length>1000||p.expected.some(x=>!x||typeof x.cityId!=='string'
+    ((p.cityId==='*'||p.expected!==undefined)&&(!Array.isArray(p.expected)||p.expected.length>1000||p.expected.some(x=>!x||typeof x.cityId!=='string'
       ||typeof x.registrationOverride!=='boolean'||typeof x.colorOverride!=='boolean'||!price(x.registration,0)
-      ||x.top15!==null&&!price(x.top15,1)||x.color!==null&&!price(x.color,1)))))return fail(400,'RESTAURANT_TARIFF_INVALID');
+      ||x.top15!==null&&!price(x.top15,0)||x.color!==null&&!price(x.color,1)))))return fail(400,'RESTAURANT_TARIFF_INVALID');
  return p;
 }
 async function check(q:Query,actor:string){
@@ -51,8 +51,8 @@ export async function saveRestaurantBulkTariffs(pool:Pool,actor:string,input:unk
   if(p.registration!==undefined)await c.query(`SELECT scope FROM ${registration} WHERE scope='*' FOR UPDATE`);
   if(p.top15!==undefined)await lockRestaurantTop15Tariffs(c);
   if(p.color!==undefined)await c.query(`SELECT kind FROM ${globalColor} WHERE kind='restaurant' FOR UPDATE`);
-  if(p.cityId==='*'){
-   const current=await readTariffs(c),expected=new Map(p.expected!.map(x=>[x.cityId,x]));
+  if(p.cityId==='*'||p.expected!==undefined){
+   const current=(await readTariffs(c)).filter(r=>p.cityId==='*'||r.cityId===p.cityId),expected=new Map(p.expected!.map(x=>[x.cityId,x]));
    if(p.expected!.length!==current.length||expected.size!==current.length||current.some(x=>{
     const prior=expected.get(x.cityId);
     return !prior||(p.registration!==undefined&&(x.registration!==prior.registration||x.registrationOverride!==prior.registrationOverride))
@@ -64,6 +64,7 @@ export async function saveRestaurantBulkTariffs(pool:Pool,actor:string,input:unk
    await c.query(`INSERT INTO ${registration}(scope,amount_minor) VALUES($1,$2) ON CONFLICT(scope) DO UPDATE SET amount_minor=excluded.amount_minor`,[p.cityId,p.registration]);
   }
   if(p.top15!==undefined){
+   await resolveRestaurantCampaigns(c,p.cityId,p.top15,p.confirmPause);
    await c.query(`INSERT INTO ${top}(city_id,amount_minor,updated_by) SELECT id,$2,$3 FROM public.cities WHERE is_active AND ($1='*' OR id=$1) ORDER BY id
     ON CONFLICT(city_id) DO UPDATE SET amount_minor=excluded.amount_minor,updated_by=excluded.updated_by,updated_at=clock_timestamp()`,[p.cityId,p.top15,actor]);
   }
@@ -84,7 +85,9 @@ export function restaurantBulkTariffRouter(deps:{pool:()=>Pool;gate:RequestHandl
   const actor=req.user?.id;if(!actor){res.sendStatus(401);return;}
   if(write&&!deps.limit('restaurant-tariffs:'+actor,15,60000)){res.sendStatus(429);return;}
   try{res.json(await(write?saveRestaurantBulkTariffs(deps.pool(),actor,req.body):restaurantBulkTariffs(deps.pool(),actor)));}
-  catch(e){res.status(e instanceof TariffError?e.status:503).json({code:e instanceof TariffError?e.code:'RESTAURANT_TARIFF_UNAVAILABLE'});}
+  catch(e){
+    if(e instanceof RestaurantTop15Error){res.status(e.status).json({code:e.code,...e.details});return;}
+    res.status(e instanceof TariffError?e.status:503).json({code:e instanceof TariffError?e.code:'RESTAURANT_TARIFF_UNAVAILABLE'});}
  };
  r.get('/admin/restaurants/tariffs',deps.gate,deps.requireSuperAdmin,action(false));
  r.put('/admin/restaurants/tariffs',deps.gate,deps.requireSuperAdmin,deps.checkConfigLock,action(true));

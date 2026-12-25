@@ -59,7 +59,7 @@ import {publicChatPolicy} from './public-chat-policy.js';
 import {createPublicJarvisHandler,createPublicJarvisSessionHandler} from './public-jarvis.js';
 import { isIP } from 'node:net';
 import { db, verifyPassword, hashPassword } from './db.js';
-import { activateFreeBaseTop15, activateFreeOffer, activeTop15Offer, changeTop15OfferStatus, listTop15Offers, offerSnapshot, sameOffer, saveTop15Offer, top15ServiceEnd, Top15OfferError, validateOfferInput } from './top15-offers.js';
+import { activateFreeBaseTop15, activateFreeOffer, activeTop15Offer, changeTop15OfferStatus, confirmPromotionSwitch, listTop15Offers, offerSnapshot, sameOffer, saveTop15Offer, top15ServiceEnd, Top15OfferError, validateOfferInput } from './top15-offers.js';
 import { quoteTop15 } from './top15-pricing.js';
 import {simpleReferralInviters} from './simple-referrals.js';
 import { ADDITIONAL_PROFESSION_PRICE_MINOR, ADDITIONAL_PROFESSION_DAYS, hasAdditionalProfessionTable } from './additional-professions.js';
@@ -378,7 +378,7 @@ function optionalTop15User(req: Request): string | undefined {
   return db.users.get(session.userId)?.status==='ACTIVE' ? session.userId : undefined;
 }
 function top15OfferFailure(res: Response, error: unknown) {
-  if (error instanceof Top15OfferError) return res.status(error.status).json({code:error.code});
+  if (error instanceof Top15OfferError) return res.status(error.status).json({code:error.code,conflicts:error.conflicts});
   console.warn('[MASTER_BOY] Top15 offer storage request failed', {code:(error as any)?.code || 'STORAGE_UNAVAILABLE'});
   return res.status(503).json({code:'OFFER_STORAGE_REQUIRED'});
 }
@@ -1087,7 +1087,7 @@ apiRouter.put('/admin/restaurants/top15/:cityId',restaurantGate,requireSuperAdmi
   if(!/^[a-z0-9_-]{1,64}$/i.test(req.params.cityId))return res.sendStatus(400);
   if(!rateLimit('restaurant-top15-admin:'+req.user!.id,20,60_000))return res.sendStatus(429);
   try{return res.json(await setRestaurantTop15CityConfig(storage.extensionDatabase(),req.user!.id,req.params.cityId,req.body));}
-  catch(error){return res.status(error instanceof RestaurantTop15Error?error.status:503).json({code:error instanceof RestaurantTop15Error?error.code:'RESTAURANT_TOP15_UNAVAILABLE'});}
+  catch(error){return res.status(error instanceof RestaurantTop15Error?error.status:503).json(error instanceof RestaurantTop15Error?{code:error.code,...error.details}:{code:'RESTAURANT_TOP15_UNAVAILABLE'});}
 });
 
 // GET /cities
@@ -3807,14 +3807,20 @@ apiRouter.put('/admin/top15/offers/:id', requireSuperAdmin, checkConfigLock, asy
   res.locals.runtimeSnapshotHandled=true;
   try {
     const input=validateOfferInput(req.body);
-    const id=await storage.commitTop15Offer(sql=>saveTop15Offer(sql,req.user!.id,input,req.params.id,req.body.version));
+    const id=await storage.commitTop15Offer(async sql=>{
+      await confirmPromotionSwitch(sql,req.user!.id,{type:'offer',id:req.params.id,version:req.body.version,edit:input},req.body.confirmPause);
+      return saveTop15Offer(sql,req.user!.id,input,req.params.id,req.body.version);
+    });
     return res.json({id});
   } catch(error) { return top15OfferFailure(res,error); }
 });
 apiRouter.patch('/admin/top15/offers/:id/status', requireSuperAdmin, checkConfigLock, async (req: AuthRequest, res) => {
   res.locals.runtimeSnapshotHandled=true;
   try {
-    await storage.commitTop15Offer(sql=>changeTop15OfferStatus(sql,req.user!.id,req.params.id,req.body.version,req.body.status));
+    await storage.commitTop15Offer(async sql=>{
+      if(req.body.status==='ACTIVE')await confirmPromotionSwitch(sql,req.user!.id,{type:'offer',id:req.params.id,version:req.body.version},req.body.confirmPause);
+      return changeTop15OfferStatus(sql,req.user!.id,req.params.id,req.body.version,req.body.status);
+    });
     return res.json({success:true});
   } catch(error) { return top15OfferFailure(res,error); }
 });

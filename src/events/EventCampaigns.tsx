@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {replaceZero,useTariffDialog} from '../components/TariffDialog.js';
 import {api} from '../api.js';
 import type {City,Language} from '../types.js';
 import type {EventListingKind} from './EventDirectory.js';
@@ -15,9 +16,9 @@ const copy={
  en:{city:'City',pick:'Choose a city',enabled:'Promotion enabled',limit:'Free activation limit',start:'Starts (Tbilisi time)',end:'Ends (Tbilisi time)',used:'Used',replace:'Create a new promotion (resets the number used)',save:'Save',saved:'Promotion saved.',load:'Loading…',error:'Could not load or save this promotion.',invalid:'Enter 1–100,000 activations and valid dates (at most 366 days). The limit cannot be below the number already used.',conflict:'The promotion state changed. Load the latest data.',retry:'Load current data',cancel:'Discard changes'},
 } as const;
 const conflictCopy={
- ka:{zero:'ამ ქალაქში TOP 15 უკვე უფასოა. შეზღუდული აქციის ჩასართავად ჯერ დააყენე დადებითი ძირითადი ტარიფი TOP 15-ის ფასების პანელში.',replace:'ეს აქცია გამოირთვება და შეიცვლება ახლით. ძველი აქტივაციები უცვლელი დარჩება:',approve:'ვეთანხმები ამ აქციის ჩანაცვლებას',replaced:'წინა აქცია გამორთულია.'},
- ru:{zero:'В этом городе TOP 15 уже бесплатен. Для ограниченной акции сначала установите положительный тариф в разделе цен TOP 15.',replace:'Эта акция отключится и будет заменена новой. Старые активации сохранятся:',approve:'Подтверждаю замену этой акции',replaced:'Предыдущая акция отключена.'},
- en:{zero:'TOP 15 is already free in this city. To enable a limited promotion, first set a positive regular price in TOP 15 tariffs.',replace:'This promotion will be disabled and replaced. Existing activations will remain:',approve:'Confirm replacing this promotion',replaced:'The previous promotion was disabled.'},
+ ka:{zero:'ამ ქალაქში TOP 15 უკვე უფასოა. შეზღუდული აქციის ჩასართავად მიუთითეთ დადებითი საბაზო ფასი მხოლოდ ამ ქალაქისთვის.',replace:'ეს აქცია გამოირთვება და შეიცვლება ახლით. ძველი აქტივაციები უცვლელი დარჩება:',approve:'ვეთანხმები ამ აქციის ჩანაცვლებას',replaced:'წინა აქცია გამორთულია.'},
+ ru:{zero:'В этом городе TOP 15 уже бесплатен. Для ограниченной акции укажите положительную цену только для этого города.',replace:'Эта акция отключится и будет заменена новой. Старые активации сохранятся:',approve:'Подтверждаю замену этой акции',replaced:'Предыдущая акция отключена.'},
+ en:{zero:'TOP 15 is already free in this city. To enable a limited promotion, set a positive regular price for this city only.',replace:'This promotion will be disabled and replaced. Existing activations will remain:',approve:'Confirm replacing this promotion',replaced:'The previous promotion was disabled.'},
 } as const;
 type Campaign={id:string;kind:EventListingKind;cityId:string;revision:number;enabled:boolean;limit:number;used:number;startsAt:string;endsAt:string};
 type Draft={enabled:boolean;limit:string;startsAt:string;endsAt:string;replace:boolean};
@@ -25,6 +26,7 @@ const toTbilisi=(date:string)=>new Date(Date.parse(date)+4*3600_000).toISOString
 const toIso=(date:string)=>new Date(date+'+04:00').toISOString();
 const initial=(c?:Campaign):Draft=>({enabled:c?.enabled??false,limit:String(c?.limit??15),startsAt:c?toTbilisi(c.startsAt):'',endsAt:c?toTbilisi(c.endsAt):'',replace:false});
 export function EventCampaigns({lang,kind}:{lang:Language;kind:EventListingKind}){
+ const {ask,dialog}=useTariffDialog(lang);
  const t=copy[lang],w=conflictCopy[lang],path='/events/admin/campaigns/'+kind;
  const [catalog,setCatalog]=useState<{cities:City[];campaigns:Campaign[]}|null>(null);
  const [city,setCity]=useState(''),[draft,setDraft]=useState<Draft>(initial());
@@ -55,14 +57,25 @@ export function EventCampaigns({lang,kind}:{lang:Language;kind:EventListingKind}
   }catch{setNotice('invalid');return;}
   setSaving(true);setNotice(null);setReplaced(false);
   try{
-   const {campaign:updated}=await api.request<{campaign:Campaign}>(path+'/'+encodeURIComponent(city),{method:'PUT',body:JSON.stringify({revision:campaign?.revision??0,enabled:draft.enabled,limit,startsAt,endsAt,replace:draft.replace,confirmReplaceId:draft.replace&&approved?campaign?.id:undefined})});
+   const payload={revision:campaign?.revision??0,enabled:draft.enabled,limit,startsAt,endsAt,replace:draft.replace,confirmReplaceId:draft.replace&&approved?campaign?.id:undefined};
+   const send=(replacementPrice?:number)=>api.request<{campaign:Campaign}>(path+'/'+encodeURIComponent(city),
+     {method:'PUT',body:JSON.stringify({...payload,replacementPrice})});
+   const result=await send().catch(async error=>{
+     if(error.code!=='EVENT_CAMPAIGN_FREE_TARIFF_CONFLICT')throw error;
+     const name=catalog.cities.find(c=>c.id===city)?.name??city;
+     const price=await ask({reason:w.zero,details:[name+' · TOP 15 · 0 ₾',t.limit+' '+limit,
+       draft.startsAt.replace('T',' ')+' – '+draft.endsAt.replace('T',' ')],maxTetri:50000,confirm:replaceZero(lang)});
+     return price===null?null:send(price);
+   });
+   if(!result)return;
+   const {campaign:updated}=result;
    if(!updated||updated.kind!==kind||updated.cityId!==city)throw new Error('Invalid campaign response');
    setCatalog({...catalog,campaigns:[...catalog.campaigns.filter(x=>x.cityId!==city),updated]});
    setDraft(initial(updated));setReplaced(draft.replace&&!!campaign);setApproved(false);setNotice('saved');setEditing(false);
   }catch(e){const detail=e as {status?:number;code?:string};setNotice(detail.code==='EVENT_CAMPAIGN_FREE_TARIFF_CONFLICT'?'zero':detail.status===409?'conflict':'error');}
   finally{setSaving(false);}
  }
- return <section className="space-y-3 rounded-xl border border-slate-700 p-3 text-slate-100" data-testid="event-campaigns">
+ return <section className="space-y-3 rounded-xl border border-slate-700 p-3 text-slate-100" data-testid="event-campaigns">{dialog}
    <p className="text-sm text-slate-300">{windowNote[lang]}</p>
    {!catalog&&!notice&&<p role="status">{t.load}</p>}
    {notice&&<p role={notice==='saved'?'status':'alert'}>{notice==='zero'?w.zero:t[notice]} {notice==='saved'&&replaced&&w.replaced}</p>}

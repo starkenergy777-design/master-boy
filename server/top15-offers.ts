@@ -5,7 +5,7 @@ import { TOP15_TERM_MS } from './financial.js';
 
 type Sql = Pick<Pool | PoolClient, 'query'>;
 export class Top15OfferError extends Error {
-  constructor(public code: string, public status = 409) { super(code); }
+  constructor(public code: string, public status = 409, public conflicts?:object[]) { super(code); }
 }
 export const offerError = (code: string, status = 409): never => { throw new Top15OfferError(code, status); };
 
@@ -76,6 +76,42 @@ export async function saveTop15Offer(sql: Sql, actorId: string, input: OfferInpu
   }
   await auditOffer(sql,actorId,'TOP15_OFFER_SAVE',id,config);
   return id;
+}
+// Run inside the same transaction as the administrator's requested update.
+// Re-read both programs under their normal locks on every confirmation.
+type SwitchTarget={type:'referral'}|{type:'offer';id:string;version:number;edit?:OfferInput};
+export async function confirmPromotionSwitch(sql:Sql,actorId:string,target:SwitchTarget,confirmation:unknown){
+  await sql.query("SELECT pg_advisory_xact_lock(hashtext('masterboy.top15.offer-control'))");
+  let free=false;
+  if(target.type==='offer'){
+    const row=(await sql.query('SELECT * FROM public.top15_offers WHERE id=$1 FOR UPDATE',[target.id])).rows[0];
+    if(!row)return offerError('OFFER_NOT_FOUND',404);
+    const offer=offerRow(row);
+    if(offer.version!==target.version)return offerError('OFFER_CHANGED');
+    if(target.edit&&(offer.status!=='ACTIVE'||target.edit.limit<=offer.used))return;
+    if(!target.edit&&offer.used>=offer.limit)return offerError('OFFER_EXHAUSTED');
+    free=(target.edit?.amountMinor??offer.amountMinor)===0;
+  }
+  const {rows}=await sql.query(`SELECT * FROM public.top15_offers WHERE status='ACTIVE' AND
+    ($1::text IS NULL AND amount_minor=0 OR $1::text IS NOT NULL AND id::text<>$1) ORDER BY id FOR UPDATE`,
+    [target.type==='offer'?target.id:null]);
+  const conflicts=rows.map(r=>({type:'offer',...offerRow(r)}));
+  const referrals=free&&(await sql.query("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='referral_campaigns' AND column_name='program'")).rows.length;
+  let referral;
+  if(referrals){
+    await sql.query("SELECT pg_advisory_xact_lock(hashtext('masterboy.referrals.control'))");
+    referral=(await sql.query("SELECT id,version,discount_bps FROM public.referral_campaigns WHERE program='SIMPLE_V1' AND status='ACTIVE' FOR UPDATE")).rows[0];
+  }
+  const all=referral?[...conflicts,{type:'referral',id:referral.id,version:referral.version,discount:referral.discount_bps/100}]:conflicts;
+  if(all.length&&confirmation===undefined)throw new Top15OfferError('PROMOTION_SWITCH_REQUIRED',409,all);
+  if(confirmation!==undefined&&(!Array.isArray(confirmation)||confirmation.length!==all.length||
+    all.some((r,i)=>r.type!==confirmation[i]?.type||r.id!==confirmation[i]?.id||r.version!==confirmation[i]?.version)))
+    return offerError('OFFER_CHANGED');
+  for(const r of conflicts)await changeTop15OfferStatus(sql,actorId,r.id,r.version,'PAUSED');
+  if(referral){
+    await sql.query("UPDATE public.referral_campaigns SET status='PAUSED',version=version+1 WHERE id=$1",[referral.id]);
+    await sql.query("INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,metadata,created_at) VALUES($1,'USER',$2,'REFERRAL_SIMPLE_TOGGLE','REFERRAL',$3,$4::jsonb,now())",[randomUUID(),actorId,referral.id,JSON.stringify({enabled:false})]);
+  }
 }
 export async function changeTop15OfferStatus(sql: Sql, actorId: string, id: string, version: number, status: string) {
   if (!['ACTIVE','PAUSED'].includes(status)) return offerError('INVALID_OFFER',400);

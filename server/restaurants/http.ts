@@ -37,7 +37,7 @@ const validId=(id:string)=>/^[a-z0-9_-]{1,64}$/i.test(id);
 async function respond(res:Response,action:()=>Promise<unknown>,status=200) {
   try{return res.status(status).json(await action());}
   catch(error){
-    if(error instanceof RestaurantOwnerError||error instanceof RestaurantTop15Error)return res.status(error.status).json({code:error.code});
+    if(error instanceof RestaurantOwnerError||error instanceof RestaurantTop15Error)return res.status(error.status).json({code:error.code,...(error instanceof RestaurantTop15Error?error.details:{})});
     if((error as {code?:string})?.code==='23505')return res.status(409).json({code:'PHONE_ALREADY_USED'});
     return res.status(503).json({code:'RESTAURANT_SERVICE_UNAVAILABLE'});
   }
@@ -112,7 +112,7 @@ export function restaurantOwnerRouter(auth:RequestHandler,staffAdmin:RequestHand
       if(!limit('restaurant-tariff-admin:'+req.user!.id,20,60_000))return res.sendStatus(429);
       const {cityId,amountMinor,expected}=req.body??{};
       if(typeof cityId!=='string'||typeof amountMinor!=='number')return res.sendStatus(400);
-      return respond(res,()=>setRestaurantTop15Prices(storage.extensionDatabase(),req.user!.id,cityId,amountMinor,expected));
+      return respond(res,()=>setRestaurantTop15Prices(storage.extensionDatabase(),req.user!.id,cityId,amountMinor,expected,req.body.confirmPause));
     });
   }
   router.get('/restaurants/me',restaurantGate,owner,(req:AuthRequest,res)=>respond(res,()=>getOwnedRestaurant(storage.extensionDatabase(),req.user!.id)));

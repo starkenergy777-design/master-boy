@@ -117,7 +117,12 @@ try{
  VALUES('existing-simple','PAUSED','master-boy-referrals-simple-v1',now(),now()+interval '100 years',2147483647,10,0,0,0,0,false,true,$1::jsonb,$2,'SIMPLE_V1',3000)`,[JSON.stringify([profession,otherProfession].map(professionId=>({cityId:city,professionId}))),admin.id]);
  const inviterIds=[owner];
  await request('/admin/top15/referrals/simple',{enabled:true},{user:ordinaryAdmin,expected:403});
- await request('/admin/top15/referrals/simple',{enabled:true},{user:admin});
+ const warning=await request('/admin/top15/referrals/simple',{enabled:true},{user:admin,expected:409});
+ assert.equal(warning.code,'PROMOTION_SWITCH_REQUIRED');
+ assert.equal(warning.conflicts[0].id,freeId);
+ await request('/admin/top15/referrals/simple',{enabled:true,confirmPause:[]},{user:admin,expected:409});
+ assert.equal((await pool.query('SELECT status FROM top15_offers WHERE id=$1',[freeId])).rows[0].status,'ACTIVE');
+ await request('/admin/top15/referrals/simple',{enabled:true,confirmPause:warning.conflicts},{user:admin});
  for(let n=1;n<15;n++)inviterIds.push(await person('simple-inviter-'+n,{member:true}));
  await transaction(ref.maintainSimpleReferralInviters);
  const originalCodes=(await pool.query("SELECT id,code,craftsman_id FROM referral_groups WHERE invitation_active ORDER BY id")).rows;
@@ -234,7 +239,12 @@ try{
  await transaction(ref.processReferralEvents);assert.equal((await transaction(ref.autoUseSimpleReferralRewards)).length,0,'Continued invitations do not duplicate an already issued reward');
  assert.equal((await simple.simpleReferralState(pool)).participants,14);
  pass('successful inviter retains rights through extended timer; ongoing invitations preserve discount without duplicating the one earned reward');
- const currentFree=(await pool.query('SELECT version FROM top15_offers WHERE id=$1',[freeId])).rows[0];await transaction(sql=>offers.changeTop15OfferStatus(sql,admin.id,freeId,currentFree.version,'ACTIVE'));assert.equal((await simple.simpleReferralState(pool)).enabled,false);
+ const currentFree=(await pool.query('SELECT version FROM top15_offers WHERE id=$1',[freeId])).rows[0];
+ const activate=async(confirmPause,expected)=>request('/admin/top15/offers/'+freeId+'/status',{version:currentFree.version,status:'ACTIVE',confirmPause},{user:admin,method:'PATCH',expected});
+ const preview=await activate(undefined,409);
+ assert.equal(preview.conflicts[0].type,'referral');
+ assert.equal((await simple.simpleReferralState(pool)).enabled,true);
+ await activate(preview.conflicts,200);assert.equal((await simple.simpleReferralState(pool)).enabled,false);
 
  const governance=await import('../.audit-build/referral-agent.js');
  let state=await simple.simpleReferralState(pool);
