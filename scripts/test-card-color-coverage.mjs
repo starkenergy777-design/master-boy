@@ -39,15 +39,23 @@ async function get(path,role){const r=await fetch(origin+path,{headers:role?{Aut
 const byId=(rows,id)=>rows.find(c=>c.id===id);
 function check(rows){const c=byId(rows,'green');assert.ok(c);assert.equal(c.highlightUntil,end);for(const row of rows)if(row.id!=='green')assert.equal(row.highlightUntil,undefined);}
 try{
- for(const query of ['', '?cityId='+city,'?professionId='+prof,'?cityId='+city+'&professionId='+prof,'?professionId='+extra,'?cityId='+city+'&professionId='+extra]){
+ process.env.RESTAURANTS_ENABLED='true';
+ for(const path of ['/restaurants','/restaurants?cityId=','/restaurants?cityId=all','/restaurants?cityId='+city+'&cityId='+city]){
+  assert.equal((await fetch(origin+path)).status,400,path);
+ }
+ const scoped='/search?cityId='+city+'&professionId='+prof;
+ for(const path of ['/search','/search?cityId='+city,'/search?professionId='+prof,scoped+'&cityId=all',scoped+'&professionId=all','/search?cityId=all&professionId='+prof,'/search?cityId='+city+'&professionId=all']){
+  const response=await fetch(origin+path);assert.equal(response.status,400,path);
+  assert.deepEqual(await response.json(),{code:'CITY_AND_PROFESSION_REQUIRED'});
+ }
+ for(const query of ['?cityId='+city+'&professionId='+prof,'?cityId='+city+'&professionId='+extra]){
   const result=await get('/search'+query);const rows=[...result.top15,...result.data];check(rows);
   assert.equal(rows.some(c=>c.id==='blocked'),false);
   assert.equal(byId(rows,'green').phone,null);
   assert.ok(!JSON.stringify(rows).includes('PRIVATE-ACCOUNT-CANARY'));
-  if(!query.includes('cityId=')||!query.includes('professionId='))assert.equal(result.top15.length,0,'Color must not move a regular search card into TOP15');
  }
- const page1=await get('/search?size=1&page=1'),all=[...page1.data];
- for(let page=2;page<=page1.totalPages;page++)all.push(...(await get('/search?size=1&page='+page)).data);check(all);
+ const page1=await get(scoped+'&size=1&page=1'),all=[...page1.top15,...page1.data];
+ for(let page=2;page<=page1.totalPages;page++)all.push(...(await get(scoped+'&size=1&page='+page)).data);check(all);
  assert.equal((await get('/craftsmen/green')).highlightUntil,end);
  assert.equal((await get('/craftsmen/plain')).highlightUntil,undefined);
  assert.equal((await get('/public/home-top15')).cards.find(c=>c.id==='green')?.highlightUntil,end);
@@ -69,6 +77,6 @@ try{
  assert.ok((await get('/admin/top15/members','ADMIN')).every(m=>m.highlightUntil===undefined));
  grants.add('mem-green');unavailable=true;
  assert.equal((await get('/craftsmen/green')).highlightUntil,undefined);
- assert.ok((await get('/search')).data.length>0);
+ assert.ok((await get(scoped)).data.length>0);
  console.log('PASS: all search filters and pages, profile, home, both staff cabinets, owner memberships, expiring/revoked/blocked highlights, role privacy and unchanged placement');
 }finally{storage.getStatus=old.status;storage.extensionDatabase=old.db;storage.readTop15OfferData=old.read;await new Promise(r=>server.close(r));}

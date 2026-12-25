@@ -37,7 +37,7 @@ const copy = {
   ka: {
     back: 'უკან', title: 'ბინები დასასვენებლად', intro: 'იპოვე თავისუფალი ბინა ან დასასვენებელი სახლი საქართველოს ნებისმიერ კუთხეში.',
     category: 'მომსახურების ტიპი', hall: 'ბინები', organizer: 'დასასვენებელი სახლები და კოტეჯები',
-    city: 'აირჩიე ქალაქი და მოძებნე', jarvis: 'ჯარვისით მოძებნა', all: 'ყველა ქალაქი', citiesLoading: 'ქალაქები იტვირთება…', citiesError: 'ქალაქების ჩატვირთვა ვერ მოხერხდა.',
+    city: 'აირჩიე ქალაქი და მოძებნე', jarvis: 'ჯარვისით მოძებნა', chooseCity: 'აირჩიეთ ქალაქი', citiesLoading: 'ქალაქები იტვირთება…', citiesError: 'ქალაქების ჩატვირთვა ვერ მოხერხდა.',
     loading: 'შედეგები იტვირთება…', error: 'შედეგების ჩატვირთვა ვერ მოხერხდა.', retry: 'ხელახლა ცდა',
     emptyHall: 'ამ არჩევანით ბინა ვერ მოიძებნა.', emptyOrganizer: 'ამ არჩევანით სახლი ან კოტეჯი ვერ მოიძებნა.',
     capacity: 'ტევადობა', guest: 'სტუმარი', guests: 'სტუმარი', locations: 'მდებარეობა', address: 'მისამართი',
@@ -49,7 +49,7 @@ const copy = {
   ru: {
     back: 'Назад', title: 'Жильё для отдыха', intro: 'Найдите свободные квартиры и дома для отдыха в Грузии.',
     category: 'Тип услуги', hall: 'Квартиры', organizer: 'Дома и коттеджи для отдыха',
-    city: 'Выберите город и найдите жильё', jarvis: 'Поиск с Джарвисом', all: 'Все города', citiesLoading: 'Загружаем города…', citiesError: 'Не удалось загрузить города.',
+    city: 'Выберите город и найдите жильё', jarvis: 'Поиск с Джарвисом', chooseCity: 'Выберите город', citiesLoading: 'Загружаем города…', citiesError: 'Не удалось загрузить города.',
     loading: 'Загружаем результаты…', error: 'Не удалось загрузить результаты.', retry: 'Повторить',
     emptyHall: 'По выбранным условиям квартир нет.', emptyOrganizer: 'По выбранным условиям домов нет.',
     capacity: 'Вместимость', guest: 'чел.', guests: 'чел.', locations: 'Местоположение', address: 'Адрес',
@@ -61,7 +61,7 @@ const copy = {
   en: {
     back: 'Back', title: 'Holiday rentals', intro: 'Find available apartments and holiday homes across Georgia.',
     category: 'Service type', hall: 'Apartments', organizer: 'Holiday homes and cottages',
-    city: 'Choose a city and search', jarvis: 'Find with Jarvis', all: 'All cities', citiesLoading: 'Loading cities…', citiesError: 'Could not load cities.',
+    city: 'Choose a city and search', jarvis: 'Find with Jarvis', chooseCity: 'Choose a city', citiesLoading: 'Loading cities…', citiesError: 'Could not load cities.',
     loading: 'Loading results…', error: 'Could not load results.', retry: 'Retry',
     emptyHall: 'No apartments match your selection.', emptyOrganizer: 'No holiday homes match your selection.',
     capacity: 'Capacity', guest: 'guest', guests: 'guests', locations: 'Location', address: 'Address',
@@ -193,8 +193,7 @@ type PagePosition = {after: string} | {offset: number};
 const noResults: Results = {key: '', status: 'loading', listings: [], promoted: [], loadedCount: 0, continuation: null};
 
 async function getPage(kind: EventListingKind, cityId: string, position: PagePosition | null, signal: AbortSignal) {
-  const query = new URLSearchParams({kind});
-  if (cityId) query.set('cityId', cityId);
+  const query = new URLSearchParams({kind, cityId});
   if (position && 'after' in position) query.set('after', position.after);
   else if (position?.offset) query.set('offset', String(position.offset));
   const data = asRecord(await api.request<unknown>('/events/listings?' + query, {signal}));
@@ -264,7 +263,8 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
   const [retry, setRetry] = useState(0);
   const cities = (suppliedCities ?? loadedCities).filter(city => city.isActive);
   const queryKey = [kind, cityId, retry, refreshVersion, queryRevision].join(':');
-  const display = results.key === queryKey ? results : noResults;
+  const selectedCity = cities.some(c => c.id === cityId);
+  const display = selectedCity && results.key === queryKey ? results : noResults;
   const promotedIds = new Set(display.promoted.map(row=>row.id));
   const regularRows = display.listings.filter(row=>!promotedIds.has(row.id));
 
@@ -278,7 +278,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
     const pending = restore.current;
     // Wait for the correct result set and the original pagination depth before
     // scrolling, rather than letting the temporary loading panel clamp it.
-    if (pending && display.status !== 'ready') return;
+    if (pending?.cityId && display.status !== 'ready') return;
     if (pending) {
       restore.current = undefined;
       viewport.scrollTop = pending.scrollTop;
@@ -315,6 +315,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
   }, [lang, suppliedCities, cityRetry, refreshVersion]);
 
   useEffect(() => {
+    if (!selectedCity) return;
     const request = new AbortController();
     const restoreCount = restore.current?.kind === kind && restore.current.cityId === cityId
       ? restore.current.loadedCount : 0;
@@ -347,7 +348,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
       paging.current = null;
       focusNewCard.current = null;
     };
-  }, [kind, cityId, queryKey]);
+  }, [kind, cityId, queryKey, selectedCity]);
 
   function loadMore() {
     if (display.status !== 'ready' || !display.continuation || display.pageStatus === 'loading' || paging.current) return;
@@ -393,7 +394,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
         <select ref={citySelect} value={cityId} onChange={event => {
           if (cityId !== event.target.value) { restore.current = undefined; setCityId(event.target.value); setQueryRevision(value => value + 1); }
         }}>
-          <option value="">{t.all}</option>
+          <option value="" disabled>{t.chooseCity}</option>
           {cities.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}
         </select>
       </label>
@@ -404,7 +405,7 @@ export function EventDirectory({lang, onBack, cities: suppliedCities, onRegister
         <p>{t.citiesError}</p><button type="button" onClick={() => { citySelect.current?.focus({preventScroll: true}); setCityRetry(value => value + 1); }}>{t.retry}</button>
       </div>}
     </div>
-    {display.status === 'loading' && <p className="mb-event-status" role="status">{t.loading}</p>}
+    {selectedCity && display.status === 'loading' && <p className="mb-event-status" role="status">{t.loading}</p>}
     {display.status === 'error' && <div className="mb-event-status" role="alert">
       <p>{t.error}</p><button type="button" onClick={() => { heading.current?.focus({preventScroll: true}); setRetry(value => value + 1); }}>{t.retry}</button>
     </div>}

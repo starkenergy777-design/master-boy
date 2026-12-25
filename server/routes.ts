@@ -1219,8 +1219,11 @@ apiRouter.get('/public/home-top15',async(req,res)=>{
 apiRouter.get('/search', async (req, res) => {
   res.set('Cache-Control','no-store');
   const lang = getLang(req);
-  const cityId = req.query.cityId as string;
-  const professionId = req.query.professionId as string;
+  const {cityId, professionId} = req.query;
+  if (typeof cityId !== 'string' || !db.cities.some(c => c.isActive && c.id === cityId) ||
+      typeof professionId !== 'string' || !db.professions.some(p => p.id === professionId)) {
+    return res.status(400).json({code:'CITY_AND_PROFESSION_REQUIRED'});
+  }
   // Keep pagination bounded: malformed or negative values must not alter offsets.
   const requestedPage = Number(req.query.page);
   const requestedSize = Number(req.query.size);
@@ -1228,24 +1231,12 @@ apiRouter.get('/search', async (req, res) => {
   const size = Number.isSafeInteger(requestedSize) && requestedSize > 0 ? Math.min(requestedSize, 50) : 20;
 
   await db.runListingWorkers();
-  let activeCraftsmen = Array.from(db.craftsmen.values()).filter(c => {
-    if (!db.isPublicCraftsmanEligible(c)) return false;
-    return professionId ? db.hasActiveProfession(c, professionId) : db.hasActiveProfession(c,c.professionId) ||
-      [...db.additionalProfessionListings.values()].some(extra => extra.craftsmanId === c.id && db.hasActiveProfession(c,extra.professionId));
-  });
-
-  if (cityId) {
-    activeCraftsmen = activeCraftsmen.filter(c => c.cityId === cityId);
-  }
-  if (professionId) {
-    activeCraftsmen = activeCraftsmen.filter(c => db.hasActiveProfession(c, professionId));
-  }
-
-  // User Rule: Top 15 craftsmen appear ONLY when BOTH cityId AND professionId are selected!
-  const hasBothFilters = !!(cityId && professionId);
+  const activeCraftsmen = Array.from(db.craftsmen.values()).filter(c =>
+    c.cityId === cityId && db.isPublicCraftsmanEligible(c) && db.hasActiveProfession(c, professionId)
+  );
   const top15CraftsmanIds = new Set<string>();
 
-  if (hasBothFilters) {
+  {
     const eligible = db.getActiveTop15Memberships(cityId, professionId);
     const epoch30Min = Math.floor(Date.now() / (30 * 60 * 1000));
     const stableHash = (id: string) => {

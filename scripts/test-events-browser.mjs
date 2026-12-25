@@ -222,7 +222,12 @@ try{
     await evaluate('localStorage.setItem("mb_lang",'+JSON.stringify(lang)+')');
     await navigate();
     await wait(homeEl+'?.textContent.trim()==='+JSON.stringify(width<500?{ka:'ბინები დასასვენებლად',ru:'Жильё для отдыха',en:'Holiday rentals'}[lang]:title));
-    await click(home);await wait(has('Fixture Hall'));
+    const before=rentalQueries.length;
+    await click(home);await wait(root+'?.querySelector("option[value=kutaisi]")');
+    assert.equal(rentalQueries.length,before);
+    assert.equal(await evaluate(root+'.querySelectorAll("article").length'),0);
+    assert.ok(await evaluate(root+'.querySelector(".mb-event-city select option").disabled'));
+    await fillCity('kutaisi');await wait(has('Fixture Hall'));
     await wait(root+'?.querySelector("option[value=batumi]")');
     assert.equal(await evaluate(root+'.querySelector("h1").textContent'),title);
     assert.equal(await evaluate('document.activeElement.id'),'mb-event-directory-title');
@@ -246,7 +251,7 @@ try{
     await click('.mb-event-header-nav button:first-child');await wait('!'+root);
   }
   fail=3;
-  await click(home);await wait(root+'?.querySelector(".mb-event-status[role=alert] button")');
+  await click(home);await wait(root+'?.querySelector("option[value=kutaisi]")');await fillCity('kutaisi');await wait(root+'?.querySelector(".mb-event-status[role=alert] button")');
   await click('.mb-event-status[role=alert] button');await wait(has('Fixture Hall'));
   const nextPhoto='.mb-event-photo-navigation button:last-child';
   const photoEl=root+'.querySelector(".mb-event-photos img")';
@@ -276,11 +281,13 @@ try{
   await click('.mb-event-header-nav button:first-child');await wait('!'+root);
   badCities=true;badListings=true;
   await click(home);await wait(has('Could not load cities.'));
-  await wait(has('Could not load results.'));
+  assert.equal(await evaluate(root+'.querySelectorAll("article").length'),0);
   assert.ok(await evaluate('Boolean('+root+')'),'unexpected envelopes do not crash the directory');
-  badCities=false;badListings=false;partialPage=true;
+  badCities=false;
   await click('.mb-event-filters .mb-event-status button');
   await wait(root+'?.querySelector("option[value=kutaisi]")');
+  await fillCity('kutaisi');await wait(has('Could not load results.'));
+  badListings=false;partialPage=true;
   await click('.mb-event-directory > .mb-event-status button');
   await wait(has('Fixture Hall'));
   assert.equal(await evaluate(root+'.querySelectorAll("article").length'),1,'duplicate and invalid payload rows are not rendered');
@@ -306,11 +313,11 @@ try{
   await wait('Math.abs('+viewport+'.scrollTop-'+expectedScroll+')<=2');
   await focus('.mb-event-header-nav button:first-child');await enter();await wait('!'+root);
   await wait('document.activeElement?.matches('+JSON.stringify(home)+')');
-  await enter();await wait(has('Fixture Hall'));
+  await enter();await wait(root+'?.querySelector("option[value=kutaisi]")');
   assert.equal(await evaluate(root+'.querySelector(".mb-event-city select").value'),'','new homepage navigation starts a fresh Events search');
   cursorMode=true;
   await click('.mb-event-header-nav button:first-child');await wait('!'+root);
-  await click(home);await wait(has('Fixture Hall'));
+  await click(home);await wait(root+'?.querySelector("option[value=kutaisi]")');await fillCity('kutaisi');await wait(has('Fixture Hall'));
   unpublishPrevious=true;
   await click(more);await wait(has('Fixture Second Hall'));
   assert.deepEqual(cursorRequests,[{after:null,offset:null},{after:cursorToken,offset:null}],
@@ -331,12 +338,11 @@ try{
   for(const [lang,local] of Object.entries(localized)){
     await evaluate('localStorage.setItem("mb_lang",'+JSON.stringify(lang)+')');
     await navigate();await wait(homeEl);await click(home);
-    await wait(has(local.title));
+    await wait(root+'?.querySelector("option[value=akhalkalaki]")?.textContent==='+JSON.stringify(local.city));
+    await fillCity('akhalkalaki');await wait(has(local.title));
     const mapSelector='a[href*="google.com/maps"]';
     assert.equal(await evaluate('Boolean('+root+'.querySelector('+JSON.stringify(mapSelector)+'))'),true,
       'rental address includes its explicit settlement and region independently of tariff-city lookup');
-    await wait(root+'.querySelector("option[value=akhalkalaki]")?.textContent==='+JSON.stringify(local.city));
-    await fillCity('akhalkalaki');await wait(has(local.title));
     assert.ok(localeQueries.some(query=>query.language===lang&&query.place==='akhalkalaki'),'unfamiliar city id remains stable across languages');
     const content=await evaluate('(()=>{const e='+root+',a=e.querySelector('+JSON.stringify(mapSelector)+'),r=e.querySelector(".mb-event-card");return {title:r.querySelector("h2").textContent,description:r.querySelector(".mb-event-description").textContent,phone:r.querySelector("a.mb-event-primary").getAttribute("href"),directionName:a.getAttribute("aria-label"),address:new URL(a.href).searchParams.get("destination"),width:e.clientWidth,scroll:e.scrollWidth};})()');
     assert.equal(content.title,local.title);
@@ -354,8 +360,8 @@ try{
   }
   localeMode=false;showFeatured=true;
   await evaluate('localStorage.setItem("mb_lang","en")');
-  await navigate();await wait(homeEl);await click(home);await wait(has('Fixture Hall'));
-  assert.equal(await evaluate('Boolean('+root+'?.querySelector(".mb-event-promoted"))'),false,'all-city view has no pooled featured ranking');
+  await navigate();await wait(homeEl);await click(home);await wait(root+'?.querySelector("option[value=kutaisi]")');
+  assert.equal(await evaluate('Boolean('+root+'?.querySelector(".mb-event-promoted"))'),false,'unselected city has no pooled featured ranking');
   await wait(root+'?.querySelector("option[value=kutaisi]")');
   await fillCity('kutaisi');await wait(root+'?.querySelector(".mb-event-promoted [data-top15-color=on]")');
   assert.equal(await evaluate(root+'.querySelectorAll("article").length'),1,'featured item is not duplicated in regular results');
@@ -365,7 +371,7 @@ try{
   // The public rental directory has only the simple city selector, existing property-type buttons, and the existing Jarvis chat.
   assert.equal(await evaluate('document.querySelectorAll(".mb-event-filters form, .mb-event-filters input").length'),0,'no advanced search form or inputs');
   assert.equal(await evaluate('document.querySelectorAll(".mb-event-filters select").length'),1,'one city selector');
-  assert.ok(rentalQueries.every(q=>Object.keys(q).every(k=>['kind','cityId','after','offset'].includes(k))),'ordinary search sends no advanced filters');
+  assert.ok(rentalQueries.every(q=>q.cityId&&q.kind&&Object.keys(q).every(k=>['kind','cityId','after','offset'].includes(k))),'ordinary search sends no advanced filters');
   await click('.mb-event-filters .mb-jarvis-launcher');
   const rentalDialog='.mb-public-jarvis-dialog[open]';
   await wait('document.querySelector('+JSON.stringify(rentalDialog+' textarea')+')&&!document.querySelector('+JSON.stringify(rentalDialog+' textarea')+').disabled');
@@ -376,9 +382,10 @@ try{
   assert.equal(rentalChatBodies.length,1);assert.equal(rentalChatBodies[0].context,'holiday_rentals');assert.deepEqual(rentalChatBodies[0].rentalSelection,{kind:'apartment',cityId:'kutaisi'});assert.equal(rentalChatBodies[0].message,'What is available in Kutaisi?');
   await click(rentalDialog+' button[aria-label="Close chat"]');await wait('!document.querySelector('+JSON.stringify(rentalDialog)+')');
   assert.equal(await evaluate(root+'.querySelector(".mb-event-city select").value'),'kutaisi','closing Jarvis preserves city and results');
+  await click('.mb-event-header-nav button:first-child');await wait('!'+root);
+  await click(home);await wait(root+'?.querySelector("option[value=kutaisi]")');
   await click('.mb-event-kinds button:last-child');
-  await fillCity('');
-  await wait(has('Fixture Organizer'));
+  assert.equal(await evaluate(root+'.querySelectorAll("article").length'),0);
   await click('.mb-event-filters .mb-jarvis-launcher');
   await wait('document.querySelector('+JSON.stringify(rentalDialog+' textarea')+')&&!document.querySelector('+JSON.stringify(rentalDialog+' textarea')+').disabled');
   await evaluate(`(()=>{const field=document.querySelector('${rentalDialog} textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'What holiday homes are available?');field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));})()`);

@@ -119,15 +119,15 @@ export const MainScreen: React.FC<MainScreenProps> = ({
 
   const handleCityChange = (cityId: string) => {
     setSelectedCityId(cityId);
-    if (selectedProfessionId !== null) {
-      onSearch(cityId || undefined, selectedProfessionId || undefined);
+    if (cityId && selectedProfessionId) {
+      onSearch(cityId, selectedProfessionId);
     } else setCityPickerOpen(false);
   };
 
   const handleProfessionChange = (professionId: string) => {
     setSelectedProfessionId(professionId);
-    if (selectedCityId !== null) {
-      onSearch(selectedCityId || undefined, professionId || undefined);
+    if (selectedCityId && professionId) {
+      onSearch(selectedCityId, professionId);
     }
   };
 
@@ -189,10 +189,6 @@ export const MainScreen: React.FC<MainScreenProps> = ({
                   </button>
                 </div>
                 <div className="mb-city-options min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
-                  <button type="button" onClick={() => handleCityChange('')} className="flex w-full items-center gap-3 rounded-lg border-b border-slate-800 px-3 py-4 text-left text-lg font-semibold text-white">
-                    <span className="w-10 shrink-0 text-center text-amber-300">—</span>
-                    {t.allCities}
-                  </button>
                   {cities.map((city, index) => (
                     <button key={city.id} type="button" onClick={() => handleCityChange(city.id)} className="flex w-full items-center gap-3 rounded-lg border-b border-slate-800 px-3 py-4 text-left text-lg text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
                       <span className="w-10 shrink-0 text-center font-extrabold tabular-nums text-amber-300">{String(index + 1).padStart(2, '0')}</span>
@@ -218,7 +214,6 @@ export const MainScreen: React.FC<MainScreenProps> = ({
             searchPlaceholder={t.searchProfession}
             noResultsLabel={t.noProfessionMatch}
             closeLabel={t.close}
-            allowClear
             labelClassName="px-0.5"
             buttonClassName="mb-home-selector min-h-14 rounded-lg border-slate-700/80 px-3 py-2.5 text-lg"
             buttonStyle={{ backgroundColor: '#15803d', color: '#ffffff' }}

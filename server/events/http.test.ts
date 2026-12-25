@@ -132,7 +132,7 @@ test('event directory: private writes, shared business, revision checks, approva
       'EVENT_CREATE_INTENT_CONFLICT');
     assert.equal((await db.query<{count:number}>('SELECT COUNT(*)::int AS count FROM masterboy_events.create_intents')).rows[0].count,1);
     assert.equal(saved.phone,'+995555123456');
-    assert.deepEqual((await call('/listings')).body.listings,[]);
+    assert.deepEqual((await call('/listings?kind=hall&cityId=city-kutaisi')).body.listings,[]);
     const second=await call('/admin/listings','POST',{...hall,title:'Hall B',idempotencyKey:intent(2),cityIds:['city-poti']},staff);
     assert.equal(second.body.listing.businessId,saved.businessId);
     const organizer={...hall,businessName:'example  events',title:'Events Organizer',kind:'organizer',idempotencyKey:intent(3),
@@ -149,12 +149,12 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal((await call('/admin/listings','POST',organizer,staff)).response.status,200);
     assert.equal((await call('/admin/listings','POST',{...organizer,logo:otherEventLogo},staff)).body.code,'EVENT_CREATE_INTENT_CONFLICT');
     assert.equal((await call('/admin/listings','POST',{...hall,idempotencyKey:intent(100),logo:'data:image/png;base64,AAAA'},staff)).response.status,400);
-    assert.deepEqual((await call('/listings?kind=organizer')).body.listings,[]);
+    assert.deepEqual((await call('/listings?kind=organizer&cityId=city-poti')).body.listings,[]);
     assert.equal((await call('/admin/listings','POST',{...organizer,idempotencyKey:intent(4),cityIds:['city-poti','city-kutaisi']},staff)).response.status,400);
     assert.equal((await call('/admin/listings/'+saved.id+'/status','PATCH',{status:'APPROVED'},staff)).response.status,400);
     assert.equal((await call('/admin/listings/'+saved.id+'/status','PATCH',
       {status:'APPROVED',revision:saved.revision},staff)).body.code,'EVENT_PUBLICATION_CONFIRMATION_REQUIRED');
-    assert.deepEqual((await call('/listings?kind=hall')).body.listings,[]);
+    assert.deepEqual((await call('/listings?kind=hall&cityId=city-kutaisi')).body.listings,[]);
     const moderate=(id:string,status:string,revision:number)=>call('/admin/listings/'+id+'/status','PATCH',
       {status,revision,...(status==='APPROVED' ? {publicationConfirmed:true} : {})},staff);
     hallOnly=true;
@@ -185,14 +185,17 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal((await moderate(saved.id,'BLOCKED',saved.revision)).body.code,'EVENT_REVISION_CONFLICT');
     assert.equal((await call('/admin/listings','POST',{...hall,id:saved.id},staff)).response.status,400);
     assert.equal((await call('/admin/listings','POST',{...hall,id:saved.id,revision:1},staff)).body.code,'EVENT_REVISION_CONFLICT');
+    for (const query of ['', '?kind=hall', '?cityId=city-kutaisi', '?kind=hall&cityId=', '?kind=hall&cityId=city-kutaisi&cityId=city-poti', '?kind=all&cityId=city-poti']) {
+      assert.equal((await call('/listings'+query)).response.status,400,query);
+    }
     const pub=(await call('/listings?kind=hall&cityId=city-kutaisi'));
     assert.equal(pub.response.headers.get('cache-control'),'no-store');
     assert.equal(pub.body.listings.length,1);
     assert.equal(pub.body.listings[0].id,saved.id);
-    assert.equal((await call('/listings?kind=hall&region=imereti&settlement=Test&guests=4&maxMinor=12500&from=2030-02-01&until=2030-02-03')).body.listings.length,1);
-    assert.equal((await call('/listings?kind=hall&from=2030-02-03&until=2030-02-04')).body.listings.length,0);
-    assert.equal((await call('/listings?kind=hall&maxMinor=12499')).body.listings.length,0);
-    assert.equal((await call('/listings?kind=hall&from=2030-02-03')).response.status,400);
+    assert.equal((await call('/listings?kind=hall&cityId=city-kutaisi&region=imereti&settlement=Test&guests=4&maxMinor=12500&from=2030-02-01&until=2030-02-03')).body.listings.length,1);
+    assert.equal((await call('/listings?kind=hall&cityId=city-kutaisi&from=2030-02-03&until=2030-02-04')).body.listings.length,0);
+    assert.equal((await call('/listings?kind=hall&cityId=city-kutaisi&maxMinor=12499')).body.listings.length,0);
+    assert.equal((await call('/listings?kind=hall&cityId=city-kutaisi&from=2030-02-03')).response.status,400);
     assert.equal('status' in pub.body.listings[0],false);
     assert.equal('revision' in pub.body.listings[0],false);
     assert.equal('businessId' in pub.body.listings[0],false);
@@ -211,16 +214,16 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal((await call('/admin/listings','POST',{...hall,id:saved.id,revision:approved.body.listing.revision,phone:'555000111'},staff)).body.code,
       'EVENT_BUSINESS_DETAILS_CONFLICT');
     await db.exec("UPDATE public.cities SET is_active=false WHERE id='city-poti'");
-    assert.deepEqual((await call('/listings?cityId=city-poti')).body.listings,[]);
-    assert.deepEqual((await call('/listings?kind=organizer')).body.listings,[]);
+    assert.deepEqual((await call('/listings?kind=organizer&cityId=city-poti')).body.listings,[]);
+    assert.deepEqual((await call('/listings?kind=organizer&cityId=city-poti')).body.listings,[]);
     const savedEdit=await call('/admin/listings','POST',{...hall,id:saved.id,revision:approved.body.listing.revision,title:'Edited Hall'},staff);
     assert.equal(savedEdit.body.listing.status,'DRAFT');
     assert.equal(savedEdit.body.listing.revision,3);
     assert.equal((await moderate(saved.id,'APPROVED',approved.body.listing.revision)).body.code,'EVENT_REVISION_CONFLICT');
-    assert.deepEqual((await call('/listings?kind=hall')).body.listings,[]);
+    assert.deepEqual((await call('/listings?kind=hall&cityId=city-kutaisi')).body.listings,[]);
     assert.equal((await moderate(o.body.listing.id,'BLOCKED',approvedOrganizer.body.listing.revision)).body.listing.status,'BLOCKED');
     assert.equal((await moderate(o.body.listing.id,'APPROVED',approvedOrganizer.body.listing.revision)).body.code,'EVENT_REVISION_CONFLICT');
-    assert.deepEqual((await call('/listings')).body.listings,[]);
+    assert.deepEqual((await call('/listings?kind=hall&cityId=city-kutaisi')).body.listings,[]);
     assert.equal((await call(gallery)).response.status,404);
     assert.equal((await call('/admin/listings','GET',undefined,staff)).body.listings.length,3);
     assert.equal((await call('/admin/listings/'+saved.id)).response.status,401);
@@ -237,14 +240,14 @@ test('event directory: private writes, shared business, revision checks, approva
     assert.equal(typeof pageOne.nextCursor,'string');
     await moderate(pageOne.listings[0].id,'DRAFT',1); // Administrator withdraws a previously seen card.
     await moderate(pageOne.listings.at(-1).id,'DRAFT',1); // Cursor remains usable even when its anchor is withdrawn.
-    assert.equal((await call('/listings?kind=hall&offset=60')).body.listings[0].title,'Venue 063');
+    assert.equal((await call('/listings?kind=hall&cityId=city-kutaisi&offset=60')).body.listings[0].title,'Venue 063');
     const pageTwo=(await call('/listings?kind=hall&cityId=city-kutaisi&after='+pageOne.nextCursor)).body;
     assert.deepEqual(pageTwo.listings.map((listing:{title:string})=>listing.title),
       ['Venue 061','Venue 062','Venue 063','Venue 064','Venue 065']);
     assert.equal(pageTwo.nextCursor,null);
     assert.equal(pageTwo.hasMore,false);
-    assert.equal((await call('/listings?after='+pageOne.nextCursor+'&offset=0')).response.status,400);
-    assert.equal((await call('/listings?after=not-a-cursor')).response.status,400);
+    assert.equal((await call('/listings?kind=hall&cityId=city-kutaisi&after='+pageOne.nextCursor+'&offset=0')).response.status,400);
+    assert.equal((await call('/listings?kind=hall&cityId=city-kutaisi&after=not-a-cursor')).response.status,400);
 
     await db.query(`INSERT INTO masterboy_events.listings(id,business_id,kind,city_ids,title,address,capacity,created_at,updated_at)
       SELECT ('71000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,$1,'hall',ARRAY['city-kutaisi'],
@@ -267,7 +270,7 @@ test('event directory: private writes, shared business, revision checks, approva
 
     await db.exec('RESET ROLE; REVOKE UPDATE ON public.cities FROM masterboy_app; SET ROLE masterboy_app;');
     assert.deepEqual((await call('/availability')).body,{enabled:false});
-    assert.equal((await call('/listings')).response.status,503);
+    assert.equal((await call('/listings?kind=hall&cityId=city-kutaisi')).response.status,503);
 
   } finally {server.close();await db.close();}
 });

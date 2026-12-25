@@ -370,7 +370,8 @@ try {
     db.paymentIntents.delete(financialPaymentId);
   }
 
-  for (const path of ['/cities', '/professions', '/search']) {
+  check('public search requires a city and profession', (await request('/search')).status === 400);
+  for (const path of ['/cities', '/professions']) {
     check(`public endpoint ${path} responds without login`, (await request(path)).status === 200);
   }
   const publicProfessions = await request('/professions');

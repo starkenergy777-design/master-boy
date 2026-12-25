@@ -148,9 +148,9 @@ try{
         assert.ok(profession.labelWidth>=100&&profession.lines===1&&profession.overflow<=1,'ordinary profession stays legible: '+JSON.stringify(profession));
         await screenshot('presentation-profession-'+width+'-'+physicalWidth+'-'+installed);
         const scroll=await evaluate(`(()=>{const list=document.querySelector('.mb-profession-dialog [role=listbox]'),last=list.lastElementChild;list.scrollTop=list.scrollHeight;const a=list.getBoundingClientRect(),b=last.getBoundingClientRect();return {count:list.querySelectorAll('[role=option]').length,scroll:list.scrollTop,visible:b.top>=a.top-1&&b.bottom<=a.bottom+2};})()`);
-        assert.equal(scroll.count,33);assert.ok(scroll.scroll>0&&scroll.visible,'32 professions and all-professions option scroll correctly: '+JSON.stringify(scroll));
+        assert.equal(scroll.count,32);assert.ok(scroll.scroll>0&&scroll.visible,'32 specific professions scroll correctly: '+JSON.stringify(scroll));
         await fill('.mb-profession-dialog input[type=search]','ელექტრიკოსი');
-        await wait("document.querySelectorAll('.mb-profession-dialog [role=option]').length===2");
+        await wait("document.querySelectorAll('.mb-profession-dialog [role=option]').length===1");
         await tap('.mb-profession-dialog button[aria-label]');
         await wait("!document.querySelector('.mb-profession-dialog')");
         console.log('PASS: city and profession mobile modal parity, full-width, search and close',physicalWidth,width);
@@ -175,11 +175,11 @@ try{
           await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&lang=ka&eventbuttons&presentation'});
           await wait("document.querySelector('.mb-home-controls button[aria-haspopup=listbox]')");
           await tap('.mb-home-controls button[aria-haspopup=dialog]');
-          await wait("document.querySelectorAll('.mb-city-options button').length>1");
-          await tap('.mb-city-options button:nth-child(2)');
+          await wait("document.querySelectorAll('.mb-city-options button').length===1");
+          await tap('.mb-city-options button:first-child');
           await tap('.mb-home-controls button[aria-haspopup=listbox]');
-          await wait("document.querySelectorAll('.mb-profession-dialog [role=option]').length>1");
-          await tap('.mb-profession-dialog [role=option]:nth-child(2)');
+          await wait("document.querySelectorAll('.mb-profession-dialog [role=option]').length===32");
+          await tap('.mb-profession-dialog [role=option]:first-child');
           await wait("document.querySelector('[data-screen=results]')");
           await wait("window.__requests.some(r=>r.p==='/search')");
           await tap('[data-screen=results] button[aria-haspopup=listbox]');
@@ -357,15 +357,20 @@ try{
     await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
     await cdp('Page.navigate',{url:origin+'/__theme-ui?screen=main&lang=ka&emptysearch=1'});
     await wait("document.querySelector('.mb-home-controls button[aria-haspopup=dialog]')");
-    await tap('.mb-home-controls button[aria-haspopup=dialog]');await wait("document.querySelectorAll('.mb-city-options button').length===3");
-    await tap('.mb-city-options button:nth-child(2)');
-    await tap('.mb-home-controls button[aria-haspopup=listbox]');await wait("document.querySelectorAll('.mb-profession-dialog [role=option]').length>1");
-    await tap('.mb-profession-dialog [role=option]:nth-child(2)');
+    await tap('.mb-home-controls button[aria-haspopup=dialog]');await wait("document.querySelectorAll('.mb-city-options button').length===2");
+    await tap('.mb-city-options button:first-child');
+    await tap('.mb-home-controls button[aria-haspopup=listbox]');await wait("document.querySelectorAll('.mb-profession-dialog [role=option]').length===2");
+    await tap('.mb-profession-dialog [role=option]:first-child');
     await wait("document.querySelector('[data-empty-craftsman-search]')");
     assert.equal(await evaluate("document.querySelectorAll('.mb-craftsman-card').length"),0);
-    await tap('[data-empty-craftsman-search] button');await wait("!document.querySelector('[data-empty-craftsman-search]')&&document.querySelectorAll('.mb-craftsman-card').length===1");
-    assert.equal(await evaluate("document.querySelector('.mb-results-filters select').value"),'');
-    console.log('PASS: honest empty-search notice and user-selected all-cities alternative preserve profession and show actual fixture results only');
+    assert.equal(await evaluate("document.querySelector('[data-empty-craftsman-search] button')"),null);
+    await evaluate("(()=>{const s=document.querySelector('[data-empty-craftsman-search] select');s.value='other-city';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    const otherButton='Array.from(document.querySelectorAll("button")).find(b=>b.textContent.includes("#16"))';
+    await wait(otherButton);
+    await evaluate(otherButton+'.click()');
+    await wait("document.querySelectorAll('.mb-craftsman-card').length===1");
+    assert.equal(await evaluate("document.querySelector('.mb-results-filters select').value"),'other-city');
+    console.log('PASS: honest empty-search notice and user-selected specific alternative city preserve profession and show actual fixture results only');
 
 
     for(const [width,height,lang] of [[320,568,'ka'],[390,844,'ru'],[1366,768,'en']]){
