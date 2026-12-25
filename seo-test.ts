@@ -318,6 +318,16 @@ try {
       assert.match(body,new RegExp('<html lang="'+language+'"'));
       assert.ok(body.includes('href="https://master-boy.onrender.com'+route+'"'));
       assert.ok(body.includes('"screen":"events"'));
+      const description: Record<string,string> = {
+        ka: 'მოძებნე დღიურად გასაქირავებელი ბინები, კოტეჯები და სახლები საქართველოში ქალაქის მიხედვით ან ჯარვისით. აქირავებ საცხოვრებელს? დაამატე განცხადება.',
+        ru: 'Найдите квартиры, коттеджи и дома посуточно в Грузии по городу или с помощью Джарвиса. Сдаёте жильё? Добавьте объявление.',
+        en: 'Find holiday apartments, cottages and homes in Georgia by city or with Jarvis. Renting out a property? Add your listing.',
+      };
+      assert.ok(body.includes(`<meta name="description" content="${description[language]}" />`));
+      assert.ok(body.includes(`<meta property="og:description" content="${description[language]}" />`));
+      assert.equal(schema(body)['@graph'][0].description,description[language]);
+      assert.ok(body.includes(`<p>${description[language]}</p>`));
+
       assert.ok(map.includes('<loc>https://master-boy.onrender.com'+route+'</loc>'));
       for(const l of ['ka','ru','en','x-default'])assert.ok(body.includes('hreflang="'+l+'"'));
     }
