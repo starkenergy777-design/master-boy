@@ -42,7 +42,7 @@ const copy = {
     emptyHall: 'ამ არჩევანით ბინა ვერ მოიძებნა.', emptyOrganizer: 'ამ არჩევანით სახლი ან კოტეჯი ვერ მოიძებნა.',
     capacity: 'ტევადობა', guest: 'სტუმარი', guests: 'სტუმარი', locations: 'მდებარეობა', address: 'მისამართი',
     catering: 'სამზარეულო ხელმისაწვდომია', price: 'ფასი', eventTypes: 'საცხოვრებლის მახასიათებლები', services: 'მომსახურება',
-    call: 'დარეკვა', directions: 'რუკაზე ნახვა', country: 'საქართველო', register: 'საცხოვრებლის დამატება', cabinet: 'გამქირავებლის კაბინეტი',
+    call: 'დარეკვა', directions: 'რუკაზე ნახვა', country: 'საქართველო', register: 'რეგისტრაცია', cabinet: 'გამქირავებლის კაბინეტი',
     more: 'მეტის ნახვა', previousPhoto: 'წინა ფოტო', nextPhoto: 'შემდეგი ფოტო',
     photoPosition: (position: number, total: number) => 'ფოტო ' + position + ', სულ ' + total,
   },
