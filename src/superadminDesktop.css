@@ -401,3 +401,127 @@
     margin:0; border-radius:12px; text-align:left;
   }
 }
+
+/* Compact Super Admin cabinet on every screen, including installed mobile PWA.
+   Keep existing navigation, colors, switch states, dialogs and action handlers.
+   Text may wrap naturally; deliberately never fix card heights or hide overflow. */
+@media screen {
+  #root .mb-application :is(.superadmin-dashboard, .admin-console[data-sa-tools]) {
+    gap: 8px; padding-block: 8px 18px;
+  }
+  #root .mb-application :is(.superadmin-dashboard, .admin-console[data-sa-tools]) :is(.superadmin-panel, .admin-console-panel, .admin-console-note) {
+    padding: 9px 10px; border-radius: 12px; min-width: 0;
+  }
+  #root .mb-application :is(.superadmin-dashboard, .admin-console[data-sa-tools]) :is([class~="space-y-3"], [class~="space-y-4"], [class~="space-y-5"], [class~="space-y-6"]):not(.fixed, [aria-live]) > :not([hidden]) ~ :not([hidden]) {
+    margin-block-start: 7px; margin-block-end: 0;
+  }
+  #root .mb-application :is(.superadmin-dashboard, .admin-console[data-sa-tools]) :is([class~="gap-4"], [class~="gap-5"], [class~="gap-6"]):not(.fixed, [aria-live]) {
+    gap: 8px;
+  }
+  #root .mb-application :is(.superadmin-dashboard, .admin-console[data-sa-tools]) :is([data-sa-home-action], [data-sa-panel] > button, .admin-console-tabs > button, [data-sa-pricing-menu] > button, [data-sa-event-kinds] > button, [data-sa-event-pages] > button, [data-sa-restaurant-management] > nav > button, button[aria-controls="staff-group-chat-panel"]) {
+    min-height: 44px !important; height: auto; padding: 6px 9px !important;
+    border-radius: 10px; gap: 6px !important; font-size: 14px !important;
+    line-height: 1.3 !important; white-space: normal; overflow-wrap: anywhere; min-width: 0;
+  }
+  #root .mb-application :is(.superadmin-dashboard, .admin-console[data-sa-tools]) :is([data-sa-home-action], [data-sa-panel] > button, .admin-console-tabs > button, [data-sa-pricing-menu] > button, [data-sa-event-kinds] > button, [data-sa-event-pages] > button, [data-sa-restaurant-management] > nav > button) > svg {
+    width: 16px; height: 16px; flex-shrink: 0;
+  }
+  #root .mb-application :is(.superadmin-dashboard, .admin-console[data-sa-tools]) button:not([role="switch"], [data-emergency-switch], [aria-label], [class~="w-11"][class~="h-6"], [class~="p-1"], [class~="p-1.5"], .absolute) {
+    max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  }
+  #root .mb-application :is(.superadmin-dashboard, .admin-console[data-sa-tools]) :is(button, select, input, textarea, label, form, article) { max-width: 100%; }
+  #root .mb-application :is(.superadmin-dashboard, .admin-console[data-sa-tools]) :is([data-sa-record-grid], [data-sa-stat-grid]) > * { min-width: 0; overflow-wrap: anywhere; }
+  #root .mb-application .superadmin-dashboard [data-operation-switches] { padding: 8px 10px; }
+  #root .mb-application .superadmin-dashboard [data-operation-switches] > div.grid { gap: 6px; }
+  #root .mb-application .superadmin-dashboard [data-operation-switches] button[data-emergency-switch] { min-height: 44px; }
+  #root .acct-workspace[data-sa-accounting] { padding: 10px 12px 18px; }
+  #root .acct-workspace[data-sa-accounting] :is(.acct-header,.acct-welcome,.acct-panel,.acct-form,.acct-helper,.acct-summary-card,.acct-section-head,.acct-content article) {
+    padding: 9px 10px; gap: 7px; border-radius: 12px;
+  }
+  #root .acct-workspace[data-sa-accounting] :is(.acct-layout,.acct-dashboard,.acct-section,.acct-dashboard-grid,.acct-metrics,.acct-nav,.acct-form-fields,.acct-steps,.acct-quick,.acct-subnav,.acct-summary-grid) { gap: 7px; }
+  #root .acct-workspace[data-sa-accounting] :is(.acct-nav-button,.acct-iconbutton,.acct-back,.acct-shortcut,.acct-subnav button,.acct-step,.acct-action) {
+    min-height: 44px; height: auto; padding: 6px 8px; gap: 6px; font-size: 13px;
+    line-height: 1.35; overflow-wrap: anywhere; white-space: normal;
+  }
+  #root .acct-workspace[data-sa-accounting] :is(.acct-nav-icon,.acct-metric-icon,.acct-step-num) { width: 26px; height: 26px; }
+  #root .acct-workspace[data-sa-accounting] .acct-metric { min-height: 0; padding: 7px 9px; gap: 4px; }
+  #root .acct-workspace[data-sa-accounting] .acct-summary-card { min-height: 0; }
+}
+
+/* Small displays: fit navigation in two columns instead of oversized stacked
+   tiles. Long labels may use multiple lines; exceptionally narrow screens
+   retain a full-width row. Expanded panels always retain the whole width. */
+@media screen and (max-width: 1023px), screen and (pointer: coarse) {
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) { padding-inline: 9px; }
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; align-content: start;
+  }
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] [data-sa-menu-group]:not([hidden]) { display: contents; }
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] [data-sa-menu-group] > * { margin-block: 0 !important; }
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] :is([data-sa-header], [data-operation-switches], [data-sa-feedback], [data-sa-personal-account] > section, [data-sa-sessions] > section, [data-sa-panel][data-sa-open="true"]) { grid-column: 1/-1; }
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] :is([data-sa-home-action], [data-sa-panel] > button) { width: 100%; justify-content: flex-start; }
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] [data-sa-panel] > button > svg:last-child { width: 12px; height: 12px; }
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) :is(.admin-console-tabs,[data-sa-pricing-menu],[data-sa-event-kinds],[data-sa-event-pages],[data-sa-restaurant-management] > nav) {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px;
+  }
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) :is(.admin-console-tabs,[data-sa-pricing-menu],[data-sa-event-kinds],[data-sa-event-pages],[data-sa-restaurant-management] > nav) > button { min-width: 0; width: 100%; }
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) :is(.admin-console-tabs,[data-sa-pricing-menu],[data-sa-event-kinds],[data-sa-event-pages],[data-sa-restaurant-management] > nav) > button:is([aria-expanded="true"],[aria-pressed="true"]) { grid-column: 1/-1; }
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) [data-growth-analytics] .grid:has(> [data-sa-metric]),
+  #root .mb-application .admin-console[data-sa-tools] [data-sa-stat-grid] { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) [data-growth-analytics] [data-sa-metric] { padding: 6px 8px; min-height: 0; overflow-wrap: anywhere; }
+  #root .acct-workspace[data-sa-accounting] .acct-nav { padding: 7px; grid-template-columns: repeat(2,minmax(0,1fr)); position: static; }
+  #root .acct-workspace[data-sa-accounting] .acct-layout { grid-template-columns: minmax(0,1fr); }
+  #root .acct-workspace[data-sa-accounting] .acct-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #root .acct-workspace[data-sa-accounting] .acct-summary-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media screen and (max-width: 350px) {
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] { grid-template-columns: minmax(0,1fr); }
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) :is(.admin-console-tabs,[data-sa-pricing-menu],[data-sa-event-kinds],[data-sa-event-pages],[data-sa-restaurant-management] > nav) { grid-template-columns: minmax(0,1fr); }
+}
+@media screen and (min-width: 1024px) and (pointer: fine), screen and (min-width: 1024px) and (pointer: none) {
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) :is([data-sa-home-action], [data-sa-panel] > button, .admin-console-tabs > button, [data-sa-pricing-menu] > button, [data-sa-event-kinds] > button, [data-sa-event-pages] > button, [data-sa-restaurant-management] > nav > button, button[aria-controls="staff-group-chat-panel"]) {
+    min-height: 40px !important; padding: 4px 7px !important; gap: 5px !important;
+  }
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) :is([data-sa-menu-group],.admin-console-tabs,[data-sa-pricing-menu],[data-sa-event-kinds],[data-sa-event-pages],[data-sa-restaurant-management] > nav) { gap: 6px; }
+  #root .mb-application .mb-topbar[data-sa-topbar] { min-height: 54px; padding-block: 5px; gap: 9px; }
+  #root .mb-application .mb-topbar[data-sa-topbar] > .mb-navbar > button { min-height: 36px; padding: 4px 8px; gap: 5px; }
+}
+@media screen and (min-width: 1024px) and (pointer: fine), screen and (min-width: 1024px) and (pointer: none) {
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] :is([data-sa-home-action], [data-sa-panel] > button):not([hidden]) {
+    font-size: 13px !important; line-height: 1.2 !important; padding: 4px 7px !important;
+  }
+}
+@media screen and (min-width: 1250px) and (pointer: fine), screen and (min-width: 1250px) and (pointer: none) {
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] { grid-template-columns: repeat(24,minmax(0,1fr)); }
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] [data-operation-switches] { grid-column: span 12; }
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] :is([data-sa-personal-account] > section, [data-sa-sessions] > section) { grid-column: span 6; }
+}
+@media screen and (max-width: 1023px), screen and (pointer: coarse) {
+  #root .mb-application .mb-screen-viewport[data-screen="superadmin"] > [data-cabinet-preview-trigger] {
+    min-height: 44px; padding: 6px 10px; margin: 6px 9px 0; font-size: 14px; line-height: 1.3;
+  }
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) header:not(.fixed) {
+    padding: 8px 10px; border-radius: 12px; gap: 7px;
+  }
+  #root .mb-application .superadmin-dashboard [data-sa-header] > svg { width: 20px; height: 20px; }
+  #root .mb-application .superadmin-dashboard [data-sa-header] h2 { font-size: 16px; line-height: 1.25; }
+  #root .mb-application .superadmin-dashboard [data-sa-header] p { font-size: 12px; line-height: 1.3; margin-top: 2px; }
+  #root .mb-application .superadmin-dashboard [data-operation-switches] > h3 { font-size: 14px; line-height: 1.3; }
+  #root .mb-application .superadmin-dashboard [data-operation-switches] p { font-size: 12px; line-height: 1.35; }
+  #root .mb-application .superadmin-dashboard [data-operation-switches] button[data-emergency-switch] { padding: 5px 7px; font-size: 12px; line-height: 1.3; }
+  #root .mb-application .superadmin-dashboard [data-sa-personal-account] > section,
+  #root .mb-application .superadmin-dashboard [data-sa-sessions] > section { padding: 7px 9px; border-radius: 12px; font-size: 13px; line-height: 1.4; }
+  #root .mb-application .superadmin-dashboard [data-sa-personal-account] > section > div { padding: 6px 8px; }
+  #root .mb-application .superadmin-dashboard [data-sa-personal-account] > section > button { min-height: 44px; padding: 5px 8px; border-radius: 10px; }
+  #root .mb-application .superadmin-dashboard [data-sa-sessions] dl { margin-top: 4px; font-size: 12px; gap: 5px; }
+  #root .mb-application .superadmin-dashboard [data-sa-sessions] dd { font-size: 16px; line-height: 1.25; }
+  #root .mb-application .superadmin-dashboard [data-sa-sessions] p { margin-top: 3px; line-height: 1.3; }
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"] [data-sa-home-action="accounting"] { grid-column: 1/-1; }
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) :is(button,a[role="button"]):not([role="switch"],[data-emergency-switch],[aria-label],[class~="w-11"][class~="h-6"],.absolute,[class~="p-1"],[class~="p-1.5"]) {
+    min-height: 44px; padding-block: 5px; line-height: 1.35;
+  }
+}
+@media screen and (min-width: 375px) and (max-width: 1023px), screen and (min-width: 375px) and (pointer: coarse) {
+  #root .mb-application .superadmin-dashboard [data-operation-switches] > div.grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #root .mb-application .superadmin-dashboard [data-operation-switches] button[data-emergency-switch] > span:first-child { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+}
