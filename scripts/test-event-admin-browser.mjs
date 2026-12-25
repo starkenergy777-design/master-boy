@@ -88,12 +88,13 @@ try {
   assert.equal(await evaluate(button('Restaurants','body')+'?.getClientRects().length ?? 0'),0);
   await click(button('Apartments','body'));
   const choosePage=async name=>{
-   if(width>=1024){
+   {
     const selected=await evaluate("document.querySelector('[data-sa-event-pages] > button[aria-expanded=true]')?.textContent.trim()");
     if(selected&&selected!==name){
-     assert.equal(await evaluate(button(name,'body')+'.getClientRects().length'),0,'Only the selected desktop page button is visible');
+     assert.equal(await evaluate(button(name,'body')+'.getClientRects().length'),0,'Only the selected Super Admin page button is visible');
      await click(button(selected,'body'));
     }
+    await wait(button(name,'body')+'?.getClientRects().length>0');
     assert.equal(await evaluate(button(name,'body')+'.getClientRects().length>0'),true);
    }
    await click(button(name,'body'));
@@ -146,9 +147,10 @@ try {
   }
   await choosePage('TOP 15 statistics and revenue');
   await wait(el('[data-testid="event-oversight"]')+'?.innerText.includes("Gross")');
-  if(width>=1024){
+  {
    assert.equal(await evaluate(button('Holiday homes and cottages','body')+'.getClientRects().length'),0);
    await click(button('Apartments','body'));
+   await wait(button('Holiday homes and cottages','body')+'?.getClientRects().length>0');
   }
   await click(button('Holiday homes and cottages','body'));
   await wait(el('[data-testid="event-oversight"]')+'===null');
@@ -213,6 +215,7 @@ try {
  await click(toggle);
  await wait(text('Example Hall'));
  await click(button('Edit'));
+ await wait(el(panel+' form'));
  // Select by displayed form label; other business fields can share the same maximum length.
  const labeled=async(label)=>{await evaluate(`(()=>{const field=[...document.querySelectorAll(${JSON.stringify(panel+' form label')})].find(x=>x.firstChild?.textContent===${JSON.stringify(label)});field.querySelector('input,textarea').dataset.auditField='yes';})()`);return panel+' [data-audit-field="yes"]';};
  const editTitle=await labeled('Listing title');

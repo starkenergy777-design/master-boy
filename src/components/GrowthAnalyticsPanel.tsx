@@ -88,7 +88,7 @@ const labels:Record<string,[string,string,string]>={
  color_orders:['ფერის შესყიდვები','Покупки цвета','Color purchases'],event_supply:['დასასვენებელი საცხოვრებლების მონაცემები','Данные жилья для отдыха','Holiday rental supply'],event_orders:['დასასვენებელი საცხოვრებლების გადახდები','Платежи жилья для отдыха','Holiday rental payments'],
 };
 export const growthTitle={ka:'ზრდისა და მომხმარებლების ანალიტიკა',ru:'Аналитика роста и пользователей',en:'Growth and user analytics'};
-export function GrowthAnalyticsPanel({lang}:{lang:Language}){
+export function GrowthAnalyticsPanel({lang,isolated=false}:{lang:Language;isolated?:boolean}){
  const [days,setDays]=useState(7),[data,setData]=useState<Data|null>(null),[error,setError]=useState(false),[reload,setReload]=useState(0),[updatedAt,setUpdatedAt]=useState<Date|null>(null);
  const t=(ka:string,ru:string,en:string)=>lang==='ka'?ka:lang==='ru'?ru:en;
  const label=(k:string)=>labels[k]?.[lang==='ka'?0:lang==='ru'?1:2]||k;
@@ -127,8 +127,7 @@ export function GrowthAnalyticsPanel({lang}:{lang:Language}){
    const summary=(event.target as Element).closest('summary');
    const details=summary?.parentElement;
    if(!details || details.parentElement!==root || !(details instanceof HTMLDetailsElement) || details.open ||
-      !root.closest('.superadmin-dashboard, .admin-console[data-sa-tools]') ||
-      !window.matchMedia('(min-width: 1024px) and (pointer: fine), (min-width: 1024px) and (pointer: none)').matches)return;
+      !isolated)return;
    for(const item of Array.from(root.querySelectorAll<HTMLDetailsElement>(':scope > details[open]')))if(item!==details)item.open=false;
   }}>
   <h3 className="text-lg font-bold">{growthTitle[lang]}</h3>
@@ -142,7 +141,7 @@ export function GrowthAnalyticsPanel({lang}:{lang:Language}){
    <p className="text-xs text-slate-300">{t('ბინებისა და კოტეჯების გამოყენების აღრიცხვა ახალია; ძველი აქტივობა ვერ აღდგება.','Учёт действий квартир и домов для отдыха добавлен недавно; прошлую активность восстановить нельзя.','Holiday rental activity tracking is new. Earlier activity cannot be reconstructed.')}</p>
    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{mainEvents.map(k=>metric(label(k),n(k)))}</div>
    <details className={box}><summary data-cabinet-disclosure className="cursor-pointer font-bold">{t('ტრაფიკის წყაროები და მოწყობილობები','Источники и устройства','Traffic sources and devices')}</summary><div className="mt-2 grid grid-cols-2 gap-2">{growthSources.map(k=>metric(label(k),n('source',k)))}{growthDevices.map(k=>metric(label(k),n('device',k)))}</div><h4 className="mt-3 font-semibold">{t('მოქმედებები წყაროების მიხედვით','Действия по источникам','Actions by source')}</h4>{(data.sourceBreakdown||[]).map(r=><div key={r.source+r.event} className="grid grid-cols-[1fr_auto] gap-2 border-t border-slate-700 py-2"><span>{label(r.source)} · {label(r.event)}</span><b>{r.n}</b></div>)}</details>
-   <details className={box} open><summary data-cabinet-disclosure className="cursor-pointer font-bold">{t('რეგისტრაციის ეტაპები და მოქმედებები','Этапы регистрации и действия','Registration steps and actions')}</summary>
+   <details className={box} open={!isolated}><summary data-cabinet-disclosure className="cursor-pointer font-bold">{t('რეგისტრაციის ეტაპები და მოქმედებები','Этапы регистрации и действия','Registration steps and actions')}</summary>
     <div className="mt-2 space-y-3">{stepEvents.filter(([k])=>allowed(k)).map(([k,max])=><div key={k}><h4 className="font-semibold">{label(k)}</h4><div data-sa-step-metrics className="grid grid-cols-3 gap-2 mt-1">{Array.from({length:max},(_,i)=>metric(t('ეტაპი ','Этап ','Step ')+(i+1),n(k,String(i+1))))}</div></div>)}
     <p className="text-xs text-slate-300">{t('ეტაპების წილები შეფასებაა, არა ზუსტი ინდივიდუალური რეგისტრაციის ისტორია.','Доли этапов — оценка, не индивидуальная история регистрации.','Step shares are estimates, not individual registration histories.')}</p>
     <p className="text-xs text-slate-300">{t('უშედეგო ძიებების წილი ითვლება თითოეული ბრაუზერისთვის დღეში ერთხელ თითოეულ კატეგორიაში, ქალაქსა და პროფესიაში.', 'Для доли пустых результатов каждое сочетание категории, города и профессии учитывается один раз в день на браузер.', 'Empty results are measured once per browser, day, category, city and profession.')}</p>

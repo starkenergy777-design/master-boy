@@ -7,7 +7,7 @@ import { isRejectedSession } from './sessionRestore.js';
 import {forgetCraftsmanAutoSignIn,getRememberedCraftsmanCredential,rememberedCraftsman} from './craftsmanAutoSignIn.js';
 import { profilePath, localizedCraftPath } from './craftSeo.js';
 import {disableStaffPush, staffChatOpenedFromPush} from './staffChatPush.js';
-import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { AndroidFrame } from './components/AndroidFrame.js';
 import { TopAppBar } from './components/TopAppBar.js';
 import { Navbar, NavTab } from './components/Navbar.js';
@@ -149,6 +149,11 @@ export default function App() {
     setEventsFocused(focused);
   },[]);
   const screenViewport = useRef<HTMLDivElement>(null);
+  const superAdminNavigation = !!currentUser?.roles.includes('SUPER_ADMIN');
+  useLayoutEffect(()=>{
+    if(!superAdminNavigation || wideDesktop || (activeScreen!=='superadmin'&&activeScreen!=='admin'))return;
+    if(screenViewport.current)screenViewport.current.scrollTop=0;
+  },[superAdminNavigation,wideDesktop,activeScreen,localViews['superadmin-panel'],localViews['admin-tab'],localViews['event-management-view'],localViews['restaurant-management-section']]);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [refreshNotice, setRefreshNotice] = useState(false);
   useEffect(() => {
