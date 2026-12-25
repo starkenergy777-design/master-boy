@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {api} from '../api.js';
 import {accountingError} from './accountingCopy.js';
 import type {Language} from '../types.js';
@@ -9,6 +9,12 @@ type AccountInfo={last4:string|null;owner?:string|null;bank?:string|null;version
 export function AccountingAccountField({lang,onSaved}:{lang:Language,onSaved?:()=>void|Promise<void>}){
  const t=(ka:string,en:string,ru:string)=>financeText(lang,ka,en,ru);
  const [open,setOpen]=useState(false),[mode,setMode]=useState<'edit'|'delete'>('edit'),[data,setData]=useState<AccountInfo|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+ const sectionRef=useRef<HTMLElement>(null);
+ useLayoutEffect(()=>{
+  if(!open||!sectionRef.current?.closest('[data-sa-personal-account]'))return;
+  const viewport=sectionRef.current.closest('.mb-screen-viewport');
+  if(viewport)viewport.scrollTop=0;
+ },[open]);
  const load=()=>api.request<AccountInfo>('/accounting/own-account');
  useEffect(()=>{let current=true;load().then(v=>current&&setData(v)).catch(()=>current&&setError(t('ანგარიშის სერვისი მიუწვდომელია','Account service unavailable','Сервис недоступен')));return()=>{current=false;};},[lang,open]);
  const show=(next:'edit'|'delete')=>{setMode(next);setOpen(true);setError('');setNotice('');};
@@ -22,7 +28,7 @@ export function AccountingAccountField({lang,onSaved}:{lang:Language,onSaved?:()
   }catch(e:any){setError(accountingError(lang,e));}finally{setBusy(false);const pw=form.elements.namedItem('password') as HTMLInputElement|null;if(pw)pw.value='';}
  };
  const saved=!!data?.last4;
- return <section className="rounded-2xl border border-slate-700 bg-slate-900 p-3 space-y-3">
+ return <section ref={sectionRef} className="rounded-2xl border border-slate-700 bg-slate-900 p-3 space-y-3">
   <button type="button" className={accountBtn+' w-full'} disabled={busy} aria-expanded={open} onClick={()=>{if(open)setOpen(false);else show('edit');}}>{t('ჩემი საბანკო ანგარიში','My bank account','Мой банковский счёт')}</button>
   {data&&<div className="rounded-xl border border-slate-700 p-3 space-y-2 break-words">
    {saved?<><strong>{data.owner||''} {data.bank?' · '+data.bank:''}</strong><p>IBAN •••• {data.last4} · {data.verified?t('დადასტურებულია','Verified','Подтверждён'):t('დაუდასტურებელია','Unverified','Не подтверждён')}</p>

@@ -973,7 +973,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* Analytics Tab */}
-      {activeTab === 'analytics' && <GrowthAnalyticsPanel lang={lang}/>}
+      {activeTab === 'analytics' && <GrowthAnalyticsPanel lang={lang} isolated={isSuperAdmin}/>}
       {activeTab === 'analytics' && analytics && (
         <div className="space-y-3">
           <div data-sa-stat-grid className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-5">

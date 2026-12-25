@@ -525,3 +525,33 @@
   #root .mb-application .superadmin-dashboard [data-operation-switches] > div.grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   #root .mb-application .superadmin-dashboard [data-operation-switches] button[data-emergency-switch] > span:first-child { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
 }
+
+/* Match the established desktop focus behavior on phone/tablet. Only
+   Super Admin markers participate; keep the selected parent/child button
+   reachable, keep mounted form state and the original Back history. */
+@media screen and (max-width: 1023px), screen and (pointer: coarse) {
+  #root .mb-application .superadmin-dashboard:not([data-sa-view="home"]) [data-sa-menu-group]:not([hidden]) { display: contents; }
+  #root .mb-application .superadmin-dashboard:not([data-sa-view="home"]) [data-sa-menu-group] > * { margin-block: 0; }
+  #root .mb-application .superadmin-dashboard:not([data-sa-view="home"]) :is([data-sa-home-action],[data-sa-sessions],[data-sa-header]) { display: none !important; }
+  #root .mb-application .superadmin-dashboard:not([data-sa-view="home"]) [data-sa-panel]:not([data-sa-open="true"],[data-sa-panel="admins"],[data-sa-panel="ai"],[data-sa-panel="agent-rules"]) { display: none; }
+  #root .mb-application .superadmin-dashboard[data-sa-view="admins"] section:has(>button[aria-controls="staff-group-chat-panel"]),
+  #root .mb-application .superadmin-dashboard[data-sa-view="staff-chat"] [data-sa-panel="admins"],
+  #root .mb-application .superadmin-dashboard[data-sa-view="ai"] [data-sa-panel="agent-rules"],
+  #root .mb-application .superadmin-dashboard[data-sa-view="agent-rules"] [data-sa-panel="ai"],
+  #root .mb-application .superadmin-dashboard:is([data-sa-view="ai"],[data-sa-view="agent-rules"]) [data-sa-adviser-chat] { display: none; }
+
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"]:has([data-sa-personal-account]>section>button[aria-expanded="true"]) :is([data-sa-home-action],[data-sa-panel],[data-operation-switches],[data-sa-sessions],[data-sa-header]) { display: none !important; }
+  #root .mb-application .superadmin-dashboard[data-sa-view="home"]:has([data-sa-personal-account]>section>button[aria-expanded="true"]) [data-sa-personal-account]>section { grid-column: 1/-1; }
+  #root .mb-application .mb-screen-viewport[data-screen="superadmin"]:has(.superadmin-dashboard:not([data-sa-view="home"]),[data-sa-personal-account]>section>button[aria-expanded="true"]) > [data-cabinet-preview-trigger],
+  #root .mb-application .mb-screen-viewport[data-screen="admin"]:has(.admin-console[data-sa-tools]:not([data-sa-tools="menu"])) > [data-cabinet-preview-trigger] { display: none; }
+
+  #root .mb-application .admin-console[data-sa-tools]:not([data-sa-tools="menu"]) .admin-console-tabs,
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) :is([data-sa-event-kinds],[data-sa-event-pages],[data-sa-pricing-menu]):has(>button[aria-expanded="true"]),
+  #root .mb-application .superadmin-dashboard [data-sa-restaurant-management]>nav:has(>button[aria-pressed="true"]) { grid-template-columns: minmax(0,1fr); }
+  #root .mb-application .admin-console[data-sa-tools]:not([data-sa-tools="menu"]) .admin-console-tabs>button:not([aria-expanded="true"]),
+  #root .mb-application :is(.superadmin-dashboard,.admin-console[data-sa-tools]) :is([data-sa-event-kinds],[data-sa-event-pages],[data-sa-pricing-menu]):has(>button[aria-expanded="true"])>button:not([aria-expanded="true"]),
+  #root .mb-application .superadmin-dashboard [data-sa-restaurant-management]>nav:has(>button[aria-pressed="true"])>button:not([aria-pressed="true"]) { display: none; }
+
+  #root .mb-application .mb-screen-viewport[data-screen="superadmin"]:has(.superadmin-dashboard:not([data-sa-view="home"]),[data-sa-personal-account]>section>button[aria-expanded="true"]),
+  #root .mb-application .mb-screen-viewport[data-screen="admin"]:has(.admin-console[data-sa-tools]:not([data-sa-tools="menu"])) { overflow-anchor: none; }
+}
