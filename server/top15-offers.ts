@@ -96,13 +96,15 @@ export async function confirmPromotionSwitch(sql:Sql,actorId:string,target:Switc
     ($1::text IS NULL AND amount_minor=0 OR $1::text IS NOT NULL AND id::text<>$1) ORDER BY id FOR UPDATE`,
     [target.type==='offer'?target.id:null]);
   const conflicts=rows.map(r=>({type:'offer',...offerRow(r)}));
-  const referrals=free&&(await sql.query("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='referral_campaigns' AND column_name='program'")).rows.length;
+  const referrals=(free||target.type==='referral')&&(await sql.query("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='referral_campaigns' AND column_name='program'")).rows.length;
   let referral;
   if(referrals){
     await sql.query("SELECT pg_advisory_xact_lock(hashtext('masterboy.referrals.control'))");
-    referral=(await sql.query("SELECT id,version,discount_bps FROM public.referral_campaigns WHERE program='SIMPLE_V1' AND status='ACTIVE' FOR UPDATE")).rows[0];
+    referral=(await sql.query("SELECT id,version,program,discount_bps,starts_at,ends_at FROM public.referral_campaigns WHERE program=$1 AND status='ACTIVE' FOR UPDATE",
+      [free?'SIMPLE_V1':'LEGACY'])).rows[0];
   }
-  const all=referral?[...conflicts,{type:'referral',id:referral.id,version:referral.version,discount:referral.discount_bps/100}]:conflicts;
+  const all=referral?[...conflicts,{type:free?'referral':'legacy',id:referral.id,version:referral.version,
+    discount:referral.discount_bps/100,startsAt:referral.starts_at,endsAt:referral.ends_at}]:conflicts;
   if(all.length&&confirmation===undefined)throw new Top15OfferError('PROMOTION_SWITCH_REQUIRED',409,all);
   if(confirmation!==undefined&&(!Array.isArray(confirmation)||confirmation.length!==all.length||
     all.some((r,i)=>r.type!==confirmation[i]?.type||r.id!==confirmation[i]?.id||r.version!==confirmation[i]?.version)))
@@ -110,7 +112,8 @@ export async function confirmPromotionSwitch(sql:Sql,actorId:string,target:Switc
   for(const r of conflicts)await changeTop15OfferStatus(sql,actorId,r.id,r.version,'PAUSED');
   if(referral){
     await sql.query("UPDATE public.referral_campaigns SET status='PAUSED',version=version+1 WHERE id=$1",[referral.id]);
-    await sql.query("INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,metadata,created_at) VALUES($1,'USER',$2,'REFERRAL_SIMPLE_TOGGLE','REFERRAL',$3,$4::jsonb,now())",[randomUUID(),actorId,referral.id,JSON.stringify({enabled:false})]);
+    await sql.query("INSERT INTO public.audit_logs(id,actor_type,actor_id,action,target_type,target_id,metadata,created_at) VALUES($1,'USER',$2,$3,'REFERRAL',$4,$5::jsonb,now())",
+      [randomUUID(),actorId,free?'REFERRAL_SIMPLE_TOGGLE':'REFERRAL_CAMPAIGN_STATUS',referral.id,JSON.stringify(free?{enabled:false}:{status:'PAUSED'})]);
   }
 }
 export async function changeTop15OfferStatus(sql: Sql, actorId: string, id: string, version: number, status: string) {

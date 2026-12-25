@@ -56,7 +56,11 @@ export function useTariffDialog(lang:Language){
  return {ask,dialog};
 }
 
-type Promotion={type:'offer'|'referral';id:string;version:number;amountMinor:number;durationMonths:number;used:number;limit:number;cityId?:string;professionId?:string;discount:number};
+type Promotion={id:string;version:number}&(
+ |{type:'offer';amountMinor:number;durationMonths:number;used:number;limit:number;cityId?:string|null;professionId?:string|null}
+ |{type:'referral';discount:number}
+ |{type:'legacy';startsAt:string;endsAt:string}
+);
 const promotionText={
  ka:['ერთდროულად მხოლოდ ერთი სპეციალური TOP 15 შეთავაზება შეიძლება იყოს ჩართული.','უფასო TOP 15 შეთავაზება და მოწვევის პროგრამა ერთდროულად ვერ იმოქმედებს.','მოწვევის პროგრამა','თვე','გამოყენებულია','შეაჩერე ჩამოთვლილი პროგრამები და გააგრძელე','ყველა ქალაქი','ყველა პროფესია'],
  en:['Only one special TOP 15 offer can be active at a time.','Free TOP 15 offers and the invitation program cannot run together.','Invitation program','months','used','Pause listed programs and continue','All cities','All professions'],
@@ -71,9 +75,12 @@ export function usePromotionSwitch(lang:Language,cities:{id:string;name:string}[
      const rows=e.data?.conflicts;
      if(e.code!=='PROMOTION_SWITCH_REQUIRED'||!Array.isArray(rows)||!rows.length)throw error;
      const t=promotionText[lang];
-     const reason=[target==='offer'&&rows.some(r=>r.type==='offer')?t[0]:'',
-       target==='referral'||rows.some(r=>r.type==='referral')?t[1]:''].filter(Boolean).join(' ');
-     const details=rows.map(r=>r.type==='referral'?t[2]+' · '+r.discount+'%':
+     const legacy={ka:'მოწვევის ორი პროგრამა ერთდროულად ვერ იმოქმედებს.',ru:'Две программы приглашений не могут работать одновременно.',en:'Only one invitation program may run at a time.'};
+     const reason=[rows.some(r=>r.type==='offer')?t[target==='offer'?0:1]:'',
+       rows.some(r=>r.type==='referral')?t[1]:'',rows.some(r=>r.type==='legacy')?legacy[lang]:''].filter(Boolean).join(' ');
+     const date=(v:string)=>new Date(v).toLocaleDateString(lang,{timeZone:'Asia/Tbilisi'});
+     const details=rows.map(r=>r.type==='legacy'?t[2]+' · '+date(r.startsAt)+' – '+date(r.endsAt):
+       r.type==='referral'?t[2]+' · '+r.discount+'%':
        ['TOP 15',cities.find(c=>c.id===r.cityId)?.name??r.cityId??t[6],
         professions.find(p=>p.id===r.professionId)?.name??r.professionId??t[7],
         (r.amountMinor/100).toFixed(2)+' ₾',r.durationMonths+' '+t[3],t[4]+' '+r.used+'/'+r.limit].join(' · '));
@@ -81,5 +88,5 @@ export function usePromotionSwitch(lang:Language,cities:{id:string;name:string}[
      return send(rows.map(({type,id,version})=>({type,id,version})));
    }
  }
- return {change,dialog};
+ return {change,dialog,ask};
 }

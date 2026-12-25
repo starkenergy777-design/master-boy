@@ -115,14 +115,18 @@ try{
  // campaign and its original code holders before applying the new migration.
  await pool.query(`INSERT INTO referral_campaigns(id,status,terms_version,starts_at,ends_at,budget_minor,group_limit,cost_bps,fixed_cost_minor,bonus_cost_minor,risk_bps,costs_confirmed,manual_review,scopes,created_by,program,discount_bps)
  VALUES('existing-simple','PAUSED','master-boy-referrals-simple-v1',now(),now()+interval '100 years',2147483647,10,0,0,0,0,false,true,$1::jsonb,$2,'SIMPLE_V1',3000)`,[JSON.stringify([profession,otherProfession].map(professionId=>({cityId:city,professionId}))),admin.id]);
+ await pool.query(`INSERT INTO referral_campaigns(id,status,terms_version,starts_at,ends_at,budget_minor,group_limit,cost_bps,fixed_cost_minor,bonus_cost_minor,risk_bps,costs_confirmed,manual_review,scopes,created_by,program)
+ SELECT 'prior-invitation','ACTIVE','prior',now(),now()+interval '5 days',10000,3,0,0,0,0,true,true,scopes,created_by,'LEGACY' FROM referral_campaigns WHERE id='existing-simple'`);
  const inviterIds=[owner];
  await request('/admin/top15/referrals/simple',{enabled:true},{user:ordinaryAdmin,expected:403});
  const warning=await request('/admin/top15/referrals/simple',{enabled:true},{user:admin,expected:409});
  assert.equal(warning.code,'PROMOTION_SWITCH_REQUIRED');
  assert.equal(warning.conflicts[0].id,freeId);
+ assert.equal(warning.conflicts[1].type,'legacy');
  await request('/admin/top15/referrals/simple',{enabled:true,confirmPause:[]},{user:admin,expected:409});
  assert.equal((await pool.query('SELECT status FROM top15_offers WHERE id=$1',[freeId])).rows[0].status,'ACTIVE');
  await request('/admin/top15/referrals/simple',{enabled:true,confirmPause:warning.conflicts},{user:admin});
+ assert.equal((await pool.query("SELECT status FROM referral_campaigns WHERE id='prior-invitation'")).rows[0].status,'PAUSED');
  for(let n=1;n<15;n++)inviterIds.push(await person('simple-inviter-'+n,{member:true}));
  await transaction(ref.maintainSimpleReferralInviters);
  const originalCodes=(await pool.query("SELECT id,code,craftsman_id FROM referral_groups WHERE invitation_active ORDER BY id")).rows;

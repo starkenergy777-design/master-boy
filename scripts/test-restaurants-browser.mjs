@@ -204,9 +204,11 @@ try{
      await wait(root+'.querySelector("[data-restaurant-admin-section=prices] select")');
      await evaluate('(()=>{window.confirm=()=>true;const s='+root+'.querySelector("[data-restaurant-admin-section=prices] select");s.value="*";s.dispatchEvent(new Event("change",{bubbles:true}));})()');
      await wait(root+'.querySelector("input[name=amount]")');
+     await evaluate('window.confirm=msg=>{window.lastConfirm=msg;return true}');
      const zeroPrice=()=>evaluate('(()=>{const f='+root+'.querySelector("[data-restaurant-admin-section=prices] form");f.elements.amount.value="0";f.requestSubmit();})()');
      await zeroPrice();
      await wait('document.querySelector("dialog[open]")?.innerText.includes("ფოთი")');
+     assert.match(await evaluate('window.lastConfirm'),/ცალკე დადასტურება/);
      assert.match(await evaluate('document.querySelector("dialog[open]").innerText'),/100000/);
      await clickText('გაუქმება','dialog[open] button');
      await wait('!document.querySelector("dialog[open]")');
