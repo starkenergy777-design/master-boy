@@ -10,7 +10,7 @@ import { Language, CraftsmanPublic, City, Profession } from '../types.js';
 import { api } from '../api.js';
 import { getProfessionDisplayNumber, ProfessionPicker } from '../components/ProfessionPicker.js';
 import { getProfessionSeo } from '../../server/professionSeoLocales.js';
-import { profilePath, localizedCraftPath, craftSeoCopy, craftSeoLanguages, craftSeoCities, sewerCleaningIntro } from '../craftSeo.js';
+import { profilePath, localizedCraftPath, craftSeoCopy, craftSeoLanguages, sewerCleaningIntro } from '../craftSeo.js';
 
 interface SearchResultsScreenProps {
   lang: Language;
@@ -48,12 +48,18 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
 
   const professionInfo = getProfessionSeo(professionId, lang);
   const seoCopy = craftSeoCopy[lang];
-  const seoCities = craftSeoCities(allCraftsmen.filter(c => c.professionId === professionId), lang);
   const hasBothFilters = !!(cityId && professionId);
   const sewerIntro = professionId === 'prof-sewer-cleaning' ? sewerCleaningIntro[lang] : undefined;
 
   const fetchData = async (cId: string, pId: string, retry = true): Promise<void> => {
     const requestId = ++searchRequestId.current;
+    if (!cId || !pId) {
+      setTop15([]);
+      setAllCraftsmen([]);
+      setSearchError('');
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       setSearchError('');
@@ -226,14 +232,6 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
           <p className="mt-2">{professionInfo.ask}</p>
           <p className="mt-2 text-xs text-slate-400">{seoCopy.choose}</p>
           <p className="mt-2 text-xs text-slate-400">{seoCopy.top15Hint}</p>
-          {!loading && !searchError && seoCities.length > 0 && (
-            <nav aria-label={seoCopy.citiesTitle} className="mt-2">
-              <h2 className="font-semibold">{seoCopy.citiesTitle}</h2>
-              <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                {seoCities.map(city => <li key={city.id}><a className="underline" href={localizedCraftPath(`/xelosnebi/${encodeURIComponent(city.id)}/${encodeURIComponent(professionId)}`, lang)}>{city.name}{city.hasTop15 ? ' — TOP 15' : ''}</a></li>)}
-              </ul>
-            </nav>
-          )}
           <nav aria-label={seoCopy.languages} className="mt-2 flex gap-3">
             {craftSeoLanguages.map(language => <a key={language} lang={language} hrefLang={language} className="underline" href={localizedCraftPath(`/profesiebi/${encodeURIComponent(professionId)}`, language)}>{{ka:'ქართული',ru:'Русский',en:'English'}[language]}</a>)}
           </nav>
@@ -248,7 +246,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
             onChange={(e) => handleFilterChange(e.target.value, professionId)}
             className="h-[66px] w-full min-w-0 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-base text-white focus:outline-none focus:border-amber-500"
           >
-            <option value="">{t.selectCity}...</option>
+            <option value="" disabled>{t.selectCity}...</option>
             {cities.map((ct) => (
               <option key={ct.id} value={ct.id}>
                 {ct.name}
@@ -266,7 +264,6 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
             searchPlaceholder={t.searchProfession}
             noResultsLabel={t.noProfessionMatch}
             closeLabel={t.close}
-            allowClear
             className="w-full min-w-0 max-w-full"
             buttonClassName="min-h-[66px] rounded-xl px-3 py-2.5 text-base"
           />
@@ -305,27 +302,9 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
           </span>
         </div>
       ) : !hasBothFilters ? (
-        /* Prompt when user has not selected both city and profession, but display matching craftsmen! */
-        <div className="space-y-4">
-          <div className="flex items-center justify-between px-1 pb-1">
-            <span className="text-xs font-bold text-slate-200">
-              {lang === 'ka' ? 'მოძებნილი ხელოსნები' : 'Craftsmen Directory'}
-            </span>
-            <span className="text-[11px] text-amber-400 font-semibold bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/20">
-              {formatCraftsmanCount(lang, allCraftsmen.length)}
-            </span>
-          </div>
-
-          {allCraftsmen.length === 0 ? (
-            <div className="py-12 text-center text-slate-500 bg-slate-900/40 rounded-2xl border border-slate-800 text-xs">
-              {t.noCraftsmenFound}
-            </div>
-          ) : (
-            <div className="mb-results-grid grid grid-cols-1 gap-2.5">
-              {allCraftsmen.map((c) => renderCraftsmanCard(c))}
-            </div>
-          )}
-        </div>
+        <p role="status" className="p-4 text-center text-sm text-slate-300">
+          {!cityId && !professionId ? t.selectCity + ' · ' + t.selectProfession : !cityId ? t.selectCity : t.selectProfession}
+        </p>
       ) : (
         <div className="space-y-5">
           {top15.length===0&&allCraftsmen.length===0&&<div data-empty-craftsman-search className="rounded-xl border border-slate-700 p-4 text-sm space-y-3">
@@ -336,7 +315,6 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
                 {cities.filter(c=>c.id!==cityId&&c.isActive).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
-            <button type="button" onClick={()=>handleFilterChange('',professionId)} className="rounded-lg border border-emerald-600 bg-emerald-700 px-3 py-2 font-bold text-white">{lang==='ka'?'მოძებნე ყველა ქალაქში':lang==='ru'?'Искать во всех городах':'Search all cities'}</button>
           </div>}
           {/* ⭐ TOP 15 Block (Strictly filtered to this City + Profession) */}
           <div className="space-y-3">

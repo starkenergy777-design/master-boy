@@ -54,12 +54,10 @@ export function createEventDirectoryRouter({pool,requireAdmin,enabled,ownerFilte
     if(!search)return reject(res);
     const cursor=after === undefined ? undefined : parseEventCursor(after);
     const offset=offsetParam(req.query.offset);
-    if ((after !== undefined && (!cursor || req.query.offset !== undefined)) || offset === undefined || (kind !== undefined && !isEventKind(kind)) ||
-        (cityId !== undefined && !isEventCityKey(cityId))) return reject(res);
+    if ((after !== undefined && (!cursor || req.query.offset !== undefined)) || offset === undefined || !isEventKind(kind) || !isEventCityKey(cityId)) return reject(res);
     try {
-      const page=await listEvents(pool(),{kind:isEventKind(kind)?kind:undefined,
-        cityId:isEventCityKey(cityId)?cityId:undefined,offset,after:cursor,search,ownerFilter:Boolean(ownerFilter)});
-      const featured=promoted&&isEventKind(kind)&&isEventCityKey(cityId)&&!cursor&&!offset?await promoted(kind,cityId):undefined;
+      const page=await listEvents(pool(),{kind,cityId,offset,after:cursor,search,ownerFilter:Boolean(ownerFilter)});
+      const featured=promoted&&!cursor&&!offset?await promoted(kind,cityId):undefined;
       return res.json(featured===undefined?page:{...page,promoted:featured.filter(value=>rentalMatches(value as {rentalDetails:RentalDetails;capacity?:number},search))});
     } catch (error) { return handleFailure(res,error); }
   });

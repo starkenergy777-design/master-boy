@@ -222,7 +222,7 @@ try {
   assert.equal(list.itemListElement[0].url, 'https://master-boy.onrender.com/xelosani/seo-top');
   assert.match(categoryHtml, /\/xelosani\/seo-top/);
   const professionHtml = await (await get('/profesiebi/prof-plumber')).text();
-  assert.match(professionHtml, /\/xelosani\/seo-top/);
+  assert.doesNotMatch(professionHtml, /\/xelosani\/seo-top|#craftsmen/);
   for (const lang of craftSeoLanguages) {
     const profilePath = localizedCraftPath(`/xelosani/${top.id}`, lang);
     const translatedResponse = await get(profilePath);
@@ -290,8 +290,8 @@ try {
         assert.ok(page.includes(`hreflang="${alternate}" href="https://master-boy.onrender.com${localizedCraftPath(path, alternate)}"`));
       }
       assert.ok(sewerSitemap.includes(`<loc>https://master-boy.onrender.com${path}</loc>`));
-      assert.ok(page.includes(`href="${localizedCraftPath('/xelosani/seo-sewer-public', lang)}"`));
-      assert.ok(page.includes('href="tel:+995555000021"'));
+      assert.equal(page.includes(`href="${localizedCraftPath('/xelosani/seo-sewer-public', lang)}"`), suffix.startsWith('/xelosnebi/'));
+      assert.equal(page.includes('href="tel:+995555000021"'), suffix.startsWith('/xelosnebi/'));
       assert.doesNotMatch(page, /\+995555000022|\+995555000023|seo-sewer-blocked/);
     }
   }
