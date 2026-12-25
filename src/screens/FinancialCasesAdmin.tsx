@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { api } from '../api.js';
 import type { Language } from '../types.js';
 
-type CaseItem = { id: string; craftsman_id: string; payment_intent_id: string; reason: string; description: string; status: string; decision_reason: string | null; approved_refund_minor: number | null; refund_estimate_minor?: number | null; created_at: string };
+type CaseItem = { profileMissing?: boolean; id: string; craftsman_id: string; payment_intent_id: string; reason: string; description: string; status: string; decision_reason: string | null; approved_refund_minor: number | null; refund_estimate_minor?: number | null; created_at: string };
 
 export function FinancialCasesAdmin({ lang }: { lang: Language }) {
   const [cases, setCases] = useState<CaseItem[]>([]);
@@ -27,7 +27,7 @@ export function FinancialCasesAdmin({ lang }: { lang: Language }) {
     try {
       const amount = draft.refund === '' ? null : Math.round(Number(draft.refund) * 100);
       const updated = await api.reviewFinancialCase(item.id, draft.status, draft.reason, amount, draft.reference);
-      setCases(previous => previous.map(value => value.id === item.id ? updated : value));
+      setCases(previous => previous.map(value => value.id === item.id ? {...value,...updated} : value));
     } catch (caught: any) { setError(caught.message || 'Could not save decision.'); }
     finally { setSavingId(''); }
   };
@@ -39,6 +39,7 @@ export function FinancialCasesAdmin({ lang }: { lang: Language }) {
     {loaded && cases.length === 0 && <p className="text-slate-400">{lang === 'ka' ? 'მოთხოვნები არ არის.' : 'No cases.'}</p>}
     {cases.map(item => { const draft = drafts[item.id] || { status: 'REVIEWING', reason: '', refund: '', reference: '' }; return <div key={item.id} className="rounded-xl border border-slate-700 bg-slate-900/70 p-3 space-y-2">
       <p className="font-semibold text-white">{item.id} · {item.status}</p><p className="text-slate-400">{item.payment_intent_id} · {item.reason}</p><p className="whitespace-pre-wrap text-slate-200">{item.description}</p>
+      {item.profileMissing && <p role="status" className="text-amber-300">{lang==='ka'?'პროფილი აღარ იძებნება. გადაამოწმეთ საქმე გადახდის ნომრით.':lang==='ru'?'Профиль не найден. Проверьте дело по номеру платежа.':'Profile unavailable. Review this case by payment ID.'}</p>}
       {item.decision_reason && <p className="text-cyan-200">{item.decision_reason}</p>}
       {item.refund_estimate_minor != null && <p className="text-emerald-200">{lang === 'ka' ? 'საორიენტაციო დაბრუნება' : 'Estimated refund'}: {(item.refund_estimate_minor / 100).toFixed(2)} GEL</p>}
       <label className="block">{lang === 'ka' ? 'სტატუსი' : 'Status'}<select value={draft.status} onChange={event => updateDraft(item.id, { status: event.target.value })} className="block w-full bg-slate-950 border border-slate-700 rounded-lg p-2"><option value="REVIEWING">REVIEWING</option><option value="AWAITING_PROVIDER">AWAITING_PROVIDER</option><option value="APPROVED">APPROVED</option><option value="DECLINED">DECLINED</option><option value="CLOSED">CLOSED</option></select></label>

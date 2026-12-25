@@ -13,7 +13,7 @@ import { restaurantTop15Terms, RESTAURANT_TOP15_TERMS_VERSION } from './restaura
 
 export const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
-const profilePath = (id: string) => `/xelosani/${encodeURIComponent(id)}`;
+import {profilePath} from '../src/craftSeo.js';
 const categoryPath = (city: string, profession: string) => `/xelosnebi/${encodeURIComponent(city)}/${encodeURIComponent(profession)}`;
 const professionPath = (id: string) => `/profesiebi/${encodeURIComponent(id)}`;
 const publicImage = (value: string | undefined, origin: string) => {
@@ -49,7 +49,7 @@ export function seoRouter(templatePath: string) {
   router.get('/favicon.ico', (_req, res) => res.redirect(301, '/icons/icon-192.jpg'));
   router.get('/robots.txt', (_req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`));
   router.get('/sitemap.xml', (_req, res) => {
-    const directoryPaths = [...new Set([...db.professions.filter(p => professionSeo[p.id]).map(p => professionPath(p.id)), ...categories(), ...profiles().map(c => profilePath(c.id)),...(process.env.EVENTS_DIRECTORY_ENABLED==='true'?['/holiday-rentals']:[])])];
+    const directoryPaths = [...new Set([...db.professions.filter(p => professionSeo[p.id]).map(p => professionPath(p.id)), ...categories(), ...profiles().map(c => profilePath(c)),...(process.env.EVENTS_DIRECTORY_ENABLED==='true'?['/holiday-rentals']:[])])];
     const languageLinks = (path: string) => [...craftSeoLanguages.map(lang => `<xhtml:link rel="alternate" hreflang="${lang}" href="${escapeHtml(origin + localizedCraftPath(path, lang))}" />`), `<xhtml:link rel="alternate" hreflang="x-default" href="${escapeHtml(origin + path)}" />`].join('');
     const staticUrls = ['/', '/financial-terms', '/platform-info', '/tools'].map(path => `<url><loc>${escapeHtml(origin + path)}</loc></url>`).join('');
     const directoryUrls = directoryPaths.flatMap(path => craftSeoLanguages.map(lang => `<url><loc>${escapeHtml(origin + localizedCraftPath(path, lang))}</loc>${languageLinks(path)}</url>`)).join('');
@@ -135,18 +135,23 @@ export function seoRouter(templatePath: string) {
       const copy = craftSeoCopy[lang];
       const pathFor = (path: string) => localizedCraftPath(path, lang);
       const all = publicProfiles(lang);
-      const profile = req.params.id ? all.find(c => c.id === req.params.id) : undefined;
+      const profile = req.params.id ? all.find(c => c.id === req.params.id && (req.query.professionId===undefined || c.professionId===req.query.professionId)) : undefined;
       const isCategory = !!req.params.city;
+      const categoryCity = isCategory && db.cities.find(c=>c.isActive && c.id===req.params.city);
+      const categoryProfession = isCategory && db.professions.find(p=>p.id===req.params.profession);
       const isProfession = /^\/(?:en\/|ru\/)?profesiebi\//.test(req.path);
       const profession = isProfession ? db.professions.find(p => p.id === req.params.profession && professionSeo[p.id]) : undefined;
       const selected = isCategory ? all.filter(c => c.cityId === req.params.city && c.professionId === req.params.profession) : isProfession ? all.filter(c => c.professionId === req.params.profession) : all;
-      if ((req.params.id && !profile) || (isCategory && !selected.length) || (isProfession && !profession)) {
+      if ((req.params.id && !profile) || (isCategory && (!categoryCity || !categoryProfession)) || (isProfession && !profession)) {
         return res.status(404).set('X-Robots-Tag', 'noindex').type('html').send(`<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>${copy.missing} | Master Boy</title><h1>${copy.missing}</h1><a href="/">Master Boy</a></html>`);
       }
+      const emptyCategory = isCategory && selected.length===0;
+      const cityLabel = categoryCity ? categoryCity.name[lang] : '';
+      const professionLabel = categoryProfession ? categoryProfession.name[lang] : '';
       const professionInfo = profession && getProfessionSeo(profession.id, lang);
       const top15Label = (profile ? profile.isTop15 : selected.some(c => c.isTop15)) ? ' — TOP 15' : '';
       const sewerDirectory = !profile && (isCategory || isProfession) && req.params.profession === 'prof-sewer-cleaning';
-      const sewerCity = isCategory ? selected[0].cityName : undefined;
+      const sewerCity = isCategory ? cityLabel : undefined;
       const sewerHeading = {
         ka: sewerCity ? `კანალიზაციის გაწმენდა: ${sewerCity}` : 'კანალიზაციის გაწმენდა საქართველოში',
         ru: sewerCity ? `Прочистка канализации: ${sewerCity}` : 'Прочистка канализации в Грузии',
@@ -169,16 +174,16 @@ export function seoRouter(templatePath: string) {
           description: 'Find a painter in Tbilisi for interior painting, including walls and ceilings. Call a tradesperson directly using their public number on Master Boy.',
         },
       }[lang];
-      const targetedCopy = tbilisiPainting ? paintingCopy : sewerDirectory ? { heading: sewerHeading, description: sewerDescription } : undefined;
-      const title = targetedCopy ? `${targetedCopy.heading} | ${copy.brand}` : profile ? `${profile.name} — ${profile.professionName}, ${profile.cityName}${top15Label} | ${copy.brand}` : isCategory ? `${selected[0].professionName} — ${selected[0].cityName}${top15Label} | ${copy.brand}` : profession && professionInfo ? `${profession.name[lang]}${top15Label} — ${professionInfo.also} | ${copy.brand}` : 'Master Boy | მასტერ ბოი — ხელოსნები და რესტორნები საქართველოში';
-      const description = targetedCopy ? targetedCopy.description : profile ? `${profile.name}: ${profile.professionName}, ${profile.cityName}. ${profile.description || ''}`.slice(0, 300)
-        : isCategory ? (lang === 'ka' ? `მოძებნეთ ხელოსანი მასტერ ბოიში რეგისტრაციის გარეშე. ქალაქი — ${selected[0].cityName}, პროფესია — ${selected[0].professionName}.` : `${selected[0].professionName} — ${selected[0].cityName}. ${copy.find}`)
+      const targetedCopy = emptyCategory ? undefined : tbilisiPainting ? paintingCopy : sewerDirectory ? { heading: sewerHeading, description: sewerDescription } : undefined;
+      const title = targetedCopy ? `${targetedCopy.heading} | ${copy.brand}` : profile ? `${profile.name} — ${profile.professionName}, ${profile.cityName}${top15Label} | ${copy.brand}` : isCategory ? `${professionLabel} — ${cityLabel}${top15Label} | ${copy.brand}` : profession && professionInfo ? `${profession.name[lang]}${top15Label} — ${professionInfo.also} | ${copy.brand}` : 'Master Boy | მასტერ ბოი — ხელოსნები და რესტორნები საქართველოში';
+      const description = emptyCategory ? copy.empty : targetedCopy ? targetedCopy.description : profile ? `${profile.name}: ${profile.professionName}, ${profile.cityName}. ${profile.description || ''}`.slice(0, 300)
+        : isCategory ? (lang === 'ka' ? `მოძებნეთ ხელოსანი მასტერ ბოიში რეგისტრაციის გარეშე. ქალაქი — ${cityLabel}, პროფესია — ${professionLabel}.` : `${professionLabel} — ${cityLabel}. ${copy.find}`)
         : professionInfo ? `${professionInfo.service} ${professionInfo.also}. ${copy.find}`
         : 'მოძებნე ხელოსანი ქალაქისა და პროფესიის მიხედვით ან რესტორანი ქალაქის მიხედვით საქართველოში. ნახე კერძები და ფასები. ძიება რეგისტრაციის გარეშე.';
-      const basePath = profile ? profilePath(profile.id) : isCategory ? categoryPath(req.params.city, req.params.profession) : profession ? professionPath(profession.id) : '/';
+      const basePath = profile ? profilePath(profile) : isCategory ? categoryPath(req.params.city, req.params.profession) : profession ? professionPath(profession.id) : '/';
       const canonical = origin + pathFor(basePath);
       const ordered = [...selected].sort((a, b) => Number(!!b.isTop15) - Number(!!a.isTop15));
-      const links = (profile ? [profile] : ordered).map(c => `<li><a href="${pathFor(profilePath(c.id))}">${escapeHtml(c.name)} — ${escapeHtml(c.professionName)}, ${escapeHtml(c.cityName)}</a>${c.isTop15 ? ' <span>TOP 15</span>' : ''}${targetedCopy && c.phoneVisible && c.phone && /^\+?[0-9]{7,15}$/.test(c.phone) ? ` · <a href="tel:${escapeHtml(c.phone)}">${escapeHtml(c.phone)}</a>` : ''}</li>`).join('');
+      const links = (profile ? [profile] : ordered).map(c => `<li><a href="${pathFor(profilePath(c))}">${escapeHtml(c.name)} — ${escapeHtml(c.professionName)}, ${escapeHtml(c.cityName)}</a>${c.isTop15 ? ' <span>TOP 15</span>' : ''}${targetedCopy && c.phoneVisible && c.phone && /^\+?[0-9]{7,15}$/.test(c.phone) ? ` · <a href="tel:${escapeHtml(c.phone)}">${escapeHtml(c.phone)}</a>` : ''}</li>`).join('');
       const professionContent = professionInfo ? `<p>${escapeHtml(professionInfo.service)}</p><p>${escapeHtml(professionInfo.ask)}</p><p>${escapeHtml(copy.synonyms)}: ${escapeHtml(professionInfo.also)}.</p><p>${escapeHtml(copy.choose)}</p><p>${escapeHtml(copy.top15Hint)}</p>` : '';
       const cityLinks = profession ? craftSeoCities(selected, lang) : [];
       const cityNavigation = cityLinks.length ? `<nav aria-label="${escapeHtml(copy.citiesTitle)}"><h2>${escapeHtml(copy.citiesTitle)}</h2><ul>${cityLinks.map(city => `<li><a href="${pathFor(categoryPath(city.id, profession!.id))}">${escapeHtml(city.name)}${city.hasTop15 ? ' — TOP 15' : ''}</a></li>`).join('')}</ul></nav>` : '';
@@ -200,7 +205,7 @@ export function seoRouter(templatePath: string) {
         });
       } else if (isCategory || profession) {
         graph.push({ '@type': 'ItemList', '@id': `${canonical}#craftsmen`, numberOfItems: ordered.length,
-          itemListElement: ordered.map((c, index) => ({ '@type': 'ListItem', position: index + 1, name: c.name, url: origin + pathFor(profilePath(c.id)) })),
+          itemListElement: ordered.map((c, index) => ({ '@type': 'ListItem', position: index + 1, name: c.name, url: origin + pathFor(profilePath(c)) })),
         });
       }
       if (profile || isCategory || profession) {
@@ -210,6 +215,10 @@ export function seoRouter(templatePath: string) {
         ] });
       }
       let html = pageMetadata(template, title, description, canonical, publicImage(profile?.primaryPhotoUrl, origin), graph, lang);
+      if (emptyCategory) {
+        res.set('X-Robots-Tag','noindex');
+        html=html.replace('content="index, follow, max-image-preview:large"', 'content="noindex, follow"');
+      }
       if (req.path === '/') {
         // These same profession links remain available in MainScreen after React loads.
         const directory = `<nav aria-label="ხელოსნების პროფესიები"><details><summary>ყველა პროფესიის ნახვა</summary>${db.professions.filter(p => professionSeo[p.id]).map(p => `<p><a href="${professionPath(p.id)}">${escapeHtml(p.name.ka)}</a></p>`).join('')}</details></nav>`;

@@ -74,6 +74,13 @@ const registration = suffix=>({phone:`+9955557${suffix}`,password:'Isolated-pass
 try {
   await action('wizard draft','/craftsmen/me/draft',{method:'PUT',body:{step:2,data:{name:'Draft'}}});
   await action('phone visibility','/craftsmen/me',{method:'PUT',body:{phoneVisible:false}});assert.equal(owner.c.phoneVisible,false);
+  const {workStatus}=await import('../.audit-build/shared/craftsman-input.js');
+  const monday=new Date('2026-12-21T05:30:00.000Z');
+  assert.equal(workStatus({monday:'09:00-10:00'},monday),'open');
+  assert.equal(workStatus({monday:'09:00-21-00'},monday),'unknown');
+  assert.equal(workStatus({monday:'09:00-10:00'},new Date('2026-12-21T06:00:00Z')),'closed');
+  assert.equal(workStatus({sunday:'23:00-02:00'},new Date('2026-12-20T21:00:00Z')),'open');
+  await action('invalid hours','/craftsmen/me',{method:'PUT',status:422,body:{workingHours:{monday:'09:00-21-00'}}});
   await action('profile save','/craftsmen/me',{method:'PUT',body:{name:'Updated profile',description:'Updated'}});
   await action('terms already accepted','/craftsmen/me/financial-terms/accept');
   owner.c.financialTermsVersion=null;
@@ -86,6 +93,10 @@ try {
   const missingIban=await action('paid Top15 requires IBAN','/top15/reserve',{status:422,body:category});
   assert.equal(missingIban.code,'BANK_ACCOUNT_REQUIRED');
   assert.equal(db.top15Reservations.size,beforeTickets);
+  owner.c.bankAccount='malformed';
+  await action('invalid stored IBAN requires correction','/top15/reserve',{status:422,body:category});
+  await action('invalid submitted IBAN rejected','/top15/reserve',{status:422,body:{...category,bankAccount:'invalid'}});
+  assert.equal(owner.c.bankAccount,'malformed');
   const reservation=await action('reserve slot with new IBAN','/top15/reserve',{body:{...category,bankAccount:'ge00 bg00 0000 0000 0000 00'}});
   assert.equal(owner.c.bankAccount,'GE00BG0000000000000000');
   assert.equal('bankAccount' in reservation,false);

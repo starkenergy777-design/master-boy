@@ -1,4 +1,5 @@
 import {activeCardColor} from '../components/cardColorClock.js';
+import {validWorkHours} from '../../server/shared/craftsman-input.js';
 import {CardColorOwner} from '../components/CardColor.js';
 import { usePageRefresh } from '../pageRefresh.js';
 import { usePhoneDismiss, usePhoneView } from '../mobileBack.js';
@@ -76,10 +77,15 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
     event.preventDefault();
     if (profileSaving || !craftsman) return;
     if (!profileDraft.name.trim()) { setProfileError(profileText.required); return; }
+    const hoursChanged=JSON.stringify(craftsman.workingHours||{})!==JSON.stringify(profileDraft.workingHours);
+    if (hoursChanged && !validWorkHours(profileDraft.workingHours)) {
+      setProfileError(lang==='ka'?'სამუშაო საათები მიუთითეთ ფორმატით 09:00-18:00. დასვენების დღე ცარიელი დატოვეთ.':lang==='ru'?'Укажите часы в формате 09:00-18:00. Выходной оставьте пустым.':'Use 09:00-18:00 for working hours. Leave days off blank.');
+      return;
+    }
     setProfileSaving(true);
     setProfileError('');
     try {
-      const updated = await api.updateMyCraftsman({ ...profileDraft, name: profileDraft.name.trim() });
+      const updated = await api.updateMyCraftsman({ name: profileDraft.name.trim(), description:profileDraft.description, ...(hoursChanged?{workingHours:profileDraft.workingHours}:{}) });
       setCraftsman((previous: any) => ({ ...previous, ...updated }));
       setEditingProfile(false);
     } catch (error) {
@@ -546,7 +552,7 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
             <div className="bg-slate-950 p-3 rounded-2xl border border-slate-800 space-y-1">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-400">{lang === 'ka' ? 'პროდუქტი:' : 'Product:'}</span>
-                <span className="font-semibold text-white">6-თვიანი ხილვადობა</span>
+                <span className="font-semibold text-white">{lang==='ka'?'180-დღიანი ხილვადობა':lang==='ru'?'Видимость на 180 дней':'180 days of visibility'}</span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-400">{lang === 'ka' ? 'ღირებულება:' : 'Amount:'}</span>
@@ -748,10 +754,10 @@ export const CraftsmanDashboard: React.FC<CraftsmanDashboardProps> = ({
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">
             {lang === 'ka'
-              ? `ძიებაში გამოჩენისთვის გადაიხადეთ ${listingPriceLabel} და მიიღეთ 6-თვიანი (180 დღე) ხილვადობა.`
+              ? `ძიებაში გამოჩენისთვის გადაიხადეთ ${listingPriceLabel} და მიიღეთ 180-დღიანი ხილვადობა.`
               : lang === 'ru'
-                ? `Оплатите ${listingPriceLabel}, чтобы профиль был виден в поиске 6 месяцев (180 дней).`
-                : `Pay ${listingPriceLabel} for 6 months (180 days) of visibility in search results.`}
+                ? `Оплатите ${listingPriceLabel}, чтобы профиль был виден в поиске 180 дней.`
+                : `Pay ${listingPriceLabel} for 180 days of visibility in search results.`}
           </p>
           <button
             onClick={() => setShowRenewalModal(true)}

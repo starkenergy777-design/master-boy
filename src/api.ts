@@ -174,8 +174,8 @@ class ApiClient {
     return this.request(`/search?${params.toString()}`);
   }
 
-  getCraftsman(id: string) {
-    return this.request(`/craftsmen/${id}`);
+  getCraftsman(id: string, professionId?:string) {
+    return this.request('/craftsmen/'+encodeURIComponent(id)+(professionId?'?professionId='+encodeURIComponent(professionId):''));
   }
 
   getCraftsmanRegistrationPrice(cityId?: string, professionId?: string) {
@@ -371,6 +371,7 @@ class ApiClient {
   }
 
   reserveTop15Slot(cityId: string, professionId: string, quote?: {amountMinor:number;specialOffer?:import('../server/types.js').Top15OfferSnapshot|null}, bankAccount?: string) {
+    if(quote?.amountMinor===0)measure('craft_top15_submit');
     return this.request('/top15/reserve', {
       method: 'POST',
       body: JSON.stringify({ cityId, professionId, specialOffer:quote?.specialOffer, expectedAmountMinor:quote?.amountMinor, bankAccount }),

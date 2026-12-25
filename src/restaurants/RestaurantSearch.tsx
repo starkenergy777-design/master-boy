@@ -27,6 +27,7 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
   const [offset,setOffset]=useState(0);
   const [rows,setRows]=useState<Restaurant[]>([]);
   const [more,setMore]=useState(false);
+  const loadedVersion=useRef(refreshVersion);
   const rankingWindow=useRef<number|undefined>(undefined);
   const [selected,setSelected]=usePhoneView<Restaurant|null>('restaurant-dishes',null,{closeAtInitial:true});
   const [dishes,setDishes]=useState<RestaurantDish[]>([]);
@@ -51,12 +52,24 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
     if (!city || selected) return;
     const abort=new AbortController();
     setState('loading');
-    void getRestaurants(city,offset,abort.signal,offset===0?undefined:rankingWindow.current).then(page=>{
+    const replace=offset===0 || loadedVersion.current!==refreshVersion;
+    const reload=async()=>{
+      let start=replace?0:offset;
+      let page=await getRestaurants(city,start,abort.signal,replace?undefined:rankingWindow.current);
+      const windowId=page.rankingWindow;
+      const fresh=[...page.restaurants];
+      while(!abort.signal.aborted && page.hasMore && start<offset){
+        start+=50;
+        page=await getRestaurants(city,start,abort.signal,windowId);
+        fresh.push(...page.restaurants);
+      }
       if(abort.signal.aborted)return;
-      if(offset===0){rankingWindow.current=page.rankingWindow;measure('restaurant_search',{city});if(!page.restaurants.length)measure('restaurant_empty',{city});}
-      setRows(previous=>offset===0?page.restaurants:[...previous,...page.restaurants.filter(r=>!previous.some(p=>p.id===r.id))]);
+      loadedVersion.current=refreshVersion;
+      if(replace){rankingWindow.current=windowId;measure('restaurant_search',{city});if(!fresh.length)measure('restaurant_empty',{city});}
+      setRows(previous=>Array.from(new Map([...(replace?[]:previous),...fresh].map(r=>[r.id,r])).values()));
       setMore(page.hasMore);setState('ready');
-    }).catch(error=>{
+    };
+    void reload().catch(error=>{
       if(abort.signal.aborted)return;
       if(offset>0&&error?.code==='RESTAURANT_RANKING_WINDOW_CHANGED'){
         rankingWindow.current=undefined;setRows([]);setMore(false);setOffset(0);

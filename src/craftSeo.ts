@@ -6,6 +6,11 @@ export function localizedCraftPath(path: string, lang: Language): string {
   return (/^\/(?:profesiebi|xelosnebi|xelosani)\//.test(base)||base==='/holiday-rentals') && lang !== 'ka' ? `/${lang}${base}` : base;
 }
 
+export function profilePath(c:Pick<CraftsmanPublic,'id'|'professionId'|'isAdditionalProfession'>){
+  const suffix=c.isAdditionalProfession?'?professionId='+encodeURIComponent(c.professionId):'';
+  return '/xelosani/'+encodeURIComponent(c.id)+suffix;
+}
+
 export const craftSeoLanguages = ['ka', 'ru', 'en'] as const;
 export const sewerCleaningIntro: Record<Language, string> = {
   ka: 'თუ კანალიზაცია გაიჭედა ან წყალი აღარ გადის, აქ შეგიძლიათ იპოვოთ კანალიზაციის გაწმენდის სპეციალისტები და დაუკავშირდეთ მათ მითითებულ საჯარო ნომრებზე.',

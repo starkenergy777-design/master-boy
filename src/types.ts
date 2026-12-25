@@ -75,6 +75,7 @@ export interface CraftsmanPhoto {
 }
 
 export interface CraftsmanPublic {
+  isAdditionalProfession?: boolean;
   id: string;
   name: string;
   description: string;

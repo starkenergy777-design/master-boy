@@ -104,20 +104,36 @@ try{
   assert.equal(db.getActiveTop15Memberships(city,primary).filter(m=>m.craftsmanId===p.c.id).length,1);assert.equal(db.getActiveTop15Memberships(city,secondary).filter(m=>m.craftsmanId===p.c.id).length,1);
   for(const lang of ['ka','ru','en'])for(const professionId of [primary,secondary]){
     const result=await request(`/search?cityId=${city}&professionId=${professionId}`,{lang});const card=result.top15.find(c=>c.id===p.c.id);assert.ok(card);assert.equal(card.professionId,professionId);assert.equal(card.bankAccount,undefined);
+    assert.equal(Boolean(card.isAdditionalProfession),professionId===secondary);
+    const profile=await request('/craftsmen/'+card.id+'?professionId='+professionId,{lang});
+    assert.equal(profile.professionId,professionId);
     assert.ok(publicProfiles(lang).some(c=>c.id===p.c.id&&c.professionId===professionId));
   }
+  await request('/craftsmen/'+p.c.id+'?professionId='+third,{expected:404});
   assert.equal(await offerModule.assertTop15Capacity(pool,city,secondary),1);
   pass('additional TOP 15 excludes promotions, supports explicit zero base rates, uses existing paid arbitration, and shows the same card in both professions in three languages');
   const renewed=await pay(p);receipt(renewed);await bog.reconcileBogPayment(renewed.id);const renewedListing=db.additionalProfessionListings.get(p.c.id+':'+secondary);
   assert.equal(Date.parse(renewedListing.expiresAt)-Date.parse(expiry),180*DAY);assert.equal(JSON.stringify(p.listing),original);
   p.listing.status='EXPIRED';p.listing.expiresAt=new Date(Date.now()-40*DAY).toISOString();p.listing.graceEndsAt=new Date(Date.now()-10*DAY).toISOString();p.c.status='EXPIRED';
-  db.runListingWorkers();assert.ok(db.craftsmen.has(p.c.id));assert.ok((await request(`/search?cityId=${city}&professionId=${secondary}`)).top15.some(c=>c.id===p.c.id));
+  await db.runListingWorkers();assert.ok(db.craftsmen.has(p.c.id));assert.ok((await request(`/search?cityId=${city}&professionId=${secondary}`)).top15.some(c=>c.id===p.c.id));
   p.c.status='BLOCKED';assert.equal(db.getActiveTop15Memberships(city,secondary).some(m=>m.craftsmanId===p.c.id),false);p.c.status='ACTIVE';
   renewedListing.expiresAt=new Date(Date.now()-1).toISOString();assert.equal(db.getActiveTop15Memberships(city,secondary).some(m=>m.craftsmanId===p.c.id),false);renewedListing.expiresAt=expiry;
   pass('independent paid renewal, secondary expiry/blocking, and primary purge protection');
   // Fill 14 secondary slots and race 20 craftsmen for the last slot. One bank order only.
   for(const member of [...db.top15Memberships.values()]){member.status='EXPIRED';await pool.query("UPDATE top15_memberships SET status='EXPIRED' WHERE id=$1",[member.id]);}
   for(let i=0;i<14;i++){const owner=await person();await extraFixture(owner);await membershipFixture(owner,secondary);}
+  const now=Date.now;
+  try{
+    const epoch=Math.floor(now()/1800000);
+    const ids=db.getActiveTop15Memberships(city,secondary).map(m=>m.craftsmanId);
+    assert.equal(ids.length,14);
+    for(let i=0;i<4;i++){
+      Date.now=()=>(epoch+i)*1800000+1000;
+      const rank=id=>[...id+':'+(epoch+i)].reduce((hash,char)=>Math.imul(hash^char.charCodeAt(0),16777619),2166136261)>>>0;
+      const result=await request('/search?cityId='+city+'&professionId='+secondary);
+      assert.deepEqual(result.top15.map(card=>card.id),[...ids].sort((a,b)=>rank(a)-rank(b)));
+    }
+  }finally{Date.now=now;}
   const competitors=[];for(let i=0;i<20;i++){const owner=await person();await extraFixture(owner);competitors.push(owner);}
   const candidates=await Promise.all(competitors.map(async owner=>reserve(owner,await quote(owner))));const ordersBefore=bankOrders;
   const races=await Promise.all(competitors.map(async(owner,i)=>{

@@ -1,3 +1,4 @@
+import {parseWorkRange,workStatus} from '../../server/shared/craftsman-input.js';
 import {measure} from '../growthAnalytics.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
 import {api} from '../api.js';
@@ -34,14 +35,14 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
     const refresh=()=>{
       if(document.hidden)return;
       const current=++serial;
-      void api.getCraftsman(craftsman.id).then((profile:CraftsmanPublic)=>{
+      void api.getCraftsman(craftsman.id,craftsman.isAdditionalProfession?craftsman.professionId:undefined).then((profile:CraftsmanPublic)=>{
         if(live&&current===serial&&profile?.id===craftsman.id)setColorState({id:profile.id,until:profile.highlightUntil});
       }).catch(error=>{if(live&&current===serial&&error?.status===404)setColorState({id:craftsman.id,until:undefined});});
     };
     refresh();const timer=setInterval(refresh,60_000);
     document.addEventListener('visibilitychange',refresh);
     return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
-  },[craftsman.id,craftsman.highlightUntil,refreshVersion]);
+  },[craftsman.id,craftsman.professionId,craftsman.isAdditionalProfession,craftsman.highlightUntil,refreshVersion]);
   useEffect(()=>{measure('craft_profile',{city:craftsman.cityId,profession:craftsman.professionId});},[craftsman.id]);
   const colorNow=useCardColorClock([{highlightUntil:colorUntil}]);
 
@@ -61,39 +62,17 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
     { key: 'sunday', ka: 'კვირა', ru: 'Воскресенье', en: 'Sunday' },
   ];
 
-  // Calculate if the craftsman is currently open
-  const hoursUnspecified=!!craftsman.workingHours&&Object.keys(craftsman.workingHours).length===0;
+  const [now,setNow]=useState(()=>new Date());
+  useEffect(()=>{
+    const update=()=>setNow(new Date());
+    const timer=setInterval(update,60_000);
+    document.addEventListener('visibilitychange',update);
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
+  },[]);
+  const hoursUnspecified=!craftsman.workingHours||!Object.keys(craftsman.workingHours).length;
+  const status=workStatus(craftsman.workingHours,now);
   const hoursUnknownLabel=lang==='ka'?'სამუშაო საათები არ არის მითითებული':lang==='ru'?'Часы работы не указаны':'Working hours not specified';
-  const getOpenStatus = (): { isOpen: boolean; label: string } => {
-    if(hoursUnspecified)return {isOpen:false,label:hoursUnknownLabel};
-    if (!craftsman.workingHours) {
-      return { isOpen: true, label: t.openNow };
-    }
-    const now = new Date();
-    const dayKeys = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-    const currentDayKey = dayKeys[now.getDay()];
-    const todayHours = (craftsman.workingHours as any)[currentDayKey];
-
-    if (!todayHours || typeof todayHours !== 'string') {
-      return { isOpen: false, label: t.closedNow };
-    }
-
-    const match = todayHours.match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/);
-    if (!match) return { isOpen: true, label: t.openNow };
-
-    const [_, startH, startM, endH, endM] = match;
-    const currentMins = now.getHours() * 60 + now.getMinutes();
-    const startMins = parseInt(startH, 10) * 60 + parseInt(startM, 10);
-    const endMins = parseInt(endH, 10) * 60 + parseInt(endM, 10);
-
-    const isOpen = currentMins >= startMins && currentMins <= endMins;
-    return {
-      isOpen,
-      label: isOpen ? t.openNow : t.closedNow,
-    };
-  };
-
-  const openStatus = getOpenStatus();
+  const openStatus={isOpen:status==='open',label:status==='unknown'?hoursUnknownLabel:status==='open'?t.openNow:t.closedNow};
 
   // Normalize phone for WhatsApp and Viber links (e.g. 599112233 -> 995599112233)
   const getNormalizedPhone = (rawPhone?: string | null): string => {
@@ -169,7 +148,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
           </span>
           <span
             className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${
-              hoursUnspecified?'bg-slate-500/10 text-slate-400 border-slate-500/30':openStatus.isOpen
+              status==='unknown'?'bg-slate-500/10 text-slate-400 border-slate-500/30':openStatus.isOpen
                 ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                 : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
             }`}
@@ -227,12 +206,12 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
           <div className="absolute top-3 right-3">
             <span
               className={`px-2.5 py-1 rounded-full text-[11px] font-bold shadow-md flex items-center gap-1.5 backdrop-blur-md ${
-                hoursUnspecified?'bg-slate-950/80 text-slate-300 border-slate-700/60':openStatus.isOpen
+                status==='unknown'?'bg-slate-950/80 text-slate-300 border-slate-700/60':openStatus.isOpen
                   ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-700/60'
                   : 'bg-slate-950/80 text-rose-400 border border-rose-800/60'
               }`}
             >
-              <span className={`w-2 h-2 rounded-full ${hoursUnspecified?'bg-slate-400':openStatus.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}`} />
+              <span className={`w-2 h-2 rounded-full ${status==='unknown'?'bg-slate-400':openStatus.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}`} />
               <span>{openStatus.label}</span>
             </span>
           </div>
@@ -350,7 +329,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
               >
                 <span className="text-slate-400">{dayName}</span>
                 <span className={`font-mono ${isClosed ? 'text-rose-400/80 text-[11px]' : 'text-slate-200'}`}>
-                  {isClosed ? (lang === 'ka' ? 'დასვენება' : 'Closed') : hours}
+                  {isClosed ? (lang === 'ka' ? 'დასვენება' : lang==='ru'?'Выходной':'Closed') : parseWorkRange(hours)?hours:hoursUnknownLabel}
                 </span>
               </div>
             );

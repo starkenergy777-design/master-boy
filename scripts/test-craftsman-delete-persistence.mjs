@@ -43,9 +43,22 @@ try {
     INSERT INTO support_messages(id,craftsman_id,sender,body) VALUES('target-message','target','CRAFTSMAN','test'),('other-message','other','CRAFTSMAN','test');
     INSERT INTO ai_reports(id,report_type,craftsman_id) VALUES('target-report','HEALTH','target'),('other-report','HEALTH','other');
     INSERT INTO payment_intents(id,craftsman_id,provider,amount_minor,idempotency_key,status) VALUES('target-payment','target','prov-bog',1000,'target-key','SUCCEEDED'),('other-payment','other','prov-bog',1000,'other-key','SUCCEEDED'),('ad-payment',NULL,'prov-bog',5000,'ad-key','SUCCEEDED');
-    INSERT INTO financial_cases(id,craftsman_id,payment_intent_id,reason,description) VALUES('target-case','target','target-payment','OTHER','Test evidence retained.');
+
     INSERT INTO audit_logs(id,actor_type,actor_id,action) VALUES('historic','USER','admin','EXISTING_EVENT');
   `);
+  await store.createFinancialCase({id:'target-case',craftsmanId:'target',paymentIntentId:'target-payment',reason:'OTHER',description:'Test evidence retained.'});
+  storage.pool=store.pool;
+  db.craftsmen.set('target',{id:'target',userId:'target-user',status:'EXPIRED'});
+  db.craftsmanListings.set('target',{craftsmanId:'target',status:'EXPIRED',graceEndsAt:'2020-01-01'});
+  await db.runListingWorkers();
+  assert.equal(db.craftsmen.get('target').status,'EXPIRED');
+  assert.equal(db.craftsmanListings.get('target').status,'EXPIRED');
+  db.craftsmanListings.delete('target');db.craftsmen.delete('target');storage.pool=undefined;
+  await assert.rejects(store.deleteCraftsmanAccount(['target'], ['target-user'], audit('unresolved'), () => false, () => assert.fail('deleted')),
+    error => error.code === 'OPEN_FINANCIAL_CASE');
+  assert.ok((await rows('craftsmen')).some(row=>row.id==='target'));
+  assert.equal((await rows('financial_cases'))[0].status,'OPEN');
+  await postgres.exec("UPDATE financial_cases SET status='CLOSED' WHERE id='target-case'");
   const tables = ['users','craftsmen','craftsman_photos','craftsman_drafts','craftsman_listings','top15_reservations','top15_memberships','support_messages','ai_reports','payment_intents','financial_cases','audit_logs'];
   const before = Object.fromEntries(await Promise.all(tables.map(async table => [table, await rows(table)])));
   let published = false;

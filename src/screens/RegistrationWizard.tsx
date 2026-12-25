@@ -293,7 +293,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
             </span>
             <span className="text-xs font-semibold text-slate-300">
               {step === 1 && (lang === 'ka' ? 'პირადი მონაცემები' : 'Personal Info')}
-              {step === 2 && (lang === 'ka' ? 'სამუშაო გრაფიკი' : 'Working Hours')}
+              {step === 2 && t.phoneVisibility}
               {step === 3 && (isFreeRegistration
                 ? (lang === 'ka' ? 'უფასო რეგისტრაცია' : lang === 'ru' ? 'Бесплатная регистрация' : 'Free registration')
                 : lang === 'ka' ? `გამოწერა (${registrationPriceLabel})` : lang === 'ru' ? `Подписка (${registrationPriceLabel})` : `Subscription (${registrationPriceLabel})`)}
@@ -325,14 +325,14 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
         </div>
 
         {step !== 1 && <h2 className="mb-registration-title text-xl font-black text-white mb-1">
-          {step === 2 && (lang === 'ka' ? 'სამუშაო საათები და პარამეტრები' : 'Working Hours & Settings')}
+          {step === 2 && t.phoneVisibility}
           {step === 3 && (isFreeRegistration
-            ? (lang === 'ka' ? 'უფასო რეგისტრაცია (6 თვე)' : lang === 'ru' ? 'Бесплатная регистрация (6 месяцев)' : 'Free registration (6 months)')
+            ? (lang === 'ka' ? 'უფასო რეგისტრაცია (180 დღე)' : lang === 'ru' ? 'Бесплатная регистрация (180 дней)' : 'Free registration (180 days)')
             : lang === 'ka'
-              ? `გამოწერის გადახდა (${registrationPriceLabel} / 6 თვე)`
+              ? `გამოწერის გადახდა (${registrationPriceLabel} / 180 დღე)`
               : lang === 'ru'
-                ? `Оплата подписки (${registrationPriceLabel} / 6 месяцев)`
-                : `Subscription payment (${registrationPriceLabel} / 6 months)`)}
+                ? `Оплата подписки (${registrationPriceLabel} / 180 дней)`
+                : `Subscription payment (${registrationPriceLabel} / 180 days)`)}
         </h2>}
 
         {errorMsg && (
@@ -504,7 +504,7 @@ const StandardRegistrationWizard: React.FC<RegistrationWizardProps & {initialDat
             <div className="mb-registration-summary bg-gradient-to-br from-amber-500/20 via-slate-900 to-slate-900 border border-amber-500/40 rounded-3xl p-5 shadow-lg space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                  {isFreeRegistration?(lang === 'ka' ? 'ხელოსნის 6-თვიანი გამოწერა' : lang === 'ru' ? 'Размещение мастера на 6 месяцев' : '6-Month Craftsman Listing'):(lang==='ka'?'განთავსება — 180 დღე':lang==='ru'?'Размещение — 180 дней':'Listing — 180 days')}
+                  {isFreeRegistration?(lang === 'ka' ? 'ხელოსნის 180-დღიანი გამოწერა' : lang === 'ru' ? 'Размещение мастера на 180 дней' : '180-Day Craftsman Listing'):(lang==='ka'?'განთავსება — 180 დღე':lang==='ru'?'Размещение — 180 дней':'Listing — 180 days')}
                 </span>
                 <span className="text-lg font-black text-white font-mono">
                   {registrationPriceLabel}
