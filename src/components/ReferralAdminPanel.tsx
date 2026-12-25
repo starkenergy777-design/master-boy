@@ -13,7 +13,7 @@ const civil=(time:number)=>new Date(time+4*3600000).toISOString().slice(0,16);
 const toInstant=(civil:string)=>new Date(civil+':00+04:00').toISOString();
 const money=(v:string)=>{if(!/^\d+(?:\.\d{1,2})?$/.test(v))throw Error('INVALID');return Math.round(Number(v)*100);};
 const button=referralButton;
-export function ReferralAdminPanel({lang,cities,professions,locked}:{lang:Language;cities:{id:string;name:string}[];professions:{id:string;name:string}[];locked:boolean}){
+export function ReferralAdminPanel({lang,cities,professions,locked,onOpenPrices}:{lang:Language;onOpenPrices?:()=>void;cities:{id:string;name:string}[];professions:{id:string;name:string}[];locked:boolean}){
   const t=referralCopy[lang],labels=referralAdminLabels[lang],support=referralSupportLabels[lang];const [open,setOpen]=useState(false),[data,setData]=useState<AdminData|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [start,setStart]=useState(()=>civil(Date.now()+10*60000)),[end,setEnd]=useState(()=>civil(Date.now()+30*86400000));
   const [budget,setBudget]=useState(''),[groupLimit,setGroupLimit]=useState('20'),[cost,setCost]=useState(''),[fixed,setFixed]=useState(''),[bonusCost,setBonusCost]=useState(''),[risk,setRisk]=useState('');
@@ -34,7 +34,7 @@ export function ReferralAdminPanel({lang,cities,professions,locked}:{lang:Langua
   function topUp(c:ReferralCampaign){try{void act('/admin/top15/referrals/'+c.id+'/budget',{version:c.version,budgetMinor:money(budgets[c.id]||'')},'PATCH');}catch{setError(referralError(lang,'REFERRAL_CONFIG_INVALID'));}}
   async function compensate(g:Group){const key=requestKeys.current[g.id]||=crypto.randomUUID();if(await act('/admin/top15/referrals/groups/'+g.id+'/compensate',{days:Number(days[g.id]),reason:notes[g.id],requestKey:key})){delete requestKeys.current[g.id];setDays(values=>({...values,[g.id]:''}));}}
   const label=(text:string,child:React.ReactNode)=><label className="block min-w-0 space-y-1"><span className="block break-words font-medium">{text}</span>{child}</label>;
-  if(open&&data?.simple?.ready)return <><SimpleReferralAdmin lang={lang} state={data.simple} locked={locked} onChanged={load}/><SimpleReferralReviews lang={lang} reviews={data.reviews} onChanged={load}/></>;
+  if(open&&data?.simple?.ready)return <><SimpleReferralAdmin lang={lang} cities={cities} professions={professions} onOpenPrices={onOpenPrices} state={data.simple} locked={locked} onChanged={load}/><SimpleReferralReviews lang={lang} reviews={data.reviews} onChanged={load}/></>;
   return <details className="mb-referral-admin min-w-0 rounded-2xl border-2 border-slate-400 bg-slate-50 p-3 text-slate-950" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer break-words text-base font-bold">{t.admin}</summary>
     {open&&!data?<p role="status">…</p>:open&&<div className="mt-3 min-w-0 space-y-4 text-sm leading-relaxed">

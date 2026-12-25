@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { Language } from '../types.js';
 import type { Top15Offer } from '../../server/types.js';
+import {usePromotionSwitch} from './TariffDialog.js';
 import { api } from '../api.js';
 import { translations, formatLocalizedDateTime } from '../i18n.js';
 
@@ -9,6 +10,7 @@ const blank:Form={cityId:'',professionId:'',amount:'',limit:'',months:''};
 const formFor=(offer:Top15Offer):Form=>({cityId:offer.cityId||'',professionId:offer.professionId||'',amount:(offer.amountMinor/100).toFixed(2),limit:String(offer.limit),months:String(offer.durationMonths)});
 
 export const Top15OfferPanel:React.FC<{lang:Language;cities:{id:string;name:string}[];professions:{id:string;name:string}[];locked:boolean}> = ({lang,cities,professions,locked}) => {
+  const {dialog,change}=usePromotionSwitch(lang,cities,professions);
   const t=translations[lang].top15Offer;
   const [offers,setOffers]=useState<Top15Offer[]>([]);
   const [selectedId,setSelectedId]=useState('');
@@ -43,18 +45,21 @@ export const Top15OfferPanel:React.FC<{lang:Language;cities:{id:string;name:stri
     if(!/^\d+(?:\.\d{1,2})?$/.test(form.amount)||!/^\d+$/.test(form.limit)||!/^\d+$/.test(form.months)||Number(form.limit)<1||Number(form.months)<1||Number(form.months)>120){setError(t.invalid);return;}
     setBusy(true);setError('');setNotice('');
     try{
-      const result=await api.saveTop15Offer({cityId:form.cityId||null,professionId:form.professionId||null,amountMinor:Math.round(Number(form.amount)*100),limit:Number(form.limit),durationMonths:Number(form.months),version},selectedId||undefined);
-      await reload(result.id);setNotice(t.saved);
+      const result=await change('offer',confirmPause=>api.saveTop15Offer({confirmPause,cityId:form.cityId||null,professionId:form.professionId||null,amountMinor:Math.round(Number(form.amount)*100),limit:Number(form.limit),durationMonths:Number(form.months),version},selectedId||undefined));
+      if(!result)return;
+      await reload(result.id);setNotice(t.saved);window.dispatchEvent(new Event('mb-promotion-changed'));
     }catch(err:any){setError(err.message);}finally{setBusy(false);}
   };
   const setStatus=async(status:'ACTIVE'|'PAUSED')=>{
     if(!selected||busy||locked)return;
     setBusy(true);setError('');setNotice('');
-    try{await api.setTop15OfferStatus(selected.id,selected.version,status);await reload(selected.id);setNotice(t.saved);window.dispatchEvent(new Event('mb-promotion-changed'));}
+    try{
+      if(await change('offer',confirmPause=>api.setTop15OfferStatus(selected.id,selected.version,status,confirmPause))===null)return;
+      await reload(selected.id);setNotice(t.saved);window.dispatchEvent(new Event('mb-promotion-changed'));}
     catch(err:any){setError(err.message);}finally{setBusy(false);}
   };
   const field='w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white disabled:opacity-50';
-  return <section className="border-t border-slate-700 pt-4 space-y-3 text-xs" aria-label={t.title}>
+  return <section className="border-t border-slate-700 pt-4 space-y-3 text-xs" aria-label={t.title}>{dialog}
     <h4 className="font-bold text-amber-300">{t.title}</h4><p className="text-slate-400 leading-relaxed">{t.scope}</p>
     <label className="block space-y-1"><span>{t.history}</span><select className={field} value={selectedId} disabled={busy||loading} onChange={e=>select(e.target.value)}><option value="">{t.newOffer}</option>{offers.map(o=><option key={o.id} value={o.id}>{formatLocalizedDateTime(lang,o.createdAt)} · {t[o.status]} · {o.used}/{o.limit}</option>)}</select></label>
     {loading&&<p role="status">{t.loading}</p>}

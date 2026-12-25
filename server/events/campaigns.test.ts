@@ -38,8 +38,11 @@ test('event campaign quota, checkout race, price reconfirmation, scope, RLS and 
   const campaign=await saveEventCampaign(pool,'hall','poti',cfg);
   await assert.rejects(saveEventCampaign(pool,'hall','batumi',cfg),{code:'EVENT_CAMPAIGN_FREE_TARIFF_CONFLICT'});
   const initialSettings=await loadEventSettings(pool,'hall');
-  const cityRates=await saveEventCityFees(pool,'hall','batumi',{revision:initialSettings.settings.revision,top15FeeTetri:700});
-  const freeCity=await saveEventCampaign(pool,'hall','batumi',cfg);
+  await assert.rejects(saveEventCampaign(pool,'hall','batumi',{...cfg,replacementPrice:0}),{code:'EVENT_INVALID_CAMPAIGN'});
+  const freeCity=await saveEventCampaign(pool,'hall','batumi',{...cfg,replacementPrice:700});
+  const cityRates=await loadEventSettings(pool,'hall');
+  assert.equal(cityRates.settings.revision,initialSettings.settings.revision+1);
+  await assert.rejects(saveEventCampaign(pool,'hall','batumi',{...cfg,revision:freeCity.revision,replacementPrice:500}),{code:'EVENT_SETTINGS_REVISION_CONFLICT'});
   const makeFree={revision:cityRates.settings.revision,top15FeeTetri:0};
   await assert.rejects(saveEventCityFees(pool,'hall','batumi',makeFree),{
     code:'EVENT_TOP15_CAMPAIGNS_PAUSE_CONFIRMATION',

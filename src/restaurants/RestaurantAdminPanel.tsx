@@ -1,3 +1,5 @@
+import {useTariffDialog,replaceZero} from '../components/TariffDialog.js';
+import {saveRestaurantPrices,tariffCopy} from './tariffConflict.js';
 import {CardColorAdmin,CardColorPrice} from '../components/CardColor.js';
 import {RegistrationSmsAdmin} from '../components/RegistrationSms.js';
 import {usePhoneView} from '../mobileBack.js';
@@ -114,7 +116,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');setSuccess('');
     try{await callback();if(notice)setSuccess(t.saved);}
-    catch(error){setError(apiError(error,t));}
+    catch(error){setError((error as {status?:number})?.status===423?info.locked:apiError(error,t));}
     finally{pending.current=false;setBusy(false);}
   }
   const config=stats.find(item=>item.cityId===city);
@@ -124,6 +126,8 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
   const activeCities=cities.filter(item=>item.isActive);
   const allCityTopValues=new Set(activeCities.map(item=>stats.find(row=>row.cityId===item.id)?.amountMinor));
   const commonTop=allCityTopValues.size===1?[...allCityTopValues][0]:undefined;
+  const {ask,dialog}=useTariffDialog(lang);
+  const info=tariffCopy[lang];
   const tariffConflict=priceConflicts[lang];
   const tariffRows=(rows:{cityId:string;amountMinor:number|null}[])=>rows.map(r=>{
     const name=activeCities.find(c=>c.id===r.cityId);
@@ -147,13 +151,16 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
     event.preventDefault();
     const editingCampaign=activeSection==='campaigns';
     const form=new FormData(event.currentTarget),amountMinor=parseTetri(String(form.get('amount')??''));
-    if(!editingCampaign&&(amountMinor===null||amountMinor<1||amountMinor>10_000_000)){setError(t.invalidTariff);return;}
+    if(!editingCampaign&&(amountMinor===null||amountMinor<0||amountMinor>10_000_000)){setError(t.invalidTariff);return;}
     if(!editingCampaign){
       const expected=city==='*'?activeCities.map(c=>({cityId:c.id,amountMinor:stats.find(row=>row.cityId===c.id)?.amountMinor??null})):undefined;
       const impacted=expected?.filter(r=>r.amountMinor!==null&&r.amountMinor!==amountMinor)??[];
       if(expected&&!window.confirm([pricing.confirmTop,...(impacted.length?[tariffConflict.top,tariffRows(impacted)]:[])].join('\n')))return;
       void action(async()=>{
-        try{await api.request('/admin/restaurants/top15-tariffs',{method:'PUT',body:JSON.stringify({cityId:city,amountMinor,expected})});}
+        try{
+          const prices=expected??[{cityId:city,amountMinor:config?.amountMinor??null}];
+          if(!await saveRestaurantPrices('/admin/restaurants/top15-tariffs',{cityId:city,amountMinor,expected:prices},lang,cities,ask))return;
+        }
         catch(e){if((e as {code?:string})?.code==='RESTAURANT_TARIFFS_CHANGED'){setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(n=>n+1);setError(tariffConflict.changed);return;}throw e;}
         setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);setSuccess(t.saved);setCityEditing(false);
       },false);
@@ -164,18 +171,29 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
     const submitter=(event.nativeEvent as SubmitEvent).submitter;
     const operation=submitter instanceof HTMLButtonElement ? submitter.value : '';
     const old=config?.campaign??null;
-    if(operation!=='stop'&&(limitText||rawStart||rawEnd)){
+    if(operation!=='stop'){
       const startsAt=tbilisiDate(rawStart),endsAt=tbilisiDate(rawEnd),limit=Number(limitText);
       if(!/^\d+$/.test(limitText)||!Number.isSafeInteger(limit)||limit<1||limit>100000||!startsAt||!endsAt||startsAt>=endsAt){setError(t.invalidCampaign);return;}
       campaign={id:operation==='replace'?crypto.randomUUID():old?.id??crypto.randomUUID(),limit,startsAt,endsAt};
     }
+    if(operation!=='stop'&&operation!=='replace'&&old&&campaign&&campaign.limit<(config?.campaignUsed??0)){
+      setError(info.used+' ('+config?.campaignUsed+')');return;
+    }
     const replaces=!!old&&campaign?.id!==old.id;
     if(old&&replaces&&!window.confirm(`${conflict.old}: ${campaignDescription(old)}. ${conflict.base}`))return;
-    const body={amountMinor:config?.amountMinor,campaign,expectedCampaign:old,confirmReplacement:replaces};
     void action(async()=>{
+      const body={amountMinor:config?.amountMinor??0,campaign,expectedCampaign:old,confirmReplacement:replaces,expectedPrice:config?.amountMinor??null,replacementPrice:undefined as number|undefined};
+      if(campaign && !body.amountMinor){
+        const target=activeCities.find(c=>c.id===city);
+        const replacement=await ask({reason:config?info.zero:info.missing,details:[(target?cityLabel(target,lang):city)+' · TOP 15 · '+(config?'0 ₾':pricing.noTariff),campaignDescription(campaign)],confirm:config?replaceZero(lang):t.save,maxTetri:10000000});
+        if(replacement===null)return;
+        body.replacementPrice=replacement;
+      }
       try{await api.request('/admin/restaurants/top15/'+encodeURIComponent(city),{method:'PUT',body:JSON.stringify(body)});}
       catch(error){
-        if((error as {code?:string})?.code==='RESTAURANT_CAMPAIGN_CHANGED'){
+        const detail=error as {code?:string;data?:{used:number}};
+        if(detail.code==='RESTAURANT_TOP15_CAMPAIGN_LIMIT_BELOW_USED'){setError(info.used+' ('+detail.data?.used+')');return;}
+        if(detail.code==='RESTAURANT_CAMPAIGN_CHANGED'||detail.code==='RESTAURANT_TARIFFS_CHANGED'){
           setStats(await api.request<CityStats[]>('/admin/restaurants/top15'));setVersion(x=>x+1);
           setError(conflict.changed);return;
         }
@@ -186,6 +204,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
 
   }
   return <section data-sa-restaurant-management={canManageFinances?'true':undefined} className="w-full min-w-0 space-y-4 p-3 text-base text-slate-100" aria-labelledby="restaurant-admin-heading">
+    {dialog}
     <h2 id="restaurant-admin-heading" className="text-xl font-bold">{t.admin}</h2>
     {error&&<p role="alert" className="text-rose-300">{error}</p>}
     {success&&<p role="status" className="text-emerald-300">{success}</p>}
@@ -288,14 +307,14 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
       </section>}
       {canManageFinances&&(activeSection==='prices'||activeSection==='campaigns')&&!statsFailed&&<section className={panelClass} data-restaurant-admin-section={activeSection}>
         <h3 className="text-lg font-bold">{sections[activeSection]}</h3>
-        <label className="block">{t.cityPrices}<select className={inputClass} value={city} onChange={event=>{setCity(event.target.value);setCityEditing(true);}} disabled={busy}>
+        <label className="block">{t.cityPrices}<select className={inputClass} value={city} onChange={event=>{setCity(event.target.value);setCityEditing(true);setSuccess('');setError('');}} disabled={busy}>
           <option value="">{t.selectCity}</option>
           {activeSection==='prices'&&<option value="*">{pricing.all}</option>}
           {activeCities.map(c=><option key={c.id} value={c.id}>{cityLabel(c,lang)}</option>)}
         </select></label>
-        {city&&activeSection==='campaigns'&&!config&&<p>{t.invalidTariff}</p>}
-        {city&&(activeSection!=='campaigns'||config)&&!cityEditing&&<div className="space-y-2"><p>{activeSection==='prices'?pricing.effective:t.campaignLimit}: {activeSection==='prices'?(city==='*'?(commonTop===undefined?pricing.mixed:gelAmount(commonTop)+' ₾'):(config?gelAmount(config.amountMinor)+' ₾':pricing.noTariff)):(config?.campaign?String(config.campaign.limit):'—')}</p>{activeSection==='campaigns'&&config?.campaign&&<p>{tbilisiInputValue(config.campaign.startsAt)} – {tbilisiInputValue(config.campaign.endsAt)}</p>}<button type="button" className={buttonClass} disabled={busy} onClick={()=>setCityEditing(true)}>{lang==='ka'?'შეცვლა':lang==='ru'?'Изменить':'Edit'}</button></div>}
-        {city&&cityEditing&&(activeSection!=='campaigns'||config)&&<form key={activeSection+':'+city+':'+version} className="space-y-3" onSubmit={saveCity}>
+        {city&&activeSection==='campaigns'&&!config&&<p>{info.missing}</p>}
+        {city&&!cityEditing&&<div className="space-y-2"><p>{activeSection==='prices'?pricing.effective:t.campaignLimit}: {activeSection==='prices'?(city==='*'?(commonTop===undefined?pricing.mixed:gelAmount(commonTop)+' ₾'):(config?gelAmount(config.amountMinor)+' ₾':pricing.noTariff)):(config?.campaign?String(config.campaign.limit):'—')}</p>{activeSection==='campaigns'&&config?.campaign&&<p>{tbilisiInputValue(config.campaign.startsAt)} – {tbilisiInputValue(config.campaign.endsAt)}</p>}<button type="button" className={buttonClass} disabled={busy} onClick={()=>setCityEditing(true)}>{lang==='ka'?'შეცვლა':lang==='ru'?'Изменить':'Edit'}</button></div>}
+        {city&&cityEditing&&<form key={activeSection+':'+city+':'+version} className="space-y-3" onSubmit={saveCity}>
           {city==='*'?<p>{pricing.effective}: {commonTop!==undefined?gelAmount(commonTop)+' ₾':allCityTopValues.size>1?pricing.mixed:pricing.noTariff}</p>:
             <p>{t.occupied}: {config?.occupied??0} · {t.vacant}: {config?.freeSlots??15} · {t.revenue}: {gelAmount(config?.netMinor??'0')} GEL</p>}
           <fieldset className="space-y-3 min-w-0" disabled={busy}>
@@ -308,7 +327,7 @@ export function RestaurantAdminPanel({cities,lang,canManageFinances=true}:{citie
           <button type="submit" className={primaryClass} disabled={busy}>{t.save}</button>
           {activeSection==='campaigns'&&config?.campaign&&<div className="flex flex-wrap gap-2">
             <button type="submit" value="replace" className={buttonClass} disabled={busy}>{conflict.replace}</button>
-            <button type="submit" value="stop" className={buttonClass} disabled={busy}>{conflict.stop}</button>
+            <button type="submit" value="stop" formNoValidate className={buttonClass} disabled={busy}>{conflict.stop}</button>
           </div>}
         </form>}
       </section>}

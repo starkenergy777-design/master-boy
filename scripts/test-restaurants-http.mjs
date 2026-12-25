@@ -266,6 +266,21 @@ try{
   assert.equal((await req('/restaurants/me/top15',{method:'POST',token:two.sessionToken,status:409,
     json:{requestKey:randomUUID(),expectedAmountMinor:0,expectedCampaignId:previousCampaign.id}})).code,'RESTAURANT_TOP15_PRICE_CHANGED');
   await req(campaignPath,{method:'PUT',token:'super',json:{amountMinor:500,campaign:null,expectedCampaign:renewal,confirmReplacement:true}});
+  const tariffEdit=(json,status=200)=>req('/admin/restaurants/top15-tariffs',{method:'PUT',token:'super',json,status});
+  const zero={cityId:'*',amountMinor:0,expected:[{cityId:catalog,amountMinor:500}]};
+  await tariffEdit({...zero,amountMinor:-1},400);
+  await tariffEdit(zero);
+  const restore={amountMinor:0,campaign:renewal,expectedCampaign:null,expectedPrice:0};
+  await req(campaignPath,{method:'PUT',token:'super',json:restore,status:409});
+  await req(campaignPath,{method:'PUT',token:'super',json:{...restore,replacementPrice:500}});
+  const warning=await tariffEdit(zero,409);
+  assert.equal(warning.code,'RESTAURANT_TOP15_CONFIRM_PAUSE');
+  assert.deepEqual(warning.conflicts,[{cityId:catalog,amountMinor:500,...renewal}]);
+  await tariffEdit({...zero,confirmPause:[{...warning.conflicts[0],limit:44}]},409);
+  assert.equal((await req('/admin/restaurants/top15',{token:'super'})).find(row=>row.cityId===catalog).campaign.id,renewal.id);
+  await tariffEdit({...zero,confirmPause:warning.conflicts});
+  assert.equal((await req('/restaurants/me/top15',{token:two.sessionToken})).amountMinor,0);
+  await tariffEdit({cityId:catalog,amountMinor:500,expected:[{cityId:catalog,amountMinor:0}]});
   const quote=await req('/restaurants/me/top15',{token:two.sessionToken});assert.equal(quote.paidCheckoutAvailable,true);
   const missing={requestKey:randomUUID(),expectedAmountMinor:500,acceptedTermsVersion:quote.termsVersion};
   assert.equal(quote.bankAccount,null);

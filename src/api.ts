@@ -397,11 +397,11 @@ class ApiClient {
   getTop15Offers() {
     return this.request<import('../server/types.js').Top15Offer[]>('/admin/top15/offers');
   }
-  saveTop15Offer(input: {cityId:string|null;professionId:string|null;amountMinor:number;limit:number;durationMonths:number;version?:number}, id?:string) {
+  saveTop15Offer(input: {cityId:string|null;professionId:string|null;amountMinor:number;limit:number;durationMonths:number;version?:number;confirmPause?:object[]}, id?:string) {
     return this.request<{id:string}>(`/admin/top15/offers${id ? '/'+encodeURIComponent(id) : ''}`,{method:id?'PUT':'POST',body:JSON.stringify(input)});
   }
-  setTop15OfferStatus(id:string, version:number, status:'ACTIVE'|'PAUSED') {
-    return this.request(`/admin/top15/offers/${encodeURIComponent(id)}/status`,{method:'PATCH',body:JSON.stringify({version,status})});
+  setTop15OfferStatus(id:string, version:number, status:'ACTIVE'|'PAUSED',confirmPause?:object[]) {
+    return this.request(`/admin/top15/offers/${encodeURIComponent(id)}/status`,{method:'PATCH',body:JSON.stringify({version,status,confirmPause})});
   }
 
   getSupportMessages(after?: string) {

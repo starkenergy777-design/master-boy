@@ -61,7 +61,7 @@ export function RestaurantOwnerTop15({lang,cityId,active}:{lang:Language;cityId:
     return ()=>{controller.abort();clearTimeout(timer);};
   },[order?.id,order?.state]);
   // A new campaign/price must not change the immutable amount of a pending order.
-  const free=order?.state==='PENDING'?order.amountMinor===0:quote?.amountMinor===0&&Boolean(quote.campaignId);
+  const free=order?.state==='PENDING'?order.amountMinor===0:quote?.amountMinor===0;
   const resuming=order?.state==='PENDING'&&!order.redirectUrl;
   const newPaid=!!quote&&!free&&!resuming&&order?.state!=='PENDING';
   const needsAccount=newPaid&&!quote?.bankAccount;

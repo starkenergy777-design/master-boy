@@ -18,7 +18,7 @@ export const craftsmanPricingTitles={
 export const craftsmanPricingSections = Object.keys(craftsmanPricingTitles) as Array<keyof typeof craftsmanPricingTitles>;
 
 type Price={cityId:string;professionId:string;amountMinor:number};
-type Props={lang:Language;section:'tariffs'|keyof typeof craftsmanPricingTitles;onTop15Saved:(prices:Price[])=>void};
+type Props={lang:Language;onOpenPrices?:()=>void;section:'tariffs'|keyof typeof craftsmanPricingTitles;onTop15Saved:(prices:Price[])=>void};
 
 const top15Copy={
   ka:{title:'TOP 15-ის ფასის რეგულირება',subtitle:'საბაზო ფასი ქალაქისა და პროფესიის მიხედვით. აქციები ცალკე მოქმედებს.',city:'ქალაქი',profession:'პროფესია',allCities:'ყველა ქალაქი',allProfessions:'ყველა პროფესია',current:'მოქმედი ფასი',details:'მოქმედი ფასები პროფესიების მიხედვით',missing:'ფასი არ არის მითითებული',partlyMissing:'ზოგ კატეგორიაში ფასი არ არის მითითებული',amount:'TOP 15-ის ფასი (GEL)',save:'TOP 15-ის ფასის შენახვა',saved:'ფასი შენახულია',saving:'ინახება…',loadError:'TOP 15-ის ფასები ვერ ჩაიტვირთა.',invalid:'შეიყვანეთ 0 ან დადებითი ფასი, მაქსიმუმ ორი ათწილადით.',confirm:(n:number)=>`ვამტკიცებ: ახალი ფასი ჩაანაცვლებს შერჩეული ${n} კატეგორიის საბაზო ფასს.`,locked:'ფასის შეცვლა დაბლოკილია კონფიგურაციის საკეტით.',changed:'ქალაქების ან პროფესიების სია შეიცვალა. გადაამოწმეთ და ხელახლა შეინახეთ.',failed:'TOP 15-ის ფასი ვერ შეინახა.'},
@@ -32,7 +32,7 @@ function shownPrice(values:number[],count:number,copy:typeof top15Copy[Language]
   return (min===max?gel(min):`${gel(min)}–${gel(max)}`)+` GEL${values.length<count?' · '+copy.partlyMissing:''}`;
 }
 
-export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
+export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved,onOpenPrices}:Props){
   const [top15Cities, setTop15Cities] = useState<Array<{id:string;name:string}>>([]);
   const [top15Professions, setTop15Professions] = useState<Array<{id:string;name:string}>>([]);
   const [top15Prices, setTop15Prices] = useState<Array<{cityId:string;professionId:string;amountMinor:number}>>([]);
@@ -116,7 +116,7 @@ export function SuperAdminCraftsmanPricing({lang,section,onTop15Saved}:Props){
         <Top15OfferPanel lang={lang} cities={top15Cities} professions={top15Professions} locked={configLock?.locked!==false}/>
       </div>}
       {section==='craft-referral' && <div className="superadmin-panel rounded-3xl p-5">
-        <ReferralAdminPanel lang={lang} cities={top15Cities} professions={top15Professions} locked={configLock?.locked!==false}/>
+        <ReferralAdminPanel onOpenPrices={onOpenPrices} lang={lang} cities={top15Cities} professions={top15Professions} locked={configLock?.locked!==false}/>
       </div>}
       {section==='tariffs' &&
       <section id="craftsmen-rate-card" className="superadmin-panel rounded-3xl p-5 @min-[640px]/superadmin:p-6 space-y-5" aria-labelledby="craftsmen-rate-card-title">

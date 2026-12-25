@@ -888,7 +888,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {isSuperAdmin && tariffsOpen && (
         <section data-sa-pricing className="space-y-3">
           <div id="craftsmen-pricing-panel">
-            {(activeTab==='tariffs'||activePricingSection)&&<SuperAdminCraftsmanPricing key={activeTab} lang={lang} section={activeTab}
+            {(activeTab==='tariffs'||activePricingSection)&&<SuperAdminCraftsmanPricing key={activeTab} lang={lang} section={activeTab} onOpenPrices={closePricingSection}
               onTop15Saved={saved=>{const keys=new Set(saved.map(price=>`${price.cityId}:${price.professionId}`));setPrices(previous=>[...previous.filter(row=>!keys.has(`${row.cityId}:${row.professionId}`)),...saved]);}}/>}
           </div>
           <div data-sa-pricing-menu className="grid grid-cols-1 gap-2 sm:grid-cols-2">

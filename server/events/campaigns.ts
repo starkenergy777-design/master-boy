@@ -1,12 +1,12 @@
 import {randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
-import {resolveEventFees} from './settings.js';
+import {resolveEventFees,setFee,EVENT_MAX_FEE_TETRI} from './settings.js';
 import type {EventPool} from './repository.js';
 import {EventDirectoryError,isEventId,type EventKind} from './model.js';
 
 type Sql=Pick<PoolClient,'query'>;
 type CampaignRow={id:string;kind:EventKind;city_id:string;revision:number;enabled:boolean;claim_limit:number;starts_at:Date;ends_at:Date;used:number;running:boolean};
-export type EventCampaignWrite={revision:number;enabled:boolean;limit:number;startsAt:string;endsAt:string;replace?:boolean;confirmReplaceId?:string};
+export type EventCampaignWrite={revision:number;enabled:boolean;limit:number;startsAt:string;endsAt:string;replace?:boolean;confirmReplaceId?:string;replacementPrice?:number};
 const fail=(status:number,code:string):never=>{throw new EventDirectoryError(status,code);};
 const DAY=86_400_000;
 const view=(r:CampaignRow)=>({id:r.id,kind:r.kind,cityId:r.city_id,revision:r.revision,enabled:r.enabled,limit:r.claim_limit,startsAt:r.starts_at,endsAt:r.ends_at,used:r.used});
@@ -23,13 +23,15 @@ export async function listEventCampaigns(pool:EventPool,kind:EventKind){
 }
 export function parseEventCampaignWrite(raw:unknown):EventCampaignWrite {
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail(400,'EVENT_INVALID_CAMPAIGN');
- const {revision,enabled,limit,startsAt,endsAt,replace,confirmReplaceId}=raw as Record<string,unknown>;
+ const {revision,enabled,limit,startsAt,endsAt,replace,confirmReplaceId,replacementPrice}=raw as Record<string,unknown>;
  const stamp=(s:unknown):s is string=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===(s.length===20?s.slice(0,-1)+'.000Z':s);
  if(typeof revision!=='number'||!Number.isSafeInteger(revision)||revision<0||revision>=2147483647||
    typeof enabled!=='boolean'||typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100000||
    !stamp(startsAt)||!stamp(endsAt)||Date.parse(endsAt)<=Date.parse(startsAt)||Date.parse(endsAt)-Date.parse(startsAt)>366*DAY||
    replace!==undefined&&typeof replace!=='boolean'||confirmReplaceId!==undefined&&(!replace||!isEventId(confirmReplaceId)))return fail(400,'EVENT_INVALID_CAMPAIGN');
- return {revision,enabled,limit,startsAt,endsAt,replace,confirmReplaceId};
+ if(replacementPrice!==undefined&&(!enabled||typeof replacementPrice!=='number'||!Number.isSafeInteger(replacementPrice)||
+    replacementPrice<1||replacementPrice>EVENT_MAX_FEE_TETRI))return fail(400,'EVENT_INVALID_CAMPAIGN');
+ return {revision,enabled,limit,startsAt,endsAt,replace,confirmReplaceId,replacementPrice};
 }
 export async function saveEventCampaign(pool:EventPool,kind:EventKind,cityId:string,raw:EventCampaignWrite){
  const input=parseEventCampaignWrite(raw),c=await pool.connect();
@@ -42,7 +44,11 @@ export async function saveEventCampaign(pool:EventPool,kind:EventKind,cityId:str
   const existing=(await c.query<CampaignRow>(projection+' WHERE c.kind=$1 AND c.city_id=$2 AND c.is_current',[kind,cityId])).rows[0];
   if((existing?.revision??0)!==input.revision)fail(409,'EVENT_CAMPAIGN_REVISION_CONFLICT');
   const revision=input.revision+1;
-  if(input.enabled&&(await resolveEventFees(c,kind,cityId)).top15FeeTetri===0)fail(409,'EVENT_CAMPAIGN_FREE_TARIFF_CONFLICT');
+  if(input.enabled&&(await resolveEventFees(c,kind,cityId)).top15FeeTetri===0){
+   if(input.replacementPrice===undefined)return fail(409,'EVENT_CAMPAIGN_FREE_TARIFF_CONFLICT');
+   await setFee(c,kind,cityId,'top15',input.replacementPrice);
+   await c.query('UPDATE masterboy_events.service_settings SET revision=revision+1 WHERE kind=$1',[kind]);
+  }else if(input.replacementPrice!==undefined)fail(409,'EVENT_SETTINGS_REVISION_CONFLICT');
   if(input.replace&&existing&&input.confirmReplaceId!==existing.id)fail(409,'EVENT_CAMPAIGN_REPLACEMENT_CONFIRMATION');
   if(!input.replace&&existing&&input.limit<existing.used)fail(409,'EVENT_CAMPAIGN_LIMIT_BELOW_USED');
   let id=existing?.id;

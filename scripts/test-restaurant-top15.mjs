@@ -40,6 +40,7 @@ try {
     INSERT INTO public.users(id,roles) VALUES('super',ARRAY['SUPER_ADMIN']),('admin',ARRAY['ADMIN']);`);
   await pg.exec((await readFile(new URL('../migrations/20261207143001_restaurant_owners.sql',import.meta.url),'utf8')).split('-- Requires the additive')[0]);
   await m('20261207143100_restaurant_top15.sql');
+  await m('20261225000200_restaurant_zero_top15.sql');
   await m('20261219000100_restaurant_bank_accounts.sql');
   await m('20261224000100_restaurant_business_kind.sql');
   await pg.exec(`INSERT INTO public.users(id,roles) SELECT 'u'||n,ARRAY['RESTAURANT_OWNER'] FROM generate_series(1,70)n;
@@ -116,6 +117,13 @@ try {
   assert.equal((await reconcileRestaurantTop15BankOrder(pool,first.id,fakeBank)).state,'ACTIVE');
   refunded=700;assert.equal((await reconcileRestaurantTop15BankOrder(pool,first.id,fakeBank)).state,'REFUNDED');
   assert.equal((await reconcileRestaurantTop15BankOrder(pool,first.id,fakeBank)).state,'REFUNDED');
+  await service.setRestaurantTop15Prices(pool,'super','tbilisi',0);
+  await pg.exec("RESET ROLE; UPDATE public.restaurants SET city_id='tbilisi' WHERE id='r69'; SET ROLE masterboy_app");
+  const standardFree={...top(69,0),expectedCampaignId:null};
+  const activeFree=await openRestaurantTop15(pool,standardFree);
+  assert.equal(activeFree.state,'ACTIVE');
+  assert.equal(Date.parse(activeFree.endsAt)-Date.parse(activeFree.startsAt),30*86400000);
+  assert.equal((await openRestaurantTop15(pool,standardFree)).id,activeFree.id);
   const adminRows=await service.restaurantTop15AdminSummary(pool,'super');
   assert.equal(adminRows.find(x=>x.cityId==='poti').netMinor,'0','sandbox money excluded from receipts');
   await catchCode(service.restaurantTop15AdminSummary(pool,'admin'),'RESTAURANT_TOP15_FORBIDDEN');

@@ -11,12 +11,12 @@ const bankId = /^[A-Za-z0-9_-]{1,128}$/;
 export type RestaurantBankEnvironment = 'sandbox' | 'live';
 
 export class RestaurantTop15Error extends Error {
-  constructor(public readonly status: number, public readonly code: string) { super(code); }
+  constructor(public readonly status: number, public readonly code: string, public readonly details?:object) { super(code); }
 }
 const fail = (status: number, code: string): never => { throw new RestaurantTop15Error(status, code); };
 type Query = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 export type RestaurantTop15Campaign = { id: string; limit: number; startsAt: string; endsAt: string };
-export type RestaurantTop15Config = { amountMinor: number; campaign: RestaurantTop15Campaign | null; expectedCampaign?:RestaurantTop15Campaign|null; confirmReplacement?:boolean };
+export type RestaurantTop15Config = { amountMinor: number; campaign: RestaurantTop15Campaign | null; expectedCampaign?:RestaurantTop15Campaign|null; confirmReplacement?:boolean; replacementPrice?:number; expectedPrice?:number|null };
 
 async function transaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>): Promise<T> {
   const db = await pool.connect();
@@ -59,7 +59,7 @@ export async function lockRestaurantTop15Tariffs(q:Query){
  await q.query("SELECT pg_advisory_xact_lock(hashtext('masterboy_restaurant_top15.tariffs'))");
 }
 export async function setRestaurantTop15CityConfig(pool: Pool, adminId: string, cityId: string, config: RestaurantTop15Config) {
-  if (!Number.isInteger(config?.amountMinor) || config.amountMinor < 1 || config.amountMinor > 10_000_000) fail(400, 'INVALID_RESTAURANT_TOP15_PRICE');
+  if (!Number.isInteger(config?.amountMinor) || config.amountMinor < 0 || config.amountMinor > 10_000_000) fail(400, 'INVALID_RESTAURANT_TOP15_PRICE');
   const c = config.campaign, expected=config.expectedCampaign;
   const valid=(v:RestaurantTop15Campaign|null)=>v===null||!!v&&uuid.test(v.id)&&Number.isInteger(v.limit)
     &&v.limit>=1&&v.limit<=100_000&&Number.isFinite(Date.parse(v.startsAt))&&Number.isFinite(Date.parse(v.endsAt))
@@ -69,6 +69,11 @@ export async function setRestaurantTop15CityConfig(pool: Pool, adminId: string, 
     await requireSuperAdmin(db, adminId, true);
     const city = await db.query('SELECT id FROM public.cities WHERE id=$1 AND is_active=true FOR SHARE', [cityId]);
     if (!city.rows.length) fail(404, 'RESTAURANT_TOP15_CITY_NOT_FOUND');
+    await lockRestaurantTop15Tariffs(db);
+    if(config.expectedPrice!==undefined){
+      const prior=await db.query(`SELECT amount_minor FROM ${configs} WHERE city_id=$1 FOR UPDATE`,[cityId]);
+      if((prior.rows[0]?.amount_minor??null)!==config.expectedPrice)fail(409,'RESTAURANT_TARIFFS_CHANGED');
+    }
     await db.query(`INSERT INTO ${configs}(city_id,amount_minor,updated_by) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, [cityId,config.amountMinor,adminId]);
     const current=await lockCity(db,cityId);
     const old=configView(current).campaign;
@@ -76,30 +81,56 @@ export async function setRestaurantTop15CityConfig(pool: Pool, adminId: string, 
       &&new Date(old.startsAt).getTime()===Date.parse(expected.startsAt)&&new Date(old.endsAt).getTime()===Date.parse(expected.endsAt);
     if(!matches)fail(409,'RESTAURANT_CAMPAIGN_CHANGED');
     if(old&&c?.id!==old.id&&config.confirmReplacement!==true)fail(409,'RESTAURANT_CAMPAIGN_CONFIRM_REQUIRED');
-    const amountMinor=expected===undefined?config.amountMinor:current.amount_minor;
+    let amountMinor=expected===undefined?config.amountMinor:current.amount_minor;
+    if(c && amountMinor===0){
+      if(config.replacementPrice===undefined)return fail(409,'RESTAURANT_CAMPAIGN_FREE_TARIFF_CONFLICT');
+      if(config.expectedPrice===undefined || !Number.isSafeInteger(config.replacementPrice) ||
+          config.replacementPrice < 1 || config.replacementPrice > 10_000_000)fail(400,'INVALID_RESTAURANT_TOP15_PRICE');
+      amountMinor=config.replacementPrice;
+    }else if(config.replacementPrice!==undefined)fail(409,'RESTAURANT_TARIFFS_CHANGED');
     if(c) {
       const r = await db.query(`SELECT COUNT(*)::int AS used FROM ${table} WHERE city_id=$1 AND campaign_id=$2`, [cityId,c.id]);
-      if(r.rows[0].used>c.limit) fail(409,'RESTAURANT_TOP15_CAMPAIGN_LIMIT_BELOW_USED');
+      if(r.rows[0].used>c.limit) throw new RestaurantTop15Error(409,'RESTAURANT_TOP15_CAMPAIGN_LIMIT_BELOW_USED',{used:r.rows[0].used});
     }
     const result = await db.query(`UPDATE ${configs} SET amount_minor=$2,campaign_id=$3,campaign_limit=$4,campaign_starts_at=$5,campaign_ends_at=$6,
       updated_by=$7,updated_at=clock_timestamp() WHERE city_id=$1 RETURNING *`, [cityId,amountMinor,c?.id??null,c?.limit??null,c?.startsAt??null,c?.endsAt??null,adminId]);
     return configView(result.rows[0]);
   });
 }
-// A price-only update is atomic across the selected active cities and preserves promotions.
-export async function setRestaurantTop15Prices(pool:Pool,adminId:string,cityId:string,amountMinor:number,expected?:unknown){
-  if(!Number.isSafeInteger(amountMinor)||amountMinor<1||amountMinor>10000000||(cityId!=='*'&&!/^[a-z0-9_-]{1,64}$/i.test(cityId)))
+// Called inside the price transaction, under the same advisory lock for both editors.
+export async function resolveRestaurantCampaigns(db:PoolClient,cityId:string,amount:number,confirmation:unknown){
+  if(amount!==0){
+    if(confirmation!==undefined)fail(409,'RESTAURANT_TARIFFS_CHANGED');
+    return;
+  }
+  const {rows}=await db.query(`SELECT t.* FROM ${configs} t JOIN public.cities c ON c.id=t.city_id
+    WHERE c.is_active AND ($1='*' OR t.city_id=$1) AND t.campaign_id IS NOT NULL
+    ORDER BY t.city_id FOR UPDATE OF t`,[cityId]);
+  const conflicts=rows.filter(r=>new Date(r.campaign_ends_at).getTime()>Date.now())
+    .map(r=>({cityId:r.city_id,amountMinor:r.amount_minor,...configView(r).campaign!}));
+  if(confirmation===undefined && conflicts.length)
+    throw new RestaurantTop15Error(409,'RESTAURANT_TOP15_CONFIRM_PAUSE',{conflicts});
+  if(confirmation!==undefined && (!Array.isArray(confirmation)||confirmation.length!==conflicts.length||
+    conflicts.some((row,i)=>Object.entries(row).some(([key,v])=>confirmation[i]?.[key]!==v))))
+    fail(409,'RESTAURANT_TARIFFS_CHANGED');
+  // Only unassign the current offer. Previously allocated orders retain their terms and campaign IDs.
+  if(rows.length)await db.query(`UPDATE ${configs} SET campaign_id=NULL,campaign_limit=NULL,
+    campaign_starts_at=NULL,campaign_ends_at=NULL WHERE city_id=ANY($1::text[])`,[rows.map(r=>r.city_id)]);
+}
+export async function setRestaurantTop15Prices(pool:Pool,adminId:string,cityId:string,amountMinor:number,expected?:unknown,confirmPause?:unknown){
+  if(!Number.isSafeInteger(amountMinor)||amountMinor<0||amountMinor>10000000||(cityId!=='*'&&!/^[a-z0-9_-]{1,64}$/i.test(cityId)))
     return fail(400,'INVALID_RESTAURANT_TOP15_PRICE');
   return transaction(pool,async db=>{
     await requireSuperAdmin(db,adminId,true);
     await lockRestaurantTop15Tariffs(db);
-    if(cityId==='*'){
+    if(cityId==='*'||expected!==undefined){
      const {rows}=await db.query(`SELECT c.id AS "cityId",t.amount_minor AS "amountMinor" FROM public.cities c
-       LEFT JOIN ${configs} t ON t.city_id=c.id WHERE c.is_active ORDER BY c.id`);
+       LEFT JOIN ${configs} t ON t.city_id=c.id WHERE c.is_active AND ($1='*' OR c.id=$1) ORDER BY c.id`,[cityId]);
      const entries=Array.isArray(expected)?expected:[], prior=new Map(entries.map(x=>[x?.cityId,x?.amountMinor]));
      if(entries.length!==rows.length||prior.size!==rows.length||rows.some(r=>!prior.has(r.cityId)||prior.get(r.cityId)!==r.amountMinor))
       fail(409,'RESTAURANT_TARIFFS_CHANGED');
     }
+    await resolveRestaurantCampaigns(db,cityId,amountMinor,confirmPause);
     const result=await db.query(`INSERT INTO ${configs}(city_id,amount_minor,updated_by)
       SELECT id,$2,$3 FROM public.cities WHERE is_active AND ($1='*' OR id=$1) ORDER BY id
       ON CONFLICT (city_id) DO UPDATE SET amount_minor=excluded.amount_minor,
@@ -110,7 +141,7 @@ export async function setRestaurantTop15Prices(pool:Pool,adminId:string,cityId:s
 }
 function configView(row: any) {
   return {cityId:row.city_id,amountMinor:row.amount_minor,currency:'GEL',
-    campaign:row.campaign_id?{id:row.campaign_id,limit:row.campaign_limit,startsAt:row.campaign_starts_at,endsAt:row.campaign_ends_at}:null};
+    campaign:row.campaign_id?{id:row.campaign_id,limit:row.campaign_limit,startsAt:new Date(row.campaign_starts_at).toISOString(),endsAt:new Date(row.campaign_ends_at).toISOString()}:null};
 }
 function orderView(row: any) {
   return {id:row.id,requestKey:row.client_request_id,restaurantId:row.restaurant_id,cityId:row.city_id,amountMinor:row.amount_minor,currency:'GEL' as const,

@@ -1,4 +1,5 @@
 import type {Router,RequestHandler,Request,Response} from 'express';
+import {confirmPromotionSwitch,Top15OfferError} from './top15-offers.js';
 import {simpleReferralState,toggleSimpleReferral} from './simple-referrals.js';
 import {db} from './db.js';
 import {storage} from './storage.js';
@@ -15,6 +16,7 @@ export async function reconcileReferralCampaign(){
   await storage.commitTop15Offer(maintainSimpleReferralInviters);
 }
 function failure(res:Response,error:unknown){
+  if(error instanceof Top15OfferError)return res.status(error.status).json({code:error.code,conflicts:error.conflicts});
   if(error instanceof ReferralError)return res.status(error.status).json({code:error.code});
   return res.status(503).json({code:'REFERRAL_UNAVAILABLE'});
 }
@@ -92,7 +94,10 @@ export function mountReferralRoutes(router:Router,deps:{
   });
   router.post('/admin/top15/referrals/simple',deps.requireSuperAdmin,deps.checkConfigLock,async(req,res)=>{
     res.locals.runtimeSnapshotHandled=true;if(!limit(req,res,'simple-toggle',10))return;
-    try{const user=(req as Request&{user:User}).user;res.json(await storage.commitTop15Offer(sql=>toggleSimpleReferral(sql,user.id,req.body?.enabled)));}catch(e){failure(res,e);}
+    try{const user=(req as Request&{user:User}).user;res.json(await storage.commitTop15Offer(async sql=>{
+      if(req.body?.enabled===true)await confirmPromotionSwitch(sql,user.id,{type:'referral'},req.body.confirmPause);
+      return toggleSimpleReferral(sql,user.id,req.body?.enabled);
+    }));}catch(e){failure(res,e);}
   });
   router.post('/admin/top15/referrals',deps.requireSuperAdmin,deps.checkConfigLock,async(req,res)=>{
     res.locals.runtimeSnapshotHandled=true;if(!limit(req,res,'create',5))return;

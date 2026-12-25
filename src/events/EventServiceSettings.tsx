@@ -126,10 +126,17 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
   const [cityId,setCityId]=useState('');
   const [city,setCity]=useState<CityDraft>({registration:'',top15:'',color:''});
   const [confirmBulk,setConfirmBulk]=useState(false);
+  const previewDialog=useRef<HTMLDialogElement>(null);
   const [conflicts,setConflicts]=useState<Preview|null>(null);
   const [paused,setPaused]=useState<Preview|null>(null);
   const [adminId,setAdminId]=useState('');
   const [enabled,setEnabled]=useState(false);
+  useEffect(()=>{
+    const node=previewDialog.current;
+    if(!node)return;
+    node.showModal();
+    return ()=>node.close();
+  },[conflicts]);
   const [busy,setBusy]=useState(true),[editing,setEditing]=useState(true);
   const [notice,setNotice]=useState<Notice|null>(null);
   const [reload,setReload]=useState(0);
@@ -281,7 +288,9 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
           </label>}
         </>)}
       </fieldset>
-      {conflicts&&<div role="alert" className="space-y-2 break-words rounded-md border border-amber-400 p-3">
+      {conflicts&&<dialog ref={previewDialog} onCancel={e=>{e.preventDefault();if(!busy)setConflicts(null);}}
+        className="m-auto max-h-[85dvh] w-[min(92vw,32rem)] overflow-auto rounded-xl bg-slate-900 text-white backdrop:bg-black/60">
+        <div role="alert" className="space-y-2 break-words rounded-md border border-amber-400 p-3">
         {conflicts.campaigns.length>0&&<><p>{warning.pause}</p>{list(conflicts.campaigns)}</>}
         {conflicts.overrides.length>0&&<><p>{warning.overrides}</p>{overrideList(conflicts.overrides)}</>}
         <p>{conflicts.campaigns.length+conflicts.overrides.length>0?warning.keep:warning.none}</p>
@@ -289,7 +298,7 @@ function SettingsPanel({lang,kind,section,eligibleAdmins}:EventServiceSettingsPr
           {conflicts.campaigns.length+conflicts.overrides.length>0&&<button type="button" className={button} disabled={blocked} onClick={()=>void save(undefined,true)}>{warning.confirm}</button>}
           <button type="button" className={button} disabled={busy} onClick={()=>setConflicts(null)}>{t.cancel}</button>
         </div>
-      </div>}
+      </div></dialog>}
       <div className="flex flex-wrap gap-2">
         {!editing&&<button type="button" className={button} disabled={blocked} onClick={()=>setEditing(true)}>{lang==='ka'?'შეცვლა':lang==='ru'?'Изменить':'Edit'}</button>}{editing&&<button type="submit" className={button+' border-emerald-500'} disabled={blocked||!!conflicts||!draftChanged||(isBulk&&!confirmBulk)}>{t.save}</button>}
         {draftChanged&&!conflicts&&<button type="button" className={button} disabled={busy} onClick={discard}>{t.cancel}</button>}
