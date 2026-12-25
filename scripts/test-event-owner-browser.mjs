@@ -223,7 +223,7 @@ try{
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:800,deviceScaleFactor:1,mobile:false});
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   await evaluate('localStorage.setItem("mb_lang","en")');await cdp('Page.navigate',{url:origin});await wait('document.querySelector('+JSON.stringify(home)+')');
-  await click(home);await wait(scopeText('.mb-event-directory','List your property'));
+  await click(home);await wait(scopeText('.mb-event-directory','Registration'));
   const registrationPaint=()=>evaluate(`[...document.querySelectorAll('.mb-event-header-nav > button')].map(button=>{
     const style=getComputedStyle(button);
     return {register:button.classList.contains('mb-event-register'),background:style.backgroundImage,color:style.color};
@@ -251,7 +251,7 @@ try{
   await assertGreenRegister('22, 101, 52');
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:800,deviceScaleFactor:1,mobile:false});
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
-  await textButton('.mb-event-directory','List your property');await wait('document.querySelector('+JSON.stringify(reg)+')');
+  await textButton('.mb-event-directory','Registration');await wait('document.querySelector('+JSON.stringify(reg)+')');
   await click(reg+' [value="both"]');
   await set(field('businessName'),'Synthetic Events Business');
   await set(field('contactPhone'),'+995 (32) 201-23-45');
@@ -461,8 +461,8 @@ try{
   for(const kind of ['hall','organizer']){
     signedIn=false;verified=false;registerBody=undefined;saved=[];registered=false;topActive=false;
     await cdp('Page.navigate',{url:origin});await wait('document.querySelector('+JSON.stringify(home)+')');
-    await click(home);await wait(scopeText('.mb-event-directory','List your property'));
-    await textButton('.mb-event-directory','List your property');await wait('document.querySelector('+JSON.stringify(reg)+')');
+    await click(home);await wait(scopeText('.mb-event-directory','Registration'));
+    await textButton('.mb-event-directory','Registration');await wait('document.querySelector('+JSON.stringify(reg)+')');
     assert.equal(await evaluate('document.querySelector('+JSON.stringify(registerButton)+').disabled'),true,'type must be selected explicitly');
     const growthStart=growthRecords.length;
     await pause(100);
