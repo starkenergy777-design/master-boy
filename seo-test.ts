@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import type { Craftsman } from './server/types.js';
 process.env.NODE_ENV = 'test';
+process.env.RESTAURANTS_ENABLED = 'true';
+process.env.EVENTS_DIRECTORY_ENABLED = 'true';
 delete process.env.DATABASE_URL;
 delete process.env.SUPABASE_DB_URL;
 const { default: express } = await import('express');
@@ -24,9 +26,9 @@ try {
   const html = await home.text();
   assert.equal(home.status, 200);
   assert.match(html, /google-site-verification/);
-  assert.match(html, /<title>Master Boy \| მასტერ ბოი — ხელოსნები და რესტორნები საქართველოში<\/title>/);
-  assert.match(html, /<meta name="description" content="[^"]*რესტორანი[^"]*კერძები და ფასები/);
-  assert.match(html, /<meta property="og:title" content="[^"]*ხელოსნები და რესტორნები/);
+  assert.match(html, /<title>Master Boy \| მასტერ ბოი — ხელოსნები, რესტორნები და ბინები საქართველოში<\/title>/);
+  assert.match(html, /<meta name="description" content="[^"]*რესტორანი[^"]*საცხობი ან ბინა დასასვენებლად/);
+  assert.match(html, /<meta property="og:title" content="[^"]*ხელოსნები, რესტორნები და ბინები/);
   assert.match(html, /<meta property="og:description" content="[^"]*რესტორანი/);
   assert.match(html, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/"/);
   assert.match(html, /id="mb-public-page"/);
@@ -39,13 +41,41 @@ try {
   const schema = (body: string) => JSON.parse(body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
   assert.equal(schema(html)['@graph'][0]['@type'], 'WebSite');
   const sitemap = await (await get('/sitemap.xml')).text();
-  assert.equal((sitemap.match(/<loc>/g) || []).length, 100);
+  assert.equal((sitemap.match(/<loc>/g) || []).length, 106);
   assert.match(sitemap, /xmlns:xhtml="http:\/\/www.w3.org\/1999\/xhtml"/);
   assert.match(sitemap, /<loc>https:\/\/master-boy.onrender.com\/ru\/profesiebi\/prof-plumber<\/loc>/);
   const { craftSeoLanguages, localizedCraftPath } = await import('./src/craftSeo.js');
+  const { profileSeo } = await import('./src/profileSeo.js');
+  assert.match(html, /href="\/restaurants"/);
+  for (const lang of craftSeoLanguages) {
+    const route = localizedCraftPath('/restaurants', lang);
+    const result = await get(route);
+    const page = await result.text();
+    assert.equal(result.status, 200);
+    assert.ok(sitemap.includes(`<loc>https://master-boy.onrender.com${route}</loc>`));
+    assert.ok(page.includes(`<link rel="canonical" href="https://master-boy.onrender.com${route}"`));
+    assert.equal(schema(page)['@graph'][0].inLanguage,lang);
+    assert.ok(page.includes('"screen":"restaurants"'));
+    for (const alt of [...craftSeoLanguages,'x-default']) assert.ok(page.includes(`hreflang="${alt}"`));
+  }
+  process.env.RESTAURANTS_ENABLED = 'false';
+  for (const lang of craftSeoLanguages) assert.equal((await get(localizedCraftPath('/restaurants',lang))).status,404);
+  assert.doesNotMatch(await (await get('/sitemap.xml')).text(), /\/restaurants/);
+  assert.doesNotMatch(await (await get('/')).text(), /href="\/restaurants"/);
+  process.env.RESTAURANTS_ENABLED = 'true';
   const { getProfessionSeo } = await import('./server/professionSeoLocales.js');
   for (const profession of db.professions) {
     for (const lang of craftSeoLanguages) {
+      for (const city of db.cities) {
+        const detail = profileSeo({name: 'Demo', professionName: profession.name[lang], professionId: profession.id,
+          cityName: city.name[lang], phoneVisible: false, phone: '+995555000001'}, lang);
+        const phrases = [detail.heading, ...detail.tasks];
+        assert.equal(phrases.length,10,profession.id);
+        assert.equal(new Set(phrases.map(p=>p.trim().toLowerCase())).size,10,profession.id);
+        assert.ok(phrases.every(p => p.length > 3 && ({ka:/[ა-ჰ]/,ru:/[а-яА-Я]/,en:/[a-zA-Z]/}[lang]).test(p)));
+        assert.equal(detail.phone,undefined);
+        assert.doesNotMatch(detail.description,/555000001/);
+      }
       const path = localizedCraftPath(`/profesiebi/${profession.id}`, lang);
       const response = await get(path);
       const body = await response.text();
@@ -230,6 +260,12 @@ try {
     const translated = await translatedResponse.text();
     assert.ok(updatedSitemap.includes(`<loc>https://master-boy.onrender.com${profilePath}</loc>`));
     assert.match(translated, /<title>[^<]* — TOP 15 \|/);
+    const localTitle = {ka:'სანტექნიკოსი თბილისში',ru:'Сантехник в Тбилиси',en:'Plumber in Tbilisi'}[lang];
+    assert.ok(translated.includes(`<title>${localTitle} — `));
+    assert.equal((translated.match(/<details data-job-guide>[\s\S]*?<\/details>/)?.[0].match(/<li>/g) || []).length,9);
+    assert.match(translated, /<meta name="description" content="[^"]*\+995555000001/);
+    assert.match(translated, /<a href="tel:\+995555000001">\+995555000001<\/a>/);
+    assert.equal(schema(translated)['@graph'].find((v:any)=>v['@type']==='LocalBusiness').telephone,top.phone);
     const directory = await (await get(localizedCraftPath('/profesiebi/prof-plumber', lang))).text();
     const cityNavigation = directory.match(/<nav aria-label="[^"]+"><h2>[^<]+<\/h2><ul>([\s\S]*?)<\/ul><\/nav>/)![1];
     const cityPath = localizedCraftPath('/xelosnebi/city-tbilisi/prof-plumber', lang);
@@ -252,6 +288,12 @@ try {
     assert.equal(schema(category)['@graph'][1].inLanguage, lang);
     assert.equal(schema(category)['@graph'].find((v: any) => v['@type'] === 'ItemList').itemListElement[0].url, 'https://master-boy.onrender.com' + profilePath);
   }
+  top.phoneVisible = false;
+  for (const lang of craftSeoLanguages) {
+    const hidden = await (await get(localizedCraftPath('/xelosani/seo-top', lang))).text();
+    assert.doesNotMatch(hidden,/555000001|tel:|"telephone"/);
+  }
+  top.phoneVisible = true;
   db.top15Memberships.get('seo-membership')!.expiresAt = past;
   const expiredTopHtml = await (await get(`/xelosani/${top.id}`)).text();
   assert.doesNotMatch(expiredTopHtml, /<span>TOP 15<\/span>/);

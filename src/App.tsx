@@ -1,3 +1,5 @@
+import { catalogSeo, homeSeo } from './catalogSeo.js';
+import { profileSeo } from './profileSeo.js';
 import {MemberPushPanel,isMemberPushRole,detachMemberPush} from './components/MemberPushPanel.js';
 import { policyTopic } from './servicePolicies.js';
 import {captureGrowthSource,measure,useGrowthVisit} from './growthAnalytics.js';
@@ -164,7 +166,7 @@ export default function App() {
 
   const [restaurantReturn]=useState(rememberRestaurantReturn);
   const restaurantReturnHandled=useRef(false);
-  const [restaurantsEnabled,setRestaurantsEnabled]=useState(false);
+  const [restaurantsEnabled,setRestaurantsEnabled]=useState(publicPage.screen === 'restaurants');
   const [eventsEnabled,setEventsEnabled]=useState(false);
   const [eventOwnersEnabled,setEventOwnersEnabled]=useState(false);
   const [returnEventOrder]=useState(()=>new URLSearchParams(location.search).get('event_order'));
@@ -185,7 +187,8 @@ export default function App() {
   useEffect(()=>{
     const controller=new AbortController();
     void getRestaurantAvailability(controller.signal).then(async available=>{
-      if(!available.enabled||controller.signal.aborted)return;
+      if(controller.signal.aborted)return;
+      if(!available.enabled){setRestaurantsEnabled(false);return;}
       const cities=await api.request<City[]>('/cities',{signal:controller.signal});
       if(!controller.signal.aborted){setRestaurantCities(cities.filter(c=>c.isActive));setRestaurantsEnabled(true);}
     }).catch(()=>{});
@@ -221,6 +224,9 @@ export default function App() {
   const homeAccountMode = activeScreen === 'login' ? 'login' : activeScreen === 'wizard' ? 'register' : null;
 
   useEffect(() => {
+    const catalog = activeScreen === 'restaurants' || activeScreen === 'events' ? catalogSeo[activeScreen] : undefined;
+    const detail = activeScreen === 'detail' && selectedCraftsman ? profileSeo(selectedCraftsman, lang) : undefined;
+    const home = publicPage.screen === 'main' ? {title: publicPage.title, desc: publicPage.description} : homeSeo(restaurantsEnabled, eventsEnabled);
     const basePublicPath = activeScreen === 'detail' && selectedCraftsman
       ? profilePath(selectedCraftsman)
       : activeScreen === 'results' && selectedCityId && selectedProfessionId
@@ -228,22 +234,31 @@ export default function App() {
         : activeScreen === 'results' && !selectedCityId && selectedProfessionId
           ? `/profesiebi/${encodeURIComponent(selectedProfessionId)}` : activeScreen === 'results'
           ? '/?search=1'+(selectedCityId?'&cityId='+encodeURIComponent(selectedCityId):'')
-          : activeScreen === 'tools' ? '/tools' : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : activeScreen==='events'?'/holiday-rentals':'/';
+          : activeScreen === 'tools' ? '/tools' : activeScreen === 'financial-terms' ? '/financial-terms' : activeScreen === 'platform-info' ? '/platform-info' : catalog?.path ?? '/';
     const publicPath = localizedCraftPath(basePublicPath, lang);
     // The staff chat consumes its notification link after its cabinet has loaded.
     const currentHash = window.location.hash;
     const policyHash = activeScreen === 'platform-info' && policyTopic(currentHash) ? currentHash : '';
     const navigationUrl = staffChatOpenedFromPush() ? `${publicPath}?open=staff-chat` : publicPath + policyHash;
     window.history.replaceState(window.history.state, '', navigationUrl);
-    const title = activeScreen==='events'?({ka:'ბინები დასასვენებლად',ru:'Жильё для отдыха',en:'Holiday rentals'}[lang]+' | Master Boy'):activeScreen === 'tools' ? 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy' : activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
-      : activeScreen === 'financial-terms' ? `${termsFor(lang).title} | მასტერ ბოი` : activeScreen === 'detail' && selectedCraftsman
-      ? `${selectedCraftsman.name} — ${selectedCraftsman.professionName}, ${selectedCraftsman.cityName} | მასტერ ბოი`
+    const title = catalog ? catalog[lang].title + ' | Master Boy' : activeScreen === 'tools' ? 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy' : activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
+      : activeScreen === 'financial-terms' ? `${termsFor(lang).title} | მასტერ ბოი` : detail && selectedCraftsman
+      ? `${detail.heading} — ${selectedCraftsman.name}${selectedCraftsman.isTop15 ? ' — TOP 15' : ''} | ${lang === 'ka' ? 'მასტერ ბოი' : 'Master Boy'}`
       : activeScreen === 'results' && publicPage.screen === 'results' && selectedCityId === publicPage.cityId && selectedProfessionId === publicPage.professionId
-        ? publicPage.title : 'Master Boy | მასტერ ბოი — ხელოსნები და რესტორნები საქართველოში';
+        ? publicPage.title : home.title;
     document.title = title;
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (canonical) canonical.href = new URL(publicPath, canonical.href).href;
-  }, [activeScreen, selectedCraftsman, selectedCityId, selectedProfessionId, publicPage, lang]);
+    if (canonical) canonical.href = new URL(publicPath.startsWith('/?') ? '/' : publicPath, canonical.href).href;
+    const summary = catalog?.[lang].desc ?? detail?.description ?? (activeScreen === 'main' ? home.desc : undefined);
+    if (!summary) return;
+    const meta = document.querySelectorAll<HTMLMetaElement>('meta[name="description"],meta[property="og:description"],meta[property="og:title"],meta[property="og:url"]');
+    const previous = Array.from(meta, el => el.content);
+    meta.forEach(el => {
+      const prop = el.getAttribute('property');
+      el.content = prop === 'og:title' ? title : prop === 'og:url' ? canonical?.href ?? el.content : summary;
+    });
+    return () => meta.forEach((el, i) => { el.content = previous[i]; });
+  }, [activeScreen, selectedCraftsman, selectedCityId, selectedProfessionId, publicPage, lang, restaurantsEnabled, eventsEnabled]);
 
   usePullToRefresh(screenViewport, [activeScreen, homeMenuOpen, wizardStep, selectedCraftsman?.id, browserEntryId.current].join(':'), () => {
     setRefreshVersion(version => version + 1);

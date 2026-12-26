@@ -1,3 +1,4 @@
+import { jobGuide, profileSeo } from '../profileSeo.js';
 import {parseWorkRange,workStatus} from '../../server/shared/craftsman-input.js';
 import {measure} from '../growthAnalytics.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
@@ -22,6 +23,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
   onBack,
   onCall,
 }) => {
+  const detail = profileSeo(craftsman, lang);
   const t = translations[lang] || translations.ka;
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -243,7 +245,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
           <div>
             <h1 className="text-xl font-black text-white">{craftsman.name}</h1>
             <p className="text-xs font-semibold text-amber-400 mt-0.5">
-              {craftsman.professionName}
+              {detail.heading}
             </p>
           </div>
           <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
@@ -259,6 +261,13 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
           </span>
 
         </div>
+
+        {detail.phone && (
+          <a className="block font-bold text-emerald-400 underline" href={`tel:${detail.phone}`}
+            onClick={event => { event.preventDefault(); onCall(craftsman); }}>
+            {detail.phone}
+          </a>
+        )}
 
         {/* Quick Georgian Contact Channels (WhatsApp, Viber, SMS) */}
         {craftsman.phoneVisible && craftsman.phone && (
@@ -307,6 +316,14 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
         </div>
 
       </div>
+
+      {detail.tasks.length > 0 && (
+        <details data-job-guide className="rounded-2xl border border-slate-800 bg-slate-900 p-3 text-sm">
+          <summary className="cursor-pointer font-semibold">{jobGuide[lang].heading}</summary>
+          <p className="my-2">{jobGuide[lang].note}</p>
+          <ul className="list-disc pl-5">{detail.tasks.map(task => <li key={task}>{task}</li>)}</ul>
+        </details>
+      )}
 
       {/* Working Hours (§7.1) */}
       <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 shadow-sm space-y-2">

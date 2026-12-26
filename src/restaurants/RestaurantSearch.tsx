@@ -1,3 +1,4 @@
+import {catalogSeo} from '../catalogSeo.js';
 import {measure} from '../growthAnalytics.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
 import { usePageRefresh } from '../pageRefresh.js';
@@ -96,6 +97,7 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
       </div>}
     </div>
     {selected?<h1 className="text-2xl font-black">{selected.name} — {menuLabel(selected.businessKind)}</h1>:<>
+      {!city && <p className="text-sm">{catalogSeo.restaurants[lang].desc}</p>}
       <label className="mb-restaurant-city-picker block font-semibold">
         <span className="mb-restaurant-city-heading block text-xl font-bold leading-tight">{t.cityHeading}</span>
         <select className="mt-2 block min-h-12 w-full rounded-lg border border-slate-500 bg-slate-900 p-3 text-lg"

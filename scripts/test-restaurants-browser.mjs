@@ -48,10 +48,14 @@ try{
   const home=await evaluate(`(()=>{const e=document.querySelector('.mb-screen-viewport');return {width:e.clientWidth,scrollWidth:e.scrollWidth,height:e.clientHeight,scrollHeight:e.scrollHeight}})()`);
   assert.ok(home.scrollWidth<=home.width+1,JSON.stringify({width,lang,home}));
   await screenshot('home-'+lang+'-'+width);
+  const catalogPath=(lang==='ka'?'':'/'+lang)+'/restaurants';
+  const restaurantLink='a.mb-restaurant-link[href="'+catalogPath+'"]';
   // Other homepage layout is not under test; measure but do not impose a historical height.
 
-  await clickText(width<980?labels[lang].title:labels[lang].nav);
+  await clickText(width<980?labels[lang].title:labels[lang].nav,restaurantLink);
   await wait('document.querySelector("[data-screen=restaurants] select option[value=city1]")');
+  assert.equal(await evaluate('location.pathname'),catalogPath);
+  assert.equal(await evaluate('new URL(document.querySelector("link[rel=canonical]").href).pathname'),catalogPath);
   const copy=await evaluate(`(()=>{const t=document.querySelector('.mb-topbar[data-restaurant-title] .mb-page-title > span'),root=document.querySelector('.mb-restaurant-search'),r=t.getBoundingClientRect();return {title:t.textContent,owner:root.querySelector('.mb-restaurant-owner-entry').textContent,register:root.querySelector('.mb-restaurant-register-entry').textContent,search:root.querySelector('.mb-restaurant-city-heading').textContent,oldHeading:!!root.querySelector('h1'),cityFont:parseFloat(getComputedStyle(root.querySelector('.mb-restaurant-city-heading')).fontSize),titleFits:t.scrollWidth<=t.clientWidth+1,titleFont:parseFloat(getComputedStyle(t).fontSize),oneLine:r.height<=parseFloat(getComputedStyle(t).lineHeight)+1};})()`);
   assert.deepEqual({title:copy.title,owner:copy.owner,register:copy.register,search:copy.search},{title:labels[lang].title,owner:labels[lang].owner,register:labels[lang].register,search:labels[lang].search});
   assert.ok(copy.titleFits&&copy.oneLine&&copy.titleFont>=11&&!copy.oldHeading&&copy.cityFont>=20,JSON.stringify({width,lang,copy}));
@@ -71,8 +75,8 @@ try{
   await clickText(labels[lang].menu);
   await wait('document.body.innerText.includes("ხაჭაპური")');
   await cdp('Page.navigate',{url:origin});
-  await wait(`[...document.querySelectorAll('button')].some(e=>e.textContent.trim()===${JSON.stringify(width<980?labels[lang].title:labels[lang].nav)})`);
-  await clickText(width<980?labels[lang].title:labels[lang].nav);await wait('document.querySelector("[data-screen=restaurants] select")');
+  await wait(`[...document.querySelectorAll(${JSON.stringify(restaurantLink)})].some(e=>e.textContent.trim()===${JSON.stringify(width<980?labels[lang].title:labels[lang].nav)})`);
+  await clickText(width<980?labels[lang].title:labels[lang].nav,restaurantLink);await wait('document.querySelector("[data-screen=restaurants] select")');
   await clickText(labels[lang].register);
   await wait('document.querySelector("input[name=accountPhone]")');
   const wording=await evaluate("document.querySelector('[data-screen=restaurant-registration]').innerText");
