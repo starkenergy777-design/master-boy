@@ -167,7 +167,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({
         {/* Current Screen Title (if not on root) */}
         {!isRoot && (
           <div className="mb-page-title flex flex-col ml-1 max-w-[170px] truncate">
-            <span className="text-xs font-bold text-white truncate leading-tight">
+            <span role={currentScreen === 'restaurants' ? 'heading' : undefined} aria-level={currentScreen === 'restaurants' ? 1 : undefined} className="text-xs font-bold text-white truncate leading-tight">
               {title}
             </span>
             {subtitle && (

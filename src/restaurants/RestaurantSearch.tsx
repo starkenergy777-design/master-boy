@@ -97,7 +97,6 @@ export function RestaurantSearch({lang,onBack,onRegister,onCabinet}:{lang:Langua
       </div>}
     </div>
     {selected?<h1 className="text-2xl font-black">{selected.name} — {menuLabel(selected.businessKind)}</h1>:<>
-      <h1 className="text-xl font-bold">{catalogSeo.restaurants[lang].title}</h1>
       {!city && <p className="text-sm">{catalogSeo.restaurants[lang].desc}</p>}
       <label className="mb-restaurant-city-picker block font-semibold">
         <span className="mb-restaurant-city-heading block text-xl font-bold leading-tight">{t.cityHeading}</span>
