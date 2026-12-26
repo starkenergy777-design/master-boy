@@ -1,3 +1,4 @@
+import { catalogSeo } from '../catalogSeo.js';
 import { policyPath, servicePolicies } from '../servicePolicies.js';
 import {MobileHomeTop15} from '../components/MobileHomeTop15.js';
 import {usePhoneBackEnabled} from '../mobileBack.js';
@@ -21,6 +22,14 @@ import { AppSharePanel } from '../components/AppSharePanel.js';
 import {ExternalBanner} from '../components/ExternalBanner.js';
 import { DesktopHomeShowcase } from '../components/DesktopHomeShowcase.js';
 import {JarvisChatLauncher,PublicJarvisChat} from '../components/PublicJarvisChat.js';
+
+function followCatalog(open: () => void) {
+  return (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    open();
+  };
+}
 
 interface MainScreenProps {
   onOpenPlatformInformation: () => void;
@@ -241,8 +250,8 @@ export const MainScreen: React.FC<MainScreenProps> = ({
         </div>
 
         {desktop&&!accountOpen&&(onOpenRestaurants||onOpenEvents)&&<div className="mb-home-information mb-home-business-entry">
-          {onOpenRestaurants&&<div className="mb-restaurant-tools-group"><button type="button" onClick={onOpenRestaurants} className="mb-restaurant-link rounded-lg border border-emerald-500 text-emerald-300">{lang==='ka'?'რესტორნები + საცხობები':lang==='ru'?'Рестораны + пекарни':'Restaurants + Bakeries'}</button></div>}
-          {!accountOpen&&onOpenEvents&&<button type="button" data-testid="home-events" onClick={onOpenEvents} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ბინები დასასვენებლად':lang==='ru'?'Жильё для отдыха':'Holiday rentals'}</button>}
+          {onOpenRestaurants&&<div className="mb-restaurant-tools-group"><a href={localizedCraftPath(catalogSeo.restaurants.path, lang)} onClick={followCatalog(onOpenRestaurants)} className="mb-restaurant-link rounded-lg border border-emerald-500 text-emerald-300">{lang==='ka'?'რესტორნები + საცხობები':lang==='ru'?'Рестораны + пекарни':'Restaurants + Bakeries'}</a></div>}
+          {!accountOpen&&onOpenEvents&&<a href={localizedCraftPath(catalogSeo.events.path, lang)} data-testid="home-events" onClick={followCatalog(onOpenEvents)} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ბინები დასასვენებლად':lang==='ru'?'Жильё для отдыха':'Holiday rentals'}</a>}
         </div>}
 
         <DesktopHomeShowcase
@@ -306,10 +315,17 @@ export const MainScreen: React.FC<MainScreenProps> = ({
               ['craftsmen',categoryLabels.craftsmen,()=>setCraftsmanCategoryOpen(true)],
               ['restaurants',categoryLabels.restaurants,onOpenRestaurants],
               ['events',categoryLabels.events,onOpenEvents],
-            ] as const).map(([kind,label,action])=>action?<button key={kind} type="button" className={'mb-category-card'+(kind==='restaurants'?' mb-restaurant-link':'')} data-category={kind} data-testid={kind==='events'?'home-events':undefined} onClick={action} aria-label={label}>
+            ] as const).map(([kind,label,action]) => {
+              if (!action) return null;
+              const artwork = <>
                 <img src={kind==='events'?'/images/home-holiday-rentals.svg':'/images/mobile-categories/'+kind+'.webp'} alt="" width={270} height={331} decoding="async" />
                 <span>{label}</span>
-              </button>:null)}
+              </>;
+              if (kind === 'craftsmen') return <button key={kind} type="button" className="mb-category-card" data-category={kind} onClick={action} aria-label={label}>{artwork}</button>;
+              return <a key={kind} href={localizedCraftPath(catalogSeo[kind].path, lang)} onClick={followCatalog(action)}
+                className={'mb-category-card'+(kind==='restaurants'?' mb-restaurant-link':'')} data-category={kind}
+                data-testid={kind==='events'?'home-events':undefined} aria-label={label}>{artwork}</a>;
+            })}
           </div>
         </section>
         <ExternalBanner lang={lang}/>
@@ -320,11 +336,11 @@ export const MainScreen: React.FC<MainScreenProps> = ({
         {!accountOpen&&onMobileLogin&&<button type="button" className="mb-mobile-home-login rounded-xl" onClick={onMobileLogin}>{t.craftsmanLogin}</button>}
         {mobile&&!accountOpen&&!homeMenuOpen&&<MobileHomeTop15 lang={lang} onSelect={onSelectCraftsman}/>}
         {(!desktop||accountOpen)&&onOpenRestaurants?<div className="mb-restaurant-tools-group">
-          <button type="button" onClick={onOpenRestaurants} className="mb-restaurant-link rounded-lg border border-emerald-500 text-emerald-300">{lang==='ka'?'რესტორნები + საცხობები':lang==='ru'?'Рестораны + пекарни':'Restaurants + Bakeries'}</button>
+          <a href={localizedCraftPath(catalogSeo.restaurants.path, lang)} onClick={followCatalog(onOpenRestaurants)} className="mb-restaurant-link rounded-lg border border-emerald-500 text-emerald-300">{lang==='ka'?'რესტორნები + საცხობები':lang==='ru'?'Рестораны + пекарни':'Restaurants + Bakeries'}</a>
           <a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>
         </div>:<a href="/tools" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenTools(); } }} className="mb-tools-link mx-3 sm:mx-4 mb-2 flex min-h-10 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">{publicToolsCopy[lang].link}</a>}
 
-        {!desktop&&!accountOpen&&onOpenEvents&&<button type="button" data-testid="home-events" onClick={onOpenEvents} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ბინები დასასვენებლად':lang==='ru'?'Жильё для отдыха':'Holiday rentals'}</button>}
+        {!desktop&&!accountOpen&&onOpenEvents&&<a href={localizedCraftPath(catalogSeo.events.path, lang)} data-testid="home-events" onClick={followCatalog(onOpenEvents)} className="mx-3 mb-2 min-h-12 rounded-xl border border-sky-400/60 bg-sky-950 px-4 py-2 text-base font-bold text-sky-100 focus-visible:outline-2 focus-visible:outline-sky-300 sm:mx-4">{lang==='ka'?'ბინები დასასვენებლად':lang==='ru'?'Жильё для отдыха':'Holiday rentals'}</a>}
         {!desktop&&!accountOpen&&!homeMenuOpen&&<ExternalBanner lang={lang}/>}
         <a href="/platform-info" onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenPlatformInformation(); } }} className="mx-3 sm:mx-4 mb-2 flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-amber-400">
           {informationFor(lang).button}

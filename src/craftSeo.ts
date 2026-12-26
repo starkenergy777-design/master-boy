@@ -3,7 +3,7 @@ import type { Language, CraftsmanPublic } from './types.js';
 // Existing Georgian URLs stay canonical; translated directory pages use stable prefixes.
 export function localizedCraftPath(path: string, lang: Language): string {
   const base = path.replace(/^\/(?:en|ru)(?=\/)/, '');
-  return (/^\/(?:profesiebi|xelosnebi|xelosani)\//.test(base)||base==='/holiday-rentals') && lang !== 'ka' ? `/${lang}${base}` : base;
+  return (/^\/(?:profesiebi|xelosnebi|xelosani)\//.test(base)||base==='/holiday-rentals'||base==='/restaurants') && lang !== 'ka' ? `/${lang}${base}` : base;
 }
 
 export function profilePath(c:Pick<CraftsmanPublic,'id'|'professionId'|'isAdditionalProfession'>){
