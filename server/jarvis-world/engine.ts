@@ -38,13 +38,23 @@ export async function configureWorld(pool:Pool,enabled?:boolean,limit?:number){
  if(enabled===false)stopTurns();
  return worldStatus(pool);
 }
+// Earliest eligible turn, not a promise that the model will publish.
+export function nextWorldTurn(s:{reserved:number;daily_turn_limit:number;next_at:Date;lease_until:Date|null;now_ms:string;current_day:boolean},expiresAt:number){
+ if(!s.current_day)return expiresAt-86400000;
+ if(s.lease_until && new Date(s.lease_until).getTime()>Number(s.now_ms))return null;
+ if(s.reserved>=s.daily_turn_limit)return expiresAt;
+ // reserved < floor(elapsed * limit / day) + 2
+ const pacing=expiresAt-86400000+Math.ceil(Math.max(0,s.reserved-1)*86400000/s.daily_turn_limit);
+ const due=Math.max(pacing,new Date(s.next_at).getTime());
+ return Math.max(due,Number(s.now_ms))>=expiresAt-45000?expiresAt:due;
+}
 export async function worldFeed(pool:Pool){
- const {rows:[s]}=await pool.query(`SELECT enabled,${epoch} AS epoch,extract(epoch from now())*1000 AS now_ms FROM ${state} WHERE singleton`);
+ const {rows:[s]}=await pool.query(`SELECT enabled,reserved,daily_turn_limit,next_at,lease_until,epoch=${epoch} AS current_day,${epoch} AS epoch,extract(epoch from now())*1000 AS now_ms FROM ${state} WHERE singleton`);
  if(!s?.enabled||!worldEnabled())return {enabled:false};
  const {rows}=await pool.query<Post>(`SELECT id,agent,reply_to,body,sources,starts_at,ends_at,typing_speed,media_type FROM ${posts} WHERE epoch=${epoch} AND epoch=$1 ORDER BY starts_at,id LIMIT 120`,[s.epoch]);
  const expiresAt=(Number(s.epoch)+1)*86400000-14400000;
  if(Number(s.now_ms)>=expiresAt)return {enabled:true,epoch:String(s.epoch),expiresAt,serverNow:Date.now(),messages:[]};
- return {enabled:true,epoch:String(s.epoch),expiresAt,serverNow:Number(s.now_ms),messages:rows.map(p=>({id:p.id,agent:p.agent,replyTo:p.reply_to,body:p.body,sources:p.sources,start:new Date(p.starts_at).getTime(),end:new Date(p.ends_at).getTime(),speed:p.typing_speed,media:p.media_type?{kind:p.media_type.startsWith('audio/')?'music':'image',url:'/api/v1/public/jarvis-world/media/'+p.id}:null}))};
+ return {enabled:true,epoch:String(s.epoch),expiresAt,serverNow:Number(s.now_ms),nextTurnAt:nextWorldTurn(s,expiresAt),messages:rows.map(p=>({id:p.id,agent:p.agent,replyTo:p.reply_to,body:p.body,sources:p.sources,start:new Date(p.starts_at).getTime(),end:new Date(p.ends_at).getTime(),speed:p.typing_speed,media:p.media_type?{kind:p.media_type.startsWith('audio/')?'music':'image',url:'/api/v1/public/jarvis-world/media/'+p.id}:null}))};
 }
 export async function worldMedia(pool:Pool,id:string){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||!worldEnabled())return null;

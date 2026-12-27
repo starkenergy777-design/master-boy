@@ -55,3 +55,7 @@
 /* Keep the existing television's measured geometry independent of message count. */
 .mb-retro-tv-screen.jw-tv-screen>.jw-feed{position:absolute;inset:0;width:auto;height:auto;min-height:0}
 .mb-retro-tv-controls:has(.jw-tv-open) i:nth-of-type(2){display:none}
+.jw-timer{flex:none;text-align:center;background:#0d3026;color:#eaf4ee;font-size:12px;line-height:20px;padding:2px 4px;font-variant-numeric:tabular-nums}
+.jw-timer strong{color:#ffe4a6;white-space:nowrap}
+.mb-retro-tv-screen.jw-tv-screen>.jw-timer{position:absolute;inset:0 0 auto;font-size:10px;line-height:18px;padding:0}
+.mb-retro-tv-screen.jw-tv-screen>.jw-timer+.jw-feed{top:18px}
