@@ -127,7 +127,7 @@ await audit(79,'Disk-backed database restart and expired worker lease recovery',
 await audit(80,'Provider request schema, one key and opt-in tools (mocked)',()=>assert.match(command(['--import','tsx','--test','server/jarvis-world/provider.test.ts']),/provider uses one server-side key/));
 await audit(81,'Mounted HTTP endpoints deny seven unauthorized actor cases',()=>assert.match(command(['--import','tsx','scripts/test-jarvis-world-http.mjs']),/seven unauthorized actor cases/));
 await audit(82,'1,000 synthetic viewers, coalescing and independent limiter',()=>assert.match(command(['--import','tsx','scripts/test-jarvis-world-load.mjs']),/1,000 local viewers/));
-await audit(83,'Static production audit and build/typecheck',()=>{assert.match(command(['production-audit.mjs']),/AUDIT_RESULT: PASSED \(55\/55\)/);execFileSync('npm',['run','build'],{stdio:'pipe',timeout:120000,maxBuffer:8*1024*1024})});
+await audit(83,'Static production audit and build/typecheck',()=>{assert.match(command(['production-audit.mjs']),/AUDIT_RESULT: PASSED \(55\/55\)/);execFileSync(process.platform==='win32'?'cmd.exe':'npm',process.platform==='win32'?['/d','/c','npm run build']:['run','build'],{stdio:'pipe',timeout:300000,maxBuffer:8*1024*1024})});
 await audit(84,'Original advertising and payment routes retained',()=>assert.match(command(['--import','tsx','scripts/test-external-banner.mjs']),/TV source exclusivity/));
 let browser='',browserError='';
 try{browser=process.env.JW_BROWSER_EVIDENCE?await readFile(process.env.JW_BROWSER_EVIDENCE,'utf8'):command(['--import','tsx','scripts/test-jarvis-world-browser.mjs'],{CHROME_BIN:process.env.CHROME_BIN||new URL('../../chrome-test-bin/chrome-headless-shell-linux64/chrome-headless-shell',import.meta.url).pathname});}catch(e){browser=String(e.stdout??'');browserError=String(e.stderr??e.message).slice(-3500)}
@@ -144,11 +144,11 @@ await browserAudit(93,'Invalid unsaved tariff field cannot prevent mode switch',
 await browserAudit(94,'Progressive typing and client-side expired transcript removal','AUDIT_PROGRESSIVE_TYPING'); // expiry marker separately required
 if(!browser.includes('AUDIT_BROWSER_EXPIRY')){const r=records.find(x=>x.id===94);r.status='FAIL';r.detail='Browser expiry assertion did not complete';}
 blocked(101,'Real seven-persona Gemini conversation','Approved dedicated key/model and explicit real-request billing approval missing.');
-blocked(102,'Real Georgian news grounding and usage conditions','Search billing, model capability and live source/grounding terms unverified; mock only.');
+blocked(102,'Approved news and Georgian discussion','Review publication rights and verify live Georgian attribution before activation.');
 blocked(103,'Real image generation and visual safety quality','Optional paid image model not authorized or tested.');
 blocked(104,'Real original music generation and audio moderation','Optional paid Lyria model, actual output and commercial usage conditions not verified.');
 blocked(105,'Production migration and Render runtime compatibility','No permission to change the production database or deploy; isolated fixtures only.');
-blocked(106,'Public use rights for famous character names','Working names are provisional; rights and release approval unresolved.');
+blocked(106,'Persona and public audience rights','Fictional Georgian names and original vector avatars. Formal rights and Gemini audience review still required.');
 records.sort((a,b)=>a.id-b.id);assert.equal(records.length,106);assert.equal(new Set(records.map(x=>x.id)).size,106);assert.equal(records.filter(r=>r.id<=100).length,100);
 const count=status=>records.filter(r=>r.status===status).length;
 const report='# JARVIS WORLD — 100 audit results\n\n'+

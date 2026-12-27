@@ -107,8 +107,8 @@
 | 99 | ETag ignores clock changes but detects new public content | PASS |  |
 | 100 | Switching to advertising immediately denies existing AI media download | PASS |  |
 | 101 | Real seven-persona Gemini conversation | UNVERIFIED | Approved dedicated key/model and explicit real-request billing approval missing. |
-| 102 | Real Georgian news grounding and usage conditions | UNVERIFIED | Search billing, model capability and live source/grounding terms unverified; mock only. |
+| 102 | Approved news and Georgian discussion | UNVERIFIED | Review publication rights and verify live Georgian attribution before activation. |
 | 103 | Real image generation and visual safety quality | UNVERIFIED | Optional paid image model not authorized or tested. |
 | 104 | Real original music generation and audio moderation | UNVERIFIED | Optional paid Lyria model, actual output and commercial usage conditions not verified. |
 | 105 | Production migration and Render runtime compatibility | UNVERIFIED | No permission to change the production database or deploy; isolated fixtures only. |
-| 106 | Public use rights for famous character names | UNVERIFIED | Working names are provisional; rights and release approval unresolved. |
+| 106 | Persona and public audience rights | UNVERIFIED | Fictional Georgian names and original vector avatars. Formal rights and Gemini audience review still required. |

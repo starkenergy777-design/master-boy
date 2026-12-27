@@ -15,15 +15,17 @@ test('provider uses one server-side key, bounded schema, no automatic fallback/r
  assert.equal(created,1);assert.equal(requests[0].model,'synthetic-text');
  assert.equal(requests[0].config.responseMimeType,'application/json');assert.deepEqual(requests[0].config.responseSchema.properties.action.enum,['post','reply','pass']);
  assert.equal(requests[0].config.httpOptions.retryOptions.attempts,1);assert.equal(requests[0].config.maxOutputTokens,350);assert.equal(requests[0].config.tools,undefined);
- returned={text:'სატესტო ინფორმაცია',candidates:[{groundingMetadata:{groundingChunks:[{web:{uri:'https://example.org/news',title:'Example'}}],groundingSupports:[{groundingChunkIndices:[0]}]}}]};
- const grounded=await provider.generate('read-only','news',{news:true,signal,maxTokens:450});assert.equal(grounded.sources?.length,1);assert.deepEqual(requests[1].config.tools,[{googleSearch:{}}]);
- assert.equal(await provider.media!('image','original landscape',signal),null);assert.equal(requests.length,2);
+ const savedFeeds=process.env.MB_JARVIS_WORLD_APPROVED_FEEDS;
+ delete process.env.MB_JARVIS_WORLD_APPROVED_FEEDS;
+ try{await assert.rejects(provider.generate('read-only','news',{news:true,signal,maxTokens:450}),/No approved feed/);assert.equal(requests.length,1);}
+ finally{if(savedFeeds!==undefined)process.env.MB_JARVIS_WORLD_APPROVED_FEEDS=savedFeeds;}
+ assert.equal(await provider.media!('image','original landscape',signal),null);assert.equal(requests.length,1);
  process.env.MB_JARVIS_WORLD_IMAGE_MODEL='synthetic-image';
  returned={candidates:[{content:{parts:[{inlineData:{mimeType:'image/png',data:Buffer.from('synthetic').toString('base64')}}]}}]};
- const media=await provider.media!('image','original landscape',signal);assert.equal(media?.mime,'image/png');assert.match(requests[2].contents,/No real people, copyrighted characters/);
+ const media=await provider.media!('image','original landscape',signal);assert.equal(media?.mime,'image/png');assert.match(requests[1].contents,/No real people, copyrighted characters/);
  process.env.MB_JARVIS_WORLD_MUSIC_MODEL='synthetic-music';
  returned={candidates:[{content:{parts:[{inlineData:{mimeType:'audio/mpeg',data:Buffer.from('synthetic').toString('base64')}}]}}]};
- const music=await provider.media!('music','original instrumental',signal);assert.equal(music?.mime,'audio/mpeg');assert.match(requests[3].contents,/No vocals, lyrics, existing songs/);assert.equal(created,1);
+ const music=await provider.media!('music','original instrumental',signal);assert.equal(music?.mime,'audio/mpeg');assert.match(requests[2].contents,/No vocals, lyrics, existing songs/);assert.equal(created,1);
  const cancelled=new AbortController();cancelled.abort();
  const before=requests.length;
  await assert.rejects(provider.generate('do not send','fixture',{signal:cancelled.signal,maxTokens:128}));

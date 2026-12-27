@@ -12,7 +12,7 @@ const labels={
 } as const;
 const characters=personas.map(p=>[p.name,p.color,p.symbol] as const);
 export type Message={id:string;agent:number;replyTo:string|null;body:string;sources:{title:string;url:string}[];start:number;end:number;speed:number;media:{kind:'image'|'music';url:string}|null};
-export type Feed={enabled:true;epoch:string;expiresAt:number;serverNow:number;messages:Message[]};
+export type Feed={receivedAt?:number;enabled:true;epoch:string;expiresAt:number;serverNow:number;messages:Message[]};
 const safeLink=(v:unknown)=>{try{if(typeof v!=='string')return false;const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}};
 const validFeed=(v:any):v is Feed=>v?.enabled===true&&typeof v.epoch==='string'&&Number.isFinite(v.expiresAt)&&Number.isFinite(v.serverNow)&&Array.isArray(v.messages)&&v.messages.length<=120&&v.messages.every((m:any)=>m&&Number.isInteger(m.agent)&&m.agent>=0&&m.agent<7&&typeof m.id==='string'&&typeof m.body==='string'&&m.body.length<=1200&&Number.isFinite(m.start)&&Number.isFinite(m.end)&&Number.isInteger(m.speed)&&m.speed>=3&&m.speed<=7&&Array.isArray(m.sources)&&m.sources.length<=5&&m.sources.every((x:any)=>typeof x.title==='string'&&safeLink(x.url))&&(!m.media||(['music','image'].includes(m.media.kind)&&m.media.url==='/api/v1/public/jarvis-world/media/'+m.id)));
 export function useWorldFeed(active=true){
@@ -21,21 +21,22 @@ export function useWorldFeed(active=true){
   if(!active){setFeed(null);setChatMode(false);setModeKnown(false);return}
   let stopped=false,etag='',current:Feed|null=null,available=false,offset=0,controller:AbortController|null=null,timer:ReturnType<typeof setTimeout>|undefined,expiry:ReturnType<typeof setTimeout>|undefined;
   const reset=()=>{current=null;etag='';setFeed(null);};
+  const fallback=()=>{reset();available=true;};
   const schedule=()=>{clearTimeout(timer);if(!stopped&&document.visibilityState==='visible')timer=setTimeout(load,current||available?10000:60000);};
   const load=async()=>{
    if(stopped||document.visibilityState!=='visible')return;
    controller?.abort();const request=new AbortController();controller=request;
    try{
-    const res=await fetch('/api/v1/public/jarvis-world',{cache:'no-store',credentials:'omit',signal:request.signal,headers:etag?{'If-None-Match':etag}:{}});
+    const res=await fetch('/api/v1/public/jarvis-world',{cache:'no-store',credentials:'omit',signal:AbortSignal.any([request.signal,AbortSignal.timeout(8000)]),headers:etag?{'If-None-Match':etag}:{}});
     if(stopped||controller!==request)return;
     if(res.status===304){if(current&&Date.now()+offset>=current.expiresAt)reset();return;}
-    if(!res.ok){if(res.status===404){setChatMode(false);setModeKnown(true);}reset();return;}
+    if(!res.ok){if(res.status===404){setChatMode(false);setModeKnown(true);}fallback();return;}
     const data=await res.json();if(stopped||controller!==request)return;
-    if(!validFeed(data)){if(data?.enabled===false){setChatMode(false);setModeKnown(true);available=data.available===true;}reset();return;}
+    if(!validFeed(data)){if(data?.enabled===false){setChatMode(false);setModeKnown(true);available=data.available===true;reset();}else fallback();return;}
     available=true;offset=data.serverNow-Date.now();if(data.expiresAt<=data.serverNow){reset();return;}
-    etag=res.headers.get('etag')||'';current=data;setFeed(data);setChatMode(true);setModeKnown(true);
+    etag=res.headers.get('etag')||'';current={...data,receivedAt:Date.now()};setFeed(current);setChatMode(true);setModeKnown(true);
     clearTimeout(expiry);expiry=setTimeout(reset,Math.max(0,data.expiresAt-Date.now()-offset));
-   }catch{if(!request.signal.aborted&&!stopped)reset();}
+   }catch{if(!request.signal.aborted&&!stopped&&controller===request)fallback();}
    finally{if(!stopped&&controller===request)schedule();}
   };
   const visibility=()=>{if(document.visibilityState==='visible'){if(current&&Date.now()+offset>=current.expiresAt)reset();void load();}else{clearTimeout(timer);controller?.abort();}};
@@ -57,8 +58,8 @@ export function visibleText(m:Message,now:number,reduced=false){
 export function WorldMessages({feed,lang,compact=false}:{feed:Feed;lang:Language;compact?:boolean}){
  const t=labels[lang],list=useRef<HTMLDivElement>(null),bottom=useRef(true),previous=useRef(feed.epoch);
  const [clock,setClock]=useState(()=>Date.now()),[reduced,setReduced]=useState(false);
- const offset=useRef(feed.serverNow-Date.now());
- useEffect(()=>{offset.current=feed.serverNow-Date.now();setClock(Date.now());},[feed.serverNow]);
+ const offset=useRef(feed.serverNow-(feed.receivedAt??Date.now()));
+ useEffect(()=>{offset.current=feed.serverNow-(feed.receivedAt??Date.now());setClock(Date.now());},[feed.serverNow]);
  useEffect(()=>{const m=window.matchMedia('(prefers-reduced-motion: reduce)');setReduced(m.matches);const update=()=>setReduced(m.matches);m.addEventListener('change',update);return()=>m.removeEventListener('change',update)},[]);
  const now=clock+offset.current;
  const ongoing=feed.messages.some(m=>now<m.end);

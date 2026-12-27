@@ -118,10 +118,17 @@ try{
   const adHeight=await ev("document.querySelector('.mb-mobile-retro-banner').getBoundingClientRect().height");assert.ok(chatHeight<=adHeight+16,JSON.stringify({width,chatHeight,adHeight}));
   console.log('AUDIT_MOBILE_'+width);
  }
- for(const [width,height] of [[1366,768],[1440,900],[1024,768]]){
+ for(const [width,height] of [[1366,768],[1440,900],[1024,768],[1220,680],[1536,760],[1920,1080]]){
   worldOn=true;await openWorld('visitor',width,height);await wait("document.querySelector('.jw-desktop-panel .jw-message')");await stableLayout();
   const r=await ev("(()=>{const a=document.querySelector('.jw-desktop-panel').getBoundingClientRect(),b=document.querySelector('.mb-home-search').getBoundingClientRect();return {w:a.width,h:a.height,x:a.left,bRight:b.right,scroll:document.documentElement.scrollWidth,win:innerWidth,y:a.top,bBottom:b.bottom}})()");
   assert.ok(r.w>=270&&r.h>=350&&r.scroll<=r.win+2,JSON.stringify(r));if(width>=1220){assert.ok(r.x>=r.bRight-2,JSON.stringify(r));const overlap=await ev("(()=>{const photos=document.querySelector('.mb-service-photos').getBoundingClientRect(),bank=document.querySelector('.mb-bank-banner').getBoundingClientRect(),share=document.querySelector('.mb-home-share').getBoundingClientRect(),chat=document.querySelector('.jw-desktop-panel').getBoundingClientRect(),inter=(a,b)=>a.left<b.right-2&&a.right>b.left+2&&a.top<b.bottom-2&&a.bottom>b.top+2;return {bank:inter(photos,bank),share:inter(photos,share),chat:inter(photos,chat)||inter(bank,chat)||inter(share,chat)}})()");assert.deepEqual(overlap,{bank:false,share:false,chat:false},JSON.stringify({width,overlap}));}
+  const covered=await ev(`Array.from(document.querySelectorAll('.mb-home-share button,.mb-service-photo,.mb-home-selector,.mb-home-business-entry :is(button,a)')).filter(el=>{
+   if(!el.offsetWidth)return false;
+   el.scrollIntoView({block:'center',behavior:'instant'});
+   const r=el.getBoundingClientRect();
+   return ![.2,.5,.85].every(f=>el.contains(document.elementFromPoint(r.left+r.width/2,r.top+f*r.height)));
+  }).map(el=>el.className)`);
+  assert.deepEqual(covered,[],JSON.stringify({width,covered}));
   console.log('AUDIT_DESKTOP_'+width);
  }
  await openWorld('world-admin',390,844);await wait("document.querySelector('.jw-mode button[aria-pressed=true]')");
@@ -136,5 +143,5 @@ try{
  const letters=()=>ev("document.querySelector('.jw-message[data-agent=\"6\"] .jw-body').innerText.replace('▍','').length");
  const initial=await letters();await delay(2800);const after=await letters();assert.ok(after>initial&&after<60,JSON.stringify({initial,after}));console.log('AUDIT_PROGRESSIVE_TYPING');typing=false;
  expiry=Date.now()+3000;await openWorld('visitor',390,844);await wait("document.querySelector('.jw-tv-screen')");await click('.jw-tv-open');await wait("document.querySelector('.jw-dialog')?.open");await delay(Math.max(100,expiry-Date.now()+500));assert.equal(await ev("document.querySelectorAll('.jw-message').length"),0);assert.equal(await ev("document.querySelector('.jw-dialog')?.open"),true);await click('.jw-dialog button');console.log('AUDIT_BROWSER_EXPIRY');
- console.log('PASS: three mobile sizes, exclusive ad/chat mode, seven profiles, full-screen opening/closing, inner scroll, three desktop sizes and admin switch');
+ console.log('PASS: three mobile sizes, exclusive ad/chat mode, seven profiles, full-screen opening/closing, inner scroll, six desktop sizes and admin switch');
 }finally{ws?.close();chrome.kill();await vite.close();await fs.rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});}

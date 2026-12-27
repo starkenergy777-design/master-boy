@@ -37,7 +37,7 @@
 @media(min-width:1220px){
  :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-home.jw-home-enabled{padding-right:clamp(310px,29vw,420px);gap:8px;--home-gap:8px}
  :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-home.jw-home-enabled>.jw-desktop-panel{position:absolute;right:0;top:0;width:calc(clamp(310px,29vw,420px) - 12px);height:calc(100% - 4px);min-height:400px}
- :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-home.jw-home-enabled .mb-home-share{right:clamp(310px,29vw,420px)}
+ :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-home.jw-home-enabled .mb-home-share{right:0}
  :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-home.jw-home-enabled .mb-home-hero{padding:12px 16px;gap:8px}
  :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-home.jw-home-enabled .mb-service-photos{gap:6px}
  :where(html:not([data-mb-presentation="mobile"])) #root .mb-site-frame .mb-home.jw-home-enabled .mb-service-photo>span{font-size:11px;padding:22px 3px 8px}

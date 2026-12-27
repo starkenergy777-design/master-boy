@@ -9,8 +9,10 @@ export function parseChoice(raw:string,validParents:Set<string>,allowMedia:boole
  if(!v||typeof v!=='object'||Array.isArray(v)||!['post','reply','pass'].includes(v.action))return null;
  if(v.action==='pass')return null;
  if(typeof v.body!=='string')return null;
- const body=v.body.trim().normalize('NFC');
- if(!body||[...body].length>600||!/[\u10A0-\u10FF\u1C90-\u1CBF]/u.test(body)||unsafe(body))return null;
+ const body:string=v.body.trim().normalize('NFC');
+ const letters=body.match(/\p{L}/gu)??[];
+ if(!letters.length||[...body].length>600||unsafe(body)||letters.filter(c=>/\p{Script=Georgian}/u.test(c)).length*2<letters.length)return null;
+ if(v.action==='post'&&v.replyTo!=null)return null;
  if(v.action==='reply' && (typeof v.replyTo!=='string'||!validParents.has(v.replyTo)))return null;
  // Do not turn a proposed photo/music post into a misleading plain caption.
  const requested=v.media!==undefined&&v.media!==null;
@@ -25,7 +27,7 @@ export function validSources(chunks:unknown):Source[]{
  const out:Source[]=[];
  for(const c of chunks){
   const web=c?.web;if(typeof web?.uri!=='string'||typeof web?.title!=='string')continue;
-  try{const u=new URL(web.uri),host=u.hostname.toLowerCase().replace(/\.$/,'');if(isIP(host.replace(/^\[|\]$/g,''))||host==='localhost'||/\.(?:local|localhost|internal|lan|home|onion)$/i.test(host)||!web.title.trim()||/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(web.title)||u.protocol!=='https:'||u.username||u.password||u.href.length>1800||!u.hostname.includes('.')||out.some(x=>x.url===u.href))continue;
+  try{const u=new URL(web.uri),host=u.hostname.toLowerCase().replace(/\.$/,'');if(isIP(host.replace(/^\[|\]$/g,''))||host==='localhost'||/\.(?:local|localhost|internal|lan|home|onion)$/i.test(host)||u.port||!web.title.trim()||/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(web.title)||u.protocol!=='https:'||u.username||u.password||u.href.length>1800||!u.hostname.includes('.')||out.some(x=>x.url===u.href))continue;
    out.push({url:u.href,title:web.title.slice(0,140)});
   }catch{}
   if(out.length===5)break;

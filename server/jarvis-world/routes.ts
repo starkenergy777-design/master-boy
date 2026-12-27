@@ -1,4 +1,5 @@
 import type {Router,RequestHandler} from 'express';
+import {approvedFeeds} from './news.js';
 import type {Pool} from 'pg';
 import {worldEnabled,worldNewsEnabled,worldMediaEnabled,worldFeed,worldStatus,configureWorld,feedEtag,worldMedia} from './engine.js';
 export function mountWorldRoutes(router:Router,deps:{pool:()=>Pool,requireSuperAdmin:RequestHandler,ip:(req:any)=>string,providerReady:()=>boolean}){
@@ -25,7 +26,7 @@ export function mountWorldRoutes(router:Router,deps:{pool:()=>Pool,requireSuperA
  const buckets=new Map<string,{count:number,until:number}>();
  let lastPrune=0,mediaReads=0;
  const allowed=(key:string,limit:number)=>{
-  const now=Date.now();if(now-lastPrune>60000||buckets.size>=20000){lastPrune=now;for(const [id,b] of buckets)if(b.until<=now)buckets.delete(id);}
+  const now=Date.now();if(now-lastPrune>60000||(buckets.size>=20000&&now-lastPrune>1000)){lastPrune=now;for(const [id,b] of buckets)if(b.until<=now)buckets.delete(id);}
   const b=buckets.get(key);
   if(b&&b.until>now){if(b.count>=limit)return false;b.count++;return true;}
   if(buckets.size>=20000)return false;
@@ -52,7 +53,7 @@ export function mountWorldRoutes(router:Router,deps:{pool:()=>Pool,requireSuperA
  });
  router.get('/admin/jarvis-world',deps.requireSuperAdmin,async(_req,res)=>{
   res.set('Cache-Control','no-store');
-  try{return res.json({...(await worldStatus(deps.pool())),available:ready(),news:worldNewsEnabled(),media:worldMediaEnabled()});}
+  try{return res.json({...(await worldStatus(deps.pool())),available:ready(),news:worldNewsEnabled()&&approvedFeeds().length>0,media:worldMediaEnabled()&&!!(process.env.MB_JARVIS_WORLD_IMAGE_MODEL||process.env.MB_JARVIS_WORLD_MUSIC_MODEL)});}
   catch{return res.status(503).json({available:false});}
  });
  router.put('/admin/jarvis-world',deps.requireSuperAdmin,async(req,res)=>{
@@ -60,7 +61,7 @@ export function mountWorldRoutes(router:Router,deps:{pool:()=>Pool,requireSuperA
   const {enabled,dailyLimit}=req.body??{};
   if((enabled===undefined&&dailyLimit===undefined)||(enabled!==undefined&&typeof enabled!=='boolean')||(dailyLimit!==undefined&&(!Number.isInteger(dailyLimit)||dailyLimit<1||dailyLimit>120)))return res.status(400).json({code:'INVALID_SETTINGS'});
   if(enabled&&!ready())return res.status(409).json({code:'WORLD_NOT_CONFIGURED'});
-  try{const saved=await configureWorld(deps.pool(),enabled,dailyLimit);invalidate();return res.json({...saved,available:ready(),news:worldNewsEnabled(),media:worldMediaEnabled()});}
+  try{const saved=await configureWorld(deps.pool(),enabled,dailyLimit);invalidate();return res.json({...saved,available:ready(),news:worldNewsEnabled()&&approvedFeeds().length>0,media:worldMediaEnabled()&&!!(process.env.MB_JARVIS_WORLD_IMAGE_MODEL||process.env.MB_JARVIS_WORLD_MUSIC_MODEL)});}
   catch{return res.status(503).json({code:'WORLD_UNAVAILABLE'});}
  });
 }
