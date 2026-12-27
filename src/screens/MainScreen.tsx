@@ -147,7 +147,6 @@ export const MainScreen: React.FC<MainScreenProps> = ({
       {/* Top Banner & Search Controls grouped */}
       <div hidden={accountOpen} className="mb-home-search space-y-3 [@media(max-height:640px)]:space-y-1 shrink-0">
         {/* Unified welcome and search panel */}
-        <div className="mb-home-hero rounded-xl border border-slate-800 shadow-sm bg-slate-900/90 p-3 sm:p-4 space-y-3">
         {desktop && !accountOpen && (
           <div className="mb-service-photos">
             <button type="button" className="mb-service-photo" aria-haspopup="dialog"
@@ -182,6 +181,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
             </dialog>
           </div>
         )}
+        <div className="mb-home-hero rounded-xl border border-slate-800 shadow-sm bg-slate-900/90 p-3 sm:p-4 space-y-3">
         {/* Top Banner / Welcome - compact */}
         <div className="mb-home-intro">
           <h1 lang={lang} className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight">

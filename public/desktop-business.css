@@ -346,11 +346,11 @@
   .mb-site-frame .mb-home-hero {
     display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
     gap: 22px; padding: 26px 32px; border: 0; border-radius: 12px;
-    min-height: 0; position: relative; background: linear-gradient(110deg, #f7f4ea, #ece8db 55%, #dce5dc);
+    min-height: 0; background: linear-gradient(110deg, #f7f4ea, #ece8db 55%, #dce5dc);
     box-shadow: none;
   }
   .mb-site-frame .mb-service-photos {
-    position: absolute; inset: 12px 14px 17px 51%; margin: auto 0;
+    position: absolute; grid-area: 1 / 1 / 2 / 2; inset: 12px 14px 17px 51%; margin: auto 0;
     max-height: 24vw; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
     gap: clamp(9px, 1vw, 18px);
   }
