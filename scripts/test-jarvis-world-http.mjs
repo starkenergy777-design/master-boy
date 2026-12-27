@@ -15,12 +15,14 @@ const call=(path,role,method='GET',body,headers={})=>fetch(base+path,{method,hea
 try{
  await pg.exec(`CREATE TABLE public.server_secrets(secret_name text PRIMARY KEY,secret_value jsonb NOT NULL,updated_at timestamptz);CREATE ROLE masterboy_app;CREATE ROLE anon;CREATE ROLE authenticated;CREATE SCHEMA masterboy_deploy;CREATE SCHEMA masterboy_staff;CREATE FUNCTION masterboy_deploy.require_current_writer() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;`);
  await pg.exec(await readFile(new URL('../migrations/20261227000100_jarvis_world.sql',import.meta.url),'utf8'));
+ await pg.exec(await readFile(new URL('../migrations/20261227000200_jarvis_world_topic.sql',import.meta.url),'utf8'));
  for(const [i,[id,roles]] of [['super',['SUPER_ADMIN']],['admin',['ADMIN']],['craft',['CRAFTSMAN']],['accountant',['ACCOUNTANT']],['restaurant',['RESTAURANT_OWNER']],['rental',['EVENT_OWNER']],['partner',['AD_PARTNER']]].entries()){
   db.users.set(id,{id,phone:'+99555510000'+i,status:'ACTIVE',roles,password:hashPassword('FixturePassword123!'),createdAt:new Date().toISOString()});db.sessions.set(id+'-session',{userId:id,createdAt:Date.now()});
  }
  for(const role of [null,'admin','craft','accountant','restaurant','rental','partner']){
   assert.ok([401,403].includes((await call('/admin/jarvis-world',role)).status),String(role));
   assert.ok([401,403].includes((await call('/admin/jarvis-world',role,'PUT',{enabled:true,dailyLimit:36})).status),String(role));
+  assert.ok([401,403].includes((await call('/admin/jarvis-world',role,'PUT',{topic:'სატესტო თემა'})).status),String(role));
  }
  let r=await call('/public/jarvis-world');assert.deepEqual(await r.json(),{enabled:false,available:true});assert.equal(r.headers.get('cache-control'),'no-store');
  assert.equal((await call('/admin/jarvis-world','super','PUT',{enabled:true,dailyLimit:121})).status,400);
@@ -28,8 +30,14 @@ try{
  r=await call('/public/jarvis-world');assert.equal(r.status,200);assert.equal((await r.json()).enabled,true);assert.ok(r.headers.get('etag'));
  const tag=r.headers.get('etag');assert.equal((await call('/public/jarvis-world',null,'GET',null,{'If-None-Match':tag})).status,304);
  r=await call('/admin/jarvis-world','super','PUT',{dailyLimit:44});assert.equal(r.status,200);assert.equal((await r.json()).enabled,true);
- r=await call('/admin/jarvis-world','super','PUT',{enabled:false});assert.equal(r.status,200);const stopped=await r.json();assert.equal(stopped.enabled,false);assert.equal(stopped.dailyLimit,44);
+ for(const topic of [null,12,{},'ა'.repeat(501),'bad <script>','https://example.org'])assert.equal((await call('/admin/jarvis-world','super','PUT',{topic})).status,400);
+ r=await call('/admin/jarvis-world','super','PUT',{topic:'  მეცნიერება და განათლება  '});assert.equal(r.status,200);const themed=await r.json();assert.equal(themed.topic,'მეცნიერება და განათლება');assert.equal(themed.dailyLimit,44);assert.equal(themed.enabled,true);
+ assert.equal((await (await call('/admin/jarvis-world','super')).json()).topic,'მეცნიერება და განათლება');
+ assert.equal('topic' in await (await call('/public/jarvis-world')).json(),false);
+
+ r=await call('/admin/jarvis-world','super','PUT',{enabled:false});assert.equal(r.status,200);const stopped=await r.json();assert.equal(stopped.enabled,false);assert.equal(stopped.dailyLimit,44);assert.equal(stopped.topic,'მეცნიერება და განათლება');
  assert.deepEqual(await (await call('/public/jarvis-world')).json(),{enabled:false,available:true});
+ r=await call('/admin/jarvis-world','super','PUT',{topic:''});assert.equal(r.status,200);assert.equal((await r.json()).topic,'');
  assert.equal((await call('/public/jarvis-world/media/not-a-uuid')).status,404);
  console.log('PASS: actual mounted routes, seven unauthorized actor cases, exclusive mode, validation, public no-store and ETag, no external requests');
 }finally{globalThis.fetch=nativeFetch;await new Promise(r=>server.close(r));await pg.close();}

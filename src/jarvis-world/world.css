@@ -59,3 +59,6 @@
 .jw-timer strong{color:#ffe4a6;white-space:nowrap}
 .mb-retro-tv-screen.jw-tv-screen>.jw-timer{position:absolute;inset:0 0 auto;font-size:10px;line-height:18px;padding:0}
 .mb-retro-tv-screen.jw-tv-screen>.jw-timer+.jw-feed{top:18px}
+
+.jw-topic{display:grid;gap:6px;min-width:0;border:1px solid #789c89;border-radius:9px;padding:8px;overflow-wrap:anywhere}
+.jw-topic textarea{box-sizing:border-box;width:100%;min-width:0;min-height:90px;resize:vertical;background:#fff;color:#16382c;border:1px solid #789c89;border-radius:7px;padding:7px;font:inherit}
