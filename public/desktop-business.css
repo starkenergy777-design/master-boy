@@ -420,9 +420,12 @@
   .mb-site-frame .mb-home-selector > span:first-child:has(svg) { width: 26px; height: 26px; background: transparent; border: 0; }
   .mb-site-frame .mb-home-selector > span:first-child:has(svg) svg { color: #b58c30; }
   .mb-site-frame .mb-home-controls .mb-bank-banner {
-    position: absolute; bottom: calc(var(--tiles-h) + var(--directory-h) + var(--home-gap) * 2); right: 0;
+    position: absolute; top: calc(100% + var(--home-gap)); right: 0;
     width: 29%; height: var(--promo-h); padding: 8px; gap: 8px;
     border: 1px solid #dce4dc; border-radius: 12px; box-shadow: 0 3px 12px rgb(25 55 38 / 3%);
+  }
+  .mb-site-frame .mb-home-search:has(.mb-home-business-entry) .mb-home-controls .mb-bank-banner {
+    top: calc(100% + 52px + 2 * var(--home-gap));
   }
   .mb-site-frame .mb-home-controls .mb-bank-banner > div:first-child { height: 34px; }
   .mb-site-frame .mb-home-controls .mb-bank-banner > div:first-child img { object-fit: cover; }
