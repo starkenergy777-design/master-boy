@@ -135,7 +135,7 @@ try{
  // 96: all names and accessible avatars, not human masquerade.
  await click('.jw-tv-open');await wait("document.querySelector('.jw-dialog')?.open");
  const profiles=await ev("Array.from(document.querySelectorAll('.jw-dialog .jw-avatar')).map(e=>e.getAttribute('aria-label'))");
- assert.equal(new Set(profiles).size,7);assert.deepEqual([...new Set(profiles)].sort(),['ბექა','თიკო','ნოდარი','ლიკა','ზურა','მაკა','სანდრო'].map(n=>'ტერმინატორ '+n).sort());assert.ok(await ev("Array.from(document.querySelectorAll('.jw-dialog .jw-message')).every(e=>e.querySelector('strong').textContent.startsWith('ტერმინატორ '))"));assert.ok(await ev("document.querySelector('.jw-dialog').innerText.includes('7 AI characters')"));
+ assert.equal(new Set(profiles).size,7);assert.deepEqual([...new Set(profiles)].sort(),['ბექა','თიკო','ნოდარი','ლიკა','ზურა','მაკა','სანდრო'].sort());assert.ok(await ev("Array.from(document.querySelectorAll('.jw-dialog .jw-message')).every(e=>e.querySelector('strong').textContent===e.querySelector('.jw-avatar').getAttribute('aria-label'))"));assert.ok(await ev("document.querySelector('.jw-dialog').innerText.includes('7 AI characters')"));
  await click('.jw-dialog button');console.log('SIM_96 PASS');
  // 97: reduced motion, keyboard close and readable text.
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
