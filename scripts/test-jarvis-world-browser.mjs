@@ -9,7 +9,7 @@ import {createServer} from 'vite';
 import {inspectWebP} from '../server/photos/webp.ts';
 const state={text:'Existing admin text',photo:'',revision:'r1',mode:'ADMIN',partnerId:null,manualUntil:null,partners:[{id:'ad1',name:'Fixture sponsor',expiresAt:'2099-01-01T00:00:00Z',paidEligible:true,termsAccepted:true,locked:false}]};
 let partner={text:'',photo:'',revision:null},counter=1,paymentEnabled=false,paymentOrder=null,paidPayload=null;
-let worldOn=true,typing=false,typingStart=0;let expiry=Date.now()+3600000;let settings={enabled:true,available:true,dailyLimit:36,topic:'',commonRules:'საერთო წესების საწყისი ტექსტი',roles:JSON.parse((await fs.readFile(new URL('../migrations/20261227000400_jarvis_world_agent_roles.sql',import.meta.url),'utf8')).split('$roles$')[1]),lastOutcome:"provider_rate_limit",lastStage:"generation",reserved:3,news:false,media:false,newsReserved:0,mediaReserved:0,status:'ready'};
+let failDelete=false,worldOn=true,typing=false,typingStart=0;let expiry=Date.now()+3600000;let settings={enabled:true,available:true,dailyLimit:36,topic:'',commonRules:'საერთო წესების საწყისი ტექსტი',roles:JSON.parse((await fs.readFile(new URL('../migrations/20261227000400_jarvis_world_agent_roles.sql',import.meta.url),'utf8')).split('$roles$')[1]),lastOutcome:"provider_rate_limit",lastStage:"generation",reserved:3,news:false,media:false,newsReserved:0,mediaReserved:0,status:'ready'};
 const payId='12345678-aaaa-4444-bbbb-123456789abc';
 const ad={id:'ad1',company_name:'Fixture sponsor',phone_number:'+995555000001',expires_at:'2099-01-01T00:00:00Z',image_url:'',target_url:'https://example.org/',is_active:true,payment_status:'paid',terms_accepted:true,price_gel:50};
 const getPublic=()=>state.mode==='ADMIN'?{text:state.text,...(state.photo?{photo:'/api/v1/public/external-banner/photo?v='+'a'.repeat(64)}:{})}:{text:partner.text,...(partner.photo?{photo:'/api/v1/public/external-banner/photo?v='+'b'.repeat(64)}:{}),sponsor:ad.company_name};
@@ -39,7 +39,7 @@ const vite=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0}
   const json=(data,status=200)=>{res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));};
   let body={};if(req.method==='PUT'||req.method==='POST'){const chunks=[];for await(const c of req)chunks.push(c);body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}
   if(p.endsWith('/public/jarvis-world')){const now=Date.now();return json(worldOn?{enabled:true,epoch:'1',expiresAt:expiry,serverNow:now,nextTurnAt:now+180000,messages:Array.from({length:7},(_,i)=>({id:'p'+i,agent:i,replyTo:i?'p0':null,body:typing&&i===6?'ძალიან საინტერესო და ხანგრძლივი საუბარი. მოდით გავაგრძელოთ მსჯელობა.':'საინტერესო საუბარი '+i,sources:[],start:typing&&i===6?typingStart:now-60000,end:typing&&i===6?typingStart+20000:now-1000,speed:5,media:null}))}:{enabled:false,available:true});}
-  if(p.endsWith('/admin/jarvis-world')){if(req.method==='PUT'){const {role,...rest}=body;settings={...settings,...rest};if(role){const next={...settings.roles};if(role.trait)next[String(role.agent)]=role.trait;else delete next[String(role.agent)];settings.roles=next;}worldOn=settings.enabled;}return json(settings);}
+  if(p.endsWith('/admin/jarvis-world')){if(req.method==='PUT'){if(failDelete&&body.commonRules==='')return json({code:'WORLD_UNAVAILABLE'},503);const {role,...rest}=body;settings={...settings,...rest};if(role){const next={...settings.roles};if(role.trait)next[String(role.agent)]=role.trait;else delete next[String(role.agent)];settings.roles=next;}worldOn=settings.enabled;}return json(settings);}
   if(p.endsWith('/admin/external-banner/source')&&req.method==='PUT'){
     if(body.expectedRevision!==state.revision)return json({code:'BANNER_CHANGED'},409);
     state.mode=body.mode;state.partnerId=body.partnerId??state.partnerId;state.manualUntil=body.manualDays?new Date(Date.now()+body.manualDays*86400000).toISOString():null;
@@ -160,7 +160,8 @@ try{
  await click('.jw-mode button:first-child');await wait("document.querySelector('.jw-mode button:first-child').getAttribute('aria-pressed')==='true'");
  assert.equal(settings.topic,'მეცნიერება და განათლება');assert.equal(await ev("document.querySelector('.jw-topic textarea').value"),'ხელოვნება');
  await click('.jw-topic button');await wait("document.querySelector('.jw-topic button').disabled");assert.equal(settings.topic,'ხელოვნება');assert.equal(worldOn,false);
- await changeTopic('');await wait("!document.querySelector('.jw-topic button').disabled");await click('.jw-topic button');await wait("document.querySelector('.jw-topic button').disabled");assert.equal(settings.topic,'');
+ await click('.jw-topic-delete');await wait("document.querySelector('.jw-topic-delete').disabled");assert.equal(settings.topic,'');assert.equal(settings.commonRules,'საერთო წესების საწყისი ტექსტი');
+ await openWorld('world-admin',390,844);await wait("document.querySelector('.jw-topic textarea')?.value===''&&document.querySelector('.jw-topic-delete').disabled");
  await click('.jw-mode button:last-child');await delay(400);assert.equal(worldOn,true);
  console.log('AUDIT_TOPIC_SAVE_EDIT_RELOAD_RESET_INDEPENDENT');
  const rulesSelector='.jw-common-rules textarea',saveRules='.jw-common-rules button';
@@ -171,7 +172,9 @@ try{
  await openWorld('world-admin',390,844);await wait("document.querySelector('.jw-common-rules textarea')?.value==='საერთო წესების ახალი ტექსტი'");
  await fill(rulesSelector,'დაუმთავრებელი ტექსტი');await click('.jw-mode button:first-child');await wait("document.querySelector('.jw-mode button:first-child').getAttribute('aria-pressed')==='true'");
  assert.equal(await ev("document.querySelector('.jw-common-rules textarea').value"),'დაუმთავრებელი ტექსტი');assert.equal(settings.commonRules,'საერთო წესების ახალი ტექსტი');
- await fill(rulesSelector,'');await click(saveRules);await wait("document.querySelector('.jw-common-rules button').disabled");assert.equal(settings.commonRules,'');
+ failDelete=true;await click('.jw-rules-delete');await wait("document.querySelector('[role=alert]')&&!document.querySelector('.jw-rules-delete').disabled");assert.equal(settings.commonRules,'საერთო წესების ახალი ტექსტი');assert.equal(await ev("document.querySelector('.jw-common-rules textarea').value"),'დაუმთავრებელი ტექსტი');failDelete=false;
+ await click('.jw-rules-delete');await wait("document.querySelector('.jw-rules-delete').disabled");assert.equal(settings.commonRules,'');assert.equal(settings.topic,'');
+ await openWorld('world-admin',390,844);await wait("document.querySelector('.jw-common-rules textarea')?.value===''&&document.querySelector('.jw-rules-delete').disabled");
  await click('.jw-mode button:last-child');await delay(400);assert.equal(worldOn,true);
  console.log('AUDIT_COMMON_RULES_SAVE_RELOAD_CLEAR_INDEPENDENT');
  const chooseAgent=async value=>ev(`(()=>{const el=document.querySelector('.jw-agent-roles select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,String(${value}));el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
@@ -186,8 +189,11 @@ try{
  await chooseAgent(4);await wait("document.querySelector('.jw-agent-roles textarea').value==='ტექნოლოგიების ანალიტიკოსი'");
  await click('.jw-agent-roles button:first-of-type');await wait("document.querySelector('.jw-agent-roles button').disabled");assert.equal(settings.roles['4'],'ტექნოლოგიების ანალიტიკოსი');
  await openWorld('world-admin',390,844);await wait("document.querySelector('.jw-agent-roles select')");await chooseAgent(2);await wait("document.querySelector('.jw-agent-roles textarea').value==='AI-ის ეთიკის კრიტიკოსი'");
- await click('.jw-agent-roles button:last-of-type');await wait("!document.querySelector('.jw-agent-roles button:first-of-type').disabled");await click('.jw-agent-roles button:first-of-type');await wait("document.querySelector('.jw-agent-roles button').disabled");
+ await click('.jw-role-delete');await wait("document.querySelector('.jw-role-delete').disabled");
  assert.equal(settings.roles['2'],undefined);assert.equal(settings.roles['4'],'ტექნოლოგიების ანალიტიკოსი');
+ await openWorld('world-admin',1440,900,'en');await wait("document.querySelector('.jw-role-delete')");await chooseAgent(2);await wait("document.querySelector('.jw-agent-roles textarea').value===''&&document.querySelector('.jw-role-delete').disabled");
+ assert.equal(await ev("document.querySelector('.jw-topic-delete').textContent"),'Delete topic');assert.equal(await ev("document.querySelector('.jw-rules-delete').textContent"),'Delete shared rules');
+ await openWorld('world-admin',390,844,'ru');await wait("document.querySelector('.jw-role-delete')");assert.equal(await ev("document.querySelector('.jw-role-delete').textContent"),'Удалить роль');
  console.log('AUDIT_ROLE_SELECT_SAVE_RELOAD_RESET_INDEPENDENT');
 
 
