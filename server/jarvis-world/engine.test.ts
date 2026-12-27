@@ -4,7 +4,17 @@ import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import type {Pool} from 'pg';
 import {personas,parseChoice,validSources} from './personas.js';
-import {runWorldTurn,worldFeed,pruneWorld,configureWorld,worldStatus,worldMedia,feedEtag,validMedia,type WorldProvider} from './engine.js';
+import {nextWorldTurn,runWorldTurn,worldFeed,pruneWorld,configureWorld,worldStatus,worldMedia,feedEtag,validMedia,type WorldProvider} from './engine.js';
+test('viewer timer follows the worker interval, daily pacing, active lease and Tbilisi reset',()=>{
+ const end=Date.parse('2026-12-27T20:00:00Z'),start=end-86400000;
+ const row={daily_turn_limit:36,reserved:1,now_ms:String(start),current_day:true,next_at:new Date(start+180000),lease_until:null};
+ assert.equal(nextWorldTurn(row,end),start+180000);
+ assert.equal(nextWorldTurn({...row,reserved:2},end),start+2400000);
+ assert.equal(nextWorldTurn({...row,reserved:36},end),end);
+ assert.equal(nextWorldTurn({...row,lease_until:new Date(start+60000)},end),null);
+ assert.equal(nextWorldTurn({...row,now_ms:String(end-30000)},end),end);
+ assert.equal(nextWorldTurn({...row,current_day:false},end),start);
+});
 const S='masterboy_staff.jarvis_world_state',P='masterboy_staff.jarvis_world_posts';
 const post=(body='გამარჯობა, დღეს საინტერესო ამბებზე ვისაუბროთ.')=>JSON.stringify({action:'post',body,replyTo:null,media:null});
 test('seven distinct original persona profiles and strict candidate validation',()=>{
