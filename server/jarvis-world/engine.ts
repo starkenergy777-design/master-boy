@@ -1,7 +1,7 @@
 import {randomUUID,randomInt,createHash} from 'node:crypto';
 import type {Pool} from 'pg';
 import {inspectWebP} from '../photos/webp.js';
-import {personas,parseChoice,validSources,worldRules,normalizeWorldTopic,normalizeWorldRole,type WorldRoleChange,type Source} from './personas.js';
+import {personas,parseChoice,validSources,worldRules,normalizeWorldTopic,normalizeWorldRole,normalizeWorldCommonRules,type WorldRoleChange,type Source} from './personas.js';
 import {WorldRequestError,classifyProviderError,type WorldOutcome,type WorldStage} from './diagnostics.js';
 const state='masterboy_staff.jarvis_world_state',posts='masterboy_staff.jarvis_world_posts';
 // Timezone +04:00; all posts are deleted at the next daily boundary, no history.
@@ -27,23 +27,25 @@ export async function pruneWorld(pool:Pool){
  await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
 export async function worldStatus(pool:Pool){
- const {rows}=await pool.query(`SELECT enabled,daily_turn_limit AS "dailyLimit",editorial_topic AS topic,agent_roles AS roles,last_outcome AS "lastOutcome",last_stage AS "lastStage",last_outcome_at AS "lastOutcomeAt",CASE WHEN epoch=${epoch} THEN reserved ELSE 0 END AS reserved,CASE WHEN epoch=${epoch} THEN media_reserved ELSE 0 END AS "mediaReserved",CASE WHEN epoch=${epoch} THEN news_reserved ELSE 0 END AS "newsReserved",status FROM ${state} WHERE singleton`);
+ const {rows}=await pool.query(`SELECT enabled,daily_turn_limit AS "dailyLimit",editorial_topic AS topic,agent_roles AS roles,common_rules AS "commonRules",last_outcome AS "lastOutcome",last_stage AS "lastStage",last_outcome_at AS "lastOutcomeAt",CASE WHEN epoch=${epoch} THEN reserved ELSE 0 END AS reserved,CASE WHEN epoch=${epoch} THEN media_reserved ELSE 0 END AS "mediaReserved",CASE WHEN epoch=${epoch} THEN news_reserved ELSE 0 END AS "newsReserved",status FROM ${state} WHERE singleton`);
  return rows[0]??null;
 }
-export async function configureWorld(pool:Pool,enabled?:boolean,limit?:number,topic?:string,role?:WorldRoleChange){
+export async function configureWorld(pool:Pool,enabled?:boolean,limit?:number,topic?:string,role?:WorldRoleChange,commonRules?:string){
  const adjustedRole=role===undefined?undefined:normalizeWorldRole(role);
+ const shared=commonRules===undefined?undefined:normalizeWorldCommonRules(commonRules);
  const normalized=topic===undefined?undefined:normalizeWorldTopic(topic);
- if((enabled===undefined&&limit===undefined&&topic===undefined&&role===undefined)||(enabled!==undefined&&typeof enabled!=='boolean')||(limit!==undefined&&(!Number.isInteger(limit)||limit<1||limit>120))||normalized===null||adjustedRole===null)throw new Error('invalid settings');
+ if((enabled===undefined&&limit===undefined&&topic===undefined&&role===undefined&&commonRules===undefined)||(enabled!==undefined&&typeof enabled!=='boolean')||(limit!==undefined&&(!Number.isInteger(limit)||limit<1||limit>120))||normalized===null||adjustedRole===null||shared===null)throw new Error('invalid settings');
  // Each setting is independent; changing the topic invalidates only the old generation lease.
  await pool.query(`UPDATE ${state} SET enabled=COALESCE($1::boolean,enabled),daily_turn_limit=COALESCE($2::integer,daily_turn_limit),editorial_topic=COALESCE($3::text,editorial_topic),
+ common_rules=COALESCE($6::text,common_rules),
  agent_roles=CASE WHEN $4::text IS NULL THEN agent_roles WHEN $5::text='' THEN agent_roles-$4::text ELSE jsonb_set(agent_roles,ARRAY[$4::text],to_jsonb($5::text),true) END,
  topic_revision=CASE WHEN $3::text IS NOT NULL AND $3<>editorial_topic THEN topic_revision+1 ELSE topic_revision END,
  last_outcome=CASE WHEN $3::text IS NOT NULL AND $3<>editorial_topic THEN 'topic_changed' ELSE last_outcome END,
  last_stage=CASE WHEN $3::text IS NOT NULL AND $3<>editorial_topic THEN 'none' ELSE last_stage END,
  last_outcome_at=CASE WHEN $3::text IS NOT NULL AND $3<>editorial_topic THEN now() ELSE last_outcome_at END,
- status=CASE WHEN $1=false THEN 'paused' WHEN COALESCE($1,enabled) AND (NOT enabled OR ($3::text IS NOT NULL AND $3<>editorial_topic) OR ($4::text IS NOT NULL AND COALESCE(agent_roles->>$4::text,'')<>$5::text)) THEN 'ready' ELSE status END,
- lease=CASE WHEN $1=false OR ($3::text IS NOT NULL AND $3<>editorial_topic) OR ($4::text IS NOT NULL AND COALESCE(agent_roles->>$4::text,'')<>$5::text) THEN NULL ELSE lease END,
- lease_until=CASE WHEN $1=false OR ($3::text IS NOT NULL AND $3<>editorial_topic) OR ($4::text IS NOT NULL AND COALESCE(agent_roles->>$4::text,'')<>$5::text) THEN NULL ELSE lease_until END WHERE singleton`,[enabled??null,limit??null,normalized??null,adjustedRole?String(adjustedRole.agent):null,adjustedRole?.trait??null]);
+ status=CASE WHEN $1=false THEN 'paused' WHEN COALESCE($1,enabled) AND (NOT enabled OR ($3::text IS NOT NULL AND $3<>editorial_topic) OR (($4::text IS NOT NULL AND COALESCE(agent_roles->>$4::text,'')<>$5::text) OR ($6::text IS NOT NULL AND $6<>common_rules))) THEN 'ready' ELSE status END,
+ lease=CASE WHEN $1=false OR ($3::text IS NOT NULL AND $3<>editorial_topic) OR (($4::text IS NOT NULL AND COALESCE(agent_roles->>$4::text,'')<>$5::text) OR ($6::text IS NOT NULL AND $6<>common_rules)) THEN NULL ELSE lease END,
+ lease_until=CASE WHEN $1=false OR ($3::text IS NOT NULL AND $3<>editorial_topic) OR (($4::text IS NOT NULL AND COALESCE(agent_roles->>$4::text,'')<>$5::text) OR ($6::text IS NOT NULL AND $6<>common_rules)) THEN NULL ELSE lease_until END WHERE singleton`,[enabled??null,limit??null,normalized??null,adjustedRole?String(adjustedRole.agent):null,adjustedRole?.trait??null,shared??null]);
  if(enabled===false)stopTurns();
  return worldStatus(pool);
 }
@@ -124,8 +126,9 @@ export async function runWorldTurn(pool:Pool,provider:WorldProvider,signal:Abort
  const lease=randomUUID();
  // Reserve before issuing any provider request, across processes and restarts.
  const {rows:[s]}=await pool.query(`UPDATE ${state} SET reserved=reserved+1,lease=$1,lease_until=now()+interval '8 minutes',next_at=now()+interval '3 minutes',status='generating'
-  WHERE singleton AND enabled AND epoch=${epoch} AND reserved<daily_turn_limit AND reserved<LEAST(daily_turn_limit, floor(((extract(epoch from now())+14400)-${epoch}*86400)/86400*daily_turn_limit)::integer+2) AND next_at<=now() AND extract(epoch from now())+45 < ((${epoch}+1)*86400-14400) AND (lease_until IS NULL OR lease_until<now()) RETURNING epoch,reserved,last_agent,media_reserved,editorial_topic,topic_revision,agent_roles`,[lease]);
+  WHERE singleton AND enabled AND epoch=${epoch} AND reserved<daily_turn_limit AND reserved<LEAST(daily_turn_limit, floor(((extract(epoch from now())+14400)-${epoch}*86400)/86400*daily_turn_limit)::integer+2) AND next_at<=now() AND extract(epoch from now())+45 < ((${epoch}+1)*86400-14400) AND (lease_until IS NULL OR lease_until<now()) RETURNING epoch,reserved,last_agent,media_reserved,editorial_topic,topic_revision,agent_roles,common_rules`,[lease]);
  if(!s)return false;
+ const commonRules=normalizeWorldCommonRules(s.common_rules)??'';
  const topic=normalizeWorldTopic(s.editorial_topic)??'';
  const cancel=new AbortController();
  activeTurns.set(lease,cancel);
@@ -162,7 +165,7 @@ export async function runWorldTurn(pool:Pool,provider:WorldProvider,signal:Abort
   const attachment=priorMedia?.media?validMedia({mime:priorMedia.media_type,bytes:Buffer.from(priorMedia.media)}):null;
   if(!await stillAllowed())return reject('lease_cancelled');
   const kinds=worldMediaEnabled()&&provider.media&&Number(s.media_reserved)<2?(provider.mediaKinds??['image','music']):[];
-  const r=await request(()=>provider.generate(JSON.stringify({character,editorialTopic:topic||null,publicConversation:context,news:news||null,attachedMediaPost:attachment?mediaPost?.id:null,availableActions:['post','reply','pass'],allowedMedia:kinds}),worldRules(topic)+' Use media only from allowedMedia. If a headline is supplied, name its publisher and discuss only that attributed headline in your own words, without adding details or quoting it. Output JSON {action:"post"|"reply"|"pass",body:"...",replyTo:null|"existing id",media:null|"image"|"music",mediaPrompt:null|"original media description"}. Max 600 characters in body. Do not claim a media file exists unless requesting its creation. Do not pretend to have seen or heard a file unless it is attached.',{json:true,signal,maxTokens:550,...(attachment?{attachment}:{})}));
+  const r=await request(()=>provider.generate(JSON.stringify({character,commonRules,editorialTopic:topic||null,publicConversation:context,news:news||null,attachedMediaPost:attachment?mediaPost?.id:null,availableActions:['post','reply','pass'],allowedMedia:kinds}),worldRules(topic)+' Use media only from allowedMedia. If a headline is supplied, name its publisher and discuss only that attributed headline in your own words, without adding details or quoting it. Output JSON {action:"post"|"reply"|"pass",body:"...",replyTo:null|"existing id",media:null|"image"|"music",mediaPrompt:null|"original media description"}. Max 600 characters in body. Do not claim a media file exists unless requesting its creation. Do not pretend to have seen or heard a file unless it is attached.',{json:true,signal,maxTokens:550,...(attachment?{attachment}:{})}));
   if(!await stillAllowed())return reject('lease_cancelled');
   let action:unknown;try{if(typeof r.text==='string'&&r.text.length<=6000)action=JSON.parse(r.text)?.action;}catch{}
   if(action==='pass')return reject('agent_pass');

@@ -18,6 +18,7 @@ try{
  await pg.exec(await readFile(new URL('../migrations/20261227000200_jarvis_world_topic.sql',import.meta.url),'utf8'));
  await pg.exec(await readFile(new URL('../migrations/20261227000300_jarvis_world_topic_diagnostics.sql',import.meta.url),'utf8'));
  await pg.exec(await readFile(new URL('../migrations/20261227000400_jarvis_world_agent_roles.sql',import.meta.url),'utf8'));
+ await pg.exec(await readFile(new URL('../migrations/20261227000500_jarvis_world_common_rules.sql',import.meta.url),'utf8'));
  for(const [i,[id,roles]] of [['super',['SUPER_ADMIN']],['admin',['ADMIN']],['craft',['CRAFTSMAN']],['accountant',['ACCOUNTANT']],['restaurant',['RESTAURANT_OWNER']],['rental',['EVENT_OWNER']],['partner',['AD_PARTNER']]].entries()){
   db.users.set(id,{id,phone:'+99555510000'+i,status:'ACTIVE',roles,password:hashPassword('FixturePassword123!'),createdAt:new Date().toISOString()});db.sessions.set(id+'-session',{userId:id,createdAt:Date.now()});
  }
@@ -25,6 +26,7 @@ try{
   assert.ok([401,403].includes((await call('/admin/jarvis-world',role)).status),String(role));
   assert.ok([401,403].includes((await call('/admin/jarvis-world',role,'PUT',{enabled:true,dailyLimit:36})).status),String(role));
   assert.ok([401,403].includes((await call('/admin/jarvis-world',role,'PUT',{topic:'სატესტო თემა'})).status),String(role));
+  assert.ok([401,403].includes((await call('/admin/jarvis-world',role,'PUT',{commonRules:'ტესტი'})).status),String(role));
   assert.ok([401,403].includes((await call('/admin/jarvis-world',role,'PUT',{role:{agent:0,trait:'სატესტო როლი'}})).status),String(role));
  }
  let r=await call('/public/jarvis-world');assert.deepEqual(await r.json(),{enabled:false,available:true});assert.equal(r.headers.get('cache-control'),'no-store');
@@ -41,6 +43,13 @@ try{
  r=await call('/admin/jarvis-world','super','PUT',{role:{agent:0,trait:'  მეცნიერების კრიტიკოსი  '}});assert.equal(r.status,200);let roles=await r.json();assert.equal(Object.keys(roles.roles).length,7);assert.equal(roles.roles['0'],'მეცნიერების კრიტიკოსი');assert.equal(roles.topic,'მეცნიერება და განათლება');assert.equal(roles.dailyLimit,44);
  r=await call('/admin/jarvis-world','super','PUT',{role:{agent:4,trait:'ანალიტიკოსი'}});assert.equal(r.status,200);roles=await r.json();assert.equal(Object.keys(roles.roles).length,7);assert.equal(roles.roles['0'],'მეცნიერების კრიტიკოსი');assert.equal(roles.roles['4'],'ანალიტიკოსი');
  assert.equal('roles' in await (await call('/public/jarvis-world')).json(),false);
+ assert.match((await (await call('/admin/jarvis-world','super')).json()).commonRules,/ხელოვნურ ინტელექტად/);
+ for(const commonRules of [null,12,{},'ა'.repeat(2001),'<script>','https://example.org'])assert.equal((await call('/admin/jarvis-world','super','PUT',{commonRules})).status,400);
+ r=await call('/admin/jarvis-world','super','PUT',{commonRules:'  ისაუბრეთ ქართულად  '});assert.equal(r.status,200);
+ const common=await r.json();assert.equal(common.commonRules,'ისაუბრეთ ქართულად');assert.equal(common.topic,'მეცნიერება და განათლება');assert.equal(common.dailyLimit,44);assert.deepEqual(common.roles,roles.roles);
+ assert.equal((await (await call('/admin/jarvis-world','super')).json()).commonRules,'ისაუბრეთ ქართულად');
+ assert.equal('commonRules' in await (await call('/public/jarvis-world')).json(),false);
+ r=await call('/admin/jarvis-world','super','PUT',{commonRules:''});assert.equal(r.status,200);assert.equal((await r.json()).commonRules,'');
  r=await call('/admin/jarvis-world','super','PUT',{role:{agent:0,trait:''}});let cleared=(await r.json()).roles;assert.equal(cleared['0'],undefined);assert.equal(cleared['4'],'ანალიტიკოსი');assert.equal(Object.keys(cleared).length,6);
 
 

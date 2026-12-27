@@ -13,7 +13,7 @@ const base='0e529f13cd9a625118142d2867c423f3d9bf17e1';
 const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
 const git=(...a)=>execFileSync('git',a,{encoding:'utf8'}).trim();
 const source=await read('server/jarvis-world/engine.ts'),provider=await read('server/jarvis-world/provider.ts'),ui=await read('src/jarvis-world/World.tsx'),mig=await read('migrations/20261227000100_jarvis_world.sql'),server=await read('server.ts');
-const allowedFile=p=>/^(?:docs\/jarvis-world(?:-audit-100|-simulation-100)?\.md|migrations\/20261227000(?:100_jarvis_world|200_jarvis_world_topic|300_jarvis_world_topic_diagnostics|400_jarvis_world_agent_roles)\.sql|scripts\/(?:test-superadmin-administrators-browser|test-jarvis-world-[a-z-]+|audit-jarvis-world-100|simulate-jarvis-world-(?:100|browser))\.mjs|server\/jarvis-world\/[^/]+\.ts|src\/jarvis-world\/(?:World\.tsx|world\.css)|server\.ts|server\/routes\.ts|src\/components\/ExternalBanner\.tsx|src\/screens\/(?:MainScreen|SuperAdminScreen)\.tsx)$/.test(p);
+const allowedFile=p=>/^(?:docs\/jarvis-world(?:-audit-100|-simulation-100)?\.md|migrations\/20261227000(?:100_jarvis_world|200_jarvis_world_topic|300_jarvis_world_topic_diagnostics|400_jarvis_world_agent_roles|500_jarvis_world_common_rules)\.sql|scripts\/(?:test-superadmin-administrators-browser|test-jarvis-world-[a-z-]+|audit-jarvis-world-100|simulate-jarvis-world-(?:100|browser))\.mjs|server\/jarvis-world\/[^/]+\.ts|src\/jarvis-world\/(?:World\.tsx|world\.css)|server\.ts|server\/routes\.ts|src\/components\/ExternalBanner\.tsx|src\/screens\/(?:MainScreen|SuperAdminScreen)\.tsx)$/.test(p);
 await audit(1,'Production base commit preserved (ancestry)',()=>execFileSync('git',['merge-base','--is-ancestor',base,'HEAD']));
 await audit(2,'Changed files confined to the forum integrations',()=>{const files=git('diff','--name-only',base).split('\n').filter(Boolean);const added=git('ls-files','--others','--exclude-standard').split('\n').filter(p=>p&&p!=='node_modules'&&p!=='core');assert.ok([...files,...added].every(allowedFile),[...files,...added].filter(p=>!allowedFile(p)).join(','));});
 await audit(3,'Dependency and lockfile unchanged',()=>assert.equal(git('diff',base,'--','package.json','package-lock.json'),''));
@@ -83,6 +83,7 @@ try{
  await db.exec(await read('migrations/20261227000200_jarvis_world_topic.sql'));
  await db.exec(await read('migrations/20261227000300_jarvis_world_topic_diagnostics.sql'));
  await db.exec(await read('migrations/20261227000400_jarvis_world_agent_roles.sql'));
+ await db.exec(await read('migrations/20261227000500_jarvis_world_common_rules.sql'));
  await audit(51,'Migration creates exactly two isolated forum relations',async()=>assert.deepEqual((await query("SELECT table_name FROM information_schema.tables WHERE table_schema='masterboy_staff' ORDER BY table_name")).rows.map(x=>x.table_name),['jarvis_world_posts','jarvis_world_state']));
  await audit(52,'New database starts in advertising mode',async()=>assert.equal((await worldStatus(pool)).enabled,false));
  await audit(53,'Backend role has required scoped table access',async()=>{await db.exec('SET ROLE masterboy_app');try{assert.ok(await worldStatus(pool))}finally{await db.exec('RESET ROLE')}});

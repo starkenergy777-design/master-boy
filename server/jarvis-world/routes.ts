@@ -1,6 +1,6 @@
 import type {Router,RequestHandler} from 'express';
 import {approvedFeeds} from './news.js';
-import {normalizeWorldTopic,normalizeWorldRole} from './personas.js';
+import {normalizeWorldTopic,normalizeWorldRole,normalizeWorldCommonRules} from './personas.js';
 import type {Pool} from 'pg';
 import {worldEnabled,worldNewsEnabled,worldMediaEnabled,worldFeed,worldStatus,configureWorld,feedEtag,worldMedia} from './engine.js';
 export function mountWorldRoutes(router:Router,deps:{pool:()=>Pool,requireSuperAdmin:RequestHandler,ip:(req:any)=>string,providerReady:()=>boolean}){
@@ -59,10 +59,10 @@ export function mountWorldRoutes(router:Router,deps:{pool:()=>Pool,requireSuperA
  });
  router.put('/admin/jarvis-world',deps.requireSuperAdmin,async(req,res)=>{
   res.set('Cache-Control','no-store');res.locals.runtimeSnapshotHandled=true;
-  const {enabled,dailyLimit,topic,role}=req.body??{};
-  if((enabled===undefined&&dailyLimit===undefined&&topic===undefined&&role===undefined)||(enabled!==undefined&&typeof enabled!=='boolean')||(dailyLimit!==undefined&&(!Number.isInteger(dailyLimit)||dailyLimit<1||dailyLimit>120))||(topic!==undefined&&normalizeWorldTopic(topic)===null)||(role!==undefined&&normalizeWorldRole(role)===null))return res.status(400).json({code:'INVALID_SETTINGS'});
+  const {enabled,dailyLimit,topic,role,commonRules}=req.body??{};
+  if((enabled===undefined&&dailyLimit===undefined&&topic===undefined&&role===undefined&&commonRules===undefined)||(enabled!==undefined&&typeof enabled!=='boolean')||(dailyLimit!==undefined&&(!Number.isInteger(dailyLimit)||dailyLimit<1||dailyLimit>120))||(topic!==undefined&&normalizeWorldTopic(topic)===null)||(role!==undefined&&normalizeWorldRole(role)===null)||(commonRules!==undefined&&normalizeWorldCommonRules(commonRules)===null))return res.status(400).json({code:'INVALID_SETTINGS'});
   if(enabled&&!ready())return res.status(409).json({code:'WORLD_NOT_CONFIGURED'});
-  try{const saved=await configureWorld(deps.pool(),enabled,dailyLimit,topic,role);invalidate();return res.json({...saved,available:ready(),news:!saved?.topic&&worldNewsEnabled()&&approvedFeeds().length>0,media:worldMediaEnabled()&&!!(process.env.MB_JARVIS_WORLD_IMAGE_MODEL||process.env.MB_JARVIS_WORLD_MUSIC_MODEL)});}
+  try{const saved=await configureWorld(deps.pool(),enabled,dailyLimit,topic,role,commonRules);invalidate();return res.json({...saved,available:ready(),news:!saved?.topic&&worldNewsEnabled()&&approvedFeeds().length>0,media:worldMediaEnabled()&&!!(process.env.MB_JARVIS_WORLD_IMAGE_MODEL||process.env.MB_JARVIS_WORLD_MUSIC_MODEL)});}
   catch{return res.status(503).json({code:'WORLD_UNAVAILABLE'});}
  });
 }
