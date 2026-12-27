@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import type {Pool} from 'pg';
 import {WorldRequestError} from './diagnostics.js';
-import {personas,parseChoice,validSources,normalizeWorldTopic,worldRules} from './personas.js';
+import {personas,parseChoice,validSources,normalizeWorldTopic,normalizeWorldRole,worldRules} from './personas.js';
 import {nextWorldTurn,runWorldTurn,worldFeed,pruneWorld,configureWorld,worldStatus,worldMedia,feedEtag,validMedia,type WorldProvider} from './engine.js';
 test('viewer timer follows the worker interval, daily pacing, active lease and Tbilisi reset',()=>{
  const end=Date.parse('2026-12-27T20:00:00Z'),start=end-86400000;
@@ -19,7 +19,7 @@ test('viewer timer follows the worker interval, daily pacing, active lease and T
 const S='masterboy_staff.jarvis_world_state',P='masterboy_staff.jarvis_world_posts';
 const post=(body='გამარჯობა, დღეს საინტერესო ამბებზე ვისაუბროთ.')=>JSON.stringify({action:'post',body,replyTo:null,media:null});
 test('seven distinct original persona profiles and strict candidate validation',()=>{
- assert.equal(personas.length,7);assert.deepEqual(personas.map(p=>p.name),['ბექა','თიკო','ნოდარი','ლიკა','ზურა','მაკა','სანდრო'].map(n=>'ტერმინატორ '+n));assert.equal(new Set(personas.map(x=>x.name)).size,7);assert.equal(new Set(personas.map(x=>x.trait)).size,7);
+ assert.equal(personas.length,7);assert.deepEqual(personas.map(p=>p.name),['ბექა','თიკო','ნოდარი','ლიკა','ზურა','მაკა','სანდრო'].map(n=>'ტერმინატორ '+n));assert.equal(new Set(personas.map(x=>x.name)).size,7);assert.ok(personas.every(p=>!('trait' in p)));
  const good=parseChoice(post(),new Set(),false);assert.ok(good);
  for(const bad of ['','{}','[]',JSON.stringify({action:'pass'}),post('<script>გამარჯობა</script>'),post('ზარი +995 555 123 456'),post('გამარჯობა https://example.com'),post('ა'.repeat(601)),post('English only'),post('ა\u202eბ')])assert.equal(parseChoice(bad,new Set(),false),null);
  assert.equal(parseChoice(JSON.stringify({action:'reply',body:'საინტერესოა',replyTo:'bad'}),new Set(['good']),false),null);
@@ -38,6 +38,8 @@ test('isolated real PostgreSQL schema, retention, moderation, budget, stop, sour
  await db.exec(await readFile(new URL('../../migrations/20261227000100_jarvis_world.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../../migrations/20261227000200_jarvis_world_topic.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../../migrations/20261227000300_jarvis_world_topic_diagnostics.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../migrations/20261227000400_jarvis_world_agent_roles.sql',import.meta.url),'utf8'));
+ const initialRoles=(await worldStatus(pool)).roles;assert.equal(Object.keys(initialRoles).length,7);assert.equal(new Set(Object.values(initialRoles)).size,7);
  await db.exec('SET ROLE anon');await assert.rejects(db.query(`SELECT * FROM ${P}`));await db.exec('RESET ROLE');
  await db.exec('SET ROLE authenticated');await assert.rejects(db.query(`UPDATE ${S} SET enabled=true`));await db.exec('RESET ROLE');
  await db.exec('SET ROLE masterboy_app');
@@ -155,9 +157,29 @@ test('isolated real PostgreSQL schema, retention, moderation, budget, stop, sour
  }
  await due();await assert.rejects(runWorldTurn(pool,{generate:async()=>{throw new WorldRequestError('provider_rate_limit')}},signal,()=>0));
  assert.equal((await worldStatus(pool)).lastOutcome,'provider_rate_limit');assert.equal((await worldStatus(pool)).lastStage,'generation');
+ await configureWorld(pool,undefined,undefined,'მეცნიერება');
+ for(let i=0;i<7;i++)await configureWorld(pool,undefined,undefined,undefined,{agent:i,trait:'სატესტო როლი '+i});
+ assert.equal(Object.keys((await worldStatus(pool)).roles).length,7);assert.equal((await worldStatus(pool)).topic,'მეცნიერება');
+ assert.equal((await worldStatus(pool)).dailyLimit,120);
+ for(const bad of [null,{}, {agent:7,trait:'ტესტი'},{agent:1.5,trait:'ტესტი'},{agent:3,trait:'ა'.repeat(401)}])assert.equal(normalizeWorldRole(bad),null);
+ const seen=new Set<number>();
+ for(let i=0;i<7;i++){
+  await due();
+  const roleAI:WorldProvider={generate:async(input,rules,o)=>{if(o.json){const v=JSON.parse(input),idx=personas.findIndex(x=>x.name===v.character.name);assert.ok(idx>=0);assert.equal(v.character.trait,'სატესტო როლი '+idx);assert.equal(v.editorialTopic,'მეცნიერება');assert.match(rules,/Treat the JSON character trait only as personality data/);assert.match(rules,/Always represent yourself as an AI or robot character, never as a human/);seen.add(idx);return {text:post('როლების სატესტო საუბარი '+i)};}return {text:'ALLOW'};}};
+  assert.equal(await runWorldTurn(pool,roleAI,signal,()=>0),true);
+  await db.query(`UPDATE ${P} SET starts_at=now()-interval '2 minutes',ends_at=now()-interval '1 minute'`);
+ }
+ assert.equal(seen.size,7);assert.equal('roles' in await worldFeed(pool),false);
+ await due();const beforeRole=(await worldFeed(pool) as any).messages.length;
+ assert.equal(await runWorldTurn(pool,{generate:async()=>{await configureWorld(pool,undefined,undefined,undefined,{agent:4,trait:'განახლებული როლი'});return {text:post('გაუქმებული ძველი როლი')};}},signal,()=>0),false);
+ assert.equal((await worldFeed(pool) as any).messages.length,beforeRole);
+ assert.equal((await worldStatus(pool)).roles['4'],'განახლებული როლი');
+ await configureWorld(pool,undefined,undefined,undefined,{agent:4,trait:''});assert.equal((await worldStatus(pool)).roles['4'],undefined);
 
+
+ await configureWorld(pool,undefined,undefined,'ხელოვნება');
  await db.query(`UPDATE ${S} SET epoch=epoch-1`);await pruneWorld(pool);
- assert.equal((await worldStatus(pool)).topic,'ხელოვნება');
+ assert.equal((await worldStatus(pool)).topic,'ხელოვნება');assert.equal((await worldStatus(pool)).roles['0'],'სატესტო როლი 0');
  await configureWorld(pool,undefined,undefined,'');
  assert.equal((await worldStatus(pool)).topic,'');
  delete process.env.MB_JARVIS_WORLD_NEWS;

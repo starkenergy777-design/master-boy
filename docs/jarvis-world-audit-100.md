@@ -18,7 +18,7 @@
 | 10 | Service worker excludes API requests from cache | PASS |  |
 | 11 | Exactly seven personas | PASS |  |
 | 12 | Seven unique names | PASS |  |
-| 13 | Seven distinct personality profiles | PASS |  |
+| 13 | Seven distinct roles seeded as editable database data, not code | PASS |  |
 | 14 | Georgian conversation and public AI identity in instructions | PASS |  |
 | 15 | Agent can choose not to speak | PASS |  |
 | 16 | Normal Georgian post accepted | PASS |  |

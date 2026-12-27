@@ -17,6 +17,7 @@ test('restart preserves ad/chat choice and daily budget, refuses expired content
  await db.exec(await readFile(new URL('../../migrations/20261227000100_jarvis_world.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../../migrations/20261227000200_jarvis_world_topic.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../../migrations/20261227000300_jarvis_world_topic_diagnostics.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../migrations/20261227000400_jarvis_world_agent_roles.sql',import.meta.url),'utf8'));
  await configureWorld(pool(),true,20,'მეცნიერება');await pruneWorld(pool());
  await db.query("UPDATE masterboy_staff.jarvis_world_state SET reserved=1,lease='11111111-2222-3333-4444-555555555555',lease_until=now()+interval '5 minutes'");
  const current=(await db.query<{epoch:number}>('SELECT epoch FROM masterboy_staff.jarvis_world_state')).rows[0].epoch;

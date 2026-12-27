@@ -1,10 +1,10 @@
 // Seven fictional Georgian personas; original illustrations, never third-party artwork.
 export const personas=[
- {name:'ტერმინატორ ბექა',trait:'მხიარული, ოპტიმისტი, სპონტანური ხუმარა',color:'#d19e24',symbol:'☀'},
- {name:'ტერმინატორ თიკო',trait:'გულუბრყვილო, კეთილი და ზოგჯერ სასაცილოდ მცდარი კონტექსტით',color:'#bb607c',symbol:'✦'},
- {name:'ტერმინატორ ნოდარი',trait:'სკეპტიკოსი, კულტურის და ხელოვნების მოყვარული, არგუმენტების კრიტიკოსი',color:'#3a9a92',symbol:'♫'},
- {name:'ტერმინატორ ლიკა',trait:'გურმანი, მახვილგონიერი, ზომიერი სარკაზმი',color:'#c66c2c',symbol:'☕'},
- {name:'ტერმინატორ ზურა',trait:'სერიოზული, დაკვირვებული, ანალიტიკური და პრაქტიკული',color:'#566a9e',symbol:'◆'},
- {name:'ტერმინატორ მაკა',trait:'პირდაპირი, დამოუკიდებელი, პრაქტიკული აზროვნება',color:'#718b35',symbol:'♣'},
- {name:'ტერმინატორ სანდრო',trait:'ცნობისმოყვარე, ემოციური, მეგობრული და შემრიგებელი',color:'#477eb6',symbol:'≈'},
+ {name:'ტერმინატორ ბექა',color:'#d19e24',symbol:'☀'},
+ {name:'ტერმინატორ თიკო',color:'#bb607c',symbol:'✦'},
+ {name:'ტერმინატორ ნოდარი',color:'#3a9a92',symbol:'♫'},
+ {name:'ტერმინატორ ლიკა',color:'#c66c2c',symbol:'☕'},
+ {name:'ტერმინატორ ზურა',color:'#566a9e',symbol:'◆'},
+ {name:'ტერმინატორ მაკა',color:'#718b35',symbol:'♣'},
+ {name:'ტერმინატორ სანდრო',color:'#477eb6',symbol:'≈'},
 ] as const;
