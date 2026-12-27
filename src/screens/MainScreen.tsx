@@ -1,3 +1,4 @@
+import {useWorldFeed,WorldDesktopPanel} from '../jarvis-world/World.js';
 import { catalogSeo } from '../catalogSeo.js';
 import { policyPath, servicePolicies } from '../servicePolicies.js';
 import {MobileHomeTop15} from '../components/MobileHomeTop15.js';
@@ -141,8 +142,9 @@ export const MainScreen: React.FC<MainScreenProps> = ({
     }
   };
 
+  const {feed:world,chatMode:worldMode}=useWorldFeed(desktop&&!accountOpen&&!registrationOpen);
   return localizeTree(lang, (
-    <div id="mb-home-content" data-mobile-home-view={accountOpen ? undefined : homeMenuOpen ? 'menu' : craftsmanCategory ? 'craftsmen' : 'search'} data-category-home={categoryHome ? 'true' : undefined} className={`mb-home ${accountOpen ? 'mb-home-account-open' : ''} flex-1 flex flex-col p-3 sm:p-4 pb-0 animate-fade-in text-slate-100 min-h-0`}>
+    <div id="mb-home-content" data-mobile-home-view={accountOpen ? undefined : homeMenuOpen ? 'menu' : craftsmanCategory ? 'craftsmen' : 'search'} data-category-home={categoryHome ? 'true' : undefined} className={`mb-home ${accountOpen ? 'mb-home-account-open' : ''} ${desktop&&worldMode&&!accountOpen&&!registrationOpen?'jw-home-enabled':''} flex-1 flex flex-col p-3 sm:p-4 pb-0 animate-fade-in text-slate-100 min-h-0`}>
       {craftsmanCategory&&<div className="mb-craftsman-category-heading"><button type="button" onClick={()=>setCraftsmanCategoryOpen(false)} className="mb-category-back" aria-label={t.back}>← {t.back}</button><h2>{categoryLabels.craftsmen}</h2></div>}
       {/* Top Banner & Search Controls grouped */}
       <div hidden={accountOpen} className="mb-home-search space-y-3 [@media(max-height:640px)]:space-y-1 shrink-0">
@@ -386,6 +388,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
         <a href={policyPath('privacy')} className="mb-home-terms mx-3 sm:mx-4 mb-2 rounded-lg border border-amber-500/30 bg-slate-900 px-3 py-2 text-left text-xs font-semibold text-amber-300">{servicePolicies[lang].privacy} →</a>
       </div>}
       {registrationOpen&&mobile&&!accountOpen&&!homeMenuOpen&&<MobileHomeTop15 lang={lang} onSelect={onSelectCraftsman}/>}
+      {desktop&&worldMode&&!accountOpen&&!registrationOpen&&<WorldDesktopPanel feed={world} lang={lang}/>}
     </div>
   ));
 };

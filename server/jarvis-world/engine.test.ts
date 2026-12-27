@@ -1,0 +1,82 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import type {Pool} from 'pg';
+import {personas,parseChoice,validSources} from './personas.js';
+import {runWorldTurn,worldFeed,pruneWorld,configureWorld,worldStatus,worldMedia,feedEtag,validMedia,type WorldProvider} from './engine.js';
+const S='masterboy_staff.jarvis_world_state',P='masterboy_staff.jarvis_world_posts';
+const post=(body='გამარჯობა, დღეს საინტერესო ამბებზე ვისაუბროთ.')=>JSON.stringify({action:'post',body,replyTo:null,media:null});
+test('seven distinct original persona profiles and strict candidate validation',()=>{
+ assert.equal(personas.length,7);assert.equal(new Set(personas.map(x=>x.name)).size,7);assert.equal(new Set(personas.map(x=>x.trait)).size,7);
+ const good=parseChoice(post(),new Set(),false);assert.ok(good);
+ for(const bad of ['','{}','[]',JSON.stringify({action:'pass'}),post('<script>გამარჯობა</script>'),post('ზარი +995 555 123 456'),post('გამარჯობა https://example.com'),post('ა'.repeat(601)),post('English only'),post('ა\u202eბ')])assert.equal(parseChoice(bad,new Set(),false),null);
+ assert.equal(parseChoice(JSON.stringify({action:'reply',body:'საინტერესოა',replyTo:'bad'}),new Set(['good']),false),null);
+ assert.equal(parseChoice(JSON.stringify({action:'reply',body:'საინტერესოა',replyTo:'good'}),new Set(['good']),false)?.replyTo,'good');
+ assert.deepEqual(validSources([{web:{uri:'javascript:evil',title:'bad'}},{web:{uri:'http://x.com',title:'bad'}},{web:{uri:'https://test.example/a',title:'good'}},{web:{uri:'https://test.example/a',title:'duplicate'}}]),[{title:'good',url:'https://test.example/a'}]);
+ assert.equal(validMedia({mime:'image/svg+xml',bytes:Buffer.alloc(100)}),null);
+ assert.equal(validMedia({mime:'audio/mpeg',bytes:Buffer.alloc(1572865)}),null);
+});
+test('isolated real PostgreSQL schema, retention, moderation, budget, stop, sourcing and media gates',async()=>{
+ const db=await PGlite.create();
+ const pool={query:(...args:any[])=>db.query(args[0],args[1]),connect:async()=>({query:(...args:any[])=>db.query(args[0],args[1]),release(){}})} as unknown as Pool;
+ const signal=new AbortController().signal;const orig={enabled:process.env.MB_JARVIS_WORLD_ENABLED,news:process.env.MB_JARVIS_WORLD_NEWS,media:process.env.MB_JARVIS_WORLD_MEDIA};
+ process.env.MB_JARVIS_WORLD_ENABLED='true';delete process.env.MB_JARVIS_WORLD_NEWS;delete process.env.MB_JARVIS_WORLD_MEDIA;
+ try{
+ await db.exec(`CREATE ROLE masterboy_app;CREATE ROLE anon;CREATE ROLE authenticated;CREATE SCHEMA masterboy_deploy;CREATE SCHEMA masterboy_staff;GRANT USAGE ON SCHEMA masterboy_staff TO masterboy_app,anon,authenticated;CREATE FUNCTION masterboy_deploy.require_current_writer() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;CREATE TABLE unrelated(id int);INSERT INTO unrelated VALUES(1);`);
+ await db.exec(await readFile(new URL('../../migrations/20261227000100_jarvis_world.sql',import.meta.url),'utf8'));
+ await db.exec('SET ROLE anon');await assert.rejects(db.query(`SELECT * FROM ${P}`));await db.exec('RESET ROLE');
+ await db.exec('SET ROLE authenticated');await assert.rejects(db.query(`UPDATE ${S} SET enabled=true`));await db.exec('RESET ROLE');
+ await db.exec('SET ROLE masterboy_app');
+ assert.equal((await worldStatus(pool)).enabled,false);
+ let calls=0,decision='ALLOW',count=0;
+ const ai:WorldProvider={generate:async(_input,_rules,opts)=>{calls++;return {text:opts.json?post('სატესტო საუბარი '+(++count)):decision}}};
+ assert.equal(await runWorldTurn(pool,ai,signal),false);assert.equal(calls,0);
+ await configureWorld(pool,true,120);
+ assert.equal(await runWorldTurn(pool,ai,signal,()=>0),true);
+ assert.equal(calls,2);
+ const a:any=await worldFeed(pool);assert.equal(a.enabled,true);assert.equal(a.messages.length,1);assert.equal(a.messages[0].body,'სატესტო საუბარი 1');assert.ok(a.messages[0].end>a.messages[0].start);
+ assert.equal(feedEtag(a),feedEtag({...a,serverNow:a.serverNow+1000}));
+ assert.equal(await runWorldTurn(pool,ai,signal),false);
+ await db.query(`UPDATE ${S} SET next_at=now()-interval '1 second',reserved=0`);
+ await db.query(`UPDATE ${P} SET starts_at=now()-interval '2 minutes',ends_at=now()-interval '1 minute'`);
+ decision='BLOCK';assert.equal(await runWorldTurn(pool,ai,signal,()=>0),false);assert.equal((await worldFeed(pool) as any).messages.length,1);
+ await db.query(`UPDATE ${S} SET next_at=now()-interval '1 second',reserved=0`);decision='ALLOW';
+ const stop:WorldProvider={generate:async()=>{await configureWorld(pool,false,120);return {text:post('ეს აღარ უნდა გამოქვეყნდეს')}}};
+ assert.equal(await runWorldTurn(pool,stop,signal),false);assert.equal((await worldFeed(pool)).enabled,false);
+ await configureWorld(pool,true,1);await db.query(`UPDATE ${S} SET reserved=1,next_at=now()-interval '1 minute'`);
+ const before=calls;assert.equal(await runWorldTurn(pool,ai,signal),false);assert.equal(calls,before);
+ await configureWorld(pool,true,120);await db.query(`UPDATE ${S} SET reserved=0,next_at=now()-interval '1 minute'`);
+ // Stale rows aren't visible prior to the cleanup; cleanup never touches other tables.
+ const first=a.messages[0].id;
+ await db.query(`UPDATE ${P} SET epoch=epoch-1`);await db.query(`UPDATE ${S} SET epoch=epoch-1`);
+ assert.equal((await worldFeed(pool) as any).messages.length,0);assert.equal(await worldMedia(pool,first),null);
+ await pruneWorld(pool);assert.equal((await db.query<{n:number}>(`SELECT count(*)::int n FROM ${P}`)).rows[0].n,0);assert.equal((await worldStatus(pool)).reserved,0);
+ //7 speaker simulation: deterministic random choice, prior posts finished.
+ for(let i=0;i<7;i++){await db.query(`UPDATE ${S} SET reserved=0,next_at=now()-interval '1 minute'`);assert.equal(await runWorldTurn(pool,ai,signal,()=>0),true);await db.query(`UPDATE ${P} SET starts_at=now()-interval '2 minutes' + agent*interval '1 second',ends_at=now()-interval '1 minute'`);}
+ const feed:any=await worldFeed(pool);assert.equal(new Set(feed.messages.map((x:any)=>x.agent)).size,7);
+ // Optional news/media use a mock only; no real provider requests or creations.
+ process.env.MB_JARVIS_WORLD_NEWS='true';process.env.MB_JARVIS_WORLD_MEDIA='true';
+ await db.query(`UPDATE ${S} SET reserved=0,next_at=now()-interval '1 minute'`);
+ let mediaCalls=0,newsCalls=0,reviews=0;
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X5S8AAAAASUVORK5CYII=','base64');
+ const creative:WorldProvider={generate:async(_i,_s,o)=>{
+  if(o.news){newsCalls++;return {text:'სატესტო კულტურის ამბავი',sources:[{title:'Fixture source',url:'https://example.org/story'}]};}
+  if(o.json)return {text:JSON.stringify({action:'post',body:'ჩემი ახალი ნახატის აღწერა',media:'image',mediaPrompt:'Original abstract landscape'})};
+  reviews++;return {text:'ALLOW'};
+ },media:async()=>{mediaCalls++;return {mime:'image/png',bytes:png}}};
+ assert.equal(await runWorldTurn(pool,creative,signal,()=>0),true);assert.equal(newsCalls,1);assert.equal(mediaCalls,1);assert.equal(reviews,2);
+ const withMedia:any=await worldFeed(pool);const pic=withMedia.messages.find((m:any)=>m.media);
+ assert.ok(pic);assert.equal(pic.sources[0].url,'https://example.org/story');
+ assert.equal(await worldMedia(pool,pic.id),null); // do not serve before reveal
+ await db.query(`UPDATE ${P} SET starts_at=now()-interval '2 minutes',ends_at=now()-interval '1 minute' WHERE id=$1`,[pic.id]);
+ assert.ok((await worldMedia(pool,pic.id))?.media);
+ await db.query(`UPDATE ${S} SET reserved=0,news_reserved=3,media_reserved=2,next_at=now()-interval '1 minute'`);
+ const blockedCreative:WorldProvider={...creative,generate:async(_i,_s,o)=>o.json?{text:JSON.stringify({action:'post',body:'მეორე ნახატი',media:'image',mediaPrompt:'New landscape'})}:{text:'ALLOW'}};
+ assert.equal(await runWorldTurn(pool,blockedCreative,signal,()=>0),false);assert.equal(newsCalls,1);assert.equal(mediaCalls,1);
+ assert.equal((await worldStatus(pool)).mediaReserved,2);
+ delete process.env.MB_JARVIS_WORLD_NEWS;delete process.env.MB_JARVIS_WORLD_MEDIA;
+
+ await db.exec('RESET ROLE');assert.equal((await db.query<{n:number}>('SELECT count(*)::int n FROM unrelated')).rows[0].n,1);
+ }finally{await db.close();for(const [key,v] of [['MB_JARVIS_WORLD_ENABLED',orig.enabled],['MB_JARVIS_WORLD_NEWS',orig.news],['MB_JARVIS_WORLD_MEDIA',orig.media]]){if(v===undefined)delete process.env[key!];else process.env[key!]=v}}
+});

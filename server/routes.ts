@@ -1,3 +1,5 @@
+import {mountWorldRoutes} from './jarvis-world/routes.js';
+import {worldProvider} from './jarvis-world/provider.js';
 import {publicRentalSearchReply,rentalAgentContext,managedRentalLookupReply} from './rental-agent-context.js';
 import {rentalIntent} from './rental-agent-policy.js';
 import {tvCompanyName,tvPhone,tvPhoneKey,validTvPassword,validTvDays,validTvPrice,tvTargetUrl} from './television-partner-validation.js';
@@ -1031,6 +1033,7 @@ const registrationSms = createRegistrationSms({
     (!purpose.startsWith('event-')||eventOwnerModeEnabled()) &&
     (purpose !== 'restaurant' || process.env.RESTAURANTS_ENABLED === 'true'),
 });
+mountWorldRoutes(apiRouter,{pool:()=>storage.extensionDatabase(),requireSuperAdmin,ip:getClientIp,providerReady:()=>!!worldProvider()});
 apiRouter.use(registrationSmsRouter(registrationSms,requireSuperAdmin,getClientIp, (req,res,next) => req.body?.enabled===false && req.body?.apiKey===undefined ? next() : checkConfigLock(req,res,next),rateLimit));
 // Finance routes use the same fenced persistence, isolated from merchant checkout and staff AI.
 apiRouter.use('/accounting', createAccountingRouter({

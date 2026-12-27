@@ -1,3 +1,5 @@
+import {startWorldWorker,worldEnabled} from './server/jarvis-world/engine.js';
+import {worldProvider} from './server/jarvis-world/provider.js';
 import {reconcilePendingTelevisionOrders} from './server/television-bog.js';
 import {eventRegistrationJson,rentalListingJson} from './server/events/owner.js';
 import {reconcilePendingEventOrders} from './server/events/commerce-bog.js';
@@ -196,6 +198,8 @@ async function startServer() {
     }).finally(() => { reconciliation = undefined; });
   }, 60_000);
   pendingPayments.unref();
+  const jarvisWorldWorker=isProd&&(worldEnabled()||process.env.MB_JARVIS_WORLD_INSTALLED==='true')?startWorldWorker(()=>storage.extensionDatabase(),worldProvider,async()=>{if(draining||persistenceFailed)throw new Error('server draining');await storage.assertDeploymentWriter();}):null;
+  server.on('close',()=>jarvisWorldWorker?.stop());
   let memberPushRunning=false,lastPushConsentCleanup=0;
   const memberPushWorker=setInterval(()=>{
     if(!isProd||draining||persistenceFailed||memberPushRunning)return;
@@ -230,12 +234,12 @@ async function startServer() {
 
   const shutdown = installGracefulShutdown({
     stopAdmission: () => { draining = true; storage.stopWriteAdmission(); },
-    stopWorkers: () => { clearInterval(memberPushWorker); growthRetention?.stop(); clearInterval(pendingPayments); staffChatRetention.stop(); publicChatRetention.stop(); restaurantPhotoCleanup.stop(); },
+    stopWorkers: () => { jarvisWorldWorker?.stop(); clearInterval(memberPushWorker); growthRetention?.stop(); clearInterval(pendingPayments); staffChatRetention.stop(); publicChatRetention.stop(); restaurantPhotoCleanup.stop(); },
     closeServer: () => new Promise<void>((resolve, reject) => {
       server.close(error => error ? reject(error) : resolve());
       server.closeIdleConnections();
     }),
-    closeStorage: async () => { await reconciliation; await growthRetention?.done(); await staffChatRetention.done(); await publicChatRetention.done(); await restaurantPhotoCleanup.done(); await storage.close(); },
+    closeStorage: async () => { await jarvisWorldWorker?.done(); await reconciliation; await growthRetention?.done(); await staffChatRetention.done(); await publicChatRetention.done(); await restaurantPhotoCleanup.done(); await storage.close(); },
   });
   const terminate = () => {
     // Render's default forced shutdown is 30 seconds. Completed responses are
