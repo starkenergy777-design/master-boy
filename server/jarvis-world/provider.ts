@@ -2,6 +2,7 @@ import {GoogleGenAI,HarmCategory,HarmBlockThreshold,Modality,Type} from '@google
 import {db} from '../db.js';
 import {approvedNews,approvedFeeds} from './news.js';
 import type {WorldProvider} from './engine.js';
+import {WorldRequestError,classifyProviderError,classifyFinishReason} from './diagnostics.js';
 const safety=[HarmCategory.HARM_CATEGORY_HATE_SPEECH,HarmCategory.HARM_CATEGORY_HARASSMENT,HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT].map(category=>({category,threshold:HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE}));
 export function worldProvider(makeClient:(key:string)=>GoogleGenAI=apiKey=>new GoogleGenAI({apiKey,httpOptions:{apiVersion:'v1beta',retryOptions:{attempts:1}}})):WorldProvider|null{
  const apiKey=process.env.MB_JARVIS_WORLD_API_KEY||(process.env.MB_JARVIS_WORLD_SHARE_EXISTING_KEY==='true'?(db.geminiApiKey||process.env.GEMINI_API_KEY):null);
@@ -13,10 +14,14 @@ export function worldProvider(makeClient:(key:string)=>GoogleGenAI=apiKey=>new G
   mediaKinds: (['image','music'] as const).filter(k=>k==='image'?process.env.MB_JARVIS_WORLD_IMAGE_MODEL:process.env.MB_JARVIS_WORLD_MUSIC_MODEL),
   async generate(input,instructions,opts){
    const signal=AbortSignal.any([opts.signal,AbortSignal.timeout(25000)]);
-   if(signal.aborted)throw new Error('world request cancelled');
+   if(signal.aborted)throw new WorldRequestError('lease_cancelled');
    if(opts.news)return approvedNews(signal,opts.newsSlot);
-   const r=await ai.models.generateContent({model,contents:opts.attachment?[{role:'user',parts:[{text:input},{inlineData:{mimeType:opts.attachment.mime,data:opts.attachment.bytes.toString('base64')}}]}]:input,config:{systemInstruction:instructions,maxOutputTokens:opts.maxTokens,abortSignal:signal,httpOptions:{timeout:25000,retryOptions:{attempts:1}},safetySettings:safety,...(opts.json?{responseMimeType:'application/json',responseSchema:{type:Type.OBJECT,properties:{action:{type:Type.STRING,enum:['post','reply','pass']},body:{type:Type.STRING},replyTo:{type:Type.STRING,nullable:true},media:{type:Type.STRING,nullable:true,enum:['image','music']},mediaPrompt:{type:Type.STRING,nullable:true}},required:['action']}}:{})}});
-   if((r.candidates?.[0]?.finishReason&&r.candidates[0].finishReason!=='STOP')||!r.text?.trim())throw new Error('world generation unavailable');
+   let r;try{r=await ai.models.generateContent({model,contents:opts.attachment?[{role:'user',parts:[{text:input},{inlineData:{mimeType:opts.attachment.mime,data:opts.attachment.bytes.toString('base64')}}]}]:input,config:{systemInstruction:instructions,maxOutputTokens:opts.maxTokens,abortSignal:signal,httpOptions:{timeout:25000,retryOptions:{attempts:1}},safetySettings:safety,...(opts.json?{responseMimeType:'application/json',responseSchema:{type:Type.OBJECT,properties:{action:{type:Type.STRING,enum:['post','reply','pass']},body:{type:Type.STRING},replyTo:{type:Type.STRING,nullable:true},media:{type:Type.STRING,nullable:true,enum:['image','music']},mediaPrompt:{type:Type.STRING,nullable:true}},required:['action']}}:{})}});
+   }catch(error){throw new WorldRequestError(opts.signal.aborted?'lease_cancelled':signal.aborted?'provider_timeout':classifyProviderError(error,opts.signal));}
+   const finish=r.candidates?.[0]?.finishReason;
+   if(finish&&finish!=='STOP')throw new WorldRequestError(classifyFinishReason(finish));
+   if(r.promptFeedback?.blockReason&&r.promptFeedback.blockReason!=='BLOCKED_REASON_UNSPECIFIED')throw new WorldRequestError(r.promptFeedback.blockReason==='OTHER'?'provider_finish_reason':'provider_safety');
+   if(!r.text?.trim())throw new WorldRequestError('provider_no_text');
    return {text:r.text.trim()};
   },
   async media(kind,description,parent){

@@ -9,7 +9,7 @@ import {createServer} from 'vite';
 import {inspectWebP} from '../server/photos/webp.ts';
 const state={text:'Existing admin text',photo:'',revision:'r1',mode:'ADMIN',partnerId:null,manualUntil:null,partners:[{id:'ad1',name:'Fixture sponsor',expiresAt:'2099-01-01T00:00:00Z',paidEligible:true,termsAccepted:true,locked:false}]};
 let partner={text:'',photo:'',revision:null},counter=1,paymentEnabled=false,paymentOrder=null,paidPayload=null;
-let worldOn=true,typing=false,typingStart=0;let expiry=Date.now()+3600000;let settings={enabled:true,available:true,dailyLimit:36,topic:"",reserved:3,news:false,media:false,newsReserved:0,mediaReserved:0,status:'ready'};
+let worldOn=true,typing=false,typingStart=0;let expiry=Date.now()+3600000;let settings={enabled:true,available:true,dailyLimit:36,topic:"",lastOutcome:"provider_rate_limit",lastStage:"generation",reserved:3,news:false,media:false,newsReserved:0,mediaReserved:0,status:'ready'};
 const payId='12345678-aaaa-4444-bbbb-123456789abc';
 const ad={id:'ad1',company_name:'Fixture sponsor',phone_number:'+995555000001',expires_at:'2099-01-01T00:00:00Z',image_url:'',target_url:'https://example.org/',is_active:true,payment_status:'paid',terms_accepted:true,price_gel:50};
 const getPublic=()=>state.mode==='ADMIN'?{text:state.text,...(state.photo?{photo:'/api/v1/public/external-banner/photo?v='+'a'.repeat(64)}:{})}:{text:partner.text,...(partner.photo?{photo:'/api/v1/public/external-banner/photo?v='+'b'.repeat(64)}:{}),sponsor:ad.company_name};
@@ -143,6 +143,7 @@ try{
   console.log('AUDIT_DESKTOP_'+width);
  }
  await openWorld('world-admin',390,844);await wait("document.querySelector('.jw-mode button[aria-pressed=true]')");
+ assert.match(await ev("document.querySelector('.jw-outcome').textContent"),/AI პროვაიდერის მოთხოვნის ლიმიტი/);
  // Invalid/unsubmitted daily allowance must never prevent switching the screen to ads.
  await ev(`(()=>{const input=document.querySelector('.jw-admin input[type=number]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  await wait("document.querySelector('.jw-admin>button').disabled");

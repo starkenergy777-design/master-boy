@@ -16,6 +16,7 @@ test('restart preserves ad/chat choice and daily budget, refuses expired content
  await db.exec(`CREATE ROLE masterboy_app;CREATE ROLE anon;CREATE ROLE authenticated;CREATE SCHEMA masterboy_deploy;CREATE SCHEMA masterboy_staff;CREATE FUNCTION masterboy_deploy.require_current_writer() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;CREATE TABLE unrelated(id int);INSERT INTO unrelated VALUES(1);`);
  await db.exec(await readFile(new URL('../../migrations/20261227000100_jarvis_world.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../../migrations/20261227000200_jarvis_world_topic.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../migrations/20261227000300_jarvis_world_topic_diagnostics.sql',import.meta.url),'utf8'));
  await configureWorld(pool(),true,20,'მეცნიერება');await pruneWorld(pool());
  await db.query("UPDATE masterboy_staff.jarvis_world_state SET reserved=1,lease='11111111-2222-3333-4444-555555555555',lease_until=now()+interval '5 minutes'");
  const current=(await db.query<{epoch:number}>('SELECT epoch FROM masterboy_staff.jarvis_world_state')).rows[0].epoch;

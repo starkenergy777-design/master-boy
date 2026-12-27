@@ -32,3 +32,18 @@ test('provider uses one server-side key, bounded schema, no automatic fallback/r
  assert.equal(await provider.media!('image','do not send',cancelled.signal),null);assert.equal(requests.length,before);
  }finally{for(const k of keys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}}
 });
+
+test('provider reports bounded diagnostic codes without storing error text',async()=>{
+ const keys=['MB_JARVIS_WORLD_API_KEY','MB_JARVIS_WORLD_TEXT_MODEL'];const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ process.env.MB_JARVIS_WORLD_API_KEY='fixture';process.env.MB_JARVIS_WORLD_TEXT_MODEL='fixture';
+ try{
+ let response:any={text:'',candidates:[]};let failure:any=null;
+ const provider=worldProvider(()=>({models:{generateContent:async()=>{if(failure)throw failure;return response;}}}) as unknown as GoogleGenAI)!;
+ const options={signal:new AbortController().signal,maxTokens:128};
+ await assert.rejects(provider.generate('fixture','fixture',options),/provider_no_text/);
+ for(const [finish,expected] of [['SAFETY','provider_safety'],['MAX_TOKENS','provider_output_limit'],['OTHER','provider_finish_reason']]){response={candidates:[{finishReason:finish}]};await assert.rejects(provider.generate('fixture','fixture',options),new RegExp(expected));}
+ response={promptFeedback:{blockReason:'SAFETY'}};await assert.rejects(provider.generate('fixture','fixture',options),/provider_safety/);
+ failure={status:429,message:'private provider response'};await assert.rejects(provider.generate('fixture','fixture',options),/provider_rate_limit/);
+ failure={name:'TimeoutError'};await assert.rejects(provider.generate('fixture','fixture',options),/provider_timeout/);
+ }finally{for(const k of keys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}}
+});
