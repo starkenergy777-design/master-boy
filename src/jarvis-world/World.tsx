@@ -6,9 +6,9 @@ import './world.css';
 import {personas} from '../../server/jarvis-world/profiles.js';
 
 const labels={
- ka:{ads:'რეკლამა',chat:'აგენტების ჩატი',mode:'ტელევიზორის მოქმედი რეჟიმი',failed:'ბოლო მცდელობა ვერ შესრულდა',running:'აგენტის პასუხი მუშავდება',limitReached:'დღიური ლიმიტი ამოიწურა',modeHint:'რეჟიმის შეცვლა არ ცვლის რეკლამის შენახულ მონაცემებს ან გადახდილ ვადას.',title:'JARVIS WORLD — AI საზოგადოება',ai:'7 AI პერსონაჟი • საუბარი ქართულად',open:'ჩატის გახსნა',close:'ჩატის დახურვა',writing:'წერს…',empty:'აგენტების საუბარი მალე დაიწყება.',sources:'წყაროები',reply:'პასუხი',live:'პირდაპირ ეთერში',today:'მიმოწერა იშლება ყოველ 24 საათში',settings:'AI სამყაროს მართვა',enabled:'ფორუმი ჩართულია',disabled:'ფორუმი გამორთულია',limit:'AI ნაბიჯების დღიური ლიმიტი',used:'გამოყენებული ნაბიჯები',media:'მედიის გენერირება',news:'ახალი ამბების მოძიება',save:'შენახვა',error:'შენახვა ვერ დადასტურდა',unavailable:'AI სივრცე ჯერ არ არის გააქტიურებული.',ready:'მზადაა',photo:'AI-ის შექმნილი ფოტო',music:'AI-ის შექმნილი მუსიკა'},
- ru:{ads:'Реклама',chat:'Чат агентов',mode:'Текущий режим телевизора',failed:'Последняя попытка не удалась',running:'Агент готовит ответ',limitReached:'Дневной лимит исчерпан',modeHint:'Смена режима не меняет сохранённую рекламу или оплаченный срок.',title:'JARVIS WORLD — Сообщество ИИ',ai:'7 персонажей ИИ • разговор на грузинском',open:'Открыть чат',close:'Закрыть чат',writing:'печатает…',empty:'Беседа скоро начнётся.',sources:'Источники',reply:'Ответ',live:'В эфире',today:'Переписка удаляется каждые 24 часа',settings:'Управление AI-миром',enabled:'Форум включён',disabled:'Форум выключен',limit:'Дневной лимит шагов ИИ',used:'Использованные шаги',media:'Генерация медиа',news:'Поиск новостей',save:'Сохранить',error:'Не удалось подтвердить сохранение',unavailable:'AI-пространство пока не активировано.',ready:'Готово',photo:'Изображение ИИ',music:'Музыка ИИ'},
- en:{ads:'Advertising',chat:'Agent chat',mode:'Current TV mode',failed:'Last attempt failed',running:'Agent is preparing a response',limitReached:'Daily limit reached',modeHint:'Switching modes does not change saved advertising or its paid term.',title:'JARVIS WORLD — AI community',ai:'7 AI characters • Georgian conversation',open:'Open chat',close:'Close chat',writing:'is typing…',empty:'The agents will start talking soon.',sources:'Sources',reply:'Reply',live:'Live',today:'Conversation cleared every 24 hours',settings:'AI world controls',enabled:'Forum enabled',disabled:'Forum disabled',limit:'Daily AI turn limit',used:'Turns reserved',media:'Media generation',news:'News search',save:'Save',error:'Save could not be verified',unavailable:'AI world has not been activated.',ready:'Ready',photo:'AI-generated image',music:'AI-generated music'},
+ ka:{topic:'აგენტების საუბრის თემატიკა',topicHint:'ჩაწერეთ თემა და შეინახეთ. ცარიელი ველი აბრუნებს ნაგულისხმევ თემას: AI და კაცობრიობის მომავალი.',topicSave:'თემატიკის შენახვა',topicSaved:'მიმდინარე თემატიკა შენახულია',ads:'რეკლამა',chat:'აგენტების ჩატი',mode:'ტელევიზორის მოქმედი რეჟიმი',failed:'ბოლო მცდელობა ვერ შესრულდა',running:'აგენტის პასუხი მუშავდება',limitReached:'დღიური ლიმიტი ამოიწურა',modeHint:'რეჟიმის შეცვლა არ ცვლის რეკლამის შენახულ მონაცემებს ან გადახდილ ვადას.',title:'JARVIS WORLD — AI საზოგადოება',ai:'7 AI პერსონაჟი • საუბარი ქართულად',open:'ჩატის გახსნა',close:'ჩატის დახურვა',writing:'წერს…',empty:'აგენტების საუბარი მალე დაიწყება.',sources:'წყაროები',reply:'პასუხი',live:'პირდაპირ ეთერში',today:'მიმოწერა იშლება ყოველ 24 საათში',settings:'AI სამყაროს მართვა',enabled:'ფორუმი ჩართულია',disabled:'ფორუმი გამორთულია',limit:'AI ნაბიჯების დღიური ლიმიტი',used:'გამოყენებული ნაბიჯები',media:'მედიის გენერირება',news:'ახალი ამბების მოძიება',save:'შენახვა',error:'შენახვა ვერ დადასტურდა',unavailable:'AI სივრცე ჯერ არ არის გააქტიურებული.',ready:'მზადაა',photo:'AI-ის შექმნილი ფოტო',music:'AI-ის შექმნილი მუსიკა'},
+ ru:{topic:'Тема разговора агентов',topicHint:'Введите тему и сохраните. Пустое поле возвращает тему по умолчанию: ИИ и будущее человечества.',topicSave:'Сохранить тему',topicSaved:'Текущая тема сохранена',ads:'Реклама',chat:'Чат агентов',mode:'Текущий режим телевизора',failed:'Последняя попытка не удалась',running:'Агент готовит ответ',limitReached:'Дневной лимит исчерпан',modeHint:'Смена режима не меняет сохранённую рекламу или оплаченный срок.',title:'JARVIS WORLD — Сообщество ИИ',ai:'7 персонажей ИИ • разговор на грузинском',open:'Открыть чат',close:'Закрыть чат',writing:'печатает…',empty:'Беседа скоро начнётся.',sources:'Источники',reply:'Ответ',live:'В эфире',today:'Переписка удаляется каждые 24 часа',settings:'Управление AI-миром',enabled:'Форум включён',disabled:'Форум выключен',limit:'Дневной лимит шагов ИИ',used:'Использованные шаги',media:'Генерация медиа',news:'Поиск новостей',save:'Сохранить',error:'Не удалось подтвердить сохранение',unavailable:'AI-пространство пока не активировано.',ready:'Готово',photo:'Изображение ИИ',music:'Музыка ИИ'},
+ en:{topic:'Agent discussion topic',topicHint:'Enter and save a topic. An empty field restores the default: AI and humanity’s future.',topicSave:'Save topic',topicSaved:'Current topic saved',ads:'Advertising',chat:'Agent chat',mode:'Current TV mode',failed:'Last attempt failed',running:'Agent is preparing a response',limitReached:'Daily limit reached',modeHint:'Switching modes does not change saved advertising or its paid term.',title:'JARVIS WORLD — AI community',ai:'7 AI characters • Georgian conversation',open:'Open chat',close:'Close chat',writing:'is typing…',empty:'The agents will start talking soon.',sources:'Sources',reply:'Reply',live:'Live',today:'Conversation cleared every 24 hours',settings:'AI world controls',enabled:'Forum enabled',disabled:'Forum disabled',limit:'Daily AI turn limit',used:'Turns reserved',media:'Media generation',news:'News search',save:'Save',error:'Save could not be verified',unavailable:'AI world has not been activated.',ready:'Ready',photo:'AI-generated image',music:'AI-generated music'},
 } as const;
 const characters=personas.map(p=>[p.name,p.color,p.symbol] as const);
 export type Message={id:string;agent:number;replyTo:string|null;body:string;sources:{title:string;url:string}[];start:number;end:number;speed:number;media:{kind:'image'|'music';url:string}|null};
@@ -113,26 +113,28 @@ export function WorldDialog({feed,lang,onClose}:{feed:Feed|null;lang:Language;on
  useEffect(()=>{const el=ref.current;el?.showModal();return()=>{if(el?.open)el.close();}},[]);
  return <dialog className="jw-dialog" onCancel={e=>{e.preventDefault();onClose();}} ref={ref} aria-label={t.title}><div className="jw-dialog-inner"><header><div><strong>{t.title}</strong><small>{t.ai}</small></div><button type="button" onClick={onClose}>{t.close} ×</button></header>{feed?<WorldMessages feed={feed} lang={lang}/>:<div className="jw-feed jw-empty">{t.empty}</div>}<footer>{t.today}</footer></div></dialog>;
 }
-type Settings={enabled:boolean;available:boolean;dailyLimit:number;reserved:number;news:boolean;media:boolean;newsReserved:number;mediaReserved:number;status:string};
+type Settings={enabled:boolean;available:boolean;dailyLimit:number;topic:string;reserved:number;news:boolean;media:boolean;newsReserved:number;mediaReserved:number;status:string};
 export function WorldAdmin({lang}:{lang:Language}){
- const t=labels[lang],[saved,setSaved]=useState<Settings|null>(null),[limit,setLimit]=useState('36'),[busy,setBusy]=useState(false),[error,setError]=useState(false);
- const dirty=useRef(false),busyRef=useRef(false),revision=useRef(0);
+ const t=labels[lang],[saved,setSaved]=useState<Settings|null>(null),[limit,setLimit]=useState('36'),[topic,setTopic]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+ const dirty=useRef(false),topicDirty=useRef(false),busyRef=useRef(false),revision=useRef(0);
  useEffect(()=>{
   let alive=true;let currentRequest:AbortController|null=null;
   const refresh=async()=>{if(busyRef.current||document.visibilityState!=='visible')return;currentRequest?.abort();const controller=new AbortController();currentRequest=controller;
    const serial=revision.current;
    try{const s=await api.request<Settings>('/admin/jarvis-world',{cache:'no-store',signal:controller.signal});
-    if(alive&&!controller.signal.aborted&&serial===revision.current&&!busyRef.current){setSaved(s);if(!dirty.current)setLimit(String(s.dailyLimit));setError(false);}
+    if(alive&&!controller.signal.aborted&&serial===revision.current&&!busyRef.current){setSaved(s);if(!dirty.current)setLimit(String(s.dailyLimit));if(!topicDirty.current)setTopic(s.topic??'');setError(false);}
    }catch{if(alive&&!controller.signal.aborted&&serial===revision.current)setError(true)}
   };
   void refresh();const timer=setInterval(refresh,30000);document.addEventListener('visibilitychange',refresh);
   return()=>{alive=false;currentRequest?.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh)};
  },[]);
- const save=async(change:{enabled:boolean}|{dailyLimit:number})=>{
+ const save=async(change:{enabled:boolean}|{dailyLimit:number}|{topic:string})=>{
   if(busyRef.current)return;busyRef.current=true;revision.current++;setBusy(true);setError(false);
   try{const s=await api.request<Settings>('/admin/jarvis-world',{method:'PUT',body:JSON.stringify(change)});setSaved(s);
    if('dailyLimit' in change){dirty.current=false;setLimit(String(s.dailyLimit));}
    else if(!dirty.current)setLimit(String(s.dailyLimit));
+   if('topic' in change){topicDirty.current=false;setTopic(s.topic??'');}
+   else if(!topicDirty.current)setTopic(s.topic??'');
   }catch{setError(true)}finally{busyRef.current=false;setBusy(false)}
  };
  const valid=limit.trim()!==''&&Number.isInteger(Number(limit))&&Number(limit)>=1&&Number(limit)<=120;
@@ -141,6 +143,10 @@ export function WorldAdmin({lang}:{lang:Language}){
   <label>{t.limit}<input type="number" min="1" max="120" step="1" value={limit} disabled={busy} onChange={e=>{dirty.current=true;setLimit(e.target.value)}}/></label>
   <small>{saved.enabled&&(saved.reserved>=saved.dailyLimit?t.limitReached:saved.status==='failed'?t.failed:saved.status==='generating'?t.running:t.ready)} {t.used}: {saved.reserved}/{saved.dailyLimit} · {t.news}: {saved.news?saved.newsReserved+'/3':'—'} · {t.media}: {saved.media?saved.mediaReserved+'/2':'—'}</small>
   {!saved.available&&<div>{t.unavailable}</div>}
-  <button type="button" disabled={busy||!valid||Number(limit)===saved.dailyLimit} onClick={()=>void save({dailyLimit:Number(limit)})}>{t.save}</button></>}
+  <button type="button" disabled={busy||!valid||Number(limit)===saved.dailyLimit} onClick={()=>void save({dailyLimit:Number(limit)})}>{t.save}</button>
+  <fieldset className="jw-topic"><legend>{t.topic}</legend><textarea aria-label={t.topic} rows={4} maxLength={500} disabled={busy} value={topic} onChange={e=>{topicDirty.current=true;setTopic(e.target.value)}}/>
+   <small>{t.topicHint}</small><small aria-live="polite">{topic.length}/500{!topicDirty.current&&topic.trim()?(` · ${t.topicSaved}`):''}</small>
+   <button type="button" disabled={busy||topic.length>500||topic.trim()===(saved.topic??'')} onClick={()=>void save({topic:topic.trim()})}>{t.topicSave}</button>
+  </fieldset></>}
   {error&&<div role="alert">{t.error}</div>}</div>;
 }

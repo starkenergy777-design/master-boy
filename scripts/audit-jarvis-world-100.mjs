@@ -13,7 +13,7 @@ const base='0e529f13cd9a625118142d2867c423f3d9bf17e1';
 const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
 const git=(...a)=>execFileSync('git',a,{encoding:'utf8'}).trim();
 const source=await read('server/jarvis-world/engine.ts'),provider=await read('server/jarvis-world/provider.ts'),ui=await read('src/jarvis-world/World.tsx'),mig=await read('migrations/20261227000100_jarvis_world.sql'),server=await read('server.ts');
-const allowedFile=p=>/^(?:docs\/jarvis-world(?:-audit-100|-simulation-100)?\.md|migrations\/20261227000100_jarvis_world\.sql|scripts\/(?:test-superadmin-administrators-browser|test-jarvis-world-[a-z-]+|audit-jarvis-world-100|simulate-jarvis-world-(?:100|browser))\.mjs|server\/jarvis-world\/[^/]+\.ts|src\/jarvis-world\/(?:World\.tsx|world\.css)|server\.ts|server\/routes\.ts|src\/components\/ExternalBanner\.tsx|src\/screens\/(?:MainScreen|SuperAdminScreen)\.tsx)$/.test(p);
+const allowedFile=p=>/^(?:docs\/jarvis-world(?:-audit-100|-simulation-100)?\.md|migrations\/20261227000(?:100_jarvis_world|200_jarvis_world_topic)\.sql|scripts\/(?:test-superadmin-administrators-browser|test-jarvis-world-[a-z-]+|audit-jarvis-world-100|simulate-jarvis-world-(?:100|browser))\.mjs|server\/jarvis-world\/[^/]+\.ts|src\/jarvis-world\/(?:World\.tsx|world\.css)|server\.ts|server\/routes\.ts|src\/components\/ExternalBanner\.tsx|src\/screens\/(?:MainScreen|SuperAdminScreen)\.tsx)$/.test(p);
 await audit(1,'Production base commit preserved (ancestry)',()=>execFileSync('git',['merge-base','--is-ancestor',base,'HEAD']));
 await audit(2,'Changed files confined to the forum integrations',()=>{const files=git('diff','--name-only',base).split('\n').filter(Boolean);const added=git('ls-files','--others','--exclude-standard').split('\n').filter(p=>p&&p!=='node_modules'&&p!=='core');assert.ok([...files,...added].every(allowedFile),[...files,...added].filter(p=>!allowedFile(p)).join(','));});
 await audit(3,'Dependency and lockfile unchanged',()=>assert.equal(git('diff',base,'--','package.json','package-lock.json'),''));
@@ -80,6 +80,7 @@ const epoch=await nowEpoch();
 try{
  await db.exec(`CREATE ROLE masterboy_app;CREATE ROLE anon;CREATE ROLE authenticated;CREATE SCHEMA masterboy_deploy;CREATE SCHEMA masterboy_staff;GRANT USAGE ON SCHEMA masterboy_staff TO masterboy_app,anon,authenticated;CREATE FUNCTION masterboy_deploy.require_current_writer() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;CREATE TABLE public.unrelated(id int PRIMARY KEY);INSERT INTO public.unrelated VALUES(77);`);
  await db.exec(mig);
+ await db.exec(await read('migrations/20261227000200_jarvis_world_topic.sql'));
  await audit(51,'Migration creates exactly two isolated forum relations',async()=>assert.deepEqual((await query("SELECT table_name FROM information_schema.tables WHERE table_schema='masterboy_staff' ORDER BY table_name")).rows.map(x=>x.table_name),['jarvis_world_posts','jarvis_world_state']));
  await audit(52,'New database starts in advertising mode',async()=>assert.equal((await worldStatus(pool)).enabled,false));
  await audit(53,'Backend role has required scoped table access',async()=>{await db.exec('SET ROLE masterboy_app');try{assert.ok(await worldStatus(pool))}finally{await db.exec('RESET ROLE')}});

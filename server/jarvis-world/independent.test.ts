@@ -49,6 +49,7 @@ test('real writer function, retired writer denied, ad toggle cancels pending gen
   // Only the fence definition, excluding production business table triggers.
   await db.exec((await migration('019_deployment_writer_fence')).split('DO $$')[0]+'COMMIT;');
   await db.exec(await migration('20261227000100_jarvis_world'));
+  await db.exec(await migration('20261227000200_jarvis_world_topic'));
   const token='00000000-0000-4000-8000-000000000001';
   await db.exec("UPDATE masterboy_deploy.writer_control SET enforced=true,writer_token='"+token+"'; SET ROLE masterboy_app;");
   await assert.rejects(configureWorld(pool,true),/DEPLOYMENT_WRITER_RETIRED/);

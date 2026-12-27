@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import type {Pool} from 'pg';
-import {personas,parseChoice,validSources} from './personas.js';
+import {personas,parseChoice,validSources,normalizeWorldTopic,worldRules} from './personas.js';
 import {nextWorldTurn,runWorldTurn,worldFeed,pruneWorld,configureWorld,worldStatus,worldMedia,feedEtag,validMedia,type WorldProvider} from './engine.js';
 test('viewer timer follows the worker interval, daily pacing, active lease and Tbilisi reset',()=>{
  const end=Date.parse('2026-12-27T20:00:00Z'),start=end-86400000;
@@ -35,6 +35,7 @@ test('isolated real PostgreSQL schema, retention, moderation, budget, stop, sour
  try{
  await db.exec(`CREATE ROLE masterboy_app;CREATE ROLE anon;CREATE ROLE authenticated;CREATE SCHEMA masterboy_deploy;CREATE SCHEMA masterboy_staff;GRANT USAGE ON SCHEMA masterboy_staff TO masterboy_app,anon,authenticated;CREATE FUNCTION masterboy_deploy.require_current_writer() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;CREATE TABLE unrelated(id int);INSERT INTO unrelated VALUES(1);`);
  await db.exec(await readFile(new URL('../../migrations/20261227000100_jarvis_world.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../migrations/20261227000200_jarvis_world_topic.sql',import.meta.url),'utf8'));
  await db.exec('SET ROLE anon');await assert.rejects(db.query(`SELECT * FROM ${P}`));await db.exec('RESET ROLE');
  await db.exec('SET ROLE authenticated');await assert.rejects(db.query(`UPDATE ${S} SET enabled=true`));await db.exec('RESET ROLE');
  await db.exec('SET ROLE masterboy_app');
@@ -104,6 +105,39 @@ test('isolated real PostgreSQL schema, retention, moderation, budget, stop, sour
  assert.equal(await runWorldTurn(pool,blockedCreative,signal,()=>0),false);assert.equal(newsCalls,1);assert.equal(mediaCalls,1);
  assert.equal((await worldStatus(pool)).mediaReserved,2);
  delete process.env.MB_JARVIS_WORLD_NEWS;delete process.env.MB_JARVIS_WORLD_MEDIA;
+
+ const custom='მეცნიერება და განათლება';
+ for(const bad of [null,123,'ა'.repeat(501),'bad <html>','abc https://example.org'])assert.equal(normalizeWorldTopic(bad),null);
+ assert.equal(normalizeWorldTopic('  '+custom+'  '),custom);
+ assert.match(worldRules(custom),/JSON editorialTopic field/);
+ assert.doesNotMatch(worldRules(custom),/MAIN editorial theme is a serious, realistic technological debate/);
+ await assert.rejects(configureWorld(pool,undefined,undefined,'ა'.repeat(501)));
+ await configureWorld(pool,undefined,undefined,custom);
+ assert.equal((await worldStatus(pool)).topic,custom);
+ assert.equal((await worldStatus(pool)).enabled,true);
+ await db.query(`UPDATE ${S} SET reserved=0,next_at=now()-interval '1 minute'`);
+ process.env.MB_JARVIS_WORLD_NEWS='true';
+ const thematic:WorldProvider={generate:async(input,rules,opts)=>{
+  assert.equal(opts.news,undefined);
+  assert.equal(JSON.parse(input).editorialTopic,custom);
+  assert.match(rules,/editorialTopic/);
+  if(opts.json)return {text:post('განათლების მომავალი მეცნიერებას უკავშირდება')};
+  return {text:'ALLOW'};
+ }};
+ assert.equal(await runWorldTurn(pool,thematic,signal,()=>0),true);
+ assert.equal('topic' in await worldFeed(pool),false);
+ await db.query(`UPDATE ${S} SET reserved=0,next_at=now()-interval '1 minute'`);
+ const switchTopic:WorldProvider={generate:async()=>{await configureWorld(pool,undefined,undefined,'ხელოვნება');return {text:post('ძველი თემა აღარ გამოქვეყნდება')};}};
+ const beforeSwitch=(await worldFeed(pool) as any).messages.length;
+ assert.equal(await runWorldTurn(pool,switchTopic,signal,()=>0),false);
+ assert.equal((await worldFeed(pool) as any).messages.length,beforeSwitch);
+ assert.equal((await worldStatus(pool)).topic,'ხელოვნება');
+ assert.equal((await worldStatus(pool)).reserved,1);
+ await db.query(`UPDATE ${S} SET epoch=epoch-1`);await pruneWorld(pool);
+ assert.equal((await worldStatus(pool)).topic,'ხელოვნება');
+ await configureWorld(pool,undefined,undefined,'');
+ assert.equal((await worldStatus(pool)).topic,'');
+ delete process.env.MB_JARVIS_WORLD_NEWS;
 
  await db.exec('RESET ROLE');assert.equal((await db.query<{n:number}>('SELECT count(*)::int n FROM unrelated')).rows[0].n,1);
  }finally{await db.close();for(const [key,v] of [['MB_JARVIS_WORLD_ENABLED',orig.enabled],['MB_JARVIS_WORLD_NEWS',orig.news],['MB_JARVIS_WORLD_MEDIA',orig.media]]){if(v===undefined)delete process.env[key!];else process.env[key!]=v}}
