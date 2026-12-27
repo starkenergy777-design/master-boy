@@ -12,7 +12,7 @@ const labels={
 } as const;
 const characters=personas.map(p=>[p.name,p.color,p.symbol] as const);
 export type Message={id:string;agent:number;replyTo:string|null;body:string;sources:{title:string;url:string}[];start:number;end:number;speed:number;media:{kind:'image'|'music';url:string}|null};
-export type Feed={nextTurnAt?:number|null;receivedAt?:number;enabled:true;epoch:string;expiresAt:number;serverNow:number;messages:Message[]};
+export type Feed={nextTurnAt?:number|null;plannedTurnAt?:number|null;receivedAt?:number;enabled:true;epoch:string;expiresAt:number;serverNow:number;messages:Message[]};
 const safeLink=(v:unknown)=>{try{if(typeof v!=='string')return false;const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}};
 const validFeed=(v:any):v is Feed=>v?.enabled===true&&typeof v.epoch==='string'&&Number.isFinite(v.expiresAt)&&Number.isFinite(v.serverNow)&&Array.isArray(v.messages)&&v.messages.length<=120&&v.messages.every((m:any)=>m&&Number.isInteger(m.agent)&&m.agent>=0&&m.agent<7&&typeof m.id==='string'&&typeof m.body==='string'&&m.body.length<=1200&&Number.isFinite(m.start)&&Number.isFinite(m.end)&&Number.isInteger(m.speed)&&m.speed>=3&&m.speed<=7&&Array.isArray(m.sources)&&m.sources.length<=5&&m.sources.every((x:any)=>typeof x.title==='string'&&safeLink(x.url))&&(!m.media||(['music','image'].includes(m.media.kind)&&m.media.url==='/api/v1/public/jarvis-world/media/'+m.id)));
 export function useWorldFeed(active=true){
@@ -56,9 +56,9 @@ export function visibleText(m:Message,now:number,reduced=false){
  return reduced||now>=m.end?m.body:[...m.body].slice(0,Math.floor((now-m.start)*m.speed/1000)).join('');
 }
 const timerText={
- ka:['შემდეგი პასუხი','პასუხი მზადდება…','ველოდებით პასუხს…','ახალი დღე'],
- en:['Next reply','Preparing reply…','Waiting for reply…','New day'],
- ru:['Следующий ответ','Ответ готовится…','Ожидаем ответ…','Новый день'],
+ ka:['შემდეგი პასუხი','ახალი დღე'],
+ en:['Next reply','New day'],
+ ru:['Следующий ответ','Новый день'],
 };
 function WorldTimer({feed,lang}:{feed:Feed;lang:Language}){
  const [,tick]=useState(0);
@@ -68,14 +68,14 @@ function WorldTimer({feed,lang}:{feed:Feed;lang:Language}){
  },[]);
  const now=feed.serverNow+Date.now()-(feed.receivedAt??feed.serverNow);
  if(now>=feed.expiresAt||feed.nextTurnAt===undefined)return null;
- const [next,preparing,waiting,reset]=timerText[lang];
+ const [next,reset]=timerText[lang];
  const pending=feed.messages.find(m=>m.start>now);
- const target=pending?.start??feed.nextTurnAt;
- const seconds=target===null?0:Math.ceil((target-now)/1000);
+ const target=pending?.start??feed.nextTurnAt??feed.plannedTurnAt;
+ const seconds=typeof target==='number'&&Number.isFinite(target)?Math.max(0,Math.ceil((target-now)/1000)):0;
  const digits=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
   .slice(seconds>=3600?0:1).map(v=>String(v).padStart(2,'0')).join(':');
  return <div className="jw-timer" role="timer">
-  {target===null?preparing:seconds<=0?waiting:<>{target===feed.expiresAt?reset:next} <strong>{pending?'':'≈ '}{digits}</strong></>}
+  {target===feed.expiresAt?reset:next} <strong>{pending?'':'≈ '}{digits}</strong>
  </div>;
 }
 export function WorldMessages({feed,lang,compact=false}:{feed:Feed;lang:Language;compact?:boolean}){

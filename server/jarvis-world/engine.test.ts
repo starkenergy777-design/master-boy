@@ -93,6 +93,11 @@ test('isolated real PostgreSQL schema, retention, moderation, budget, stop, sour
  assert.equal(calls,2);
  const a:any=await worldFeed(pool);assert.equal(a.enabled,true);assert.equal(a.messages.length,1);assert.equal(a.messages[0].body,'სატესტო საუბარი 1');assert.ok(a.messages[0].end>a.messages[0].start);
  assert.equal(feedEtag(a),feedEtag({...a,serverNow:a.serverNow+1000}));
+ assert.equal(a.plannedTurnAt,a.nextTurnAt);
+ await db.query(`UPDATE ${S} SET lease='11111111-2222-4444-8888-111111111111',lease_until=now()+interval '8 minutes',next_at=now()+interval '3 minutes'`);
+ const during:any=await worldFeed(pool);assert.equal(during.nextTurnAt,null);assert.ok(during.plannedTurnAt>during.serverNow);
+ assert.equal('lease_until' in during,false);
+ await db.query(`UPDATE ${S} SET lease=NULL,lease_until=NULL`);
  assert.equal(await runWorldTurn(pool,ai,signal),false);
  await db.query(`UPDATE ${S} SET next_at=now()-interval '1 second',reserved=0`);
  await db.query(`UPDATE ${P} SET starts_at=now()-interval '2 minutes',ends_at=now()-interval '1 minute'`);
