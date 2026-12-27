@@ -346,9 +346,54 @@
   .mb-site-frame .mb-home-hero {
     display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
     gap: 22px; padding: 26px 32px; border: 0; border-radius: 12px;
-    min-height: 0; background: #f3f3ea url('/images/desktop-home/craftspeople.jpg') center top / cover no-repeat;
+    min-height: 0; position: relative; background: linear-gradient(110deg, #f7f4ea, #ece8db 55%, #dce5dc);
     box-shadow: none;
   }
+  .mb-site-frame .mb-service-photos {
+    position: absolute; inset: 12px 14px 17px 51%; margin: auto 0;
+    max-height: 24vw; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+    gap: clamp(9px, 1vw, 18px);
+  }
+  .mb-site-frame .mb-service-photo {
+    position: relative; overflow: hidden; container-type: size;
+    min-width: 0; padding: 0; cursor: pointer; text-decoration: none;
+    display: flex; align-items: flex-end; justify-content: center;
+    background: #123e31; border: 3px solid; border-radius: 15px;
+    border-color: #fff7db #b39559 #876732 #f7dfac;
+    box-shadow: 0 1px 0 1px #594423, 0 5px 0 #69512e, 0 9px 12px #14261c42;
+  }
+  .mb-site-frame .mb-service-photo::before {
+    content: ""; position: absolute; left: 50%; top: 0;
+    width: max(101cqw, 101cqh); aspect-ratio: 1;
+    transform: translateX(-50%);
+    background: url('/images/desktop-home/services.jpg') left center / 300% 100% no-repeat;
+  }
+  .mb-site-frame .mb-photo-rentals::before,
+  .mb-site-frame .mb-photo-dining::before {
+    top: 50%; transform: translate(-50%, -50%); background-position: center;
+  }
+  .mb-site-frame .mb-photo-dining::before { background-position: right center; }
+  .mb-site-frame .mb-service-photo > span {
+    position: relative; width: 100%; padding: 26px 5px 12px;
+    background: linear-gradient(transparent, #03251eeb 24px, #03251e);
+    color: white; text-align: center; font-size: clamp(12px, 1.05vw, 18px);
+    line-height: 1.35; font-weight: 800; overflow-wrap: anywhere; text-wrap: balance;
+  }
+  .mb-site-frame .mb-service-photo:hover { border-color: #ffdc85; transform: translateY(-2px); }
+  .mb-site-frame .mb-service-photo:focus-visible { outline: 3px solid #176342; outline-offset: 3px; }
+  .mb-site-frame .mb-service-photo:active { transform: translateY(3px); box-shadow: 0 2px 0 #69512e; }
+  .mb-site-frame .mb-photo-menu {
+    margin: auto; width: min(360px, 90vw); padding: 20px; border-radius: 16px;
+    background: white; color: #073824; box-shadow: 0 18px 60px #031c1844;
+  }
+  .mb-photo-menu::backdrop { background: #061e1a80; }
+  .mb-photo-menu header { display: flex; align-items: center; justify-content: space-between; }
+  .mb-photo-menu header button { padding: 8px; cursor: pointer; }
+  .mb-photo-menu > button {
+    display: block; width: 100%; margin-top: 12px; padding: 12px;
+    cursor: pointer; background: #145a3b; color: white; border-radius: 9px; font-weight: 700;
+  }
+  .mb-photo-menu > button:hover { background: #073824; }
   .mb-site-frame .mb-home-intro { width: 45%; }
   .mb-site-frame .mb-home-intro::before { display: none; }
   .mb-site-frame .mb-home-intro h1 {

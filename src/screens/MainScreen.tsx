@@ -72,6 +72,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   onMobileLogin,
   onSelectCraftsman,
 }) => {
+  const craftMenu = React.useRef<HTMLDialogElement>(null);
   const mobile=usePhoneBackEnabled();
   const desktop=React.useSyncExternalStore(subscribeDesktopHomepage,desktopHomepage,()=>false);
   const t = translations[lang] || translations.ka;
@@ -147,6 +148,40 @@ export const MainScreen: React.FC<MainScreenProps> = ({
       <div hidden={accountOpen} className="mb-home-search space-y-3 [@media(max-height:640px)]:space-y-1 shrink-0">
         {/* Unified welcome and search panel */}
         <div className="mb-home-hero rounded-xl border border-slate-800 shadow-sm bg-slate-900/90 p-3 sm:p-4 space-y-3">
+        {desktop && !accountOpen && (
+          <div className="mb-service-photos">
+            <button type="button" className="mb-service-photo" aria-haspopup="dialog"
+              onClick={() => craftMenu.current?.showModal()}>
+              <span>{categoryLabels.craftsmen}</span>
+            </button>
+            {onOpenEvents && (
+              <a className="mb-service-photo mb-photo-rentals" href={localizedCraftPath(catalogSeo.events.path, lang)}
+                onClick={followCatalog(onOpenEvents)}>
+                <span>{categoryLabels.events}</span>
+              </a>
+            )}
+            {onOpenRestaurants && (
+              <a className="mb-service-photo mb-photo-dining" href={localizedCraftPath(catalogSeo.restaurants.path, lang)}
+                onClick={followCatalog(onOpenRestaurants)}>
+                <span>{categoryLabels.restaurants}</span>
+              </a>
+            )}
+            <dialog ref={craftMenu} className="mb-photo-menu" aria-label={categoryLabels.craftsmen}>
+              <header>
+                <strong>{categoryLabels.craftsmen}</strong>
+                <button type="button" aria-label={t.close} onClick={() => craftMenu.current?.close()}><X size={20} /></button>
+              </header>
+              <button type="button" onClick={() => { craftMenu.current?.close(); setCityPickerOpen(true); }}>
+                {categoryLabels.search}
+              </button>
+              <button type="button" onClick={() => { craftMenu.current?.close(); onOpenPromotion(); }}>
+                {onMobileLogin
+                  ? (lang === 'ka' ? 'ხელოსნის რეგისტრაცია' : lang === 'ru' ? 'Регистрация мастера' : 'Register as a craftsman')
+                  : (lang === 'ka' ? 'კაბინეტი' : lang === 'ru' ? 'Кабинет' : 'Dashboard')}
+              </button>
+            </dialog>
+          </div>
+        )}
         {/* Top Banner / Welcome - compact */}
         <div className="mb-home-intro">
           <h1 lang={lang} className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight">
