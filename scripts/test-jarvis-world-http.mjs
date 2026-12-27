@@ -16,6 +16,7 @@ try{
  await pg.exec(`CREATE TABLE public.server_secrets(secret_name text PRIMARY KEY,secret_value jsonb NOT NULL,updated_at timestamptz);CREATE ROLE masterboy_app;CREATE ROLE anon;CREATE ROLE authenticated;CREATE SCHEMA masterboy_deploy;CREATE SCHEMA masterboy_staff;CREATE FUNCTION masterboy_deploy.require_current_writer() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;`);
  await pg.exec(await readFile(new URL('../migrations/20261227000100_jarvis_world.sql',import.meta.url),'utf8'));
  await pg.exec(await readFile(new URL('../migrations/20261227000200_jarvis_world_topic.sql',import.meta.url),'utf8'));
+ await pg.exec(await readFile(new URL('../migrations/20261227000300_jarvis_world_topic_diagnostics.sql',import.meta.url),'utf8'));
  for(const [i,[id,roles]] of [['super',['SUPER_ADMIN']],['admin',['ADMIN']],['craft',['CRAFTSMAN']],['accountant',['ACCOUNTANT']],['restaurant',['RESTAURANT_OWNER']],['rental',['EVENT_OWNER']],['partner',['AD_PARTNER']]].entries()){
   db.users.set(id,{id,phone:'+99555510000'+i,status:'ACTIVE',roles,password:hashPassword('FixturePassword123!'),createdAt:new Date().toISOString()});db.sessions.set(id+'-session',{userId:id,createdAt:Date.now()});
  }
