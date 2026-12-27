@@ -1,7 +1,7 @@
 import {randomUUID,randomInt,createHash} from 'node:crypto';
 import type {Pool} from 'pg';
 import {inspectWebP} from '../photos/webp.js';
-import {personas,parseChoice,validSources,worldRules,normalizeWorldTopic,normalizeWorldRole,normalizeWorldCommonRules,type WorldRoleChange,type Source} from './personas.js';
+import {personas,inspectWorldChoice,validSources,worldRules,normalizeWorldTopic,normalizeWorldRole,normalizeWorldCommonRules,type WorldRoleChange,type Source} from './personas.js';
 import {WorldRequestError,classifyProviderError,type WorldOutcome,type WorldStage} from './diagnostics.js';
 const state='masterboy_staff.jarvis_world_state',posts='masterboy_staff.jarvis_world_posts';
 // Timezone +04:00; all posts are deleted at the next daily boundary, no history.
@@ -14,7 +14,7 @@ function stopTurns(){for(const c of activeTurns.values())c.abort();}
 export type WorldProvider={
  newsReady?:boolean;
  mediaKinds?:('image'|'music')[];
- generate:(input:string,instructions:string,opts:{news?:boolean,newsSlot?:number,json?:boolean,signal:AbortSignal,maxTokens:number,attachment?:{mime:string,bytes:Buffer}})=>Promise<{text:string,sources?:Source[]}>;
+ generate:(input:string,instructions:string,opts:{news?:boolean,newsSlot?:number,json?:boolean,signal:AbortSignal,maxTokens:number,allowedActions?:readonly ('post'|'reply'|'pass')[],allowedMedia?:readonly ('image'|'music')[],attachment?:{mime:string,bytes:Buffer}})=>Promise<{text:string,sources?:Source[]}>;
  media?:(kind:'image'|'music',description:string,signal:AbortSignal)=>Promise<{mime:string,bytes:Buffer}|null>;
 };
 type Post={id:string;agent:number;reply_to:string|null;body:string;sources:Source[];starts_at:Date;ends_at:Date;typing_speed:number;media_type:string|null};
@@ -165,12 +165,18 @@ export async function runWorldTurn(pool:Pool,provider:WorldProvider,signal:Abort
   const attachment=priorMedia?.media?validMedia({mime:priorMedia.media_type,bytes:Buffer.from(priorMedia.media)}):null;
   if(!await stillAllowed())return reject('lease_cancelled');
   const kinds=worldMediaEnabled()&&provider.media&&Number(s.media_reserved)<2?(provider.mediaKinds??['image','music']):[];
-  const r=await request(()=>provider.generate(JSON.stringify({character,commonRules,editorialTopic:topic||null,publicConversation:context,news:news||null,attachedMediaPost:attachment?mediaPost?.id:null,availableActions:['post','reply','pass'],allowedMedia:kinds}),worldRules(topic)+' Use media only from allowedMedia. If a headline is supplied, name its publisher and discuss only that attributed headline in your own words, without adding details or quoting it. Output JSON {action:"post"|"reply"|"pass",body:"...",replyTo:null|"existing id",media:null|"image"|"music",mediaPrompt:null|"original media description"}. Max 600 characters in body. Do not claim a media file exists unless requesting its creation. Do not pretend to have seen or heard a file unless it is attached.',{json:true,signal,maxTokens:550,...(attachment?{attachment}:{})}));
+  const validParents=new Set(recent.filter(p=>p.agent!==agent).map(p=>p.id));
+  const availableActions:('post'|'reply'|'pass')[]=validParents.size?['post','reply','pass']:['post','pass'];
+  const r=await request(()=>provider.generate(JSON.stringify({character,commonRules,editorialTopic:topic||null,publicConversation:context,news:news||null,attachedMediaPost:attachment?mediaPost?.id:null,availableActions,allowedReplyIds:[...validParents],allowedMedia:kinds}),worldRules(topic)+' Return a single JSON object. Use one availableActions value only. For post, replyTo must be null or omitted; for reply, copy exactly one ID from allowedReplyIds, never invent an ID or use your own post. If none apply, choose post or pass. For any post or reply, write one or two concise natural Georgian sentences (aim 150–400 characters, never exceed 600 characters). Continue one argument per turn. For pass use an empty body. Use media only from allowedMedia, only with action post and a nonempty original mediaPrompt of at most 240 characters; otherwise both media and mediaPrompt must be null or omitted. No URLs, identifying numbers, email addresses, HTML, or concealed characters. If a headline is supplied, name its publisher and discuss only that attributed headline in your own words, without adding details or quoting it. Output JSON {action:"post"|"reply"|"pass",body:"...",replyTo:null|"existing id",media:null|"image"|"music",mediaPrompt:null|"original media description"}. Max 600 characters in body. Do not claim a media file exists unless requesting its creation. Do not pretend to have seen or heard a file unless it is attached.',{json:true,signal,maxTokens:768,allowedActions:availableActions,allowedMedia:kinds,...(attachment?{attachment}:{})}));
   if(!await stillAllowed())return reject('lease_cancelled');
-  let action:unknown;try{if(typeof r.text==='string'&&r.text.length<=6000)action=JSON.parse(r.text)?.action;}catch{}
-  if(action==='pass')return reject('agent_pass');
-  const decision=parseChoice(r.text,new Set(recent.filter(p=>p.agent!==agent).map(p=>p.id)),kinds.length>0);
-  if(!decision||(decision.kind&&!kinds.includes(decision.kind)))return reject('invalid_candidate');
+  const inspected=inspectWorldChoice(r.text,validParents,kinds);
+  if(inspected.type==='pass')return reject('agent_pass');
+  if(inspected.type==='invalid'){
+   // Only a fixed validation code, no model text, topic, roles, IDs, or secrets.
+   console.warn('[jarvis-world] candidate rejected: '+inspected.reason);
+   return reject('invalid_candidate');
+  }
+  const decision=inspected.choice;
   if(recent.some(p=>p.body===decision.body)||(await pool.query(`SELECT 1 FROM ${posts} WHERE epoch=$1 AND body=$2 LIMIT 1`,[s.epoch,decision.body])).rows.length)return reject('duplicate');
   // A separate fail-closed moderation request reviews the final post and any creative prompt.
   if(!await stillAllowed())return reject('lease_cancelled');
