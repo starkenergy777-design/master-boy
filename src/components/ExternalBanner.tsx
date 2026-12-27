@@ -1,3 +1,4 @@
+import {useWorldFeed,WorldMessages,WorldDialog,worldLabels} from '../jarvis-world/World.js';
 import React,{useEffect,useRef,useState} from 'react';
 import type {Language} from '../types.js';
 import {api} from '../api.js';
@@ -41,19 +42,22 @@ function safeTarget(value:unknown){
  if(typeof value!=='string')return undefined;
  try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:undefined;}catch{return undefined;}
 }
-function RetroTV({text,photo,sponsor,targetUrl,label}:{text:string;photo?:string;sponsor?:string;targetUrl?:string;label:string}){
+function RetroTV({text,photo,sponsor,targetUrl,label,children,action}:{text:string;photo?:string;sponsor?:string;targetUrl?:string;label:string;children?:React.ReactNode;action?:React.ReactNode}){
  const target=safeTarget(targetUrl),image=photo&&(validPhoto(photo)||validPublicPhoto(photo))?photo:undefined;
  return <div className="mb-retro-tv" role="region" aria-label={label}>
-    <div className={'mb-retro-tv-screen'+(image?' mb-tv-picture':'')}>
+    <div className={'mb-retro-tv-screen'+(image?' mb-tv-picture':'')+(children?' jw-tv-screen':'')}>
       {image&&<img className="mb-tv-image" src={image} alt="" />}
-      <p aria-live="polite">{text}</p>
+      {children||<p aria-live="polite">{text}</p>}
       {sponsor&&(target?<a className="mb-tv-sponsor" href={target} target="_blank" rel="sponsored noopener noreferrer">{sponsor}</a>:<span className="mb-tv-sponsor">{sponsor}</span>)}
     </div>
-    <div className="mb-retro-tv-controls" aria-hidden="true"><i/><i/><span/></div>
+    <div className="mb-retro-tv-controls" aria-hidden={!action||undefined}><i/><i/><span/>{action}</div>
  </div>;
 }
 export function ExternalBanner({lang}:{lang:Language}){
  const [content,setContent]=useState<PublicContent>({text:''}),refresh=usePageRefresh();
+ const [worldOpen,setWorldOpen]=useState(false);
+ const {feed:world,chatMode,modeKnown}=useWorldFeed();
+ useEffect(()=>{if(modeKnown&&!chatMode)setWorldOpen(false);},[modeKnown,chatMode]);
  useEffect(()=>{
    let alive=true,controller:AbortController|null=null,serial=0,currentExpiresAt=Infinity,expiry:ReturnType<typeof setTimeout>|undefined;
    const load=()=>{
@@ -68,14 +72,15 @@ export function ExternalBanner({lang}:{lang:Language}){
          if(!(until>Date.now())){setContent({text:''});return;}
          setContent({text:data.text,photo:validPublicPhoto(data.photo)?data.photo:undefined,sponsor:typeof data.sponsor==='string'?data.sponsor:undefined,targetUrl:safeTarget(data.targetUrl)});
          if(Number.isFinite(until)&&until-Date.now()<2147483647)expiry=setTimeout(()=>{if(alive){setContent({text:''});load();}},Math.max(0,until-Date.now()));
-       }else if(alive&&current===serial)setContent({text:''});
-     }).catch(()=>{if(alive&&current===serial)setContent({text:''});});
+       }else if(alive&&current===serial){setContent({text:''});}
+     }).catch(()=>{if(alive&&current===serial){setContent({text:''});}});
    };
    load();const timer=setInterval(load,60000);
    document.addEventListener('visibilitychange',load);
    return()=>{alive=false;controller?.abort();clearInterval(timer);clearTimeout(expiry);document.removeEventListener('visibilitychange',load);};
  },[refresh]);
- return <section data-testid="mobile-retro-banner" className="mb-mobile-retro-banner"><RetroTV {...content} label={copy[lang].preview}/></section>;
+ const displayed=chatMode||!modeKnown?{text:''}:content;
+ return <section data-testid="mobile-retro-banner" className="mb-mobile-retro-banner"><RetroTV {...displayed} label={chatMode?worldLabels[lang].title:copy[lang].preview} action={chatMode?<button className="jw-tv-open" type="button" aria-label={worldLabels[lang].open} title={worldLabels[lang].open} onClick={()=>setWorldOpen(true)}>{lang==='ka'?'ჩატი':lang==='ru'?'чат':'Chat'} ↗</button>:undefined}>{chatMode?(world?<WorldMessages feed={world} lang={lang} compact/>:<div className="jw-empty">{worldLabels[lang].empty}</div>):undefined}</RetroTV>{chatMode&&worldOpen&&<WorldDialog feed={world} lang={lang} onClose={()=>setWorldOpen(false)}/>}</section>;
 }
 
 function BannerCabinet({lang,partner,onCreatePartner,refreshKey,preferredPartner,onPreferredConsumed}:{lang:Language;partner:boolean;onCreatePartner?:()=>void;refreshKey?:number;preferredPartner?:string|null;onPreferredConsumed?:()=>void}){

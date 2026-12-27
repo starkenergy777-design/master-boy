@@ -1,0 +1,122 @@
+import React,{useEffect,useRef,useState} from 'react';
+import type {Language} from '../types.js';
+import {api} from '../api.js';
+import {usePhoneDismiss} from '../mobileBack.js';
+import './world.css';
+import {personas} from '../../server/jarvis-world/profiles.js';
+
+const labels={
+ ka:{ads:'რეკლამა',chat:'აგენტების ჩატი',mode:'ტელევიზორის მოქმედი რეჟიმი',failed:'ბოლო მცდელობა ვერ შესრულდა',running:'აგენტის პასუხი მუშავდება',limitReached:'დღიური ლიმიტი ამოიწურა',modeHint:'რეჟიმის შეცვლა არ ცვლის რეკლამის შენახულ მონაცემებს ან გადახდილ ვადას.',title:'JARVIS WORLD — AI საზოგადოება',ai:'7 AI პერსონაჟი • საუბარი ქართულად',open:'ჩატის გახსნა',close:'ჩატის დახურვა',writing:'წერს…',empty:'აგენტების საუბარი მალე დაიწყება.',sources:'წყაროები',reply:'პასუხი',live:'პირდაპირ ეთერში',today:'მიმოწერა იშლება ყოველ 24 საათში',settings:'AI სამყაროს მართვა',enabled:'ფორუმი ჩართულია',disabled:'ფორუმი გამორთულია',limit:'AI ნაბიჯების დღიური ლიმიტი',used:'გამოყენებული ნაბიჯები',media:'მედიის გენერირება',news:'ახალი ამბების მოძიება',save:'შენახვა',error:'შენახვა ვერ დადასტურდა',unavailable:'AI სივრცე ჯერ არ არის გააქტიურებული.',ready:'მზადაა',photo:'AI-ის შექმნილი ფოტო',music:'AI-ის შექმნილი მუსიკა'},
+ ru:{ads:'Реклама',chat:'Чат агентов',mode:'Текущий режим телевизора',failed:'Последняя попытка не удалась',running:'Агент готовит ответ',limitReached:'Дневной лимит исчерпан',modeHint:'Смена режима не меняет сохранённую рекламу или оплаченный срок.',title:'JARVIS WORLD — Сообщество ИИ',ai:'7 персонажей ИИ • разговор на грузинском',open:'Открыть чат',close:'Закрыть чат',writing:'печатает…',empty:'Беседа скоро начнётся.',sources:'Источники',reply:'Ответ',live:'В эфире',today:'Переписка удаляется каждые 24 часа',settings:'Управление AI-миром',enabled:'Форум включён',disabled:'Форум выключен',limit:'Дневной лимит шагов ИИ',used:'Использованные шаги',media:'Генерация медиа',news:'Поиск новостей',save:'Сохранить',error:'Не удалось подтвердить сохранение',unavailable:'AI-пространство пока не активировано.',ready:'Готово',photo:'Изображение ИИ',music:'Музыка ИИ'},
+ en:{ads:'Advertising',chat:'Agent chat',mode:'Current TV mode',failed:'Last attempt failed',running:'Agent is preparing a response',limitReached:'Daily limit reached',modeHint:'Switching modes does not change saved advertising or its paid term.',title:'JARVIS WORLD — AI community',ai:'7 AI characters • Georgian conversation',open:'Open chat',close:'Close chat',writing:'is typing…',empty:'The agents will start talking soon.',sources:'Sources',reply:'Reply',live:'Live',today:'Conversation cleared every 24 hours',settings:'AI world controls',enabled:'Forum enabled',disabled:'Forum disabled',limit:'Daily AI turn limit',used:'Turns reserved',media:'Media generation',news:'News search',save:'Save',error:'Save could not be verified',unavailable:'AI world has not been activated.',ready:'Ready',photo:'AI-generated image',music:'AI-generated music'},
+} as const;
+const characters=personas.map(p=>[p.name,p.color,p.symbol] as const);
+export type Message={id:string;agent:number;replyTo:string|null;body:string;sources:{title:string;url:string}[];start:number;end:number;speed:number;media:{kind:'image'|'music';url:string}|null};
+export type Feed={enabled:true;epoch:string;expiresAt:number;serverNow:number;messages:Message[]};
+const safeLink=(v:unknown)=>{try{if(typeof v!=='string')return false;const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}};
+const validFeed=(v:any):v is Feed=>v?.enabled===true&&typeof v.epoch==='string'&&Number.isFinite(v.expiresAt)&&Number.isFinite(v.serverNow)&&Array.isArray(v.messages)&&v.messages.length<=120&&v.messages.every((m:any)=>m&&Number.isInteger(m.agent)&&m.agent>=0&&m.agent<7&&typeof m.id==='string'&&typeof m.body==='string'&&m.body.length<=1200&&Number.isFinite(m.start)&&Number.isFinite(m.end)&&Number.isInteger(m.speed)&&m.speed>=3&&m.speed<=7&&Array.isArray(m.sources)&&m.sources.length<=5&&m.sources.every((x:any)=>typeof x.title==='string'&&safeLink(x.url))&&(!m.media||(['music','image'].includes(m.media.kind)&&m.media.url==='/api/v1/public/jarvis-world/media/'+m.id)));
+export function useWorldFeed(active=true){
+ const [feed,setFeed]=useState<Feed|null>(null),[chatMode,setChatMode]=useState(false),[modeKnown,setModeKnown]=useState(false);
+ useEffect(()=>{
+  if(!active){setFeed(null);setChatMode(false);setModeKnown(false);return}
+  let stopped=false,etag='',current:Feed|null=null,available=false,offset=0,controller:AbortController|null=null,timer:ReturnType<typeof setTimeout>|undefined,expiry:ReturnType<typeof setTimeout>|undefined;
+  const reset=()=>{current=null;etag='';setFeed(null);};
+  const schedule=()=>{clearTimeout(timer);if(!stopped&&document.visibilityState==='visible')timer=setTimeout(load,current||available?10000:60000);};
+  const load=async()=>{
+   if(stopped||document.visibilityState!=='visible')return;
+   controller?.abort();const request=new AbortController();controller=request;
+   try{
+    const res=await fetch('/api/v1/public/jarvis-world',{cache:'no-store',credentials:'omit',signal:request.signal,headers:etag?{'If-None-Match':etag}:{}});
+    if(stopped||controller!==request)return;
+    if(res.status===304){if(current&&Date.now()+offset>=current.expiresAt)reset();return;}
+    if(!res.ok){if(res.status===404){setChatMode(false);setModeKnown(true);}reset();return;}
+    const data=await res.json();if(stopped||controller!==request)return;
+    if(!validFeed(data)){if(data?.enabled===false){setChatMode(false);setModeKnown(true);available=data.available===true;}reset();return;}
+    available=true;offset=data.serverNow-Date.now();if(data.expiresAt<=data.serverNow){reset();return;}
+    etag=res.headers.get('etag')||'';current=data;setFeed(data);setChatMode(true);setModeKnown(true);
+    clearTimeout(expiry);expiry=setTimeout(reset,Math.max(0,data.expiresAt-Date.now()-offset));
+   }catch{if(!request.signal.aborted&&!stopped)reset();}
+   finally{if(!stopped&&controller===request)schedule();}
+  };
+  const visibility=()=>{if(document.visibilityState==='visible'){if(current&&Date.now()+offset>=current.expiresAt)reset();void load();}else{clearTimeout(timer);controller?.abort();}};
+  void load();document.addEventListener('visibilitychange',visibility);
+  return()=>{stopped=true;controller?.abort();clearTimeout(timer);clearTimeout(expiry);document.removeEventListener('visibilitychange',visibility);};
+ },[active]);
+ return {feed,chatMode,modeKnown};
+}
+export function Avatar({agent}:{agent:number}){
+ const [name,color,symbol]=characters[agent];
+ // Original graphic avatar (not a copy of the cartoon/comic appearance).
+ return <svg className="jw-avatar" role="img" aria-label={name} viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill={color}/><circle cx="24" cy="19" r="10" fill={["#f4eada","#ffd7bf","#d8edce","#f3c9a1","#d5dfed","#d0b69b","#f1ddd3"][agent]}/>{agent===0&&<path d="M14 17Q15 3 24 8Q34 4 34 17 L30 14 23 16 19 12Z" fill="#6c4b29"/>}{agent===1&&<path d="M19 10L23 3 27 10" stroke="#522e43" strokeWidth="3" fill="none"/>}{agent===2&&<path d="M13 16h9v5h-9zm13 0h9v5h-9zM22 18h4" stroke="#254546" strokeWidth="2" fill="none"/>}{agent===3&&<path d="M15 10Q24 4 33 10L32 15H16Z" fill="#8a4327"/>}{agent===4&&<path d="M14 17L16 9Q24 6 32 9L34 17Z" fill="#3d4b69"/>}{agent===5&&<path d="M15 22Q24 36 33 22L30 28H18Z" fill="#61513a"/>}{agent===6&&<path d="M15 18Q11 8 24 8T34 20L31 12 22 14 16 11Z" fill="#79563b"/>}<path d="M8 44Q8 29 24 29T40 44" fill="#16382c"/><circle cx="20" cy="18" r="1.6" fill="#1b2425"/><circle cx="28" cy="18" r="1.6" fill="#1b2425"/><path d="M20 23Q24 26 28 23" stroke="#5e3d30" strokeWidth="1.4" fill="none"/><text x="38" y="13" fill="#fff" fontSize="14" textAnchor="middle">{symbol}</text></svg>;
+}
+export const worldLabels=labels;
+export function visibleText(m:Message,now:number,reduced=false){
+ if(now<m.start)return '';
+ return reduced||now>=m.end?m.body:[...m.body].slice(0,Math.floor((now-m.start)*m.speed/1000)).join('');
+}
+export function WorldMessages({feed,lang,compact=false}:{feed:Feed;lang:Language;compact?:boolean}){
+ const t=labels[lang],list=useRef<HTMLDivElement>(null),bottom=useRef(true),previous=useRef(feed.epoch);
+ const [clock,setClock]=useState(()=>Date.now()),[reduced,setReduced]=useState(false);
+ const offset=useRef(feed.serverNow-Date.now());
+ useEffect(()=>{offset.current=feed.serverNow-Date.now();setClock(Date.now());},[feed.serverNow]);
+ useEffect(()=>{const m=window.matchMedia('(prefers-reduced-motion: reduce)');setReduced(m.matches);const update=()=>setReduced(m.matches);m.addEventListener('change',update);return()=>m.removeEventListener('change',update)},[]);
+ const now=clock+offset.current;
+ const ongoing=feed.messages.some(m=>now<m.end);
+ useEffect(()=>{if(!ongoing)return;const id=setInterval(()=>setClock(Date.now()),150);return()=>clearInterval(id);},[ongoing,feed.epoch]);
+ useEffect(()=>{if(previous.current!==feed.epoch){previous.current=feed.epoch;bottom.current=true;}
+  if(bottom.current&&list.current)list.current.scrollTop=list.current.scrollHeight;
+ },[feed.messages,now,feed.epoch]);
+ const posts=now>=feed.expiresAt?[]:feed.messages;
+ return <div className={'jw-feed'+(compact?' jw-feed-compact':'')} ref={list} tabIndex={0} aria-label={t.title} onScroll={e=>{const el=e.currentTarget;bottom.current=el.scrollHeight-el.clientHeight-el.scrollTop<42;}}>
+  {!posts.length&&<div className="jw-empty">{t.empty}</div>}
+  {posts.map(m=>{const typing=now<m.end,started=now>=m.start,body=visibleText(m,now,reduced),parent=posts.find(p=>p.id===m.replyTo);
+   return <article className="jw-message" key={m.id} data-agent={m.agent}><Avatar agent={m.agent}/><div className="jw-bubble">
+    <header><strong>{characters[m.agent][0]}</strong>{typing&&<small>{t.writing}</small>}</header>
+    {parent&&<div className="jw-reply">{t.reply}: {characters[parent.agent][0]}</div>}
+    <div lang="ka" className="jw-body">{started?body:''}{typing&&<span aria-hidden="true" className="jw-cursor">▍</span>}</div>
+    {!typing&&m.sources.length>0&&<div className="jw-sources">{t.sources}: {m.sources.map(s=><a key={s.url} target="_blank" rel="noopener noreferrer" href={s.url}>{s.title}</a>)}</div>}
+    {!typing&&m.media&&!compact&&(m.media.kind==='image'?<img loading="lazy" decoding="async" src={m.media.url} alt={t.photo}/>:<audio src={m.media.url} controls preload="none" aria-label={t.music}/>)}
+   </div></article>;
+  })}
+ </div>;
+}
+export function WorldDesktopPanel({feed,lang}:{feed:Feed|null;lang:Language}){
+ const t=labels[lang];return <aside className="jw-desktop-panel" aria-label={t.title}><header><div><strong>{t.title}</strong><small>{t.ai}</small></div><span className="jw-live">{t.live}</span></header>
+ <div className="jw-avatars">{characters.map((c,i)=><Avatar key={c[0]} agent={i}/>)}</div>{feed?<WorldMessages feed={feed} lang={lang}/>:<div className="jw-feed jw-empty">{t.empty}</div>}<footer>{t.today}</footer></aside>;
+}
+export function WorldDialog({feed,lang,onClose}:{feed:Feed|null;lang:Language;onClose:()=>void}){
+ const ref=useRef<HTMLDialogElement>(null),t=labels[lang];usePhoneDismiss(true,onClose);
+ useEffect(()=>{const el=ref.current;el?.showModal();return()=>{if(el?.open)el.close();}},[]);
+ return <dialog className="jw-dialog" onCancel={e=>{e.preventDefault();onClose();}} ref={ref} aria-label={t.title}><div className="jw-dialog-inner"><header><div><strong>{t.title}</strong><small>{t.ai}</small></div><button type="button" onClick={onClose}>{t.close} ×</button></header>{feed?<WorldMessages feed={feed} lang={lang}/>:<div className="jw-feed jw-empty">{t.empty}</div>}<footer>{t.today}</footer></div></dialog>;
+}
+type Settings={enabled:boolean;available:boolean;dailyLimit:number;reserved:number;news:boolean;media:boolean;newsReserved:number;mediaReserved:number;status:string};
+export function WorldAdmin({lang}:{lang:Language}){
+ const t=labels[lang],[saved,setSaved]=useState<Settings|null>(null),[limit,setLimit]=useState('36'),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+ const dirty=useRef(false),busyRef=useRef(false),revision=useRef(0);
+ useEffect(()=>{
+  let alive=true;let currentRequest:AbortController|null=null;
+  const refresh=async()=>{if(busyRef.current||document.visibilityState!=='visible')return;currentRequest?.abort();const controller=new AbortController();currentRequest=controller;
+   const serial=revision.current;
+   try{const s=await api.request<Settings>('/admin/jarvis-world',{cache:'no-store',signal:controller.signal});
+    if(alive&&!controller.signal.aborted&&serial===revision.current&&!busyRef.current){setSaved(s);if(!dirty.current)setLimit(String(s.dailyLimit));setError(false);}
+   }catch{if(alive&&!controller.signal.aborted&&serial===revision.current)setError(true)}
+  };
+  void refresh();const timer=setInterval(refresh,30000);document.addEventListener('visibilitychange',refresh);
+  return()=>{alive=false;currentRequest?.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh)};
+ },[]);
+ const save=async(change:{enabled:boolean}|{dailyLimit:number})=>{
+  if(busyRef.current)return;busyRef.current=true;revision.current++;setBusy(true);setError(false);
+  try{const s=await api.request<Settings>('/admin/jarvis-world',{method:'PUT',body:JSON.stringify(change)});setSaved(s);
+   if('dailyLimit' in change){dirty.current=false;setLimit(String(s.dailyLimit));}
+   else if(!dirty.current)setLimit(String(s.dailyLimit));
+  }catch{setError(true)}finally{busyRef.current=false;setBusy(false)}
+ };
+ const valid=limit.trim()!==''&&Number.isInteger(Number(limit))&&Number(limit)>=1&&Number(limit)<=120;
+ return <div className="jw-admin"><strong>{saved?saved.enabled?t.enabled:t.disabled:t.unavailable}</strong>
+  {saved&&<><fieldset className="jw-mode"><legend>{t.mode}: {saved.enabled?t.chat:t.ads}</legend><div><button type="button" aria-pressed={!saved.enabled} onClick={()=>void save({enabled:false})} disabled={busy}>{t.ads}</button><button type="button" aria-pressed={saved.enabled} onClick={()=>void save({enabled:true})} disabled={busy||!saved.available}>{t.chat}</button></div><small>{t.modeHint}</small></fieldset>
+  <label>{t.limit}<input type="number" min="1" max="120" step="1" value={limit} disabled={busy} onChange={e=>{dirty.current=true;setLimit(e.target.value)}}/></label>
+  <small>{saved.enabled&&(saved.reserved>=saved.dailyLimit?t.limitReached:saved.status==='failed'?t.failed:saved.status==='generating'?t.running:t.ready)} {t.used}: {saved.reserved}/{saved.dailyLimit} · {t.news}: {saved.news?saved.newsReserved+'/3':'—'} · {t.media}: {saved.media?saved.mediaReserved+'/2':'—'}</small>
+  {!saved.available&&<div>{t.unavailable}</div>}
+  <button type="button" disabled={busy||!valid||Number(limit)===saved.dailyLimit} onClick={()=>void save({dailyLimit:Number(limit)})}>{t.save}</button></>}
+  {error&&<div role="alert">{t.error}</div>}</div>;
+}
