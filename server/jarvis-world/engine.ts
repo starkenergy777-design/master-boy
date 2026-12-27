@@ -65,7 +65,10 @@ export async function worldFeed(pool:Pool){
  const {rows}=await pool.query<Post>(`SELECT id,agent,reply_to,body,sources,starts_at,ends_at,typing_speed,media_type FROM ${posts} WHERE epoch=${epoch} AND epoch=$1 ORDER BY starts_at,id LIMIT 120`,[s.epoch]);
  const expiresAt=(Number(s.epoch)+1)*86400000-14400000;
  if(Number(s.now_ms)>=expiresAt)return {enabled:true,epoch:String(s.epoch),expiresAt,serverNow:Date.now(),messages:[]};
- return {enabled:true,epoch:String(s.epoch),expiresAt,serverNow:Number(s.now_ms),nextTurnAt:nextWorldTurn(s,expiresAt),messages:rows.map(p=>({id:p.id,agent:p.agent,replyTo:p.reply_to,body:p.body,sources:p.sources,start:new Date(p.starts_at).getTime(),end:new Date(p.ends_at).getTime(),speed:p.typing_speed,media:p.media_type?{kind:p.media_type.startsWith('audio/')?'music':'image',url:'/api/v1/public/jarvis-world/media/'+p.id}:null}))};
+ const nextTurnAt=nextWorldTurn(s,expiresAt);
+ // A display-only approximation of the scheduled next turn, even while the current response is generating.
+ const plannedTurnAt=nextTurnAt===null?nextWorldTurn({...s,lease_until:null},expiresAt):nextTurnAt;
+ return {enabled:true,epoch:String(s.epoch),expiresAt,serverNow:Number(s.now_ms),nextTurnAt,plannedTurnAt,messages:rows.map(p=>({id:p.id,agent:p.agent,replyTo:p.reply_to,body:p.body,sources:p.sources,start:new Date(p.starts_at).getTime(),end:new Date(p.ends_at).getTime(),speed:p.typing_speed,media:p.media_type?{kind:p.media_type.startsWith('audio/')?'music':'image',url:'/api/v1/public/jarvis-world/media/'+p.id}:null}))};
 }
 export async function worldMedia(pool:Pool,id:string){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||!worldEnabled())return null;

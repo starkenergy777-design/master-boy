@@ -9,7 +9,7 @@ import {createServer} from 'vite';
 import {inspectWebP} from '../server/photos/webp.ts';
 const state={text:'Existing admin text',photo:'',revision:'r1',mode:'ADMIN',partnerId:null,manualUntil:null,partners:[{id:'ad1',name:'Fixture sponsor',expiresAt:'2099-01-01T00:00:00Z',paidEligible:true,termsAccepted:true,locked:false}]};
 let partner={text:'',photo:'',revision:null},counter=1,paymentEnabled=false,paymentOrder=null,paidPayload=null;
-let failDelete=false,worldOn=true,typing=false,typingStart=0;let expiry=Date.now()+3600000;let settings={enabled:true,available:true,dailyLimit:36,topic:'',commonRules:'საერთო წესების საწყისი ტექსტი',roles:JSON.parse((await fs.readFile(new URL('../migrations/20261227000400_jarvis_world_agent_roles.sql',import.meta.url),'utf8')).split('$roles$')[1]),lastOutcome:"provider_rate_limit",lastStage:"generation",reserved:3,news:false,media:false,newsReserved:0,mediaReserved:0,status:'ready'};
+let generatingTimer=false,overdueTimer=false,failDelete=false,worldOn=true,typing=false,typingStart=0;let expiry=Date.now()+3600000;let settings={enabled:true,available:true,dailyLimit:36,topic:'',commonRules:'საერთო წესების საწყისი ტექსტი',roles:JSON.parse((await fs.readFile(new URL('../migrations/20261227000400_jarvis_world_agent_roles.sql',import.meta.url),'utf8')).split('$roles$')[1]),lastOutcome:"provider_rate_limit",lastStage:"generation",reserved:3,news:false,media:false,newsReserved:0,mediaReserved:0,status:'ready'};
 const payId='12345678-aaaa-4444-bbbb-123456789abc';
 const ad={id:'ad1',company_name:'Fixture sponsor',phone_number:'+995555000001',expires_at:'2099-01-01T00:00:00Z',image_url:'',target_url:'https://example.org/',is_active:true,payment_status:'paid',terms_accepted:true,price_gel:50};
 const getPublic=()=>state.mode==='ADMIN'?{text:state.text,...(state.photo?{photo:'/api/v1/public/external-banner/photo?v='+'a'.repeat(64)}:{})}:{text:partner.text,...(partner.photo?{photo:'/api/v1/public/external-banner/photo?v='+'b'.repeat(64)}:{}),sponsor:ad.company_name};
@@ -38,7 +38,7 @@ const vite=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0}
   if(!p.startsWith('/api/v1/'))return next();
   const json=(data,status=200)=>{res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));};
   let body={};if(req.method==='PUT'||req.method==='POST'){const chunks=[];for await(const c of req)chunks.push(c);body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}
-  if(p.endsWith('/public/jarvis-world')){const now=Date.now();return json(worldOn?{enabled:true,epoch:'1',expiresAt:expiry,serverNow:now,nextTurnAt:now+180000,messages:Array.from({length:7},(_,i)=>({id:'p'+i,agent:i,replyTo:i?'p0':null,body:typing&&i===6?'ძალიან საინტერესო და ხანგრძლივი საუბარი. მოდით გავაგრძელოთ მსჯელობა.':'საინტერესო საუბარი '+i,sources:[],start:typing&&i===6?typingStart:now-60000,end:typing&&i===6?typingStart+20000:now-1000,speed:5,media:null}))}:{enabled:false,available:true});}
+  if(p.endsWith('/public/jarvis-world')){const now=Date.now();return json(worldOn?{enabled:true,epoch:'1',expiresAt:expiry,serverNow:now,nextTurnAt:generatingTimer?null:now+180000,plannedTurnAt:overdueTimer?now-1000:now+180000,messages:Array.from({length:7},(_,i)=>({id:'p'+i,agent:i,replyTo:i?'p0':null,body:typing&&i===6?'ძალიან საინტერესო და ხანგრძლივი საუბარი. მოდით გავაგრძელოთ მსჯელობა.':'საინტერესო საუბარი '+i,sources:[],start:typing&&i===6?typingStart:now-60000,end:typing&&i===6?typingStart+20000:now-1000,speed:5,media:null}))}:{enabled:false,available:true});}
   if(p.endsWith('/admin/jarvis-world')){if(req.method==='PUT'){if(failDelete&&body.commonRules==='')return json({code:'WORLD_UNAVAILABLE'},503);const {role,...rest}=body;settings={...settings,...rest};if(role){const next={...settings.roles};if(role.trait)next[String(role.agent)]=role.trait;else delete next[String(role.agent)];settings.roles=next;}worldOn=settings.enabled;}return json(settings);}
   if(p.endsWith('/admin/external-banner/source')&&req.method==='PUT'){
     if(body.expectedRevision!==state.revision)return json({code:'BANNER_CHANGED'},409);
@@ -142,6 +142,12 @@ try{
   assert.deepEqual(covered,[],JSON.stringify({width,covered}));
   console.log('AUDIT_DESKTOP_'+width);
  }
+ generatingTimer=true;worldOn=true;await openWorld('visitor',390,844);await wait("document.querySelector('.jw-tv-screen .jw-timer strong')");
+ const firstGenerating=await ev("document.querySelector('.jw-tv-screen .jw-timer').textContent");assert.match(firstGenerating,/≈ [0-9]{2}:[0-9]{2}/);assert.doesNotMatch(firstGenerating,/მზადდება|ველოდებით/);
+ await click('.jw-tv-open');await wait("document.querySelector('.jw-dialog .jw-timer strong')");await checkTimer('.jw-dialog');await click('.jw-dialog button');
+ await openWorld('visitor',1440,900,'en');await wait("document.querySelector('.jw-desktop-panel .jw-timer strong')");assert.match(await ev("document.querySelector('.jw-desktop-panel .jw-timer').textContent"),/(?:Next reply|შემდეგი პასუხი).*?[0-9]{2}:[0-9]{2}/);
+ overdueTimer=true;await openWorld('visitor',390,844);await wait("document.querySelector('.jw-tv-screen .jw-timer strong')");assert.match(await ev("document.querySelector('.jw-tv-screen .jw-timer').textContent"),/00:00/);
+ generatingTimer=false;overdueTimer=false;console.log('AUDIT_TIMER_CONTINUOUS_DURING_GENERATION');
  await openWorld('world-admin',390,844);await wait("document.querySelector('.jw-mode button[aria-pressed=true]')");
  assert.match(await ev("document.querySelector('.jw-outcome').textContent"),/AI პროვაიდერის მოთხოვნის ლიმიტი/);
  // Invalid/unsubmitted daily allowance must never prevent switching the screen to ads.
