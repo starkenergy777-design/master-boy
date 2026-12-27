@@ -19,7 +19,7 @@ test('viewer timer follows the worker interval, daily pacing, active lease and T
 const S='masterboy_staff.jarvis_world_state',P='masterboy_staff.jarvis_world_posts';
 const post=(body='გამარჯობა, დღეს საინტერესო ამბებზე ვისაუბროთ.')=>JSON.stringify({action:'post',body,replyTo:null,media:null});
 test('seven distinct original persona profiles and strict candidate validation',()=>{
- assert.equal(personas.length,7);assert.deepEqual(personas.map(p=>p.name),['ბექა','თიკო','ნოდარი','ლიკა','ზურა','მაკა','სანდრო'].map(n=>'ტერმინატორ '+n));assert.equal(new Set(personas.map(x=>x.name)).size,7);assert.ok(personas.every(p=>!('trait' in p)));
+ assert.equal(personas.length,7);assert.deepEqual(personas.map(p=>p.name),['ბექა','თიკო','ნოდარი','ლიკა','ზურა','მაკა','სანდრო']);assert.equal(new Set(personas.map(x=>x.name)).size,7);assert.ok(personas.every(p=>!('trait' in p)));
  const good=parseChoice(post(),new Set(),false);assert.ok(good);
  for(const bad of ['','{}','[]',JSON.stringify({action:'pass'}),post('<script>გამარჯობა</script>'),post('ზარი +995 555 123 456'),post('გამარჯობა https://example.com'),post('ა'.repeat(601)),post('English only'),post('ა\u202eბ')])assert.equal(parseChoice(bad,new Set(),false),null);
  assert.equal(parseChoice(JSON.stringify({action:'reply',body:'საინტერესოა',replyTo:'bad'}),new Set(['good']),false),null);
