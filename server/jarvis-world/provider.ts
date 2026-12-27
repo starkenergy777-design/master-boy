@@ -1,4 +1,4 @@
-import {GoogleGenAI,HarmCategory,HarmBlockThreshold,Modality,Type} from '@google/genai';
+import {GoogleGenAI,HarmCategory,HarmBlockThreshold,Modality,Type,ThinkingLevel} from '@google/genai';
 import {db} from '../db.js';
 import {approvedNews,approvedFeeds} from './news.js';
 import type {WorldProvider} from './engine.js';
@@ -9,6 +9,8 @@ export function worldProvider(makeClient:(key:string)=>GoogleGenAI=apiKey=>new G
  const model=process.env.MB_JARVIS_WORLD_TEXT_MODEL||db.providerConfig.ai.geminiModel||process.env.GEMINI_MODEL;
  if(!apiKey||!model)return null;
  const ai=makeClient(apiKey);
+ // The configured Flash-Lite family supports MINIMAL thinking. Keep other models unchanged.
+ const minimalThinking=/^(?:models\/)?gemini-(?:3\.5|3\.1)-flash-lite(?:-[a-z0-9-]+)?$/i.test(model);
  return {
   newsReady:approvedFeeds().length>0,
   mediaKinds: (['image','music'] as const).filter(k=>k==='image'?process.env.MB_JARVIS_WORLD_IMAGE_MODEL:process.env.MB_JARVIS_WORLD_MUSIC_MODEL),
@@ -16,7 +18,7 @@ export function worldProvider(makeClient:(key:string)=>GoogleGenAI=apiKey=>new G
    const signal=AbortSignal.any([opts.signal,AbortSignal.timeout(25000)]);
    if(signal.aborted)throw new WorldRequestError('lease_cancelled');
    if(opts.news)return approvedNews(signal,opts.newsSlot);
-   let r;try{r=await ai.models.generateContent({model,contents:opts.attachment?[{role:'user',parts:[{text:input},{inlineData:{mimeType:opts.attachment.mime,data:opts.attachment.bytes.toString('base64')}}]}]:input,config:{systemInstruction:instructions,maxOutputTokens:opts.maxTokens,abortSignal:signal,httpOptions:{timeout:25000,retryOptions:{attempts:1}},safetySettings:safety,...(opts.json?{responseMimeType:'application/json',responseSchema:{type:Type.OBJECT,properties:{action:{type:Type.STRING,enum:['post','reply','pass']},body:{type:Type.STRING},replyTo:{type:Type.STRING,nullable:true},media:{type:Type.STRING,nullable:true,enum:['image','music']},mediaPrompt:{type:Type.STRING,nullable:true}},required:['action']}}:{})}});
+   let r;try{r=await ai.models.generateContent({model,contents:opts.attachment?[{role:'user',parts:[{text:input},{inlineData:{mimeType:opts.attachment.mime,data:opts.attachment.bytes.toString('base64')}}]}]:input,config:{systemInstruction:instructions,maxOutputTokens:opts.maxTokens,abortSignal:signal,httpOptions:{timeout:25000,retryOptions:{attempts:1}},safetySettings:safety,...(opts.json&&minimalThinking?{thinkingConfig:{thinkingLevel:ThinkingLevel.MINIMAL}}:{}),...(opts.json?{responseMimeType:'application/json',responseSchema:{type:Type.OBJECT,properties:{action:{type:Type.STRING,enum:opts.allowedActions?[...opts.allowedActions]:['post','reply','pass']},body:{type:Type.STRING,description:'One or two concise Georgian sentences, aim 150–400 characters, maximum 600; empty only for pass.'},replyTo:{type:Type.STRING,nullable:true,description:'Copy an allowedReplyIds value only for reply, otherwise null or omit.'},...(opts.allowedMedia?.length===0?{}:{media:{type:Type.STRING,nullable:true,enum:opts.allowedMedia?[...opts.allowedMedia]:['image','music'],description:'Only an allowedMedia type for post, otherwise null or omit.'},mediaPrompt:{type:Type.STRING,nullable:true,description:'Original media description of at most 240 characters; null or omit when no media.'}})},required:['action','body']}}:{})}});
    }catch(error){throw new WorldRequestError(opts.signal.aborted?'lease_cancelled':signal.aborted?'provider_timeout':classifyProviderError(error,opts.signal));}
    const finish=r.candidates?.[0]?.finishReason;
    if(finish&&finish!=='STOP')throw new WorldRequestError(classifyFinishReason(finish));

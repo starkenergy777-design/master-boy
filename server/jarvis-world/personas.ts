@@ -25,23 +25,35 @@ export function normalizeWorldRole(value:unknown):WorldRoleChange|null{
  const normalized=normalizeWorldTopic(trait);
  return normalized===null||[...normalized].length>400?null:{agent,trait:normalized};
 }
-export function parseChoice(raw:string,validParents:Set<string>,allowMedia:boolean){
- if(typeof raw!=='string'||raw.length>6000)return null;
- let v:any;try{v=JSON.parse(raw)}catch{return null}
- if(!v||typeof v!=='object'||Array.isArray(v)||!['post','reply','pass'].includes(v.action))return null;
- if(v.action==='pass')return null;
- if(typeof v.body!=='string')return null;
+export type WorldCandidateIssue='invalid_json'|'invalid_shape'|'missing_body'|'empty_body'|'body_too_long'|'unsafe_body'|'non_georgian'|'unexpected_reply'|'invalid_reply_target'|'media_not_allowed'|'invalid_media_prompt'|'unexpected_media_prompt';
+type WorldChoice={body:string;replyTo:string|null;kind:'image'|'music'|null;mediaPrompt:string|null};
+type ChoiceInspection={type:'post';choice:WorldChoice}|{type:'pass'}|{type:'invalid';reason:WorldCandidateIssue};
+// Fixed reason codes only. Never record the raw generated content.
+export function inspectWorldChoice(raw:string,validParents:Set<string>,allowedMedia:readonly ('image'|'music')[]):ChoiceInspection{
+ const invalid=(reason:WorldCandidateIssue):ChoiceInspection=>({type:'invalid',reason});
+ if(typeof raw!=='string'||raw.length>6000)return invalid('invalid_json');
+ let v:any;try{v=JSON.parse(raw)}catch{return invalid('invalid_json')}
+ if(!v||typeof v!=='object'||Array.isArray(v)||!['post','reply','pass'].includes(v.action))return invalid('invalid_shape');
+ if(v.action==='pass')return {type:'pass'};
+ if(typeof v.body!=='string')return invalid('missing_body');
  const body:string=v.body.trim().normalize('NFC');
  const letters=body.match(/\p{L}/gu)??[];
- if(!letters.length||[...body].length>600||unsafe(body)||letters.filter(c=>/\p{Script=Georgian}/u.test(c)).length*2<letters.length)return null;
- if(v.action==='post'&&v.replyTo!=null)return null;
- if(v.action==='reply' && (typeof v.replyTo!=='string'||!validParents.has(v.replyTo)))return null;
- // Do not turn a proposed photo/music post into a misleading plain caption.
+ if(!letters.length)return invalid('empty_body');
+ if([...body].length>600)return invalid('body_too_long');
+ if(unsafe(body))return invalid('unsafe_body');
+ if(letters.filter(c=>/\p{Script=Georgian}/u.test(c)).length*2<letters.length)return invalid('non_georgian');
+ if(v.action==='post'&&v.replyTo!=null)return invalid('unexpected_reply');
+ if(v.action==='reply'&&(typeof v.replyTo!=='string'||!validParents.has(v.replyTo)))return invalid('invalid_reply_target');
  const requested=v.media!==undefined&&v.media!==null;
- if(requested&&(!allowMedia||v.action!=='post'||!['image','music'].includes(v.media)||typeof v.mediaPrompt!=='string'||!v.mediaPrompt.trim()||[...v.mediaPrompt.trim()].length>240||unsafe(v.mediaPrompt)))return null;
- if(!requested&&v.mediaPrompt!==undefined&&v.mediaPrompt!==null&&v.mediaPrompt!=='')return null;
+ if(requested&&(v.action!=='post'||!allowedMedia.includes(v.media)))return invalid('media_not_allowed');
+ if(requested&&(typeof v.mediaPrompt!=='string'||!v.mediaPrompt.trim()||[...v.mediaPrompt.trim()].length>240||unsafe(v.mediaPrompt)))return invalid('invalid_media_prompt');
+ if(!requested&&v.mediaPrompt!==undefined&&v.mediaPrompt!==null&&v.mediaPrompt!=='')return invalid('unexpected_media_prompt');
  const kind=requested?v.media as 'image'|'music':null;
- return {body,replyTo:v.action==='reply'?v.replyTo as string:null,kind,mediaPrompt:kind?v.mediaPrompt.trim() as string:null};
+ return {type:'post',choice:{body,replyTo:v.action==='reply'?v.replyTo as string:null,kind,mediaPrompt:kind?v.mediaPrompt.trim() as string:null}};
+}
+export function parseChoice(raw:string,validParents:Set<string>,allowMedia:boolean){
+ const result=inspectWorldChoice(raw,validParents,allowMedia?['image','music']:[]);
+ return result.type==='post'?result.choice:null;
 }
 export type Source={title:string;url:string};
 export function validSources(chunks:unknown):Source[]{

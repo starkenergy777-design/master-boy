@@ -14,6 +14,7 @@ test('provider uses one server-side key, bounded schema, no automatic fallback/r
  await provider.generate('forum context only','persona rule',{json:true,signal,maxTokens:350});
  assert.equal(created,1);assert.equal(requests[0].model,'synthetic-text');
  assert.equal(requests[0].config.responseMimeType,'application/json');assert.deepEqual(requests[0].config.responseSchema.properties.action.enum,['post','reply','pass']);
+ assert.deepEqual(requests[0].config.responseSchema.required,['action','body']);assert.match(requests[0].config.responseSchema.properties.body.description,/maximum 600/);
  assert.equal(requests[0].config.httpOptions.retryOptions.attempts,1);assert.equal(requests[0].config.maxOutputTokens,350);assert.equal(requests[0].config.tools,undefined);
  const savedFeeds=process.env.MB_JARVIS_WORLD_APPROVED_FEEDS;
  delete process.env.MB_JARVIS_WORLD_APPROVED_FEEDS;
@@ -30,6 +31,18 @@ test('provider uses one server-side key, bounded schema, no automatic fallback/r
  const before=requests.length;
  await assert.rejects(provider.generate('do not send','fixture',{signal:cancelled.signal,maxTokens:128}));
  assert.equal(await provider.media!('image','do not send',cancelled.signal),null);assert.equal(requests.length,before);
+ returned={text:'{"action":"pass","body":""}',candidates:[]};
+ await provider.generate('fixture','fixture',{json:true,signal,maxTokens:350,allowedActions:['post','pass'],allowedMedia:[]});
+ assert.deepEqual(requests.at(-1).config.responseSchema.properties.action.enum,['post','pass']);
+ assert.equal('media' in requests.at(-1).config.responseSchema.properties,false);
+ assert.equal('mediaPrompt' in requests.at(-1).config.responseSchema.properties,false);
+ await provider.generate('fixture','fixture',{json:true,signal,maxTokens:350,allowedActions:['post','reply','pass'],allowedMedia:['image']});
+ assert.deepEqual(requests.at(-1).config.responseSchema.properties.media.enum,['image']);assert.equal(requests.at(-1).config.thinkingConfig,undefined);
+ process.env.MB_JARVIS_WORLD_TEXT_MODEL='gemini-3.5-flash-lite';
+ const flash=worldProvider(()=>({models:{generateContent:async(params:any)=>{requests.push(params);return returned}}}) as unknown as GoogleGenAI)!;
+ await flash.generate('fixture','fixture',{json:true,signal,maxTokens:768,allowedMedia:[]});
+ assert.equal(requests.at(-1).config.thinkingConfig.thinkingLevel,'MINIMAL');assert.equal(requests.at(-1).config.maxOutputTokens,768);
+ await flash.generate('fixture','fixture',{signal,maxTokens:128});assert.equal(requests.at(-1).config.thinkingConfig,undefined);
  }finally{for(const k of keys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}}
 });
 
