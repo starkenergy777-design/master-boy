@@ -12,10 +12,13 @@ import { getProfessionDisplayNumber, ProfessionPicker } from '../components/Prof
 import { getProfessionSeo } from '../../server/professionSeoLocales.js';
 import { profilePath, localizedCraftPath, craftSeoCopy, craftSeoLanguages, sewerServiceLabel, sewerCleaningIntro } from '../craftSeo.js';
 
+import { jobGuide, tradeExamples } from '../profileSeo.js';
+
 interface SearchResultsScreenProps {
   lang: Language;
   initialCityId?: string;
   initialProfessionId?: string;
+  directory?: { heading: string; locations: { href: string; label: string }[]; related: { href: string; label: string }[] };
   onFiltersChange?: (cityId?:string,professionId?:string)=>void;
   onBack: () => void;
   onSelectCraftsman: (craftsman: CraftsmanPublic) => void;
@@ -26,6 +29,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   lang,
   initialCityId,
   initialProfessionId,
+  directory,
   onFiltersChange,
   onBack,
   onSelectCraftsman,
@@ -225,9 +229,22 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
     <div className="mb-results flex-1 min-w-0 w-full max-w-full flex flex-col p-4 pb-20 space-y-4 animate-fade-in text-slate-100">
       {!cityId && professionId && professionInfo && (
         <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-3 text-sm leading-relaxed text-slate-300">
-          <h1 className="mb-1 text-base font-bold text-white">{sewerIntro ? sewerServiceLabel(lang) : professions.find(p => p.id === professionId)?.name}</h1>
+          <h1 className="mb-1 text-base font-bold text-white">{directory?.heading || (sewerIntro ? sewerServiceLabel(lang) : professions.find(p => p.id === professionId)?.name)}</h1>
           {sewerIntro && <p>{sewerIntro}</p>}
+          {directory && [directory.locations, directory.related].map((links, index) => links.length > 0 && (
+            <nav key={index} className="my-2 flex flex-wrap gap-2" aria-label={index ? seoCopy.related : seoCopy.other}>
+              <span>{index ? seoCopy.related : seoCopy.other}</span>
+              {links.map(link => <a key={link.href} className="underline break-words" href={link.href}>{link.label}</a>)}
+            </nav>
+          ))}
           <p>{professionInfo.service}</p>
+          {tradeExamples(professionId, lang).length > 0 && (
+            <details data-job-guide className="my-2">
+              <summary className="cursor-pointer font-semibold">{jobGuide[lang].heading}</summary>
+              <p>{jobGuide[lang].note}</p>
+              <ul className="list-disc pl-5">{tradeExamples(professionId, lang).map(task => <li key={task}>{task}</li>)}</ul>
+            </details>
+          )}
           <p className="mt-2">{seoCopy.synonyms}: {professionInfo.also}.</p>
           <p className="mt-2">{professionInfo.ask}</p>
           <p className="mt-2 text-xs text-slate-400">{seoCopy.choose}</p>

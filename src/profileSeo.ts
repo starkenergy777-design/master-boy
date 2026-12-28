@@ -167,6 +167,10 @@ const shortNames: Record<string, Record<Language, string>> = {
   'prof-metal-plastic': {ka:'მეტალოპლასტმასის ხელოსანი', ru:'Мастер по окнам ПВХ', en:'uPVC installer'},
 };
 
+export function tradeExamples(id: string, lang: Language) {
+  return examples[id]?.[lang] ?? [];
+}
+
 export const jobGuide = {
   ka: { heading: 'რომელი სამუშაო გჭირდებათ?', note: 'ეს ამ პროფესიის სამუშაოების მაგალითებია. ხელოსანთან წინასწარ დააზუსტეთ, ასრულებს თუ არა თქვენთვის საჭირო სამუშაოს, რა ეღირება და რა ვადაში დასრულდება.' },
   ru: { heading: 'Какая работа вам нужна?', note: 'Это примеры работ по специальности. Уточните у мастера, берётся ли он за вашу задачу, сколько это стоит и какие сроки возможны.' },
@@ -184,7 +188,7 @@ export function profileSeo(profile: Profile, lang: Language) {
   const locality = lang === 'ka' ? city.replace(/ი$/, '') + 'ში'
     : lang === 'ru' ? 'в ' + (city === 'Сванетия' ? 'Сванетии' : city) : 'in ' + city;
   const heading = trade + ' ' + locality;
-  const tasks = examples[profile.professionId]?.[lang] ?? [];
+  const tasks = tradeExamples(profile.professionId, lang);
   const phone = profile.phoneVisible && profile.phone && /^\+?[0-9]{7,15}$/.test(profile.phone) ? profile.phone : undefined;
   const contact = phone ? ' ' + {ka:'ტელ.',ru:'Тел.',en:'Tel.'}[lang] + ' ' + phone + '.' : '';
   const context = profile.professionId === 'prof-sewer-cleaning' ? sewerPlumberQuery[lang] + ' ' : '';
