@@ -330,6 +330,11 @@ try {
       const page = await response.text();
       if (suffix.startsWith('/profesiebi/')) assert.ok(page.includes(related));
       assert.ok(page.includes(`<title>${phrase}`) && page.includes(`<h1>${phrase}`));
+      const localPhrase = { ka: 'კანალიზაციის გაწმენდა თბილისში', ru: 'Прочистка канализации в Тбилиси', en: 'Drain and sewer cleaning in Tbilisi' }[lang];
+      const label = suffix.startsWith('/profesiebi/') ? phrase : localPhrase;
+      assert.ok(page.includes('<title>' + label + '</title>') && page.includes('<h1>' + label + '</h1>'), path);
+      assert.doesNotMatch(page, /<h2>(ხელოსნები ქალაქების მიხედვით|Мастера по городам|Tradespeople by city)<\/h2>/);
+      if (label === phrase) assert.ok(page.includes('href="' + localizedCraftPath('/xelosnebi/city-tbilisi/' + sewerId, lang) + '">' + localPhrase));
       const visibleIntro = page.match(/<h1>[^<]*<\/h1><p>([^<]*)<\/p>/)?.[1] ?? '';
       const metaDescription = page.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';
       for (const word of wordForms) {
