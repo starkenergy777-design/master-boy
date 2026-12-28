@@ -44,7 +44,7 @@ export function publicProfiles(lang: Language = 'ka') {
 export function seoRouter(templatePath: string) {
   const router = Router();
   const template = readFileSync(templatePath, 'utf8');
-  const origin = new URL(process.env.APP_ORIGIN || process.env.APP_URL || 'https://master-boy.onrender.com').origin;
+  const origin = 'https://masterboy.ge';
   const catalogEnabled = (screen: keyof typeof catalogSeo) => screen === 'restaurants'
     ? process.env.RESTAURANTS_ENABLED === 'true' : process.env.EVENTS_DIRECTORY_ENABLED === 'true';
   const activeCatalogs = () => (Object.keys(catalogSeo) as (keyof typeof catalogSeo)[]).filter(catalogEnabled);
