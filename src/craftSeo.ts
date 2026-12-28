@@ -17,8 +17,15 @@ export const sewerPlumberQuery: Record<Language, string> = {
   ru: 'Засорилась канализация или не уходит вода? Нужен сантехник?',
   en: 'Need a plumber for a blocked drain?',
 };
+export function sewerServiceLabel(lang: Language, city?: string) {
+  if (lang === 'en') return city ? 'Drain and sewer cleaning in ' + city : 'Drain and sewer cleaning';
+  if (lang === 'ru') return 'Прочистка канализации' + (city ? (city === 'Тбилиси' ? ' в Тбилиси' : ' — ' + city) : '');
+  const locations: Record<string, string> = { თბილისი: 'თბილისში', ბათუმი: 'ბათუმში', ქუთაისი: 'ქუთაისში', რუსთავი: 'რუსთავში', გორი: 'გორში', ფოთი: 'ფოთში', ზუგდიდი: 'ზუგდიდში' };
+  return 'კანალიზაციის გაწმენდა' + (city ? (locations[city] ? ' ' + locations[city] : ' — ' + city) : '');
+}
+
 export const sewerCleaningIntro: Record<Language, string> = {
-  ka: `${sewerPlumberQuery.ka} დაუკავშირდით კანალიზაციის გაწმენდის სპეციალისტს და ჰკითხეთ, გახსნის თუ არა გაჭედილ მილს.`,
+  ka: `${sewerPlumberQuery.ka} ჰკითხეთ სპეციალისტს, შესაძლებელია თუ არა გაჭედილი მილის გახსნა და რა ღირს კანალიზაციის მილების გაწმენდა.`,
   ru: `${sewerPlumberQuery.ru} Свяжитесь со специалистом по прочистке канализации и уточните, как устранить засор в трубе.`,
   en: `${sewerPlumberQuery.en} Contact a drain and sewer cleaning specialist to discuss clearing blocked drains and sewers.`,
 };

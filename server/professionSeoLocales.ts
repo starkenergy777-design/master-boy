@@ -117,11 +117,11 @@ const localized: Record<string, { ru: [string, string]; en: [string, string] }> 
   "prof-sewer-cleaning": {
     "ru": [
       "Канализация, прочистка канализации, устранение засоров, прочистка труб, вызов сантехника для устранения засора",
-      "Прочистка засорившихся труб и диагностика проблем с отводом воды."
+      "Кто прочистит канализацию? Если засорился унитаз или вода не уходит из раковины, уточните у мастера стоимость прочистки труб и выезда на дом."
     ],
     "en": [
       "Drain cleaning, sewer cleaning, blocked drains, drain unblocking, plumbing services for clogged drains",
-      "Cleaning blocked pipes and investigating drainage problems."
+      "Need someone to unclog a drain? If your kitchen sink won’t drain or your toilet is blocked, ask the plumber about sewer line cleaning and call-out fees."
     ]
   },
   "prof-drywall": {

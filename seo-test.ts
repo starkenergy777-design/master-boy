@@ -328,8 +328,16 @@ try {
       const response = await get(path);
       assert.equal(response.status, 200);
       const page = await response.text();
-      if (suffix.startsWith('/profesiebi/')) assert.ok(page.includes(related));
+      if (suffix.startsWith('/profesiebi/')) {
+        const variants = { ka: ['კანალიზაციას', 'კანალიზაციაში', 'მილის გაწმენდას'], ru: ['прочистит канализацию', 'прочистки труб'], en: ['unclog a drain', 'sewer line cleaning'] }[lang];
+        for (const query of [related, ...variants]) assert.ok(page.includes(query), query);
+      }
       assert.ok(page.includes(`<title>${phrase}`) && page.includes(`<h1>${phrase}`));
+      const localPhrase = { ka: 'კანალიზაციის გაწმენდა თბილისში', ru: 'Прочистка канализации в Тбилиси', en: 'Drain and sewer cleaning in Tbilisi' }[lang];
+      const label = suffix.startsWith('/profesiebi/') ? phrase : localPhrase;
+      assert.ok(page.includes('<title>' + label + '</title>') && page.includes('<h1>' + label + '</h1>'), path);
+      assert.doesNotMatch(page, /<h2>(ხელოსნები ქალაქების მიხედვით|Мастера по городам|Tradespeople by city)<\/h2>/);
+      if (label === phrase) assert.ok(page.includes('href="' + localizedCraftPath('/xelosnebi/city-tbilisi/' + sewerId, lang) + '">' + localPhrase));
       const visibleIntro = page.match(/<h1>[^<]*<\/h1><p>([^<]*)<\/p>/)?.[1] ?? '';
       const metaDescription = page.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';
       for (const word of wordForms) {
@@ -344,6 +352,13 @@ try {
       assert.ok(sewerSitemap.includes(`<loc>https://masterboy.ge${path}</loc>`));
       assert.equal(page.includes(`href="${localizedCraftPath('/xelosani/seo-sewer-public', lang)}"`), suffix.startsWith('/xelosnebi/'));
       assert.equal(page.includes('href="tel:+995555000021"'), suffix.startsWith('/xelosnebi/'));
+      if (suffix.startsWith('/xelosnebi/')) {
+        const entries = schema(page)['@graph'].find((v: any) => v['@type'] === 'ItemList').itemListElement;
+        const contacts = entries.filter((entry: any) => entry.item?.telephone);
+        assert.equal(contacts.length, 1);
+        assert.equal(contacts[0].item.telephone, '+995555000021');
+        assert.equal(contacts[0].item['@id'], 'https://masterboy.ge' + localizedCraftPath('/xelosani/seo-sewer-public', lang) + '#craftsman');
+      }
       assert.doesNotMatch(page, /\+995555000022|\+995555000023|seo-sewer-blocked/);
     }
   }
