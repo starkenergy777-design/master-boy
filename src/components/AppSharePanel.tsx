@@ -7,9 +7,7 @@ import {getPwaInstallState, promptPwaInstall, subscribePwaInstallState, PwaInsta
 
 export const AppSharePanel: React.FC<{lang: Language; className?: string; compact?: boolean}> = ({lang, className = ''}) => {
   const t = translations[lang] || translations.ka;
-  const appUrl = typeof window !== 'undefined'
-    ? new URL('/', window.location.origin).toString()
-    : 'https://master-boy.onrender.com/';
+  const appUrl = 'https://masterboy.ge/';
   const [linkCopyStatus, setLinkCopyStatus] = React.useState<'idle' | 'copied' | 'error'>('idle');
   const [installState, setInstallState] = React.useState<PwaInstallState>(getPwaInstallState);
   const [showInstallInstructions, setShowInstallInstructions] = React.useState(false);
