@@ -318,11 +318,17 @@ try {
       en: ['sewer', 'sewers'],
     }[lang];
     const phrase = { ka: 'კანალიზაციის გაწმენდა', ru: 'Прочистка канализации', en: 'Drain and sewer cleaning' }[lang];
+    const plumber = { ka: 'სანტექნიკოსი', ru: 'сантехник', en: 'plumber' }[lang];
+    const sewerProfile = await (await get(localizedCraftPath('/xelosani/seo-sewer-public', lang))).text();
+    assert.ok(sewerProfile.match(/<meta name="description" content="([^"]*)"/)?.[1].includes(plumber));
+    const related = { ka: 'სანტექნიკი', ru: 'вызов сантехника', en: 'plumbing services' }[lang];
+    wordForms.push(plumber);
     for (const suffix of [`/profesiebi/${sewerId}`, `/xelosnebi/city-tbilisi/${sewerId}`]) {
       const path = localizedCraftPath(suffix, lang);
       const response = await get(path);
       assert.equal(response.status, 200);
       const page = await response.text();
+      if (suffix.startsWith('/profesiebi/')) assert.ok(page.includes(related));
       assert.ok(page.includes(`<title>${phrase}`) && page.includes(`<h1>${phrase}`));
       const visibleIntro = page.match(/<h1>[^<]*<\/h1><p>([^<]*)<\/p>/)?.[1] ?? '';
       const metaDescription = page.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';

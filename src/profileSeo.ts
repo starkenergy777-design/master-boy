@@ -1,4 +1,5 @@
 import type { Language } from './types.js';
+import { sewerPlumberQuery } from './craftSeo.js';
 
 // A trade's examples are questions for the customer to clarify, never offers by an individual.
 const examples: Record<string, Record<Language, readonly string[]>> = {
@@ -186,6 +187,7 @@ export function profileSeo(profile: Profile, lang: Language) {
   const tasks = examples[profile.professionId]?.[lang] ?? [];
   const phone = profile.phoneVisible && profile.phone && /^\+?[0-9]{7,15}$/.test(profile.phone) ? profile.phone : undefined;
   const contact = phone ? ' ' + {ka:'ტელ.',ru:'Тел.',en:'Tel.'}[lang] + ' ' + phone + '.' : '';
-  const description = (heading + ' — ' + profile.name + '.' + contact + ' ' + (profile.description || '')).trim().slice(0, 300);
+  const context = profile.professionId === 'prof-sewer-cleaning' ? sewerPlumberQuery[lang] + ' ' : '';
+  const description = (heading + ' — ' + profile.name + '.' + contact + ' ' + context + (profile.description || '')).trim().slice(0, 300);
   return { heading, tasks, phone, description };
 }

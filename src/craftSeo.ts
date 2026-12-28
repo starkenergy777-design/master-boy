@@ -12,10 +12,15 @@ export function profilePath(c:Pick<CraftsmanPublic,'id'|'professionId'|'isAdditi
 }
 
 export const craftSeoLanguages = ['ka', 'ru', 'en'] as const;
+export const sewerPlumberQuery: Record<Language, string> = {
+  ka: 'კანალიზაცია გაიჭედა ან წყალი აღარ გადის? სანტექნიკოსი გჭირდებათ?',
+  ru: 'Засорилась канализация или не уходит вода? Нужен сантехник?',
+  en: 'Need a plumber for a blocked drain?',
+};
 export const sewerCleaningIntro: Record<Language, string> = {
-  ka: 'თუ კანალიზაცია გაიჭედა ან წყალი აღარ გადის, აქ შეგიძლიათ იპოვოთ კანალიზაციის გაწმენდის სპეციალისტები და დაუკავშირდეთ მათ მითითებულ საჯარო ნომრებზე.',
-  ru: 'Если засорилась канализация или не уходит вода, здесь можно найти специалистов по прочистке канализации и позвонить им по указанным номерам.',
-  en: 'If a drain backs up, find drain and sewer cleaning specialists who clear blocked drains and sewers. Call them using the listed numbers.',
+  ka: `${sewerPlumberQuery.ka} დაუკავშირდით კანალიზაციის გაწმენდის სპეციალისტს და ჰკითხეთ, გახსნის თუ არა გაჭედილ მილს.`,
+  ru: `${sewerPlumberQuery.ru} Свяжитесь со специалистом по прочистке канализации и уточните, как устранить засор в трубе.`,
+  en: `${sewerPlumberQuery.en} Contact a drain and sewer cleaning specialist to discuss clearing blocked drains and sewers.`,
 };
 
 export const craftSeoCopy = {

@@ -116,11 +116,11 @@ const localized: Record<string, { ru: [string, string]; en: [string, string] }> 
   },
   "prof-sewer-cleaning": {
     "ru": [
-      "Канализация, прочистка канализации, устранение засоров, прочистка труб",
+      "Канализация, прочистка канализации, устранение засоров, прочистка труб, вызов сантехника для устранения засора",
       "Прочистка засорившихся труб и диагностика проблем с отводом воды."
     ],
     "en": [
-      "Drain cleaning, sewer cleaning, blocked drains, drain unblocking",
+      "Drain cleaning, sewer cleaning, blocked drains, drain unblocking, plumbing services for clogged drains",
       "Cleaning blocked pipes and investigating drainage problems."
     ]
   },
