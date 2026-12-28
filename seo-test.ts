@@ -67,6 +67,9 @@ try {
   assert.doesNotMatch(await (await get('/sitemap.xml')).text(), /\/restaurants/);
   assert.doesNotMatch(await (await get('/')).text(), /href="\/restaurants"/);
   process.env.RESTAURANTS_ENABLED = 'true';
+  const directoryTitles = new Set<string>();
+  const directoryDescriptions = new Set<string>();
+  const directoryData = (html: string) => JSON.parse(html.match(/id="mb-public-page">([^<]+)<\/script>/)![1]).directory;
   const { getProfessionSeo } = await import('./server/professionSeoLocales.js');
   for (const profession of db.professions) {
     for (const lang of craftSeoLanguages) {
@@ -88,6 +91,15 @@ try {
       assert.ok(body.includes(`<link rel="canonical" href="https://masterboy.ge${path}"`));
       const info = getProfessionSeo(profession.id, lang);
       assert.ok(info, profession.id);
+      const guide = body.match(/<details data-job-guide>([\s\S]*?)<\/details>/)?.[1];
+      assert.equal(guide?.match(/<li>/g)?.length, 9, path);
+      const title = body.match(/<title>([^<]+)<\/title>/)![1];
+      const snippet = body.match(/name="description" content="([^"]+)"/)![1];
+      assert.ok(!directoryTitles.has(title) && !title.includes(escapeHtml(info!.also)), path + ' ' + title);
+      assert.ok(!directoryDescriptions.has(snippet), path + ' ' + snippet);
+      directoryTitles.add(title);
+      directoryDescriptions.add(snippet);
+      assert.ok(body.includes('<h1>' + escapeHtml(directoryData(body).heading) + '</h1>'));
       assert.ok(body.includes(escapeHtml(info!.service)));
       assert.ok(body.includes(escapeHtml(info!.also)));
       assert.ok(body.includes(`"language":"${lang}"`));
@@ -319,6 +331,10 @@ try {
     }[lang];
     const phrase = { ka: 'კანალიზაციის გაწმენდა', ru: 'Прочистка канализации', en: 'Drain and sewer cleaning' }[lang];
     const plumber = { ka: 'სანტექნიკოსი', ru: 'сантехник', en: 'plumber' }[lang];
+    const plumbing = await (await get(localizedCraftPath('/profesiebi/prof-plumber', lang))).text();
+    const relatedPath = localizedCraftPath('/profesiebi/' + sewerId, lang);
+    assert.ok(directoryData(plumbing).related.some((link: {href: string}) => link.href === relatedPath));
+    assert.ok(plumbing.includes('href="' + relatedPath + '"'));
     const sewerProfile = await (await get(localizedCraftPath('/xelosani/seo-sewer-public', lang))).text();
     assert.ok(sewerProfile.match(/<meta name="description" content="([^"]*)"/)?.[1].includes(plumber));
     const related = { ka: 'სანტექნიკი', ru: 'вызов сантехника', en: 'plumbing services' }[lang];
@@ -329,6 +345,8 @@ try {
       assert.equal(response.status, 200);
       const page = await response.text();
       if (suffix.startsWith('/profesiebi/')) {
+        const locations = directoryData(page).locations;
+        assert.deepEqual(locations.map((link: {href: string}) => link.href), [localizedCraftPath('/xelosnebi/city-tbilisi/' + sewerId, lang)]);
         const variants = { ka: ['კანალიზაციას', 'კანალიზაციაში', 'მილის გაწმენდას'], ru: ['прочистит канализацию', 'прочистки труб'], en: ['unclog a drain', 'sewer line cleaning'] }[lang];
         for (const query of [related, ...variants]) assert.ok(page.includes(query), query);
       }
