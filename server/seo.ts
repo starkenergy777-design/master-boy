@@ -217,7 +217,17 @@ export function seoRouter(templatePath: string) {
         });
       } else if (isCategory) {
         graph.push({ '@type': 'ItemList', '@id': `${canonical}#craftsmen`, numberOfItems: ordered.length,
-          itemListElement: ordered.map((c, index) => ({ '@type': 'ListItem', position: index + 1, name: c.name, url: origin + pathFor(profilePath(c)) })),
+          itemListElement: ordered.map((c, index) => {
+            const url = origin + pathFor(profilePath(c));
+            const telephone = sewerDirectory ? profileSeo(c, lang).phone : undefined;
+            return {
+              '@type': 'ListItem', position: index + 1, name: c.name, url,
+              ...(telephone ? { item: {
+                '@type': 'LocalBusiness', '@id': url + '#craftsman', name: c.name, url, telephone,
+                areaServed: c.cityName,
+              } } : {}),
+            };
+          }),
         });
       }
       if (profile || isCategory || profession) {

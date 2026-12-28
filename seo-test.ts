@@ -349,6 +349,13 @@ try {
       assert.ok(sewerSitemap.includes(`<loc>https://masterboy.ge${path}</loc>`));
       assert.equal(page.includes(`href="${localizedCraftPath('/xelosani/seo-sewer-public', lang)}"`), suffix.startsWith('/xelosnebi/'));
       assert.equal(page.includes('href="tel:+995555000021"'), suffix.startsWith('/xelosnebi/'));
+      if (suffix.startsWith('/xelosnebi/')) {
+        const entries = schema(page)['@graph'].find((v: any) => v['@type'] === 'ItemList').itemListElement;
+        const contacts = entries.filter((entry: any) => entry.item?.telephone);
+        assert.equal(contacts.length, 1);
+        assert.equal(contacts[0].item.telephone, '+995555000021');
+        assert.equal(contacts[0].item['@id'], 'https://masterboy.ge' + localizedCraftPath('/xelosani/seo-sewer-public', lang) + '#craftsman');
+      }
       assert.doesNotMatch(page, /\+995555000022|\+995555000023|seo-sewer-blocked/);
     }
   }
