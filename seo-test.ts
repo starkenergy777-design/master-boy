@@ -328,7 +328,10 @@ try {
       const response = await get(path);
       assert.equal(response.status, 200);
       const page = await response.text();
-      if (suffix.startsWith('/profesiebi/')) assert.ok(page.includes(related));
+      if (suffix.startsWith('/profesiebi/')) {
+        const variants = { ka: ['კანალიზაციას', 'კანალიზაციაში', 'მილის გაწმენდას'], ru: ['прочистит канализацию', 'прочистки труб'], en: ['unclog a drain', 'sewer line cleaning'] }[lang];
+        for (const query of [related, ...variants]) assert.ok(page.includes(query), query);
+      }
       assert.ok(page.includes(`<title>${phrase}`) && page.includes(`<h1>${phrase}`));
       const localPhrase = { ka: 'კანალიზაციის გაწმენდა თბილისში', ru: 'Прочистка канализации в Тбилиси', en: 'Drain and sewer cleaning in Tbilisi' }[lang];
       const label = suffix.startsWith('/profesiebi/') ? phrase : localPhrase;
