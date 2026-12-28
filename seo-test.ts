@@ -10,6 +10,7 @@ const { default: express } = await import('express');
 const { seoRouter, escapeHtml } = await import('./server/seo.js');
 const { db } = await import('./server/db.js');
 const { platformInformationHandler } = await import('./server/platformInformation.js');
+process.env.APP_ORIGIN = 'https://master-boy.onrender.com';
 const app = express();
 app.get('/api/v1/platform-information', platformInformationHandler);
 app.use(seoRouter('dist/index.html'));
@@ -30,20 +31,23 @@ try {
   assert.match(html, /<meta name="description" content="[^"]*რესტორანი[^"]*საცხობი ან ბინა დასასვენებლად/);
   assert.match(html, /<meta property="og:title" content="[^"]*ხელოსნები, რესტორნები და ბინები/);
   assert.match(html, /<meta property="og:description" content="[^"]*რესტორანი/);
-  assert.match(html, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/"/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/masterboy.ge\/"/);
   assert.match(html, /id="mb-public-page"/);
   assert.match(html, /mb-initial-loader/);
   assert.match(html, /<script[^>]+src="\/assets\//);
   assert.doesNotMatch(html, /<main style="max-width:512px/);
   assert.equal((html.match(/id="root"/g) || []).length, 1);
   assert.match(html, /<a href="\/profesiebi\/prof-plumber">/);
-  assert.match(html, /<meta property="og:url" content="https:\/\/master-boy.onrender.com\/"/);
+  assert.match(html, /<meta property="og:url" content="https:\/\/masterboy.ge\/"/);
   const schema = (body: string) => JSON.parse(body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
   assert.equal(schema(html)['@graph'][0]['@type'], 'WebSite');
   const sitemap = await (await get('/sitemap.xml')).text();
+  assert.ok((await (await get('/robots.txt')).text()).includes('Sitemap: https://masterboy.ge/sitemap.xml'));
+  assert.ok(!sitemap.includes('master-boy.onrender.com'));
+  for (const [, url] of sitemap.matchAll(/(?:<loc>|href=")(https?:[^"<]+)/g)) assert.equal(new URL(url).origin, 'https://masterboy.ge');
   assert.equal((sitemap.match(/<loc>/g) || []).length, 106);
   assert.match(sitemap, /xmlns:xhtml="http:\/\/www.w3.org\/1999\/xhtml"/);
-  assert.match(sitemap, /<loc>https:\/\/master-boy.onrender.com\/ru\/profesiebi\/prof-plumber<\/loc>/);
+  assert.match(sitemap, /<loc>https:\/\/masterboy.ge\/ru\/profesiebi\/prof-plumber<\/loc>/);
   const { craftSeoLanguages, localizedCraftPath } = await import('./src/craftSeo.js');
   const { profileSeo } = await import('./src/profileSeo.js');
   assert.match(html, /href="\/restaurants"/);
@@ -52,8 +56,8 @@ try {
     const result = await get(route);
     const page = await result.text();
     assert.equal(result.status, 200);
-    assert.ok(sitemap.includes(`<loc>https://master-boy.onrender.com${route}</loc>`));
-    assert.ok(page.includes(`<link rel="canonical" href="https://master-boy.onrender.com${route}"`));
+    assert.ok(sitemap.includes(`<loc>https://masterboy.ge${route}</loc>`));
+    assert.ok(page.includes(`<link rel="canonical" href="https://masterboy.ge${route}"`));
     assert.equal(schema(page)['@graph'][0].inLanguage,lang);
     assert.ok(page.includes('"screen":"restaurants"'));
     for (const alt of [...craftSeoLanguages,'x-default']) assert.ok(page.includes(`hreflang="${alt}"`));
@@ -81,7 +85,7 @@ try {
       const body = await response.text();
       assert.equal(response.status, 200, path);
       assert.match(body, new RegExp(`<html lang="${lang}">`));
-      assert.ok(body.includes(`<link rel="canonical" href="https://master-boy.onrender.com${path}"`));
+      assert.ok(body.includes(`<link rel="canonical" href="https://masterboy.ge${path}"`));
       const info = getProfessionSeo(profession.id, lang);
       assert.ok(info, profession.id);
       assert.ok(body.includes(escapeHtml(info!.service)));
@@ -89,7 +93,7 @@ try {
       assert.ok(body.includes(`"language":"${lang}"`));
       assert.equal(schema(body)['@graph'][1].inLanguage, lang);
       for (const alternate of craftSeoLanguages) {
-        assert.ok(body.includes(`hreflang="${alternate}" href="https://master-boy.onrender.com${localizedCraftPath(path, alternate)}"`));
+        assert.ok(body.includes(`hreflang="${alternate}" href="https://masterboy.ge${localizedCraftPath(path, alternate)}"`));
       }
       assert.equal((body.match(/id="root"/g) || []).length, 1);
       assert.equal((body.match(/id="mb-public-page"/g) || []).length, 1);
@@ -105,20 +109,20 @@ try {
   assert.match(await (await get('/profesiebi/prof-painting')).text(), /მალიარი/);
   assert.match(await (await get('/profesiebi/prof-plumber')).text(), /სანტექნიკი/);
   assert.equal((await get('/ru/profesiebi/unknown')).status, 404);
-  assert.match(sitemap, /https:\/\/master-boy.onrender.com\/tools/);
+  assert.match(sitemap, /https:\/\/masterboy.ge\/tools/);
   const tools = await get('/tools');
   const toolsHtml = await tools.text();
   assert.equal(tools.status, 200);
   assert.match(toolsHtml, /"screen":"tools"/);
-  assert.match(toolsHtml, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/tools"/);
+  assert.match(toolsHtml, /<link rel="canonical" href="https:\/\/masterboy.ge\/tools"/);
   assert.match(toolsHtml, /MET Norway/);
   assert.equal((toolsHtml.match(/id="root"/g) || []).length, 1);
-  assert.match(sitemap, /https:\/\/master-boy.onrender.com\/platform-info/);
+  assert.match(sitemap, /https:\/\/masterboy.ge\/platform-info/);
   assert.match(html, /href="\/platform-info"/);
   const information = await get('/platform-info');
   const informationHtml = await information.text();
   assert.equal(information.status, 200);
-  assert.match(informationHtml, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/platform-info"/);
+  assert.match(informationHtml, /<link rel="canonical" href="https:\/\/masterboy.ge\/platform-info"/);
   assert.match(informationHtml, /"screen":"platform-info"/);
   const topics = [...informationHtml.matchAll(/<details id="([^"]+)" name="platform-information-terms"><summary[^>]*>([^<]+)<\/summary>([\s\S]*?)<\/details>(?=<details id=|<\/main>)/g)];
   assert.deepEqual(topics.map(topic => topic[1]), ['privacy','payments','restaurants','holiday-apartments','holiday-homes','craftsmen']);
@@ -161,23 +165,23 @@ try {
     db.listingPrice.amountMinor = previousPrice;
     db.merchantDisclosure.legalName = previousName;
   }
-  assert.match(sitemap, /https:\/\/master-boy.onrender.com\//);
-  assert.match(sitemap, /https:\/\/master-boy.onrender.com\/financial-terms/);
+  assert.match(sitemap, /https:\/\/masterboy.ge\//);
+  assert.match(sitemap, /https:\/\/masterboy.ge\/financial-terms/);
   const financialTerms = await get('/financial-terms');
   const financialTermsHtml = await financialTerms.text();
   assert.equal(financialTerms.status, 200);
   assert.match(financialTermsHtml, /<h1>ხელოსნის გადახდისა და დაბრუნების წესები<\/h1>/);
-  assert.match(financialTermsHtml, /<link rel="canonical" href="https:\/\/master-boy.onrender.com\/financial-terms"/);
+  assert.match(financialTermsHtml, /<link rel="canonical" href="https:\/\/masterboy.ge\/financial-terms"/);
   assert.match(financialTermsHtml, /<meta name="description" content="ეს წესები ეხება/);
-  assert.match(financialTermsHtml, /<meta property="og:url" content="https:\/\/master-boy.onrender.com\/financial-terms"/);
-  assert.equal(schema(financialTermsHtml)['@graph'][0].url, 'https://master-boy.onrender.com/financial-terms');
+  assert.match(financialTermsHtml, /<meta property="og:url" content="https:\/\/masterboy.ge\/financial-terms"/);
+  assert.equal(schema(financialTermsHtml)['@graph'][0].url, 'https://masterboy.ge/financial-terms');
   assert.match(financialTermsHtml, /id="mb-public-page"/);
   for (const id of ['prof-electrician', 'prof-tiler', 'prof-sewer-cleaning', 'prof-heating', 'prof-house-cleaning', 'prof-apartment-renovation', 'prof-house-construction', 'prof-stairwell-cleaning']) {
     assert.match(sitemap, new RegExp(`/profesiebi/${id}`));
     const page = await get(`/profesiebi/${id}`);
     const body = await page.text();
     assert.equal(page.status, 200);
-    assert.match(body, new RegExp(`<link rel="canonical" href="https://master-boy.onrender.com/profesiebi/${id}"`));
+    assert.match(body, new RegExp(`<link rel="canonical" href="https://masterboy.ge/profesiebi/${id}"`));
     assert.match(body, /id="mb-public-page"/);
     assert.match(body, /<h1>/);
     assert.doesNotMatch(body, /<li><a href="\/xelosani\//);
@@ -238,7 +242,7 @@ try {
   const business = schema(profileHtml)['@graph'].find((entry: any) => entry['@type'] === 'LocalBusiness');
   assert.equal(business.name, top.name);
   assert.equal(business.telephone, top.phone);
-  assert.equal(business.image, 'https://master-boy.onrender.com/icons/icon-192.jpg');
+  assert.equal(business.image, 'https://masterboy.ge/icons/icon-192.jpg');
   assert.match(profileHtml, /<span>TOP 15<\/span>/);
   assert.match(profileHtml, /&lt;script&gt;alert\(1\)&lt;\/script&gt; \$&amp;/);
   assert.doesNotMatch(profileHtml, /<script>alert\(1\)/);
@@ -249,7 +253,7 @@ try {
   assert.match(categoryHtml, /<meta name="description" content="[^"]*თბილისი[^"]*სანტექნიკოსი/);
   const list = schema(categoryHtml)['@graph'].find((entry: any) => entry['@type'] === 'ItemList');
   assert.equal(list.numberOfItems, 2);
-  assert.equal(list.itemListElement[0].url, 'https://master-boy.onrender.com/xelosani/seo-top');
+  assert.equal(list.itemListElement[0].url, 'https://masterboy.ge/xelosani/seo-top');
   assert.match(categoryHtml, /\/xelosani\/seo-top/);
   const professionHtml = await (await get('/profesiebi/prof-plumber')).text();
   assert.doesNotMatch(professionHtml, /\/xelosani\/seo-top|#craftsmen/);
@@ -258,7 +262,7 @@ try {
     const translatedResponse = await get(profilePath);
     assert.equal(translatedResponse.status, 200);
     const translated = await translatedResponse.text();
-    assert.ok(updatedSitemap.includes(`<loc>https://master-boy.onrender.com${profilePath}</loc>`));
+    assert.ok(updatedSitemap.includes(`<loc>https://masterboy.ge${profilePath}</loc>`));
     assert.match(translated, /<title>[^<]* — TOP 15 \|/);
     const localTitle = {ka:'სანტექნიკოსი თბილისში',ru:'Сантехник в Тбилиси',en:'Plumber in Tbilisi'}[lang];
     assert.ok(translated.includes(`<title>${localTitle} — `));
@@ -273,7 +277,7 @@ try {
     assert.match(cityNavigation, / — TOP 15<\/a>/);
     assert.equal((cityNavigation.match(/<li>/g) || []).length, 1);
     assert.doesNotMatch(cityNavigation, /city-batumi/);
-    assert.ok(translated.includes(`href="https://master-boy.onrender.com${profilePath}"`));
+    assert.ok(translated.includes(`href="https://masterboy.ge${profilePath}"`));
     assert.match(translated, /&lt;script&gt;alert\(1\)&lt;\/script&gt; \$&amp;/);
     assert.doesNotMatch(translated, /<script>alert\(1\)/);
     assert.equal(schema(translated)['@graph'][1].inLanguage, lang);
@@ -286,7 +290,7 @@ try {
     }
     const category = await (await get(localizedCraftPath('/xelosnebi/city-tbilisi/prof-plumber', lang))).text();
     assert.equal(schema(category)['@graph'][1].inLanguage, lang);
-    assert.equal(schema(category)['@graph'].find((v: any) => v['@type'] === 'ItemList').itemListElement[0].url, 'https://master-boy.onrender.com' + profilePath);
+    assert.equal(schema(category)['@graph'].find((v: any) => v['@type'] === 'ItemList').itemListElement[0].url, 'https://masterboy.ge' + profilePath);
   }
   top.phoneVisible = false;
   for (const lang of craftSeoLanguages) {
@@ -327,11 +331,11 @@ try {
         assert.match(visibleIntro, standalone, path);
         assert.match(metaDescription, standalone, path);
       }
-      assert.ok(page.includes(`<link rel="canonical" href="https://master-boy.onrender.com${path}"`));
+      assert.ok(page.includes(`<link rel="canonical" href="https://masterboy.ge${path}"`));
       for (const alternate of craftSeoLanguages) {
-        assert.ok(page.includes(`hreflang="${alternate}" href="https://master-boy.onrender.com${localizedCraftPath(path, alternate)}"`));
+        assert.ok(page.includes(`hreflang="${alternate}" href="https://masterboy.ge${localizedCraftPath(path, alternate)}"`));
       }
-      assert.ok(sewerSitemap.includes(`<loc>https://master-boy.onrender.com${path}</loc>`));
+      assert.ok(sewerSitemap.includes(`<loc>https://masterboy.ge${path}</loc>`));
       assert.equal(page.includes(`href="${localizedCraftPath('/xelosani/seo-sewer-public', lang)}"`), suffix.startsWith('/xelosnebi/'));
       assert.equal(page.includes('href="tel:+995555000021"'), suffix.startsWith('/xelosnebi/'));
       assert.doesNotMatch(page, /\+995555000022|\+995555000023|seo-sewer-blocked/);
@@ -355,7 +359,7 @@ try {
     assert.ok(html.includes('href="tel:+995555000031"'));
     assert.doesNotMatch(html, /\+99555500003[234]|seo-paint-blocked|seo-paint-outside/);
     for (const localPath of [path, localizedCraftPath('/xelosani/seo-paint-public', lang)]) {
-      assert.ok(paintingSitemap.includes(`<loc>https://master-boy.onrender.com${localPath}</loc>`));
+      assert.ok(paintingSitemap.includes(`<loc>https://masterboy.ge${localPath}</loc>`));
     }
   }
   const previousRentalFlag=process.env.EVENTS_DIRECTORY_ENABLED;
@@ -369,7 +373,7 @@ try {
       const response=await get(route);assert.equal(response.status,200);
       const body=await response.text();
       assert.match(body,new RegExp('<html lang="'+language+'"'));
-      assert.ok(body.includes('href="https://master-boy.onrender.com'+route+'"'));
+      assert.ok(body.includes('href="https://masterboy.ge'+route+'"'));
       assert.ok(body.includes('"screen":"events"'));
       const description: Record<string,string> = {
         ka: 'მოძებნე დღიურად გასაქირავებელი ბინები, კოტეჯები და სახლები საქართველოში ქალაქის მიხედვით ან ჯარვისით. აქირავებ საცხოვრებელს? დაამატე განცხადება.',
@@ -381,7 +385,7 @@ try {
       assert.equal(schema(body)['@graph'][0].description,description[language]);
       assert.ok(body.includes(`<p>${description[language]}</p>`));
 
-      assert.ok(map.includes('<loc>https://master-boy.onrender.com'+route+'</loc>'));
+      assert.ok(map.includes('<loc>https://masterboy.ge'+route+'</loc>'));
       for(const l of ['ka','ru','en','x-default'])assert.ok(body.includes('hreflang="'+l+'"'));
     }
     assert.ok((await(await get('/')).text()).includes('href="/holiday-rentals"'));

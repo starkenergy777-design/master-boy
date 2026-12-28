@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://master-boy.onrender.com/sitemap.xml
+Sitemap: https://masterboy.ge/sitemap.xml
