@@ -28,6 +28,36 @@ export function sewerServiceLabel(lang: Language, city?: string) {
   return city ? localService(trade, city, lang) : trade;
 }
 
+export function serviceInCity(id: string, trade: string, city: string, lang: Language) {
+  return id === 'prof-sewer-cleaning' ? sewerServiceLabel(lang, city) : localService(trade, city, lang);
+}
+
+// Describe jobs to ask about, without promising that every provider does them.
+export function serviceQuestion(id: string, lang: Language) {
+  const questions: Record<string, Record<Language, string>> = {
+    'prof-electrician': {
+      ka: 'ელექტრიკი გჭირდებათ? უთხარით, როზეტი არ მუშაობს, შუქი გაითიშა თუ ახალი გაყვანილობის მონტაჟი გსურთ.',
+      ru: 'Нужен электрик? Уточните, не работает ли розетка, пропал свет или нужно проложить проводку.',
+      en: 'Need an electrician? Explain whether you have a faulty socket, a power outage or a wiring project.',
+    },
+    'prof-plumber': {
+      ka: 'სანტექნიკი გჭირდებათ? აღწერეთ, სად ჟონავს წყალი ან რომელი მილია გაჭედილი.',
+      ru: 'Нужен сантехник? Уточните, где протекает вода или в какой трубе засор.',
+      en: 'Looking for a plumber? Describe where the leak is or which drain is blocked.',
+    },
+    'prof-painting': {
+      ka: 'მღებავი გჭირდებათ? შეათანხმეთ კედლებისა და ჭერის ფართობი, ზედაპირის მომზადება და შეღებვის ფასი.',
+      ru: 'Нужен маляр? Уточните площадь стен и потолков, подготовку поверхностей и стоимость покраски.',
+      en: 'Looking for a painter? Ask about surface preparation and the price for painting your walls or ceilings.',
+    },
+  };
+  return questions[id]?.[lang];
+}
+
+export type DirectoryContact = {
+  href: string; name: string; city: string; top: boolean; phone?: string;
+};
+
 export const sewerCleaningIntro: Record<Language, string> = {
   ka: `${sewerPlumberQuery.ka} ჰკითხეთ სპეციალისტს, რა ღირს კანალიზაციის მილების გაწმენდა, საჭიროა თუ არა ელექტრო ტროსი ან წყლის ჭავლი და შედის თუ არა ფასში გამოძახება.`,
   ru: `${sewerPlumberQuery.ru} Уточните цену прочистки канализации, входит ли в неё выезд и нужен ли трос или промывка водой под давлением.`,

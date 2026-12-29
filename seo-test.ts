@@ -278,7 +278,8 @@ try {
   assert.equal(list.itemListElement[0].url, 'https://masterboy.ge/xelosani/seo-top');
   assert.match(categoryHtml, /\/xelosani\/seo-top/);
   const professionHtml = await (await get('/profesiebi/prof-plumber')).text();
-  assert.doesNotMatch(professionHtml, /\/xelosani\/seo-top|#craftsmen/);
+  assert.match(professionHtml, /href="\/xelosani\/seo-top"/);
+  assert.doesNotMatch(professionHtml, /seo-blocked|seo-draft|seo-expired|<script>alert\(1\)/);
   for (const lang of craftSeoLanguages) {
     const profilePath = localizedCraftPath(`/xelosani/${top.id}`, lang);
     const translatedResponse = await get(profilePath);
@@ -293,6 +294,12 @@ try {
     assert.match(translated, /<a href="tel:\+995555000001">\+995555000001<\/a>/);
     assert.equal(schema(translated)['@graph'].find((v:any)=>v['@type']==='LocalBusiness').telephone,top.phone);
     const directory = await (await get(localizedCraftPath('/profesiebi/prof-plumber', lang))).text();
+    const contacts = directoryData(directory).contacts;
+    assert.deepEqual(contacts.map((c: any) => c.href), [profilePath, localizedCraftPath('/xelosani/seo-regular', lang)]);
+    assert.equal(contacts[0].phone, top.phone);
+    assert.equal(contacts[0].top, true);
+    assert.equal(contacts[1].phone, undefined);
+    assert.doesNotMatch(directory, /seo-blocked|seo-draft|seo-expired|<script>alert\(1\)/);
     const cityNavigation = directory.match(/<nav aria-label="[^"]+"><h2>[^<]+<\/h2><ul>([\s\S]*?)<\/ul><\/nav>/)![1];
     const cityPath = localizedCraftPath('/xelosnebi/city-tbilisi/prof-plumber', lang);
     assert.ok(cityNavigation.includes(`href="${cityPath}"`));
@@ -311,6 +318,14 @@ try {
       assert.equal(response.headers.get('x-robots-tag'), 'noindex');
     }
     const category = await (await get(localizedCraftPath('/xelosnebi/city-tbilisi/prof-plumber', lang))).text();
+    for (const page of [directory,category]) {
+      const entries = schema(page)['@graph'].find((entry:any) => entry['@type']==='ItemList').itemListElement;
+      assert.equal(entries.length,2);
+      assert.equal(entries[0].item.telephone,top.phone);
+      assert.equal(entries[1].item?.telephone,undefined);
+      assert.equal((page.match(/href="tel:/g)||[]).length,1);
+    }
+    assert.ok(category.includes('"cityHeading":"' + localTitle + '"'));
     checkCraftMetadata(category);
     checkCraftMetadata(translated);
     assert.equal(schema(category)['@graph'][1].inLanguage, lang);
@@ -320,6 +335,9 @@ try {
   for (const lang of craftSeoLanguages) {
     const hidden = await (await get(localizedCraftPath('/xelosani/seo-top', lang))).text();
     assert.doesNotMatch(hidden,/555000001|tel:|"telephone"/);
+    for (const route of ['/profesiebi/prof-plumber','/xelosnebi/city-tbilisi/prof-plumber']) {
+      assert.doesNotMatch(await (await get(localizedCraftPath(route,lang))).text(), /555000001|tel:|"telephone"/);
+    }
   }
   top.phoneVisible = true;
   db.top15Memberships.get('seo-membership')!.expiresAt = past;
@@ -347,6 +365,8 @@ try {
     const relatedPath = localizedCraftPath('/profesiebi/' + sewerId, lang);
     assert.ok(directoryData(plumbing).related.some((link: {href: string}) => link.href === relatedPath));
     assert.ok(plumbing.includes('href="' + relatedPath + '"'));
+    assert.ok(plumbing.includes('href="' + localizedCraftPath('/xelosnebi/city-tbilisi/' + sewerId, lang) + '"'));
+    assert.doesNotMatch(plumbing, /seo-sewer-public|555000021/);
     const sewerProfile = await (await get(localizedCraftPath('/xelosani/seo-sewer-public', lang))).text();
     assert.ok(sewerProfile.match(/<meta name="description" content="([^"]*)"/)?.[1].includes(plumber));
     const related = { ka: 'სანტექნიკი', ru: 'вызов сантехника', en: 'plumbing services' }[lang];
@@ -380,9 +400,9 @@ try {
         assert.ok(page.includes(`hreflang="${alternate}" href="https://masterboy.ge${localizedCraftPath(path, alternate)}"`));
       }
       assert.ok(sewerSitemap.includes(`<loc>https://masterboy.ge${path}</loc>`));
-      assert.equal(page.includes(`href="${localizedCraftPath('/xelosani/seo-sewer-public', lang)}"`), suffix.startsWith('/xelosnebi/'));
-      assert.equal(page.includes('href="tel:+995555000021"'), suffix.startsWith('/xelosnebi/'));
-      if (suffix.startsWith('/xelosnebi/')) {
+      assert.ok(page.includes(`href="${localizedCraftPath('/xelosani/seo-sewer-public', lang)}"`));
+      assert.ok(page.includes('href="tel:+995555000021"'));
+      {
         const entries = schema(page)['@graph'].find((v: any) => v['@type'] === 'ItemList').itemListElement;
         const contacts = entries.filter((entry: any) => entry.item?.telephone);
         assert.equal(contacts.length, 1);
@@ -414,13 +434,59 @@ try {
       assert.ok(paintingSitemap.includes(`<loc>https://masterboy.ge${localPath}</loc>`));
     }
   }
-  const branded = addProfile('seo-branded', { name: 'Master Boy', description: 'master-boy.onrender.com' });
+  const branded = addProfile('seo-branded', { name: 'Master Boy', description: 'master-boy.onrender.com', professionId: 'prof-electrician' });
+  db.top15Memberships.set('seo-branded-top', { id: 'seo-branded-top', craftsmanId: branded.id, cityId: branded.cityId,
+    cityName: 'თბილისი', professionId: branded.professionId, professionName: 'ელექტრიკოსი', startsAt: now, expiresAt: future, status: 'ACTIVE' });
   for (const lang of craftSeoLanguages) {
     const html = await (await get(localizedCraftPath('/xelosani/seo-branded', lang))).text();
     checkCraftMetadata(html);
+    const city = await (await get(localizedCraftPath('/xelosnebi/city-tbilisi/prof-electrician', lang))).text();
+    const profileTitle = html.match(/<title>([^<]+)<\/title>/)![1];
+    assert.notEqual(profileTitle, city.match(/<title>([^<]+)<\/title>/)![1]);
+    const profileLabel = {ka:'ხელოსნის პროფილი', ru:'Профиль мастера', en:'Tradesperson profile'}[lang];
+    assert.ok(profileTitle.endsWith(' — ' + profileLabel + ' — TOP 15'));
+    assert.equal(schema(html)['@graph'][1].name, profileTitle);
+    assert.doesNotMatch(profileTitle, /555000001|seo-branded/);
     assert.match(html, /<span data-nosnippet>master-boy.onrender.com<\/span>/);
     assert.equal(branded.name, 'Master Boy');
     assert.ok(html.includes('"name":"Master Boy"'));
+  }
+  // Exercise the real sitemap targets with synthetic public data, including second trades.
+  const extraTrade = 'prof-tiler';
+  const extra = { id:'extra-seo', craftsmanId:top.id, cityId:top.cityId, professionId:extraTrade,
+    status:'ACTIVE' as const, startsAt:now, expiresAt:future, createdAt:now, updatedAt:now, lastPaymentId:'fixture' };
+  db.additionalProfessionListings.set(top.id + ':' + extraTrade, extra);
+  for (const lang of craftSeoLanguages) {
+    const path = localizedCraftPath('/xelosani/seo-top?professionId=' + extraTrade, lang);
+    const directory = await (await get(localizedCraftPath('/profesiebi/' + extraTrade, lang))).text();
+    assert.equal(directoryData(directory).contacts[0].href, path);
+    assert.ok(directory.includes('href="' + path + '"'));
+    assert.ok((await (await get(path)).text()).includes('rel="canonical" href="https://masterboy.ge' + path + '"'));
+  }
+  extra.expiresAt = past;
+  assert.equal(directoryData(await (await get('/profesiebi/' + extraTrade)).text()).contacts.length, 0);
+  assert.equal((await get('/xelosani/seo-top?professionId=' + extraTrade)).status, 404);
+  for (const [i, profession] of db.professions.entries()) {
+    const id = 'seo-verified-' + i;
+    const phone = '+99559900' + String(i).padStart(4,'0');
+    addProfile(id, {professionId:profession.id,phone,phoneVisible:true});
+    for (const lang of craftSeoLanguages) {
+      const href = localizedCraftPath('/xelosani/' + id, lang);
+      for (const route of ['/profesiebi/' + profession.id, '/xelosnebi/city-tbilisi/' + profession.id, '/xelosani/' + id]) {
+        const path = localizedCraftPath(route,lang);
+        const response = await get(path);
+        assert.equal(response.status,200,path);
+        const page = await response.text();
+        checkCraftMetadata(page);
+        assert.ok(page.includes('rel="canonical" href="https://masterboy.ge' + path + '"'),path);
+        assert.ok(page.includes('href="tel:' + phone + '"'),path);
+        const graph = schema(page)['@graph'];
+        const item = path === href ? graph.find((v:any)=>v['@type']==='LocalBusiness') :
+          graph.find((v:any)=>v['@type']==='ItemList').itemListElement.find((v:any)=>v.url==='https://masterboy.ge'+href)?.item;
+        assert.equal(item?.telephone,phone,path);
+        if (path !== href) assert.ok(page.includes('href="' + href + '"'),path);
+      }
+    }
   }
   const previousRentalFlag=process.env.EVENTS_DIRECTORY_ENABLED;
   try{

@@ -852,6 +852,7 @@ export default function App() {
               initialCityId={selectedCityId}
               initialProfessionId={selectedProfessionId}
               directory={publicPage.professionId === selectedProfessionId && publicPage.language === lang ? publicPage.directory : undefined}
+              cityHeading={publicPage.cityId === selectedCityId && publicPage.professionId === selectedProfessionId && publicPage.language === lang ? publicPage.cityHeading : undefined}
               onFiltersChange={(city,profession)=>{setSelectedCityId(city);setSelectedProfessionId(profession);}}
               onBack={goBack}
               onSelectCraftsman={handleSelectCraftsman}
