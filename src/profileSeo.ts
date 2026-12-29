@@ -187,15 +187,23 @@ export function containsSiteName(value?: string | null) {
   return /master[\s._-]*boy|მასტერ[\s._-]*ბოი|мастер[\s._-]*бой/iu.test(value || '');
 }
 
+export function publicPhone({phoneVisible, phone}: Pick<Profile, 'phoneVisible' | 'phone'>) {
+  return phoneVisible && phone && /^\+?[0-9]{7,15}$/.test(phone) ? phone : undefined;
+}
+
 export function profileSeo(profile: Profile, lang: Language) {
   const city = profile.cityName;
   const trade = shortNames[profile.professionId]?.[lang] ?? profile.professionName;
   const heading = localService(trade, city, lang);
   const tasks = tradeExamples(profile.professionId, lang);
-  const phone = profile.phoneVisible && profile.phone && /^\+?[0-9]{7,15}$/.test(profile.phone) ? profile.phone : undefined;
+  const phone = publicPhone(profile);
   const contact = phone ? ' ' + {ka:'ტელ.',ru:'Тел.',en:'Tel.'}[lang] + ' ' + phone + '.' : '';
   const context = profile.professionId === 'prof-sewer-cleaning' ? sewerPlumberQuery[lang] + ' ' : '';
-  const label = containsSiteName(profile.name) ? heading : heading + ' — ' + profile.name;
+  // A profile without a usable name must still be distinct from its city results page.
+  const publicLabel = containsSiteName(profile.name) || !profile.name?.trim()
+    ? { ka: 'ხელოსნის პროფილი', ru: 'Профиль мастера', en: 'Tradesperson profile' }[lang]
+    : profile.name;
+  const label = heading + ' — ' + publicLabel;
   const bio = containsSiteName(profile.description) ? '' : profile.description || '';
   const description = (label + '.' + contact + ' ' + context + bio).trim().slice(0, 300);
   return { heading, label, bio, tasks, phone, description };

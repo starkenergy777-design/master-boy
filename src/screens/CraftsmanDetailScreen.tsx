@@ -243,12 +243,12 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
       {/* Main Info Card */}
       <div data-top15-color={activeCardColor(colorUntil,colorNow)?'on':undefined} className="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 shadow-sm space-y-3">
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <h1 className="text-xl font-black text-white">{containsSiteName(craftsman.name) ? <span data-nosnippet>{craftsman.name}</span> : craftsman.name}</h1>
-            <p className="text-xs font-semibold text-amber-400 mt-0.5">
+          <h1 className="min-w-0 break-words">
+            <span className="block text-xl font-black text-white" data-nosnippet={containsSiteName(craftsman.name) ? '' : undefined}>{craftsman.name}</span>
+            <span className="block text-xs font-semibold text-amber-400 mt-0.5">
               <a href={localizedCraftPath('/xelosnebi/' + encodeURIComponent(craftsman.cityId) + '/' + encodeURIComponent(craftsman.professionId), lang)} className="underline">{detail.heading}</a>
-            </p>
-          </div>
+            </span>
+          </h1>
           <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
             <ShieldCheck className="w-3 h-3" />
             <span>{craftsman.status}</span>

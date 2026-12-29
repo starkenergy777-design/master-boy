@@ -10,15 +10,16 @@ import { Language, CraftsmanPublic, City, Profession } from '../types.js';
 import { api } from '../api.js';
 import { getProfessionDisplayNumber, ProfessionPicker } from '../components/ProfessionPicker.js';
 import { getProfessionSeo } from '../../server/professionSeoLocales.js';
-import { profilePath, localizedCraftPath, craftSeoCopy, craftSeoLanguages, sewerServiceLabel, sewerCleaningIntro } from '../craftSeo.js';
+import { profilePath, localizedCraftPath, craftSeoCopy, craftSeoLanguages, sewerServiceLabel, sewerCleaningIntro, serviceInCity, serviceQuestion, type DirectoryContact } from '../craftSeo.js';
 
-import { containsSiteName, jobGuide, tradeExamples } from '../profileSeo.js';
+import { containsSiteName, jobGuide, publicPhone, tradeExamples } from '../profileSeo.js';
 
 interface SearchResultsScreenProps {
   lang: Language;
   initialCityId?: string;
   initialProfessionId?: string;
-  directory?: { heading: string; locations: { href: string; label: string }[]; related: { href: string; label: string }[] };
+  directory?: { heading: string; locations: { href: string; label: string }[]; related: { href: string; label: string }[]; contacts?: DirectoryContact[] };
+  cityHeading?: string;
   onFiltersChange?: (cityId?:string,professionId?:string)=>void;
   onBack: () => void;
   onSelectCraftsman: (craftsman: CraftsmanPublic) => void;
@@ -30,6 +31,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   initialCityId,
   initialProfessionId,
   directory,
+  cityHeading,
   onFiltersChange,
   onBack,
   onSelectCraftsman,
@@ -54,6 +56,10 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   const seoCopy = craftSeoCopy[lang];
   const hasBothFilters = !!(cityId && professionId);
   const sewerIntro = professionId === 'prof-sewer-cleaning' ? sewerCleaningIntro[lang] : undefined;
+  const city = cities.find(c => c.id === cityId)?.name;
+  const trade = professions.find(p => p.id === professionId)?.name;
+  const heading = cityHeading || (trade && city ? serviceInCity(professionId, trade, city, lang) : undefined);
+  const question = sewerIntro || serviceQuestion(professionId, lang);
 
   const fetchData = async (cId: string, pId: string, retry = true): Promise<void> => {
     const requestId = ++searchRequestId.current;
@@ -207,15 +213,15 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
       </a>
 
       <div className="flex items-center justify-end pt-2 border-t border-slate-800/80 mt-1">
-        {c.phoneVisible && c.phone ? (
-          <button
-            type="button"
-            onClick={() => onCall(c)}
+        {publicPhone(c) ? (
+          <a
+            href={`tel:${c.phone}`}
+            onClick={event => { event.preventDefault(); onCall(c); }}
             className="mb-call-action flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl shadow-md shadow-emerald-900/30 transition-transform active:scale-95"
           >
             <Phone className="w-3.5 h-3.5 fill-white" />
             <span>{t.call} ({c.phone})</span>
-          </button>
+          </a>
         ) : (
           <div className="flex items-center gap-1 text-[11px] text-slate-500 italic px-2">
             <EyeOff className="w-3 h-3 text-slate-500" />
@@ -231,6 +237,21 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
         <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-3 text-sm leading-relaxed text-slate-300">
           <h1 className="mb-1 text-base font-bold text-white">{directory?.heading || (sewerIntro ? sewerServiceLabel(lang) : professions.find(p => p.id === professionId)?.name)}</h1>
           {sewerIntro && <p>{sewerIntro}</p>}
+          {!!directory?.contacts?.length && (
+            <ul className="my-3 divide-y divide-slate-500/30">
+              {directory.contacts.map(contact => (
+                <li key={contact.href} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <a className="min-w-0 break-words underline" href={contact.href}>
+                    <span data-nosnippet={containsSiteName(contact.name) ? '' : undefined}>{contact.name}</span>
+                    {' — '}{contact.city}{contact.top ? ' · TOP 15' : ''}
+                  </a>
+                  {contact.phone && <a className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold"
+                    href={`tel:${contact.phone}`}><Phone size={15} aria-hidden="true" />{contact.phone}</a>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {directory?.contacts?.length === 0 && <p className="my-2">{seoCopy.empty}</p>}
           {directory && [directory.locations, directory.related].map((links, index) => links.length > 0 && (
             <nav key={index} className="my-2 flex flex-wrap gap-2" aria-label={index ? seoCopy.related : seoCopy.other}>
               <span>{index ? seoCopy.related : seoCopy.other}</span>
@@ -254,7 +275,12 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
           </nav>
         </section>
       )}
-      {cityId && sewerIntro && <p className="text-sm leading-relaxed text-slate-300"><strong>{sewerServiceLabel(lang, cities.find(c => c.id === cityId)?.name)}</strong>. {sewerIntro}</p>}
+      {hasBothFilters && heading && (
+        <div className="min-w-0 break-words">
+          <h1 className="text-base font-bold">{heading}</h1>
+          {question && <p className="text-sm leading-relaxed text-slate-300">{question}</p>}
+        </div>
+      )}
       {/* Top Filter Bar */}
       <div className="w-full min-w-0">
         <div className="mb-results-filters grid w-full min-w-0 gap-2" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
