@@ -343,7 +343,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
                 </h3>
               </div>
               <span className="text-sm text-slate-300 font-medium">
-                {cities.find(c => c.id === cityId)?.name} • {professionDisplayNumber && `${professionDisplayNumber}. `}{professions.find(p => p.id === professionId)?.name}
+                {cities.find(c => c.id === cityId)?.name} • {professionDisplayNumber && `${professionDisplayNumber}. `}<a href={localizedCraftPath('/profesiebi/' + encodeURIComponent(professionId), lang)} className="underline">{professions.find(p => p.id === professionId)?.name}</a>
               </span>
             </div>
 

@@ -8,7 +8,7 @@ import { db } from './db.js';
 import { professionSeo } from './professionSeo.js';
 import { getProfessionSeo } from './professionSeoLocales.js';
 import type { Language } from '../src/types.js';
-import { localizedCraftPath, craftSeoLanguages, craftSeoCopy, craftSeoCities, sewerServiceLabel, sewerCleaningIntro } from '../src/craftSeo.js';
+import { localizedCraftPath, craftSeoLanguages, craftSeoCopy, craftSeoCities, localService, sewerServiceLabel, sewerCleaningIntro } from '../src/craftSeo.js';
 import { getPlatformInformation } from './platformInformation.js';
 import { informationFor, formatPublicPrice, platformTopicSummary, platformTermsGroup, restaurantInformationFor } from '../src/platformInformation.js';
 import { restaurantTop15Terms, RESTAURANT_TOP15_TERMS_VERSION } from './restaurants/terms.js';
@@ -171,15 +171,15 @@ export function seoRouter(templatePath: string) {
       const paintingCopy = {
         ka: {
           heading: 'მალიარი თბილისში',
-          description: 'იპოვეთ მალიარი თბილისში კედლებისა და ჭერის შესაღებად. თუ სამღებრო სამუშაოები (მალიარკა) გჭირდებათ, დაურეკეთ ხელოსანს Master Boy-ზე მითითებულ საჯარო ნომერზე.',
+          description: 'იპოვეთ მალიარი თბილისში კედლებისა და ჭერის შესაღებად. თუ სამღებრო სამუშაოები (მალიარკა) გჭირდებათ, დაურეკეთ ხელოსანს მითითებულ საჯარო ნომერზე.',
         },
         ru: {
           heading: 'Маляр в Тбилиси',
-          description: 'Найдите маляра в Тбилиси для покраски стен и потолков. Если нужны малярные работы (малярка), позвоните мастеру по открытому номеру на Master Boy.',
+          description: 'Найдите маляра в Тбилиси для покраски стен и потолков. Если нужны малярные работы (малярка), позвоните мастеру по указанному номеру.',
         },
         en: {
           heading: 'Painter in Tbilisi',
-          description: 'Find a painter in Tbilisi for interior painting, including walls and ceilings. Call a tradesperson directly using their public number on Master Boy.',
+          description: 'Find a painter in Tbilisi for interior painting, including walls and ceilings. Call a tradesperson directly using their public number.',
         },
       }[lang];
       const targetedCopy = emptyCategory ? undefined : tbilisiPainting ? paintingCopy : sewerDirectory ? { heading: sewerHeading, description: sewerDescription } : undefined;
@@ -187,10 +187,18 @@ export function seoRouter(templatePath: string) {
       const directoryName = profession && (profession.id === 'prof-painter' && lang !== 'ka'
         ? (lang === 'ru' ? 'Малярные работы' : 'Painting services') : profession.name[lang]);
       const directoryHeading = sewerDirectory ? sewerHeading : directoryName;
-      const title = sewerDirectory && !emptyCategory ? sewerHeading : targetedCopy ? `${targetedCopy.heading} | ${copy.brand}` : profile && detail ? `${detail.heading} — ${profile.name}${top15Label} | ${copy.brand}` : isCategory ? `${professionLabel} — ${cityLabel}${top15Label} | ${copy.brand}` : profession && professionInfo ? `${directoryName}${top15Label} | ${copy.brand}` : home.title;
+      const cityHeadingText = isCategory ? localService(professionLabel, cityLabel, lang) : '';
+      const homeLabel = {ka: 'მთავარი', ru: 'Главная', en: 'Home'}[lang];
+      const title = targetedCopy?.heading ?? (profile && detail ? detail.heading + ' — ' + profile.name + top15Label
+        : isCategory ? cityHeadingText + top15Label : directoryName ? directoryName + top15Label : home.title);
       const description = emptyCategory ? copy.empty : targetedCopy ? targetedCopy.description : detail ? detail.description
-        : isCategory ? (lang === 'ka' ? `მოძებნეთ ხელოსანი მასტერ ბოიში რეგისტრაციის გარეშე. ქალაქი — ${cityLabel}, პროფესია — ${professionLabel}.` : `${professionLabel} — ${cityLabel}. ${copy.find}`)
-        : professionInfo ? `${directoryName}. ${professionInfo.service}`
+        : isCategory ? cityHeadingText + '. ' + {
+          ka: 'გაეცანით ხელოსნების პროფილებს და წინასწარ შეათანხმეთ სამუშაოს ფასი და ვადა.',
+          ru: 'Сравните профили мастеров и заранее уточните стоимость и сроки работы.',
+          en: 'Compare local tradespeople and ask about prices and availability before booking.',
+        }[lang]
+        : professionInfo && directoryName ? (professionInfo.service.startsWith(directoryName + ' ')
+          ? professionInfo.service : directoryName + '. ' + professionInfo.service)
         : home.desc;
       const basePath = profile ? profilePath(profile) : isCategory ? categoryPath(req.params.city, req.params.profession) : profession ? professionPath(profession.id) : '/';
       const canonical = origin + pathFor(basePath);
@@ -213,7 +221,7 @@ export function seoRouter(templatePath: string) {
         .map(p => ({ href: pathFor(professionPath(p.id)), label: p.id === 'prof-sewer-cleaning' ? sewerServiceLabel(lang) : p.name[lang] })) : [];
       const locations = cityLinks.map(city => ({
         href: pathFor(categoryPath(city.id, profession!.id)),
-        label: (sewerDirectory ? sewerServiceLabel(lang, city.name) : city.name) + (city.hasTop15 ? ' — TOP 15' : ''),
+        label: (sewerDirectory ? sewerServiceLabel(lang, city.name) : localService(profession!.name[lang], city.name, lang)) + (city.hasTop15 ? ' — TOP 15' : ''),
       }));
       const directory = profession ? { heading: directoryHeading, locations, related } : undefined;
       const relatedNav = related.length ? `<nav aria-label="${escapeHtml(copy.related)}">${escapeHtml(copy.related)} · ${related.map(link => `<a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`).join(' · ')}</nav>` : '';
@@ -221,10 +229,10 @@ export function seoRouter(templatePath: string) {
       const cityNavigation = cityLinks.length ? `<nav aria-label="${escapeHtml(sewerDirectory ? sewerHeading : copy.citiesTitle)}">${cityHeading}<ul>${locations.map(link => `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></li>`).join('')}</ul></nav>` : '';
       const guide = taskGuide(detail?.tasks ?? []);
       const profileBody = profile && detail ? `<p>${escapeHtml(profile.description)}</p>${detail.phone ? `<p><a href="tel:${detail.phone}">${detail.phone}</a></p>` : ''}${guide}` : '';
-      const content = `<main style="max-width:512px;margin:auto;padding:24px"><a href="/">მასტერ ბოი — Master Boy</a><h1>${escapeHtml(targetedCopy?.heading || directoryHeading || title)}</h1>${profileBody || (sewerIntro ? `<p>${escapeHtml(sewerIntro)}</p>${professionContent}` : professionContent || `<p>${escapeHtml(description)}</p>`)}${profile?.primaryPhotoUrl ? `<img src="${escapeHtml(publicImage(profile.primaryPhotoUrl, origin))}" alt="${escapeHtml(profile.name)}" width="240" />` : ''}${cityNavigation}${relatedNav}${taskGuide(directoryTasks)}${links ? `<ul>${links}</ul>` : ''}${profession && !cityLinks.length ? `<p>${escapeHtml(copy.empty)}</p>` : ''}${!profile && !profession ? `<nav>${[...new Map(selected.map(c => [categoryPath(c.cityId,c.professionId),c])).entries()].map(([p,c]) => `<p><a href="${pathFor(p)}">${escapeHtml(c.professionName)} — ${escapeHtml(c.cityName)}</a></p>`).join('')}</nav>` : ''}</main>`;
+      const content = `<main style="max-width:512px;margin:auto;padding:24px"><a href="/">${homeLabel}</a><h1>${escapeHtml(targetedCopy?.heading || cityHeadingText || directoryHeading || title)}</h1>${profileBody || (sewerIntro ? `<p>${escapeHtml(sewerIntro)}</p>${professionContent}` : professionContent || `<p>${escapeHtml(description)}</p>`)}${profile?.primaryPhotoUrl ? `<img src="${escapeHtml(publicImage(profile.primaryPhotoUrl, origin))}" alt="${escapeHtml(profile.name)}" width="240" />` : ''}${cityNavigation}${relatedNav}${taskGuide(directoryTasks)}${links ? `<ul>${links}</ul>` : ''}${profession && !cityLinks.length ? `<p>${escapeHtml(copy.empty)}</p>` : ''}${!profile && !profession ? `<nav>${[...new Map(selected.map(c => [categoryPath(c.cityId,c.professionId),c])).entries()].map(([p,c]) => `<p><a href="${pathFor(p)}">${escapeHtml(c.professionName)} — ${escapeHtml(c.cityName)}</a></p>`).join('')}</nav>` : ''}</main>`;
       const bootstrap = { directory, language: basePath === '/' ? undefined : lang, screen: profile ? 'detail' : isCategory || profession ? 'results' : 'main', title, description, craftsman: profile || null, cityId: req.params.city, professionId: req.params.profession };
       const website = { '@type': 'WebSite', '@id': `${origin}/#website`, name: 'Master Boy', alternateName: ['მასტერ ბოი', 'MASTER_BOY'], url: `${origin}/`, inLanguage: 'ka' };
-      const graph: unknown[] = [website, {
+      const graph: unknown[] = [basePath === '/' ? website : { '@type': 'WebSite', '@id': website['@id'], url: website.url }, {
         '@type': profile ? 'WebPage' : 'CollectionPage', '@id': `${canonical}#webpage`, url: canonical,
         name: title, description, inLanguage: lang, isPartOf: { '@id': website['@id'] },
         ...(profile ? { mainEntity: { '@id': `${canonical}#craftsman` } } : {}),
@@ -254,8 +262,16 @@ export function seoRouter(templatePath: string) {
       }
       if (profile || isCategory || profession) {
         graph.push({ '@type': 'BreadcrumbList', itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'მასტერ ბოი', item: `${origin}/` },
-          { '@type': 'ListItem', position: 2, name: profile?.name || profession?.name[lang] || title, item: canonical },
+          { '@type': 'ListItem', position: 1, name: homeLabel, item: `${origin}/` },
+          ...((profile || isCategory) ? [{
+            '@type': 'ListItem', position: 2, name: profile?.professionName || professionLabel,
+            item: origin + pathFor(professionPath(profile?.professionId || req.params.profession)),
+          }] : []),
+          ...(profile ? [{
+            '@type': 'ListItem', position: 3, name: profile.cityName,
+            item: origin + pathFor(categoryPath(profile.cityId, profile.professionId)),
+          }] : []),
+          { '@type': 'ListItem', position: profile ? 4 : isCategory ? 3 : 2, name: profile?.name || cityHeadingText || directoryHeading || title, item: canonical },
         ] });
       }
       let html = pageMetadata(template, title, description, canonical, publicImage(profile?.primaryPhotoUrl, origin), graph, lang);

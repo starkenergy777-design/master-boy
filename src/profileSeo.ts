@@ -1,5 +1,5 @@
 import type { Language } from './types.js';
-import { sewerPlumberQuery } from './craftSeo.js';
+import { localService, sewerPlumberQuery } from './craftSeo.js';
 
 // A trade's examples are questions for the customer to clarify, never offers by an individual.
 const examples: Record<string, Record<Language, readonly string[]>> = {
@@ -185,9 +185,7 @@ type Profile = {
 export function profileSeo(profile: Profile, lang: Language) {
   const city = profile.cityName;
   const trade = shortNames[profile.professionId]?.[lang] ?? profile.professionName;
-  const locality = lang === 'ka' ? city.replace(/ი$/, '') + 'ში'
-    : lang === 'ru' ? 'в ' + (city === 'Сванетия' ? 'Сванетии' : city) : 'in ' + city;
-  const heading = trade + ' ' + locality;
+  const heading = localService(trade, city, lang);
   const tasks = tradeExamples(profile.professionId, lang);
   const phone = profile.phoneVisible && profile.phone && /^\+?[0-9]{7,15}$/.test(profile.phone) ? profile.phone : undefined;
   const contact = phone ? ' ' + {ka:'ტელ.',ru:'Тел.',en:'Tel.'}[lang] + ' ' + phone + '.' : '';
