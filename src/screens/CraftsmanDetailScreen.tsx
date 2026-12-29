@@ -1,3 +1,4 @@
+import { localizedCraftPath } from '../craftSeo.js';
 import { jobGuide, profileSeo } from '../profileSeo.js';
 import {parseWorkRange,workStatus} from '../../server/shared/craftsman-input.js';
 import {measure} from '../growthAnalytics.js';
@@ -245,7 +246,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
           <div>
             <h1 className="text-xl font-black text-white">{craftsman.name}</h1>
             <p className="text-xs font-semibold text-amber-400 mt-0.5">
-              {detail.heading}
+              <a href={localizedCraftPath('/xelosnebi/' + encodeURIComponent(craftsman.cityId) + '/' + encodeURIComponent(craftsman.professionId), lang)} className="underline">{detail.heading}</a>
             </p>
           </div>
           <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">

@@ -114,7 +114,7 @@ export default function App() {
   const [publicPage] = useState(() => {
     const params=new URLSearchParams(location.search);
     if(location.pathname==='/' && params.get('search')==='1'){
-      return {screen:'results',cityId:params.get('cityId')||undefined,title:'Master Boy'};
+      return {screen:'results',cityId:params.get('cityId')||undefined,title: {ka:'ხელოსნების ძიება',ru:'Поиск мастеров',en:'Find a tradesperson'}[api.getLanguage()]};
     }
     try { return JSON.parse(document.getElementById('mb-public-page')?.textContent || '{}'); }
     catch { return {}; }
@@ -243,13 +243,16 @@ export default function App() {
     window.history.replaceState(window.history.state, '', navigationUrl);
     const title = catalog ? catalog[lang].title + ' | Master Boy' : activeScreen === 'tools' ? 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy' : activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
       : activeScreen === 'financial-terms' ? `${termsFor(lang).title} | მასტერ ბოი` : detail && selectedCraftsman
-      ? `${detail.heading} — ${selectedCraftsman.name}${selectedCraftsman.isTop15 ? ' — TOP 15' : ''} | ${lang === 'ka' ? 'მასტერ ბოი' : 'Master Boy'}`
+      ? `${detail.heading} — ${selectedCraftsman.name}${selectedCraftsman.isTop15 ? ' — TOP 15' : ''}`
       : activeScreen === 'results' && publicPage.screen === 'results' && selectedCityId === publicPage.cityId && selectedProfessionId === publicPage.professionId
-        ? publicPage.title : home.title;
+        ? publicPage.title : activeScreen === 'results' ? {ka:'ხელოსნების ძიება',ru:'Поиск мастеров',en:'Find a tradesperson'}[lang] : home.title;
     document.title = title;
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) canonical.href = new URL(publicPath.startsWith('/?') ? '/' : publicPath, canonical.href).href;
-    const summary = catalog?.[lang].desc ?? detail?.description ?? (activeScreen === 'main' ? home.desc : undefined);
+    const summary = catalog?.[lang].desc ?? detail?.description ?? (activeScreen === 'main' ? home.desc
+      : activeScreen === 'results' ? (title === publicPage.title && publicPage.description || {
+        ka: 'მოძებნეთ ხელოსანი ქალაქისა და პროფესიის მიხედვით.', ru: 'Поиск мастеров по городу и профессии.', en: 'Find a tradesperson by city and trade.',
+      }[lang]) : undefined);
     if (!summary) return;
     const meta = document.querySelectorAll<HTMLMetaElement>('meta[name="description"],meta[property="og:description"],meta[property="og:title"],meta[property="og:url"]');
     const previous = Array.from(meta, el => el.content);

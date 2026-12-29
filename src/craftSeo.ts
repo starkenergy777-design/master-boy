@@ -17,17 +17,21 @@ export const sewerPlumberQuery: Record<Language, string> = {
   ru: 'Засорилась канализация или не уходит вода? Нужен сантехник?',
   en: 'Need a plumber for a blocked drain?',
 };
+export function localService(trade: string, city: string, lang: Language) {
+  if (lang === 'ka') return trade + ' ' + city.replace(/ი$/, '') + 'ში';
+  if (lang === 'ru') return trade + ' в ' + (city === 'Сванетия' ? 'Сванетии' : city);
+  return trade + ' in ' + city;
+}
+
 export function sewerServiceLabel(lang: Language, city?: string) {
-  if (lang === 'en') return city ? 'Drain and sewer cleaning in ' + city : 'Drain and sewer cleaning';
-  if (lang === 'ru') return 'Прочистка канализации' + (city ? (city === 'Тбилиси' ? ' в Тбилиси' : ' — ' + city) : '');
-  const locations: Record<string, string> = { თბილისი: 'თბილისში', ბათუმი: 'ბათუმში', ქუთაისი: 'ქუთაისში', რუსთავი: 'რუსთავში', გორი: 'გორში', ფოთი: 'ფოთში', ზუგდიდი: 'ზუგდიდში' };
-  return 'კანალიზაციის გაწმენდა' + (city ? (locations[city] ? ' ' + locations[city] : ' — ' + city) : '');
+  const trade = {ka: 'კანალიზაციის გაწმენდა', ru: 'Прочистка канализации', en: 'Drain and sewer cleaning'}[lang];
+  return city ? localService(trade, city, lang) : trade;
 }
 
 export const sewerCleaningIntro: Record<Language, string> = {
-  ka: `${sewerPlumberQuery.ka} ჰკითხეთ სპეციალისტს, შესაძლებელია თუ არა გაჭედილი მილის გახსნა და რა ღირს კანალიზაციის მილების გაწმენდა.`,
-  ru: `${sewerPlumberQuery.ru} Свяжитесь со специалистом по прочистке канализации и уточните, как устранить засор в трубе.`,
-  en: `${sewerPlumberQuery.en} Contact a drain and sewer cleaning specialist to discuss clearing blocked drains and sewers.`,
+  ka: `${sewerPlumberQuery.ka} ჰკითხეთ სპეციალისტს, რა ღირს კანალიზაციის მილების გაწმენდა, საჭიროა თუ არა ელექტრო ტროსი ან წყლის ჭავლი და შედის თუ არა ფასში გამოძახება.`,
+  ru: `${sewerPlumberQuery.ru} Уточните цену прочистки канализации, входит ли в неё выезд и нужен ли трос или промывка водой под давлением.`,
+  en: `${sewerPlumberQuery.en} Ask about the cost of drain and sewer cleaning, call-out fees and whether blocked sewers need a drain snake or water jetting.`,
 };
 
 export const craftSeoCopy = {

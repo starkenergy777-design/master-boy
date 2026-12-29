@@ -67,6 +67,15 @@ try {
   assert.doesNotMatch(await (await get('/sitemap.xml')).text(), /\/restaurants/);
   assert.doesNotMatch(await (await get('/')).text(), /href="\/restaurants"/);
   process.env.RESTAURANTS_ENABLED = 'true';
+  const checkCraftMetadata = (page: string) => {
+    const fields = page.match(/<title>[^<]*<\/title>|<meta (?:name="description"|property="og:(?:title|description)") [^>]+>|<h1>[^<]*<\/h1>/g) || [];
+    assert.equal(fields.length, 5);
+    const graph = schema(page)['@graph'];
+    const breadcrumbs = graph.find((x: any) => x['@type'] === 'BreadcrumbList').itemListElement;
+    assert.doesNotMatch(fields.join(' ') + breadcrumbs.map((x: any) => x.name).join(' '), /master[ _-]*boy|მასტერ[ _-]*ბოი/iu);
+    assert.ok(breadcrumbs.every((x: any, i: number) => x.position === i + 1));
+    assert.equal(breadcrumbs.at(-1).item, graph[1].url);
+  };
   const directoryTitles = new Set<string>();
   const directoryDescriptions = new Set<string>();
   const directoryData = (html: string) => JSON.parse(html.match(/id="mb-public-page">([^<]+)<\/script>/)![1]).directory;
@@ -93,6 +102,7 @@ try {
       assert.ok(info, profession.id);
       const guide = body.match(/<details data-job-guide>([\s\S]*?)<\/details>/)?.[1];
       assert.equal(guide?.match(/<li>/g)?.length, 9, path);
+      checkCraftMetadata(body);
       const title = body.match(/<title>([^<]+)<\/title>/)![1];
       const snippet = body.match(/name="description" content="([^"]+)"/)![1];
       assert.ok(!directoryTitles.has(title) && !title.includes(escapeHtml(info!.also)), path + ' ' + title);
@@ -262,7 +272,7 @@ try {
   const privateHtml = await (await get(`/xelosani/${regular.id}`)).text();
   assert.doesNotMatch(privateHtml, /\+995555000001|"telephone"/);
   const categoryHtml = await (await get('/xelosnebi/city-tbilisi/prof-plumber')).text();
-  assert.match(categoryHtml, /<meta name="description" content="[^"]*თბილისი[^"]*სანტექნიკოსი/);
+  assert.match(categoryHtml, /<meta name="description" content="სანტექნიკოსი თბილისში\./);
   const list = schema(categoryHtml)['@graph'].find((entry: any) => entry['@type'] === 'ItemList');
   assert.equal(list.numberOfItems, 2);
   assert.equal(list.itemListElement[0].url, 'https://masterboy.ge/xelosani/seo-top');
@@ -275,7 +285,7 @@ try {
     assert.equal(translatedResponse.status, 200);
     const translated = await translatedResponse.text();
     assert.ok(updatedSitemap.includes(`<loc>https://masterboy.ge${profilePath}</loc>`));
-    assert.match(translated, /<title>[^<]* — TOP 15 \|/);
+    assert.match(translated, /<title>[^<]* — TOP 15<\/title>/);
     const localTitle = {ka:'სანტექნიკოსი თბილისში',ru:'Сантехник в Тбилиси',en:'Plumber in Tbilisi'}[lang];
     assert.ok(translated.includes(`<title>${localTitle} — `));
     assert.equal((translated.match(/<details data-job-guide>[\s\S]*?<\/details>/)?.[0].match(/<li>/g) || []).length,9);
@@ -301,6 +311,8 @@ try {
       assert.equal(response.headers.get('x-robots-tag'), 'noindex');
     }
     const category = await (await get(localizedCraftPath('/xelosnebi/city-tbilisi/prof-plumber', lang))).text();
+    checkCraftMetadata(category);
+    checkCraftMetadata(translated);
     assert.equal(schema(category)['@graph'][1].inLanguage, lang);
     assert.equal(schema(category)['@graph'].find((v: any) => v['@type'] === 'ItemList').itemListElement[0].url, 'https://masterboy.ge' + profilePath);
   }
@@ -394,6 +406,7 @@ try {
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.ok(html.includes(`<title>${heading}`) && html.includes(`<h1>${heading}</h1>`));
+    checkCraftMetadata(html);
     assert.ok(html.includes(work));
     assert.ok(html.includes('href="tel:+995555000031"'));
     assert.doesNotMatch(html, /\+99555500003[234]|seo-paint-blocked|seo-paint-outside/);
