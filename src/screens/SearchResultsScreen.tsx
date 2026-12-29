@@ -10,7 +10,7 @@ import { Language, CraftsmanPublic, City, Profession } from '../types.js';
 import { api } from '../api.js';
 import { getProfessionDisplayNumber, ProfessionPicker } from '../components/ProfessionPicker.js';
 import { getProfessionSeo } from '../../server/professionSeoLocales.js';
-import { profilePath, localizedCraftPath, craftSeoCopy, craftSeoLanguages, sewerServiceLabel, sewerCleaningIntro, serviceInCity, serviceQuestion, type DirectoryContact } from '../craftSeo.js';
+import { profilePath, localizedCraftPath, craftSeoCopy, craftSeoLanguages, sewerServiceLabel, sewerCleaningIntro, sewerDirectoryIntro, serviceInCity, serviceQuestion, type DirectoryContact } from '../craftSeo.js';
 
 import { containsSiteName, jobGuide, publicPhone, tradeExamples } from '../profileSeo.js';
 
@@ -236,7 +236,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
       {!cityId && professionId && professionInfo && (
         <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-3 text-sm leading-relaxed text-slate-300">
           <h1 className="mb-1 text-base font-bold text-white">{directory?.heading || (sewerIntro ? sewerServiceLabel(lang) : professions.find(p => p.id === professionId)?.name)}</h1>
-          {sewerIntro && <p>{sewerIntro}</p>}
+          {sewerIntro && <p>{sewerDirectoryIntro[lang]}</p>}
           {!!directory?.contacts?.length && (
             <ul className="my-3 divide-y divide-slate-500/30">
               {directory.contacts.map(contact => (
@@ -369,7 +369,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
                 </h3>
               </div>
               <span className="text-sm text-slate-300 font-medium">
-                {cities.find(c => c.id === cityId)?.name} • {professionDisplayNumber && `${professionDisplayNumber}. `}<a href={localizedCraftPath('/profesiebi/' + encodeURIComponent(professionId), lang)} className="underline">{professions.find(p => p.id === professionId)?.name}</a>
+                {cities.find(c => c.id === cityId)?.name} • {professionDisplayNumber && `${professionDisplayNumber}. `}<a href={localizedCraftPath('/profesiebi/' + encodeURIComponent(professionId), lang)} className="underline">{sewerIntro ? sewerServiceLabel(lang) : trade}</a>
               </span>
             </div>
 
