@@ -1,4 +1,5 @@
-import { containsSiteName, jobGuide, profileSeo, publicPhone, tradeExamples } from '../src/profileSeo.js';
+import { parseWorkRange } from './shared/craftsman-input.js';
+import { containsSiteName, daysOfWeek, jobGuide, profileSeo, publicPhone, tradeExamples } from '../src/profileSeo.js';
 import { catalogSeo, homeSeo } from '../src/catalogSeo.js';
 import { servicePolicies, type PolicyTopic } from '../src/servicePolicies.js';
 import { Router } from 'express';
@@ -15,6 +16,7 @@ import { restaurantTop15Terms, RESTAURANT_TOP15_TERMS_VERSION } from './restaura
 
 export const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
+import { quoteGuide } from './tradeQuoteGuide.js';
 import {profilePath, serviceInCity, serviceQuestion, type DirectoryContact} from '../src/craftSeo.js';
 const categoryPath = (city: string, profession: string) => `/xelosnebi/${encodeURIComponent(city)}/${encodeURIComponent(profession)}`;
 const professionPath = (id: string) => `/profesiebi/${encodeURIComponent(id)}`;
@@ -238,6 +240,10 @@ export function seoRouter(templatePath: string) {
       const directoryTasks = profession ? tradeExamples(profession.id, lang) : [];
       const taskGuide = (tasks: readonly string[]) => tasks.length ? `<details data-job-guide><summary>${escapeHtml(jobGuide[lang].heading)}</summary><p>${escapeHtml(jobGuide[lang].note)}</p><ul>${tasks.map(task => `<li>${escapeHtml(task)}</li>`).join('')}</ul></details>` : '';
       const professionContent = professionInfo ? `<p>${escapeHtml(professionInfo.service)}</p><p>${escapeHtml(professionInfo.ask)}</p><p>${escapeHtml(copy.synonyms)}: ${escapeHtml(professionInfo.also)}.</p><p>${escapeHtml(copy.choose)}</p><p>${escapeHtml(copy.top15Hint)}</p>` : '';
+      const advice = profession ? quoteGuide(profession.id, lang) : [];
+      const adviceHtml = advice.map(({ title, text }) =>
+        `<details data-quote-guide><summary>${escapeHtml(title)}</summary><p>${escapeHtml(text)}</p></details>`
+      ).join('');
       const cityLinks = profession ? craftSeoCities(selected, lang) : [];
       // Offer a real route to nearby services even when the exact category is empty.
       const relatedGroups = [
@@ -245,10 +251,14 @@ export function seoRouter(templatePath: string) {
         ['prof-tiler', 'prof-tile-laying'], ['prof-locksmith', 'prof-door-lock'],
         ['prof-window-door', 'prof-metal-plastic'], ['prof-house-cleaning', 'prof-stairwell-cleaning'],
         ['prof-heating', 'prof-gas-water-heater', 'prof-gas-heater'],
+        ['prof-apartment-renovation', 'prof-plasterer', 'prof-painting', 'prof-drywall', 'prof-flooring', 'prof-stretch-ceiling'],
+        ['prof-house-construction', 'prof-masonry', 'prof-thermal-insulation'],
+        ['prof-demolition-drill', 'prof-waste-removal', 'prof-day-labourer'],
+        ['prof-electrician', 'prof-cctv-alarm'],
       ];
-      const group = profession && relatedGroups.find(ids => ids.includes(profession.id));
+      const group = profession && new Set(relatedGroups.filter(ids => ids.includes(profession.id)).flat());
       const related = group && profession ? db.professions
-        .filter(p => p.id !== profession.id && group.includes(p.id) && professionSeo[p.id] && all.some(c => c.professionId === p.id))
+        .filter(p => p.id !== profession.id && group.has(p.id) && professionSeo[p.id] && all.some(c => c.professionId === p.id))
         .flatMap(p => {
           const cities = craftSeoCities(all.filter(c => c.professionId === p.id), lang);
           return [
@@ -263,25 +273,40 @@ export function seoRouter(templatePath: string) {
         href: pathFor(categoryPath(city.id, profession!.id)),
         label: (sewerDirectory ? sewerServiceLabel(lang, city.name) : localService(profession!.name[lang], city.name, lang)) + (city.hasTop15 ? ' — TOP 15' : ''),
       }));
-      const directory = profession ? { heading: directoryHeading, locations, related, contacts } : undefined;
+      const directory = profession ? { heading: directoryHeading, locations, related, contacts, advice } : undefined;
       const relatedNav = related.length ? `<nav aria-label="${escapeHtml(copy.related)}">${escapeHtml(copy.related)} · ${related.map(link => `<a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`).join(' · ')}</nav>` : '';
       const cityHeading = sewerDirectory ? '' : `<h2>${escapeHtml(copy.citiesTitle)}</h2>`;
-      const sewerParent = sewerDirectory && isCategory
-        ? '<p><a href="' + pathFor(professionPath(req.params.profession)) + '">' + escapeHtml(sewerServiceLabel(lang)) + '</a></p>' : '';
+      const professionParent = isCategory && !emptyCategory && professionSeo[req.params.profession]
+        ? '<p><a href="' + pathFor(professionPath(req.params.profession)) + '">' + escapeHtml(sewerDirectory ? sewerServiceLabel(lang) : professionLabel) + '</a></p>' : '';
       const cityNavigation = cityLinks.length ? `<nav aria-label="${escapeHtml(sewerDirectory ? sewerHeading : copy.citiesTitle)}">${cityHeading}<ul>${locations.map(link => `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></li>`).join('')}</ul></nav>` : '';
       const guide = taskGuide(detail?.tasks ?? []);
-      const profileBody = profile && detail ? `<p><a href="${pathFor(categoryPath(profile.cityId, profile.professionId))}">${escapeHtml(detail.heading)}</a>${profile.isTop15 ? ' <span>TOP 15</span>' : ''}</p><p><span${containsSiteName(profile.description) ? ' data-nosnippet' : ''}>${escapeHtml(profile.description)}</span></p>${detail.phone ? `<p><a href="tel:${detail.phone}">${detail.phone}</a></p>` : ''}${guide}` : '';
+      // Show only the hours published on the profile. Never infer missing days.
+      const hours = daysOfWeek.flatMap(day => {
+        const range = profile?.workingHours?.[day.key];
+        if (!range || !parseWorkRange(range)) return [];
+        const [opens, closes] = range.trim().split(/\s*[-–—]\s*/).map(time => time.padStart(5, '0'));
+        return [{ label: day[lang], range, specification: {
+          '@type': 'OpeningHoursSpecification', dayOfWeek: 'https://schema.org/' + day.en,
+          // Google treats 00:00 to 00:00 as closed, even for a published 24-hour shift.
+          opens, closes: closes !== '24:00' ? closes : opens === '00:00' ? '23:59' : '00:00',
+        } }];
+      });
+      const hoursHtml = hours.length ? '<ul data-profile-hours>' + hours.map(entry =>
+        `<li>${escapeHtml(entry.label)} ${escapeHtml(entry.range)}</li>`
+      ).join('') + '</ul>' : '';
+      const profileBody = profile && detail ? `<p><a href="${pathFor(categoryPath(profile.cityId, profile.professionId))}">${escapeHtml(detail.heading)}</a>${profile.isTop15 ? ' <span>TOP 15</span>' : ''}</p><p><span${containsSiteName(profile.description) ? ' data-nosnippet' : ''}>${escapeHtml(profile.description || '')}</span></p>${detail.phone ? `<p><a href="tel:${detail.phone}">${detail.phone}</a></p>` : ''}${hoursHtml}${guide}` : '';
       const heading = targetedCopy?.heading || cityHeadingText || directoryHeading || title;
       const renderedList = links ? `<ul>${links}</ul>` : '';
       const intro = profileBody || (sewerIntro ? `<p>${escapeHtml(sewerIntro)}</p>`
         : profession ? '' : `<p>${escapeHtml(description)}</p>`);
-      const content = `<main style="max-width:512px;margin:auto;padding:24px"><a href="/">${homeLabel}</a><h1>${escapeHtml(heading)}</h1>${intro}${profile?.primaryPhotoUrl ? `<img src="${escapeHtml(publicImage(profile.primaryPhotoUrl, origin))}" alt="${escapeHtml(profile.name)}" width="240" />` : ''}${renderedList}${profession && !cityLinks.length ? `<p>${escapeHtml(copy.empty)}</p>` : ''}${sewerParent}${cityNavigation}${relatedNav}${professionContent}${taskGuide(directoryTasks)}</main>`;
+      const content = `<main style="max-width:512px;margin:auto;padding:24px"><a href="/">${homeLabel}</a><h1>${escapeHtml(heading)}</h1>${intro}${profile?.primaryPhotoUrl ? `<img src="${escapeHtml(publicImage(profile.primaryPhotoUrl, origin))}" alt="${escapeHtml(detail?.label)}" width="240" height="160" style="object-fit:contain;max-width:100%" />` : ''}${renderedList}${profession && !cityLinks.length ? `<p>${escapeHtml(copy.empty)}</p>` : ''}${professionParent}${cityNavigation}${relatedNav}${professionContent}${taskGuide(directoryTasks)}${adviceHtml}</main>`;
       const bootstrap = { directory, cityHeading: isCategory ? heading : undefined, language: basePath === '/' ? undefined : lang, screen: profile ? 'detail' : isCategory || profession ? 'results' : 'main', title, description, craftsman: profile || null, cityId: req.params.city, professionId: req.params.profession };
       const website = { '@type': 'WebSite', '@id': `${origin}/#website`, name: 'Master Boy', alternateName: ['მასტერ ბოი', 'MASTER_BOY'], url: `${origin}/`, inLanguage: 'ka' };
       const graph: unknown[] = [basePath === '/' ? website : { '@type': 'WebSite', '@id': website['@id'], url: website.url }, {
         '@type': profile ? 'WebPage' : 'CollectionPage', '@id': `${canonical}#webpage`, url: canonical,
         name: title, description, inLanguage: lang, isPartOf: { '@id': website['@id'] },
-        ...(profile ? { mainEntity: { '@id': `${canonical}#craftsman` } } : {}),
+        ...(profile ? { mainEntity: { '@id': `${canonical}#craftsman` } }
+          : contacts.length ? { mainEntity: { '@id': `${canonical}#craftsmen` } } : {}),
       }];
       if (profile) {
         graph.push({ '@type': 'LocalBusiness', '@id': `${canonical}#craftsman`, name: containsSiteName(profile.name) ? detail?.heading : profile.name, url: canonical,
@@ -289,6 +314,7 @@ export function seoRouter(templatePath: string) {
           address: { '@type': 'PostalAddress', addressLocality: profile.cityName, addressCountry: 'GE' },
           areaServed: { '@type': 'City', name: profile.cityName },
           ...(detail?.phone ? { telephone: detail.phone } : {}),
+          ...(hours.length ? { openingHoursSpecification: hours.map(entry => entry.specification) } : {}),
           ...(profile.primaryPhotoUrl ? { image: publicImage(profile.primaryPhotoUrl, origin) } : {}),
         });
       } else if (isCategory || (profession && contacts.length)) {
