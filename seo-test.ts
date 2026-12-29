@@ -1,5 +1,6 @@
 // Isolated HTTP regression checks; never connects to Supabase or creates accounts.
 import assert from 'node:assert/strict';
+import { request } from 'node:http';
 import type { Craftsman } from './server/types.js';
 process.env.NODE_ENV = 'test';
 process.env.RESTAURANTS_ENABLED = 'true';
@@ -19,6 +20,51 @@ await new Promise<void>(resolve => listener.once('listening', resolve));
 const port = (listener.address() as {port:number}).port;
 try {
   const get = (path: string) => fetch(`http://127.0.0.1:${port}${path}`);
+  const legacy = 'master-boy.onrender.com';
+  const primary = 'https://masterboy.ge';
+  const probe = (path: string, method = 'GET', host = legacy) =>
+    new Promise<{status: number | undefined, location?: string, cache?: string}>((resolve, reject) => {
+      const call = request({
+        hostname: '127.0.0.1', port, method, path,
+        headers: { Host: host, 'X-Forwarded-Host': legacy }
+      }, response => {
+        response.resume();
+        response.on('end', () => resolve({
+          status: response.statusCode, location: response.headers.location, cache: response.headers['cache-control']
+        }));
+      });
+      call.on('error', reject);
+      call.end();
+    });
+  for (const path of [
+    '/', '/robots.txt', '/sitemap.xml', '/ru/profesiebi/prof-sewer-cleaning',
+    '/en/xelosani/example?professionId=prof-sewer-cleaning&lang=en',
+    '/?bog_order=test%2Fid&ref=first+last&ref=2', '/?restaurant_registration_order=sample',
+    '/%E1%83%90?next=https%3A%2F%2Fexample.org', '//example.org/path'
+  ]) {
+    for (const method of ['GET', 'HEAD']) {
+      const result = await probe(path, method);
+      assert.equal(result.status, 301, path);
+      assert.equal(result.location, primary + path);
+      assert.equal(new URL(result.location).origin, primary);
+      if (path.includes('?')) assert.equal(result.cache, 'private, no-store');
+    }
+  }
+  assert.equal((await probe('/index.html?ref=abc')).location, primary + '/?ref=abc');
+  assert.equal((await probe('/favicon.ico')).location, primary + '/icons/icon-192.jpg');
+  assert.equal((await probe('/tools', 'GET', 'www.masterboy.ge')).location, primary + '/tools');
+  assert.equal((await probe('/', 'GET', 'MASTER-BOY.onrender.com:443')).location, primary + '/');
+  for (const host of ['masterboy.ge', 'master-boy.onrender.com.example.org', 'localhost']) {
+    assert.equal((await probe('/', 'GET', host)).status, 200);
+  }
+  for (const path of ['/api/v1/payments/bog/callback', '/api/v1/platform-information', '/health', '/ping',
+    '/sw.js', '/manifest.json', '/icons/pwa-192.png', '/assets/app.js', '/cabinet-preview/cabinet-preview.js', '/desktop-business.css']) {
+    assert.equal((await probe(path)).location, undefined, path);
+  }
+  for (const method of ['POST', 'OPTIONS', 'PUT']) {
+    assert.equal((await probe('/', method)).location, undefined);
+    assert.equal((await probe('/api/v1/payments/bog/callback', method)).location, undefined);
+  }
   const home = await get('/');
   const favicon = await fetch(`http://127.0.0.1:${port}/favicon.ico`, { redirect: 'manual' });
   assert.equal(favicon.status, 301);
@@ -42,6 +88,12 @@ try {
   const schema = (body: string) => JSON.parse(body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
   assert.equal(schema(html)['@graph'][0]['@type'], 'WebSite');
   const sitemap = await (await get('/sitemap.xml')).text();
+  for (const [, url] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+    const target = url.replaceAll('&amp;', '&');
+    const result = await probe(target.slice(primary.length));
+    assert.equal(result.status, 301, target);
+    assert.equal(result.location, target);
+  }
   assert.ok((await (await get('/robots.txt')).text()).includes('Sitemap: https://masterboy.ge/sitemap.xml'));
   assert.ok(!sitemap.includes('master-boy.onrender.com'));
   for (const [, url] of sitemap.matchAll(/(?:<loc>|href=")(https?:[^"<]+)/g)) assert.equal(new URL(url).origin, 'https://masterboy.ge');

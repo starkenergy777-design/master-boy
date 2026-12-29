@@ -45,6 +45,24 @@ export function seoRouter(templatePath: string) {
   const router = Router();
   const template = readFileSync(templatePath, 'utf8');
   const origin = 'https://masterboy.ge';
+  // The API, bank callbacks and health checks run before this production router.
+  // Keep installation assets available to clients still running on the old origin.
+  const localResources = /^\/(?:(?:api|assets|cabinet-preview|icons|images|fonts|payment-logos)(?:\/|$)|(?:health|ping|sw\.js|manifest\.json|app-bootstrap\.js|desktop-mode\.js|desktop-business\.css)$)/i;
+  router.use((req, res, next) => {
+    if ((req.method !== 'GET' && req.method !== 'HEAD') ||
+        !/^(?:master-boy\.onrender\.com|www\.masterboy\.ge)\.?(?::\d+)?$/i.test(req.headers.host ?? '') ||
+        localResources.test(req.path)) return next();
+
+    // Use a fixed authority and preserve the original encoded path and query.
+    const raw = req.originalUrl;
+    if (!raw.startsWith('/')) return res.sendStatus(400);
+    const queryAt = raw.indexOf('?');
+    const query = queryAt < 0 ? '' : raw.slice(queryAt);
+    const path = /^\/index\.html\/?$/i.test(req.path) ? '/'
+      : /^\/favicon\.ico\/?$/i.test(req.path) ? '/icons/icon-192.jpg' : req.path;
+    if (query) res.set('Cache-Control', 'private, no-store');
+    return res.status(301).location(origin + path + query).end();
+  });
   const catalogEnabled = (screen: keyof typeof catalogSeo) => screen === 'restaurants'
     ? process.env.RESTAURANTS_ENABLED === 'true' : process.env.EVENTS_DIRECTORY_ENABLED === 'true';
   const activeCatalogs = () => (Object.keys(catalogSeo) as (keyof typeof catalogSeo)[]).filter(catalogEnabled);
