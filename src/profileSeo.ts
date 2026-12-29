@@ -171,6 +171,16 @@ export function tradeExamples(id: string, lang: Language) {
   return examples[id]?.[lang] ?? [];
 }
 
+export const daysOfWeek = [
+  { key: 'monday', ka: 'ორშაბათი', ru: 'Понедельник', en: 'Monday' },
+  { key: 'tuesday', ka: 'სამშაბათი', ru: 'Вторник', en: 'Tuesday' },
+  { key: 'wednesday', ka: 'ოთხშაბათი', ru: 'Среда', en: 'Wednesday' },
+  { key: 'thursday', ka: 'ხუთშაბათი', ru: 'Четверг', en: 'Thursday' },
+  { key: 'friday', ka: 'პარასკევი', ru: 'Пятница', en: 'Friday' },
+  { key: 'saturday', ka: 'შაბათი', ru: 'Суббота', en: 'Saturday' },
+  { key: 'sunday', ka: 'კვირა', ru: 'Воскресенье', en: 'Sunday' },
+] as const;
+
 export const jobGuide = {
   ka: { heading: 'რომელი სამუშაო გჭირდებათ?', note: 'ეს ამ პროფესიის სამუშაოების მაგალითებია. ხელოსანთან წინასწარ დააზუსტეთ, ასრულებს თუ არა თქვენთვის საჭირო სამუშაოს, რა ეღირება და რა ვადაში დასრულდება.' },
   ru: { heading: 'Какая работа вам нужна?', note: 'Это примеры работ по специальности. Уточните у мастера, берётся ли он за вашу задачу, сколько это стоит и какие сроки возможны.' },

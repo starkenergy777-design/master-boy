@@ -1,5 +1,5 @@
 import { localizedCraftPath } from '../craftSeo.js';
-import { containsSiteName, jobGuide, profileSeo } from '../profileSeo.js';
+import { containsSiteName, daysOfWeek, jobGuide, profileSeo } from '../profileSeo.js';
 import {parseWorkRange,workStatus} from '../../server/shared/craftsman-input.js';
 import {measure} from '../growthAnalytics.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
@@ -55,15 +55,6 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
     ? [{ id: '1', url: craftsman.primaryPhotoUrl, displayOrder: 0, isPrimary: true, craftsmanId: craftsman.id, createdAt: '', updatedAt: '' }]
     : [];
 
-  const daysOfWeek = [
-    { key: 'monday', ka: 'ორშაბათი', ru: 'Понедельник', en: 'Monday' },
-    { key: 'tuesday', ka: 'სამშაბათი', ru: 'Вторник', en: 'Tuesday' },
-    { key: 'wednesday', ka: 'ოთხშაბათი', ru: 'Среда', en: 'Wednesday' },
-    { key: 'thursday', ka: 'ხუთშაბათი', ru: 'Четверг', en: 'Thursday' },
-    { key: 'friday', ka: 'პარასკევი', ru: 'Пятница', en: 'Friday' },
-    { key: 'saturday', ka: 'შაბათი', ru: 'Суббота', en: 'Saturday' },
-    { key: 'sunday', ka: 'კვირა', ru: 'Воскресенье', en: 'Sunday' },
-  ];
 
   const [now,setNow]=useState(()=>new Date());
   useEffect(()=>{
@@ -189,7 +180,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
           {photos.length > 0 ? (
             <img
               src={photos[selectedPhotoIndex]?.url}
-              alt={craftsman.name}
+              alt={detail.label}
               className="w-full h-full object-contain"
             />
           ) : (
@@ -233,7 +224,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
                     : 'border-slate-800 opacity-60 hover:opacity-100'
                 }`}
               >
-                <img src={photo.url} alt="" className="w-full h-full object-cover" />
+                <img src={photo.url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
               </button>
             ))}
           </div>

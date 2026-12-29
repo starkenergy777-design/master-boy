@@ -18,7 +18,7 @@ interface SearchResultsScreenProps {
   lang: Language;
   initialCityId?: string;
   initialProfessionId?: string;
-  directory?: { heading: string; locations: { href: string; label: string }[]; related: { href: string; label: string }[]; contacts?: DirectoryContact[] };
+  directory?: { heading: string; locations: { href: string; label: string }[]; related: { href: string; label: string }[]; contacts?: DirectoryContact[]; advice?: { title: string; text: string }[] };
   cityHeading?: string;
   onFiltersChange?: (cityId?:string,professionId?:string)=>void;
   onBack: () => void;
@@ -266,6 +266,12 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
               <ul className="list-disc pl-5">{tradeExamples(professionId, lang).map(task => <li key={task}>{task}</li>)}</ul>
             </details>
           )}
+          {directory?.advice?.map(({ title, text }) => (
+            <details key={title} data-quote-guide className="my-2 break-words">
+              <summary className="cursor-pointer py-1 font-semibold">{title}</summary>
+              <p className="py-1">{text}</p>
+            </details>
+          ))}
           <p className="mt-2">{seoCopy.synonyms}: {professionInfo.also}.</p>
           <p className="mt-2">{professionInfo.ask}</p>
           <p className="mt-2 text-xs text-slate-400">{seoCopy.choose}</p>

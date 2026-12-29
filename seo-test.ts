@@ -128,6 +128,7 @@ try {
     assert.ok(breadcrumbs.every((x: any, i: number) => x.position === i + 1));
     assert.equal(breadcrumbs.at(-1).item, graph[1].url);
   };
+  const tradeAdvice = new Set<string>();
   const directoryTitles = new Set<string>();
   const directoryDescriptions = new Set<string>();
   const directoryData = (html: string) => JSON.parse(html.match(/id="mb-public-page">([^<]+)<\/script>/)![1]).directory;
@@ -152,6 +153,15 @@ try {
       assert.ok(body.includes(`<link rel="canonical" href="https://masterboy.ge${path}"`));
       const info = getProfessionSeo(profession.id, lang);
       assert.ok(info, profession.id);
+      const advice = directoryData(body).advice;
+      assert.equal(advice.length, profession.id === 'prof-sewer-cleaning' ? 4 : 1);
+      assert.equal(body.match(/<details data-quote-guide>/g)?.length, advice.length);
+      for (const {title, text} of advice) {
+        assert.ok(body.includes('<summary>' + escapeHtml(title) + '</summary><p>' + escapeHtml(text) + '</p>'));
+        assert.ok(text.length > 65 && ({ka:/[ა-ჰ]/,ru:/[а-яА-Я]/,en:/[a-zA-Z]/}[lang]).test(text), path);
+        assert.ok(!tradeAdvice.has(text), path);
+        tradeAdvice.add(text);
+      }
       const guide = body.match(/<details data-job-guide>([\s\S]*?)<\/details>/)?.[1];
       assert.equal(guide?.match(/<li>/g)?.length, 9, path);
       checkCraftMetadata(body);
@@ -294,7 +304,7 @@ try {
     return c;
   };
   const regular = addProfile('seo-regular');
-  const top = addProfile('seo-top', { name: 'ოსტატი <script>alert(1)</script> $&', phoneVisible: true, photos: [{ id: 'seo-photo', craftsmanId: 'seo-top', url: '/icons/icon-192.jpg', displayOrder: 0, isPrimary: true, createdAt: now, updatedAt: now }] });
+  const top = addProfile('seo-top', { name: 'ოსტატი <script>alert(1)</script> $&', phoneVisible: true, workingHours: {monday: '9:00-17:30', tuesday: null, friday: '18:00–24:00', saturday: '00:00-24:00', sunday: 'invalid'}, photos: [{ id: 'seo-photo', craftsmanId: 'seo-top', url: '/icons/icon-192.jpg', displayOrder: 0, isPrimary: true, createdAt: now, updatedAt: now }] });
   db.top15Memberships.set('seo-membership', { id: 'seo-membership', craftsmanId: top.id, cityId: top.cityId, cityName: 'თბილისი', professionId: top.professionId, professionName: 'სანტექნიკოსი', startsAt: now, expiresAt: future, status: 'ACTIVE' });
   addProfile('seo-blocked', { status: 'BLOCKED', cityId: 'city-batumi' });
   addProfile('seo-draft', { status: 'UNPAID_DRAFT' });
@@ -337,6 +347,15 @@ try {
     const translatedResponse = await get(profilePath);
     assert.equal(translatedResponse.status, 200);
     const translated = await translatedResponse.text();
+    const business = schema(translated)['@graph'].find((v:any) => v['@type'] === 'LocalBusiness');
+    assert.deepEqual(business.openingHoursSpecification.map((v:any) => [v.dayOfWeek, v.opens, v.closes]), [
+      ['https://schema.org/Monday', '09:00', '17:30'], ['https://schema.org/Friday', '18:00', '00:00'],
+      ['https://schema.org/Saturday', '00:00', '23:59'],
+    ]);
+    const schedule = translated.match(/<ul data-profile-hours>(.*?)<\/ul>/)?.[1];
+    assert.ok(schedule?.includes(({ka:'ორშაბათი',ru:'Понедельник',en:'Monday'}[lang]) + ' 9:00-17:30'));
+    assert.ok(!schedule?.includes('invalid'));
+    assert.ok(!translated.includes('data-quote-guide'));
     assert.ok(updatedSitemap.includes(`<loc>https://masterboy.ge${profilePath}</loc>`));
     assert.match(translated, /<title>[^<]* — TOP 15<\/title>/);
     const localTitle = {ka:'სანტექნიკოსი თბილისში',ru:'Сантехник в Тбилиси',en:'Plumber in Tbilisi'}[lang];
