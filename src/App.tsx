@@ -243,7 +243,7 @@ export default function App() {
     window.history.replaceState(window.history.state, '', navigationUrl);
     const title = catalog ? catalog[lang].title + ' | Master Boy' : activeScreen === 'tools' ? 'ამინდი, დოლარის კურსი და კალკულატორი | Master Boy' : activeScreen === 'platform-info' ? 'კომპანიის ინფორმაცია და პირობები | Master Boy'
       : activeScreen === 'financial-terms' ? `${termsFor(lang).title} | მასტერ ბოი` : detail && selectedCraftsman
-      ? `${detail.heading} — ${selectedCraftsman.name}${selectedCraftsman.isTop15 ? ' — TOP 15' : ''}`
+      ? `${detail.label}${selectedCraftsman.isTop15 ? ' — TOP 15' : ''}`
       : activeScreen === 'results' && publicPage.screen === 'results' && selectedCityId === publicPage.cityId && selectedProfessionId === publicPage.professionId
         ? publicPage.title : activeScreen === 'results' ? {ka:'ხელოსნების ძიება',ru:'Поиск мастеров',en:'Find a tradesperson'}[lang] : home.title;
     document.title = title;

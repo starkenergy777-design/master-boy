@@ -182,6 +182,11 @@ type Profile = {
   name: string; phoneVisible: boolean; phone?: string | null; description?: string | null;
 };
 
+// Keep the original display fields intact. Avoid reintroducing the site name through free text.
+export function containsSiteName(value?: string | null) {
+  return /master[\s._-]*boy|მასტერ[\s._-]*ბოი|мастер[\s._-]*бой/iu.test(value || '');
+}
+
 export function profileSeo(profile: Profile, lang: Language) {
   const city = profile.cityName;
   const trade = shortNames[profile.professionId]?.[lang] ?? profile.professionName;
@@ -190,6 +195,8 @@ export function profileSeo(profile: Profile, lang: Language) {
   const phone = profile.phoneVisible && profile.phone && /^\+?[0-9]{7,15}$/.test(profile.phone) ? profile.phone : undefined;
   const contact = phone ? ' ' + {ka:'ტელ.',ru:'Тел.',en:'Tel.'}[lang] + ' ' + phone + '.' : '';
   const context = profile.professionId === 'prof-sewer-cleaning' ? sewerPlumberQuery[lang] + ' ' : '';
-  const description = (heading + ' — ' + profile.name + '.' + contact + ' ' + context + (profile.description || '')).trim().slice(0, 300);
-  return { heading, tasks, phone, description };
+  const label = containsSiteName(profile.name) ? heading : heading + ' — ' + profile.name;
+  const bio = containsSiteName(profile.description) ? '' : profile.description || '';
+  const description = (label + '.' + contact + ' ' + context + bio).trim().slice(0, 300);
+  return { heading, label, bio, tasks, phone, description };
 }
