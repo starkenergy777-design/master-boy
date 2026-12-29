@@ -414,6 +414,14 @@ try {
       assert.ok(paintingSitemap.includes(`<loc>https://masterboy.ge${localPath}</loc>`));
     }
   }
+  const branded = addProfile('seo-branded', { name: 'Master Boy', description: 'master-boy.onrender.com' });
+  for (const lang of craftSeoLanguages) {
+    const html = await (await get(localizedCraftPath('/xelosani/seo-branded', lang))).text();
+    checkCraftMetadata(html);
+    assert.match(html, /<span data-nosnippet>master-boy.onrender.com<\/span>/);
+    assert.equal(branded.name, 'Master Boy');
+    assert.ok(html.includes('"name":"Master Boy"'));
+  }
   const previousRentalFlag=process.env.EVENTS_DIRECTORY_ENABLED;
   try{
     process.env.EVENTS_DIRECTORY_ENABLED='false';

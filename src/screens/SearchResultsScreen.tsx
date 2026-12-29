@@ -12,7 +12,7 @@ import { getProfessionDisplayNumber, ProfessionPicker } from '../components/Prof
 import { getProfessionSeo } from '../../server/professionSeoLocales.js';
 import { profilePath, localizedCraftPath, craftSeoCopy, craftSeoLanguages, sewerServiceLabel, sewerCleaningIntro } from '../craftSeo.js';
 
-import { jobGuide, tradeExamples } from '../profileSeo.js';
+import { containsSiteName, jobGuide, tradeExamples } from '../profileSeo.js';
 
 interface SearchResultsScreenProps {
   lang: Language;
@@ -194,12 +194,12 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
           </span>
           <span className="flex-1 min-w-0">
             <span className="flex items-center justify-between gap-1 mb-0.5">
-              <span className="text-sm font-bold text-white truncate">{c.name}</span>
+              <span data-nosnippet={containsSiteName(c.name) ? '' : undefined} className="text-sm font-bold text-white truncate">{c.name}</span>
             </span>
             <span className="text-xs text-amber-300 font-medium truncate mb-1 block">
               {c.professionName} • {c.cityName}
             </span>
-            <span className="text-xs text-slate-400 line-clamp-2 leading-relaxed block">
+            <span data-nosnippet={containsSiteName(c.description) ? '' : undefined} className="text-xs text-slate-400 line-clamp-2 leading-relaxed block">
               {c.description || (lang === 'ka' ? 'აღწერა არ არის მითითებული' : lang === 'ru' ? 'Описание не указано' : 'No description provided')}
             </span>
           </span>

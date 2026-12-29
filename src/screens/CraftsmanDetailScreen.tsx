@@ -1,5 +1,5 @@
 import { localizedCraftPath } from '../craftSeo.js';
-import { jobGuide, profileSeo } from '../profileSeo.js';
+import { containsSiteName, jobGuide, profileSeo } from '../profileSeo.js';
 import {parseWorkRange,workStatus} from '../../server/shared/craftsman-input.js';
 import {measure} from '../growthAnalytics.js';
 import {activeCardColor,useCardColorClock} from '../components/cardColorClock.js';
@@ -244,7 +244,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
       <div data-top15-color={activeCardColor(colorUntil,colorNow)?'on':undefined} className="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 shadow-sm space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h1 className="text-xl font-black text-white">{craftsman.name}</h1>
+            <h1 className="text-xl font-black text-white">{containsSiteName(craftsman.name) ? <span data-nosnippet>{craftsman.name}</span> : craftsman.name}</h1>
             <p className="text-xs font-semibold text-amber-400 mt-0.5">
               <a href={localizedCraftPath('/xelosnebi/' + encodeURIComponent(craftsman.cityId) + '/' + encodeURIComponent(craftsman.professionId), lang)} className="underline">{detail.heading}</a>
             </p>
@@ -312,7 +312,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
             {t.aboutCraftsman}
           </h3>
           <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
-            {craftsman.description || (lang === 'ka' ? 'აღწერა არ არის მითითებული.' : 'No description provided.')}
+            <span data-nosnippet={containsSiteName(craftsman.description) ? '' : undefined}>{craftsman.description || (lang === 'ka' ? 'აღწერა არ არის მითითებული.' : 'No description provided.')}</span>
           </p>
         </div>
 
@@ -366,7 +366,7 @@ export const CraftsmanDetailScreen: React.FC<CraftsmanDetailScreenProps> = ({
       {/* Bottom Sticky Action Bar */}
       <div className="fixed bottom-0 left-0 right-0 p-3 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 z-40 max-w-5xl mx-auto flex items-center justify-between gap-3">
         <div className="flex-1 min-w-0">
-          <span className="text-[10px] text-slate-400 block truncate">
+          <span data-nosnippet={containsSiteName(craftsman.name) ? '' : undefined} className="text-[10px] text-slate-400 block truncate">
             {craftsman.name}
           </span>
           <span className="text-xs font-bold text-white block truncate">
