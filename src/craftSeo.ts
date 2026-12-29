@@ -24,7 +24,7 @@ export function localService(trade: string, city: string, lang: Language) {
 }
 
 export function sewerServiceLabel(lang: Language, city?: string) {
-  const trade = {ka: 'კანალიზაციის გაწმენდა', ru: 'Прочистка канализации', en: 'Drain and sewer cleaning'}[lang];
+  const trade = {ka: 'კანალიზაციის გაწმენდა', ru: 'Прочистка канализации', en: city ? 'Drain and sewer cleaning' : 'Sewer cleaning'}[lang];
   return city ? localService(trade, city, lang) : trade;
 }
 
@@ -56,6 +56,12 @@ export function serviceQuestion(id: string, lang: Language) {
 
 export type DirectoryContact = {
   href: string; name: string; city: string; top: boolean; phone?: string;
+};
+
+export const sewerDirectoryIntro: Record<Language, string> = {
+  ka: 'კანალიზაცია გაიჭედა და სანტექნიკოსი გჭირდებათ? შეარჩიეთ კანალიზაციის გაწმენდის სპეციალისტი და დაურეკეთ მითითებულ ნომერზე. ჰკითხეთ, ემსახურება თუ არა თქვენს მისამართს და რა ღირს გამოძახება.',
+  ru: 'Засорилась канализация и нужен сантехник? Выберите специалиста по прочистке канализации и позвоните по указанному номеру. Уточните, выезжает ли мастер по вашему адресу и сколько стоит вызов.',
+  en: 'Need a plumber for sewer cleaning? Call a specialist about blocked drains or sewers. Ask whether they cover your address and what they charge for a call-out.',
 };
 
 export const sewerCleaningIntro: Record<Language, string> = {

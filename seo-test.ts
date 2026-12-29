@@ -359,7 +359,8 @@ try {
       ru: ['канализация', 'канализации'],
       en: ['sewer', 'sewers'],
     }[lang];
-    const phrase = { ka: 'კანალიზაციის გაწმენდა', ru: 'Прочистка канализации', en: 'Drain and sewer cleaning' }[lang];
+    const phrase = { ka: 'კანალიზაციის გაწმენდა', ru: 'Прочистка канализации', en: 'Sewer cleaning' }[lang];
+    let nationalIntro = '';
     const plumber = { ka: 'სანტექნიკოსი', ru: 'сантехник', en: 'plumber' }[lang];
     const plumbing = await (await get(localizedCraftPath('/profesiebi/prof-plumber', lang))).text();
     const relatedPath = localizedCraftPath('/profesiebi/' + sewerId, lang);
@@ -382,7 +383,6 @@ try {
         const variants = { ka: ['კანალიზაციას', 'კანალიზაციაში', 'მილის გაწმენდას'], ru: ['прочистит канализацию', 'прочистки труб'], en: ['unclog a drain', 'sewer line cleaning'] }[lang];
         for (const query of [related, ...variants]) assert.ok(page.includes(query), query);
       }
-      assert.ok(page.includes(`<title>${phrase}`) && page.includes(`<h1>${phrase}`));
       const localPhrase = { ka: 'კანალიზაციის გაწმენდა თბილისში', ru: 'Прочистка канализации в Тбилиси', en: 'Drain and sewer cleaning in Tbilisi' }[lang];
       const label = suffix.startsWith('/profesiebi/') ? phrase : localPhrase;
       assert.ok(page.includes('<title>' + label + '</title>') && page.includes('<h1>' + label + '</h1>'), path);
@@ -390,6 +390,15 @@ try {
       if (label === phrase) assert.ok(page.includes('href="' + localizedCraftPath('/xelosnebi/city-tbilisi/' + sewerId, lang) + '">' + localPhrase));
       const visibleIntro = page.match(/<h1>[^<]*<\/h1><p>([^<]*)<\/p>/)?.[1] ?? '';
       const metaDescription = page.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';
+      assert.ok(metaDescription.startsWith(label + '. '), path);
+      if (label === phrase) {
+        nationalIntro = visibleIntro;
+        assert.doesNotMatch(nationalIntro, /თბილის|Тбилиси|Tbilisi/iu);
+        assert.equal(directoryData(page).heading, phrase);
+      } else {
+        assert.notEqual(visibleIntro, nationalIntro);
+        assert.ok(page.includes('<a href="' + relatedPath + '">' + phrase + '</a>'), path);
+      }
       for (const word of wordForms) {
         const standalone = new RegExp(`(?:^|[^\\p{L}])${word}(?:$|[^\\p{L}])`, 'iu');
         assert.match(visibleIntro, standalone, path);
